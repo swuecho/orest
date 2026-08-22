@@ -1,3 +1,9 @@
+(library
+ (name sqlc_ocaml_runtime_lwt)
+ (modules sqlc_ocaml_runtime_lwt)
+ (libraries caqti-lwt.unix lwt.unix uri))
+
 (executable
  (name main)
- (libraries dream sqlc-ocaml-runtime-lwt caqti-lwt.unix caqti-driver-postgresql lwt.unix yojson))
+ (modules main queries)
+ (libraries dream sqlc_ocaml_runtime_lwt caqti-lwt.unix caqti-driver-postgresql lwt.unix yojson))
