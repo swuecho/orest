@@ -5,12 +5,22 @@ type new_user = { username : string; email : string; password : string }
 [@@deriving of_yojson]
 type registration_request = { user : new_user } [@@deriving of_yojson]
 
+type nullable_string =
+  | Absent
+  | Present of string option
+
+let nullable_string_of_yojson = function
+  | `Null -> Ok (Present None)
+  | `String "" -> Ok (Present None)
+  | `String value -> Ok (Present (Some value))
+  | _ -> Error "expected a string or null"
+
 type update_user =
   { email : string option [@default None];
     username : string option [@default None];
     password : string option [@default None];
-    bio : string option [@default None];
-    image : string option [@default None] }
+    bio : nullable_string [@default Absent];
+    image : nullable_string [@default Absent] }
 [@@deriving of_yojson]
 type update_user_request = { user : update_user } [@@deriving of_yojson]
 
@@ -22,11 +32,26 @@ type new_article =
 [@@deriving of_yojson]
 type new_article_request = { article : new_article } [@@deriving of_yojson]
 
+type tag_list_update =
+  | Tags_absent
+  | Tags_present of string list
+
+let tag_list_update_of_yojson = function
+  | `List values ->
+      let rec strings accumulated = function
+        | [] -> Ok (Tags_present (List.rev accumulated))
+        | `String value :: rest -> strings (value :: accumulated) rest
+        | _ -> Error "tagList must contain only strings"
+      in
+      strings [] values
+  | `Null -> Error "tagList must be an array"
+  | _ -> Error "tagList must be an array"
+
 type update_article =
   { title : string option [@default None];
     description : string option [@default None];
     body : string option [@default None];
-    tagList : string list option [@default None] }
+    tagList : tag_list_update [@default Tags_absent] }
 [@@deriving of_yojson]
 type update_article_request = { article : update_article } [@@deriving of_yojson]
 
@@ -52,7 +77,7 @@ let user_json (user : Realworld.user) token =
 
 let profile_response profile = `Assoc [ ("profile", profile_json profile) ]
 
-let timestamp value = `String (Ptime.to_rfc3339 value)
+let timestamp value = `String (Ptime.to_rfc3339 ~frac_s:6 value)
 
 let article_json (article : Realworld.article) =
   `Assoc
@@ -70,8 +95,13 @@ let article_json (article : Realworld.article) =
 let article_response article = `Assoc [ ("article", article_json article) ]
 
 let articles_response articles count =
+  let summary_json article =
+    match article_json article with
+    | `Assoc fields -> `Assoc (List.remove_assoc "body" fields)
+    | json -> json
+  in
   `Assoc
-    [ ("articles", `List (List.map article_json articles));
+    [ ("articles", `List (List.map summary_json articles));
       ("articlesCount", `Intlit (Int64.to_string count)) ]
 
 let comment_json (comment : Realworld.comment) =
@@ -92,4 +122,7 @@ let new_article_command (request : new_article) : Realworld.new_article =
 
 let article_update_command (request : update_article) : Realworld.article_update =
   { title = request.title; description = request.description; body = request.body;
-    tag_list = request.tagList }
+    tag_list =
+      (match request.tagList with
+      | Tags_absent -> None
+      | Tags_present tags -> Some tags) }

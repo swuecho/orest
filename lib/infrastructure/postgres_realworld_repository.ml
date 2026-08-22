@@ -69,8 +69,10 @@ let create pool : Realworld_repository.t =
         email = update.email;
         username = update.username;
         password_hash = update.password_hash;
-        bio = update.bio;
-        image = update.image }
+        set_bio = Option.is_some update.bio;
+        bio = Option.join update.bio;
+        set_image = Option.is_some update.image;
+        image = Option.join update.image }
     in
     use (fun db -> Queries.UpdateAppUser.execute db params)
     |> Lwt.map map_result

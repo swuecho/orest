@@ -9,7 +9,9 @@ let error ?(status = `Bad_Request) message =
 let respond_error request = function
   | App_error.Invalid_request message -> error message
   | App_error.Validation (field, message) -> error (field ^ " " ^ message)
+  | App_error.Missing_token -> error ~status:`Unauthorized "token is missing"
   | App_error.Unauthorized -> error ~status:`Unauthorized "unauthorized"
+  | App_error.Invalid_credentials -> error ~status:`Unauthorized "invalid credentials"
   | App_error.Forbidden resource -> error ~status:`Forbidden (resource ^ " forbidden")
   | App_error.Conflict resource -> error ~status:`Conflict (resource ^ " conflict")
   | App_error.Not_found message -> error ~status:`Not_Found message

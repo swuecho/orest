@@ -10,6 +10,9 @@ The server also implements the [RealWorld API specification](https://github.com/
 under `http://localhost:8080/api`, including JWT authentication, users,
 profiles and follows, articles and feeds, comments, favorites, and tags.
 
+See [docs/realworld-hurl.md](docs/realworld-hurl.md) for instructions on running
+the official RealWorld Hurl specification tests locally.
+
 ## Project layout
 
 ```text

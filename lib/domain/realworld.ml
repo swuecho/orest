@@ -58,5 +58,5 @@ type user_update =
   { email : string option;
     username : string option;
     password_hash : string option;
-    bio : string option;
-    image : string option }
+    bio : string option option;
+    image : string option option }

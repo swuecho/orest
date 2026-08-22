@@ -279,7 +279,9 @@ module UpdateAppUser : sig
     email : string option;
     username : string option;
     password_hash : string option;
+    set_bio : bool;
     bio : string option;
+    set_image : bool;
     image : string option;
     id : int64;
   }

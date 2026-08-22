@@ -7,7 +7,7 @@ type t =
   { register : registration -> (Realworld.user * string, App_error.t) result Lwt.t;
     login : credentials -> (Realworld.user * string, App_error.t) result Lwt.t;
     authenticate : string -> (Realworld.user, App_error.t) result Lwt.t;
-    update_user : int64 -> email:string option -> username:string option -> password:string option -> bio:string option -> image:string option -> (Realworld.user * string, App_error.t) result Lwt.t;
+    update_user : int64 -> email:string option -> username:string option -> password:string option -> bio:string option option -> image:string option option -> (Realworld.user * string, App_error.t) result Lwt.t;
     profile : viewer_id:int64 option -> string -> (Realworld.profile, App_error.t) result Lwt.t;
     follow : follower_id:int64 -> string -> (Realworld.profile, App_error.t) result Lwt.t;
     unfollow : follower_id:int64 -> string -> (Realworld.profile, App_error.t) result Lwt.t;
@@ -27,6 +27,10 @@ type t =
 let required field value =
   if String.trim value = "" then Error (App_error.Validation (field, "can't be blank"))
   else Ok value
+
+let option_satisfies predicate = function
+  | Some value -> predicate value
+  | None -> false
 
 let require resource = function
   | Some value -> Ok value
@@ -70,15 +74,25 @@ let create ~secret (repository : Realworld_repository.t) =
                     Lwt.return (Result.map (fun user -> user, token user) created)))
   in
   let login credentials =
-    let* found = repository.user_by_email credentials.email in
-    bind_lwt found (function
-      | Some user when Security.verify_password ~password:credentials.password user.password_hash ->
-          Lwt.return (Ok (user, token user))
-      | _ -> Lwt.return (Error App_error.Unauthorized))
+    match required "email" credentials.email, required "password" credentials.password with
+    | Error error, _ | _, Error error -> Lwt.return (Error error)
+    | Ok email, Ok password ->
+        let* found = repository.user_by_email email in
+        bind_lwt found (function
+          | Some user when Security.verify_password ~password user.password_hash ->
+              Lwt.return (Ok (user, token user))
+          | _ -> Lwt.return (Error App_error.Invalid_credentials))
   in
   let update_user id ~email ~username ~password ~bio ~image =
-    if List.for_all Option.is_none [ email; username; password; bio; image ] then
+    if Option.is_none email && Option.is_none username && Option.is_none password
+       && Option.is_none bio && Option.is_none image then
       Lwt.return (Error (App_error.Validation ("user", "must contain at least one field")))
+    else if option_satisfies (fun value -> String.trim value = "") email then
+      Lwt.return (Error (App_error.Validation ("email", "can't be blank")))
+    else if option_satisfies (fun value -> String.trim value = "") username then
+      Lwt.return (Error (App_error.Validation ("username", "can't be blank")))
+    else if option_satisfies (fun value -> String.length value < 8) password then
+      Lwt.return (Error (App_error.Validation ("password", "is too short (minimum is 8 characters)")))
     else
       let* email_owner =
         match email with

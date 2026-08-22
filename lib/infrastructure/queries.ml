@@ -398,7 +398,9 @@ module UpdateAppUser = struct
     email : string option;
     username : string option;
     password_hash : string option;
+    set_bio : bool;
     bio : string option;
+    set_image : bool;
     image : string option;
     id : int64;
   }
@@ -416,20 +418,20 @@ module UpdateAppUser = struct
 SET email = COALESCE(?, email),
     username = COALESCE(?, username),
     password_hash = COALESCE(?, password_hash),
-    bio = COALESCE(?, bio),
-    image = COALESCE(?, image)
+    bio = CASE WHEN ?::boolean THEN ? ELSE bio END,
+    image = CASE WHEN ?::boolean THEN ? ELSE image END
 WHERE id = ?
 RETURNING id AS user_id, email AS user_email, username AS user_username,
           password_hash AS user_password_hash, bio AS user_bio, image AS user_image|sql}
 
   let params_type =
-    Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.option (Caqti_type.string)) (Caqti_type.option (Caqti_type.string))) (Caqti_type.option (Caqti_type.string))) (Caqti_type.option (Caqti_type.string))) (Caqti_type.option (Caqti_type.string))) (Caqti_type.int64)
+    Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.option (Caqti_type.string)) (Caqti_type.option (Caqti_type.string))) (Caqti_type.option (Caqti_type.string))) (Caqti_type.bool)) (Caqti_type.option (Caqti_type.string))) (Caqti_type.bool)) (Caqti_type.option (Caqti_type.string))) (Caqti_type.int64)
 
   let row_type =
     Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.int64) (Caqti_type.string)) (Caqti_type.string)) (Caqti_type.string)) (Caqti_type.option (Caqti_type.string))) (Caqti_type.option (Caqti_type.string))
 
   let encode_params (params : params) =
-    (((((params.email, params.username), params.password_hash), params.bio), params.image), params.id)
+    (((((((params.email, params.username), params.password_hash), params.set_bio), params.bio), params.set_image), params.image), params.id)
 
   let decode_row (((((v_user_id, v_user_email), v_user_username), v_user_password_hash), v_user_bio), v_user_image) =
     { user_id = v_user_id; user_email = v_user_email; user_username = v_user_username; user_password_hash = v_user_password_hash; user_bio = v_user_bio; user_image = v_user_image }

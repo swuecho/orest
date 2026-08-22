@@ -58,9 +58,13 @@ let routes ~(service : Realworld_service.t) =
         | Error error -> Realworld_http.respond_error request error
         | Ok body ->
             let update = body.user in
+            let nullable = function
+              | Realworld_dto.Absent -> None
+              | Realworld_dto.Present value -> Some value
+            in
             let* result =
               service.update_user user.id ~email:update.email ~username:update.username
-                ~password:update.password ~bio:update.bio ~image:update.image
+                ~password:update.password ~bio:(nullable update.bio) ~image:(nullable update.image)
             in
             respond request (fun (user, token) -> Realworld_dto.user_json user token) result)
   in
