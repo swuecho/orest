@@ -1,7 +1,6 @@
 type t =
   | Invalid_request of string
-  | Validation of string * string
-  | Validation_errors of Validation.errors
+  | Invalid_input of Validation.errors
   | Missing_token
   | Unauthorized
   | Invalid_credentials
@@ -9,3 +8,6 @@ type t =
   | Conflict of string
   | Not_found of string
   | Repository_failure of string
+
+let invalid field message =
+  Invalid_input [ { Validation.field; message } ]

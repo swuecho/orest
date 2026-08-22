@@ -34,12 +34,11 @@ let validate validation next request =
   match validation with
   | Ok command -> next command request
   | Error errors ->
-      Realworld_http.respond_error request (App_error.Validation_errors errors)
+      Realworld_http.respond_error request (App_error.Invalid_input errors)
 
 let int64_param name next request =
   match Int64.of_string_opt (Dream.param request name) with
   | Some value -> next value request
   | None ->
       Realworld_http.respond_error request
-        (App_error.Validation_errors
-           [ { Validation.field = name; message = "is invalid" } ])
+        (App_error.invalid name "is invalid")

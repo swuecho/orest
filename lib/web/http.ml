@@ -8,8 +8,7 @@ let error ?(status = `Bad_Request) message =
 
 let respond_error request = function
   | App_error.Invalid_request message -> error message
-  | App_error.Validation (field, message) -> error (field ^ " " ^ message)
-  | App_error.Validation_errors errors ->
+  | App_error.Invalid_input errors ->
       let message =
         errors
         |> List.map (fun ({ Validation.field; message } : Validation.error) -> field ^ " " ^ message)

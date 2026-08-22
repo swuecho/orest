@@ -100,7 +100,8 @@ let create ~secret (repository : Realworld_repository.t) =
   let follow ~follower_id username =
     let* target = profile ~viewer_id:(Some follower_id) username in
     bind_lwt target (fun target ->
-      if target.id = follower_id then Lwt.return (Error (App_error.Validation ("profile", "can't follow yourself")))
+      if target.id = follower_id then
+        Lwt.return (Error (App_error.invalid "profile" "can't follow yourself"))
       else
         let* followed = repository.follow ~follower_id username in
         bind_lwt followed (fun () -> profile ~viewer_id:(Some follower_id) username))

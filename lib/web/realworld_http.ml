@@ -16,8 +16,7 @@ let unprocessable_entity = Dream.int_to_status 422
 
 let respond_error request = function
   | App_error.Invalid_request message -> Http.json ~status:unprocessable_entity (error_json "body" message)
-  | App_error.Validation (field, message) -> Http.json ~status:unprocessable_entity (error_json field message)
-  | App_error.Validation_errors errors ->
+  | App_error.Invalid_input errors ->
       Http.json ~status:unprocessable_entity (validation_errors_json errors)
   | App_error.Missing_token -> Http.json ~status:`Unauthorized (error_json "token" "is missing")
   | App_error.Unauthorized -> Http.json ~status:`Unauthorized (error_json "token" "is invalid or missing")
