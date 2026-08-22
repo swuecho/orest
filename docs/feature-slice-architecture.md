@@ -1,0 +1,141 @@
+# RealWorld feature-slice architecture
+
+## Overview
+
+The RealWorld API is organized into five feature slices:
+
+```text
+users       registration, login, authentication, and account updates
+profiles    profile queries, following, and unfollowing
+articles    article commands, queries, feeds, and favorites
+comments    comment creation, listing, and deletion
+tags        tag queries
+```
+
+Each slice owns a small controller and application service. Shared HTTP,
+validation, domain, security, and persistence mechanisms remain reusable
+infrastructure.
+
+```text
+Feature controller
+  -> endpoint pipeline
+  -> validated command
+  -> feature service
+  -> narrow repository capability
+  -> PostgreSQL adapter
+```
+
+## Composition roots
+
+`Realworld_service` no longer implements use cases. It constructs and groups
+the feature services:
+
+```ocaml
+type t =
+  { users : Realworld_user_service.t;
+    profiles : Realworld_profile_service.t;
+    articles : Realworld_article_service.t;
+    comments : Realworld_comment_service.t;
+    tags : Realworld_tag_service.t }
+```
+
+Likewise, `Realworld_controller` only combines feature route lists:
+
+```ocaml
+User_controller.routes ...
+@ Profile_controller.routes ...
+@ Article_controller.routes ...
+@ Comment_controller.routes ...
+@ Tag_controller.routes ...
+```
+
+The executable remains the outer composition root. It creates the database
+pool, repositories, services, and route tree.
+
+## Narrow dependencies
+
+Feature services do not receive the complete persistence adapter. They receive
+only the capabilities their use cases require:
+
+```ocaml
+type comments =
+  { create : ...;
+    get : ...;
+    list : ...;
+    delete : ... }
+```
+
+The comment service receives comment and article capabilities because comment
+authorization and existence checks require article data. It cannot access user,
+profile, or tag persistence operations.
+
+Controllers follow the same rule. A comment controller receives the comment
+service plus the shared authentication function, rather than the aggregate
+RealWorld service.
+
+## Commands and queries
+
+The slices use a lightweight command/query separation:
+
+- Commands are validated private types and represent requested changes.
+- Queries use typed filters and identifiers.
+- Services own authorization and orchestration.
+- Repositories own persistence and transaction boundaries.
+
+This is not a separate CQRS framework or database model. The distinction is
+used only to make application operations and their effects explicit.
+
+## Cross-feature collaboration
+
+Feature slices may depend on another feature's narrow capability when required
+by a use case. They should not call another feature's controller.
+
+For example:
+
+```text
+Delete comment
+  -> load article to establish route ownership
+  -> load comment
+  -> verify article and author relationships
+  -> delete comment
+```
+
+This collaboration happens in `Realworld_comment_service`, using the article
+and comment repository capabilities. It does not depend on the complete article
+service or its HTTP representation.
+
+Authentication is shared as a function:
+
+```ocaml
+string -> (Realworld.user, App_error.t) result Lwt.t
+```
+
+Passing the function instead of the user-service record keeps non-user
+controllers unaware of registration, login, and account-update operations.
+
+## Adding a feature
+
+Add a new slice in this order:
+
+1. Define its narrow repository capability in `Realworld_repository`.
+2. Implement the capability in `Postgres_realworld_repository`.
+3. Create a feature service containing its use cases.
+4. Create a feature controller using the endpoint combinators.
+5. Add the service and route list to the two composition modules.
+6. Add validation, service, and repository tests at their respective boundaries.
+
+Avoid adding feature-specific behavior to `Realworld_service` or
+`Realworld_controller`; those modules should remain composition-only.
+
+## Design constraints
+
+- Controllers translate HTTP concerns but do not implement business rules.
+- Validation is pure and does not access the database.
+- Services perform authorization and coordinate repositories.
+- Repository capabilities expose application-oriented operations, not raw SQL.
+- PostgreSQL transactions contain all writes to one aggregate.
+- Shared modules should represent genuinely cross-cutting behavior rather than
+  becoming a new location for unrelated feature logic.
+
+This organization keeps the dependency direction explicit while allowing each
+feature to evolve and be tested independently.

@@ -21,6 +21,9 @@ See [docs/endpoint-combinator-pattern.md](docs/endpoint-combinator-pattern.md)
 for a concise architectural summary and guidance for applying the pattern to
 new endpoints.
 
+See [docs/feature-slice-architecture.md](docs/feature-slice-architecture.md)
+for the RealWorld feature boundaries, dependency rules, and extension guide.
+
 ## Project layout
 
 ```text

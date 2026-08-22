@@ -34,12 +34,12 @@ let token request =
       Some (String.sub value 6 (String.length value - 6))
   | _ -> None
 
-let optional_user service request =
+let optional_user authenticate request =
   match token request with
   | None -> Lwt.return (Ok None)
-  | Some token -> service.Realworld_service.authenticate token |> Lwt.map (Result.map Option.some)
+  | Some token -> authenticate token |> Lwt.map (Result.map Option.some)
 
-let required_user service request =
+let required_user authenticate request =
   match token request with
   | None -> Lwt.return (Error App_error.Missing_token)
-  | Some token -> service.Realworld_service.authenticate token
+  | Some token -> authenticate token

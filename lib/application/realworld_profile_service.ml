@@ -1,0 +1,30 @@
+open Lwt.Syntax
+
+module Support = Realworld_service_support
+
+type t =
+  { get : viewer_id:int64 option -> string -> (Realworld.profile, App_error.t) result Lwt.t;
+    follow : follower_id:int64 -> string -> (Realworld.profile, App_error.t) result Lwt.t;
+    unfollow : follower_id:int64 -> string -> (Realworld.profile, App_error.t) result Lwt.t }
+
+let create (repository : Realworld_repository.profiles) =
+  let get ~viewer_id username =
+    let* found = repository.get ~viewer_id username in
+    Lwt.return (Result.bind found (Support.require "profile"))
+  in
+  let follow ~follower_id username =
+    let* target = get ~viewer_id:(Some follower_id) username in
+    Support.bind_lwt target (fun target ->
+      if target.id = follower_id then
+        Lwt.return (Error (App_error.invalid "profile" "can't follow yourself"))
+      else
+        let* followed = repository.follow ~follower_id username in
+        Support.bind_lwt followed (fun () ->
+          get ~viewer_id:(Some follower_id) username))
+  in
+  let unfollow ~follower_id username =
+    let* unfollowed = repository.unfollow ~follower_id username in
+    Support.bind_lwt unfollowed (fun () ->
+      get ~viewer_id:(Some follower_id) username)
+  in
+  { get; follow; unfollow }

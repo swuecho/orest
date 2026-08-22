@@ -19,7 +19,7 @@ let () =
     Todo_controller.routes ~service ~public_todos_url:config.public_todos_url
   in
 
-  let realworld_routes = Realworld_controller.routes ~service:realworld_service in
+  let realworld_routes = Realworld_controller.routes realworld_service in
   Dream.run ~interface:config.interface ~port:config.port
   @@ Dream.logger
   @@ Middleware.cors ~allow_origin:config.cors_allow_origin

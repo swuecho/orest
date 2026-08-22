@@ -225,7 +225,24 @@ let create pool : Realworld_repository.t =
     |> Lwt.map
          (Result.map (List.map (fun (row : Queries.ListTags.row) -> row.tag)))
   in
-  { create_user; user_by_email; user_by_id; update_user; profile; follow; unfollow;
-    create_article; article; list_articles; feed; update_article;
-    delete_article; favorite; unfavorite; create_comment; comment; comments;
-    delete_comment; tags }
+  { Realworld_repository.users =
+      { create = create_user;
+        by_email = user_by_email;
+        by_id = user_by_id;
+        update = update_user };
+    profiles = { get = profile; follow; unfollow };
+    articles =
+      { create = create_article;
+        get = article;
+        list = list_articles;
+        feed;
+        update = update_article;
+        delete = delete_article;
+        favorite;
+        unfavorite };
+    comments =
+      { create = create_comment;
+        get = comment;
+        list = comments;
+        delete = delete_comment };
+    tags = { list = tags } }

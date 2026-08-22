@@ -12,14 +12,14 @@ let no_content request operation =
   | Ok () -> Dream.empty `No_Content
   | Error error -> Realworld_http.respond_error request error
 
-let required_user service next request =
-  let* authenticated = Realworld_http.required_user service request in
+let required_user authenticate next request =
+  let* authenticated = Realworld_http.required_user authenticate request in
   match authenticated with
   | Ok user -> next user request
   | Error error -> Realworld_http.respond_error request error
 
-let optional_user service next request =
-  let* authenticated = Realworld_http.optional_user service request in
+let optional_user authenticate next request =
+  let* authenticated = Realworld_http.optional_user authenticate request in
   match authenticated with
   | Ok user -> next user request
   | Error error -> Realworld_http.respond_error request error
