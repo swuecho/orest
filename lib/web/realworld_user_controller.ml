@@ -1,10 +1,8 @@
 module Endpoint = Realworld_endpoint
 
 let routes (service : Realworld_user_service.t) =
-  (* The fully expanded equivalent of [login] below. Keeping the request
-     explicit at every stage shows how each pipeline helper either
-     short-circuits with an error response or calls the next stage. *)
-  let _login_expanded request =
+  (* Step 1: expand all helper behavior into ordinary control flow. *)
+  let _login_step_1_control_flow request =
     let open Lwt.Syntax in
     let* decoded =
       Http.decode_body Realworld_user_dto.login_request_of_yojson request
@@ -27,6 +25,67 @@ let routes (service : Realworld_user_service.t) =
             | Ok (user, token) ->
                 Http.json (Realworld_user_dto.response user token))
   in
+  (* Step 2: introduce the endpoint helpers. Every request parameter and
+     application remains explicit. *)
+  let _login_step_2_helpers request =
+    Endpoint.decode Realworld_user_dto.login_request_of_yojson
+      (fun body request ->
+        Endpoint.validate
+          (Realworld_user_validation.credentials
+             ~email:body.user.email ~password:body.user.password)
+          (fun credentials request ->
+            Endpoint.respond request
+              (fun (user, token) -> Realworld_user_dto.response user token)
+              (service.login credentials))
+          request)
+      request
+  in
+  (* Step 3: make the returned validation handler visible. Decode passes its
+     request to this handler after the body continuation returns it. *)
+  let _login_step_3_return_validation_handler request =
+    Endpoint.decode Realworld_user_dto.login_request_of_yojson
+      (fun body ->
+        let validation_handler request =
+          Endpoint.validate
+            (Realworld_user_validation.credentials
+               ~email:body.user.email ~password:body.user.password)
+            (fun credentials request ->
+              Endpoint.respond request
+                (fun (user, token) -> Realworld_user_dto.response user token)
+                (service.login credentials))
+            request
+        in
+        validation_handler)
+      request
+  in
+  (* Step 4: inline [validation_handler], leaving Endpoint.validate partially
+     applied and waiting for the request that decode will pass to it. *)
+  let _login_step_4_partial_inner_request request =
+    Endpoint.decode Realworld_user_dto.login_request_of_yojson
+      (fun body ->
+        Endpoint.validate
+          (Realworld_user_validation.credentials
+             ~email:body.user.email ~password:body.user.password)
+          (fun credentials request ->
+            Endpoint.respond request
+              (fun (user, token) -> Realworld_user_dto.response user token)
+              (service.login credentials)))
+      request
+  in
+  (* Step 5: omit the outer request too. Endpoint.decode now returns the final
+     Dream request handler. *)
+  let _login_step_5_partial_outer_request =
+    Endpoint.decode Realworld_user_dto.login_request_of_yojson (fun body ->
+        Endpoint.validate
+          (Realworld_user_validation.credentials
+             ~email:body.user.email ~password:body.user.password)
+          (fun credentials request ->
+            Endpoint.respond request
+              (fun (user, token) -> Realworld_user_dto.response user token)
+              (service.login credentials)))
+  in
+  (* Step 6: replace the nested parentheses with low-precedence [@@]. This is
+     the concise production form registered with Dream below. *)
   let login =
     Endpoint.decode Realworld_user_dto.login_request_of_yojson
     @@ fun body ->
