@@ -6,10 +6,10 @@ plugins:
       format: json
 sql:
   - engine: postgresql
-    schema: schema.sql
-    queries: queries.sql
+    schema: db/schema.sql
+    queries: db/queries.sql
     codegen:
       - plugin: ocaml
-        out: .
+        out: lib/infrastructure
         options:
           filename: queries

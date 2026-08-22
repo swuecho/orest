@@ -1,0 +1,25 @@
+open Lwt.Syntax
+
+let json ?(status = `OK) value =
+  Dream.json ~status (Yojson.Safe.to_string value)
+
+let error ?(status = `Bad_Request) message =
+  json ~status (`Assoc [ ("error", `String message) ])
+
+let respond_error request = function
+  | App_error.Invalid_request message -> error message
+  | App_error.Not_found message -> error ~status:`Not_Found message
+  | App_error.Repository_failure details ->
+      Dream.error (fun log ->
+          log ~request "Database operation failed: %s" details);
+      error ~status:`Internal_Server_Error "internal server error"
+
+let decode_body decoder request =
+  let* body = Dream.body request in
+  try
+    Yojson.Safe.from_string body
+    |> decoder
+    |> Result.map_error (fun message -> App_error.Invalid_request message)
+    |> Lwt.return
+  with Yojson.Json_error message ->
+    Lwt.return (Error (App_error.Invalid_request message))

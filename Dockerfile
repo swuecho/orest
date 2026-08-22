@@ -3,7 +3,9 @@ FROM ${EXAMPLE_BASE_IMAGE}
 
 WORKDIR /home/opam/app
 RUN opam install -y ppx_deriving_yojson
-COPY --chown=opam:opam dune-project dune *.ml *.mli ./
-RUN opam exec -- dune build ./main.exe
+COPY --chown=opam:opam dune-project ./
+COPY --chown=opam:opam lib ./lib
+COPY --chown=opam:opam bin ./bin
+RUN opam exec -- dune build ./bin/main.exe
 
-ENTRYPOINT ["opam", "exec", "--", "dune", "exec", "./main.exe"]
+ENTRYPOINT ["opam", "exec", "--", "dune", "exec", "./bin/main.exe"]

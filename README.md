@@ -6,6 +6,21 @@ with OCaml 5, Dream, Lwt, PostgreSQL, sqlc-ocaml, Caqti 2.x, Yojson, and Dune.
 The API root is `http://localhost:8080/todos`; PostgreSQL is exposed on host
 port 5439.
 
+## Project layout
+
+```text
+bin/                         Application entry point and dependency wiring
+lib/config/                  Environment-backed configuration
+lib/domain/                  Framework-independent domain types
+lib/application/             Services, errors, and repository contracts
+lib/infrastructure/          PostgreSQL adapter and sqlc-generated queries
+lib/web/                     Dream controllers, DTOs, HTTP helpers, middleware
+db/                          PostgreSQL schema and source SQL queries
+```
+
+Dependencies point inward: the web and infrastructure layers depend on the
+application and domain layers, while `bin/main.ml` assembles the application.
+
 ## Local development
 
 The `sqlc-ocaml` repository is expected to be a sibling directory containing
@@ -14,13 +29,13 @@ The `sqlc-ocaml` repository is expected to be a sibling directory containing
 ```sh
 sqlc generate
 dune build
-DATABASE_URL=postgresql://hwu@localhost:5432/hwu dune exec ./main.exe
+DATABASE_URL=postgresql://hwu@localhost:5432/hwu dune exec ./bin/main.exe
 ```
 
 Initialize the schema in the local Homebrew PostgreSQL database once:
 
 ```sh
-psql "postgresql://hwu@localhost:5432/hwu" -f schema.sql
+psql "postgresql://hwu@localhost:5432/hwu" -f db/schema.sql
 ```
 
 Alternatively, run the containerized development stack and smoke test:
