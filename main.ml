@@ -35,15 +35,19 @@ let database_error request db_error =
 
 let with_database operation = Runtime.Database.use pool operation
 
-let todo_json ~id ~title ~completed ~order =
-  `Assoc
-    [ ("title", `String title);
-      ("completed", `Bool completed);
-      ("order", `Int (Int32.to_int order));
-      ("url", `String (Printf.sprintf "%s/%Ld" public_todos_url id)) ]
+type todo_response =
+  { title : string;
+    completed : bool;
+    order : int32;
+    url : string }
+[@@deriving to_yojson]
 
 let todo_row_json (row : Queries.todo_row) =
-  todo_json ~id:row.id ~title:row.title ~completed:row.completed ~order:row.order
+  todo_response_to_yojson
+    { title = row.title;
+      completed = row.completed;
+      order = row.order;
+      url = Printf.sprintf "%s/%Ld" public_todos_url row.id }
 
 type create_body =
   { title : string;
