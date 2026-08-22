@@ -1,11 +1,24 @@
 let error_json key message =
   `Assoc [ ("errors", `Assoc [ (key, `List [ `String message ]) ]) ]
 
+let validation_errors_json errors =
+  let add fields ({ Validation.field; message } : Validation.error) =
+    let messages =
+      match List.assoc_opt field fields with
+      | Some (`List values) -> `List (values @ [ `String message ])
+      | _ -> `List [ `String message ]
+    in
+    (field, messages) :: List.remove_assoc field fields
+  in
+  `Assoc [ ("errors", `Assoc (List.fold_left add [] errors |> List.rev)) ]
+
 let unprocessable_entity = Dream.int_to_status 422
 
 let respond_error request = function
   | App_error.Invalid_request message -> Http.json ~status:unprocessable_entity (error_json "body" message)
   | App_error.Validation (field, message) -> Http.json ~status:unprocessable_entity (error_json field message)
+  | App_error.Validation_errors errors ->
+      Http.json ~status:unprocessable_entity (validation_errors_json errors)
   | App_error.Missing_token -> Http.json ~status:`Unauthorized (error_json "token" "is missing")
   | App_error.Unauthorized -> Http.json ~status:`Unauthorized (error_json "token" "is invalid or missing")
   | App_error.Invalid_credentials -> Http.json ~status:`Unauthorized (error_json "credentials" "invalid")

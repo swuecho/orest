@@ -115,14 +115,3 @@ let comment_json (comment : Realworld.comment) =
 let comment_response comment = `Assoc [ ("comment", comment_json comment) ]
 let comments_response comments = `Assoc [ ("comments", `List (List.map comment_json comments)) ]
 let tags_response tags = `Assoc [ ("tags", `List (List.map (fun tag -> `String tag) tags)) ]
-
-let new_article_command (request : new_article) : Realworld.new_article =
-  { title = request.title; description = request.description; body = request.body;
-    tag_list = request.tagList }
-
-let article_update_command (request : update_article) : Realworld.article_update =
-  { title = request.title; description = request.description; body = request.body;
-    tag_list =
-      (match request.tagList with
-      | Tags_absent -> None
-      | Tags_present tags -> Some tags) }

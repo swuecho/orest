@@ -1,0 +1,50 @@
+let messages = function
+  | Ok _ -> []
+  | Error errors ->
+      List.map
+        (fun ({ Validation.field; message } : Validation.error) -> field, message)
+        errors
+
+let () =
+  let registration_errors =
+    Realworld_validation.registration ~email:"not-an-email" ~username:"  "
+      ~password:"short"
+    |> messages
+  in
+  assert (List.length registration_errors = 3);
+  assert (List.mem ("username", "can't be blank") registration_errors);
+  assert
+    (List.mem
+       ("password", "is too short (minimum is 8 characters)")
+       registration_errors);
+
+  let registration =
+    Realworld_validation.registration ~email:"  user@example.com "
+      ~username:" alice " ~password:"password123"
+  in
+  (match registration with
+   | Error _ -> assert false
+   | Ok command ->
+       assert (command.email = "user@example.com");
+       assert (command.username = "alice");
+       assert (command.password = "password123"));
+
+  assert
+    (messages
+       (Realworld_validation.user_update ~email:None ~username:None
+          ~password:None ~bio:None ~image:None)
+     = [ "user", "must contain at least one field" ]);
+
+  (match
+     Realworld_validation.new_article ~title:"  A title "
+       ~description:" description " ~body:" body "
+       ~tag_list:[ " ocaml "; "api"; "ocaml" ]
+   with
+   | Error _ -> assert false
+   | Ok (Realworld_validation.New_article article) ->
+       assert (article.title = "A title");
+       assert (article.tag_list = [ "api"; "ocaml" ]));
+
+  assert
+    (messages (Realworld_validation.pagination ~limit:(Some "101") ~offset:(Some "-1"))
+     = [ "limit", "is invalid"; "offset", "is invalid" ])

@@ -1,36 +1,25 @@
 open Lwt.Syntax
 
-type registration = { email : string; username : string; password : string }
-type credentials = { email : string; password : string }
-
 type t =
-  { register : registration -> (Realworld.user * string, App_error.t) result Lwt.t;
-    login : credentials -> (Realworld.user * string, App_error.t) result Lwt.t;
+  { register : Realworld_validation.registration -> (Realworld.user * string, App_error.t) result Lwt.t;
+    login : Realworld_validation.credentials -> (Realworld.user * string, App_error.t) result Lwt.t;
     authenticate : string -> (Realworld.user, App_error.t) result Lwt.t;
-    update_user : int64 -> email:string option -> username:string option -> password:string option -> bio:string option option -> image:string option option -> (Realworld.user * string, App_error.t) result Lwt.t;
+    update_user : int64 -> Realworld_validation.user_update -> (Realworld.user * string, App_error.t) result Lwt.t;
     profile : viewer_id:int64 option -> string -> (Realworld.profile, App_error.t) result Lwt.t;
     follow : follower_id:int64 -> string -> (Realworld.profile, App_error.t) result Lwt.t;
     unfollow : follower_id:int64 -> string -> (Realworld.profile, App_error.t) result Lwt.t;
-    create_article : author_id:int64 -> Realworld.new_article -> (Realworld.article, App_error.t) result Lwt.t;
+    create_article : author_id:int64 -> Realworld_validation.new_article -> (Realworld.article, App_error.t) result Lwt.t;
     article : viewer_id:int64 option -> string -> (Realworld.article, App_error.t) result Lwt.t;
     list_articles : viewer_id:int64 option -> Realworld.article_filters -> (Realworld.article list * int64, App_error.t) result Lwt.t;
     feed : viewer_id:int64 -> limit:int32 -> offset:int32 -> (Realworld.article list * int64, App_error.t) result Lwt.t;
-    update_article : user_id:int64 -> slug:string -> Realworld.article_update -> (Realworld.article, App_error.t) result Lwt.t;
+    update_article : user_id:int64 -> slug:string -> Realworld_validation.article_update -> (Realworld.article, App_error.t) result Lwt.t;
     delete_article : user_id:int64 -> slug:string -> (unit, App_error.t) result Lwt.t;
     favorite : user_id:int64 -> slug:string -> (Realworld.article, App_error.t) result Lwt.t;
     unfavorite : user_id:int64 -> slug:string -> (Realworld.article, App_error.t) result Lwt.t;
-    create_comment : user_id:int64 -> slug:string -> body:string -> (Realworld.comment, App_error.t) result Lwt.t;
+    create_comment : user_id:int64 -> slug:string -> Realworld_validation.comment -> (Realworld.comment, App_error.t) result Lwt.t;
     comments : viewer_id:int64 option -> slug:string -> (Realworld.comment list, App_error.t) result Lwt.t;
     delete_comment : user_id:int64 -> slug:string -> id:int64 -> (unit, App_error.t) result Lwt.t;
     tags : unit -> (string list, App_error.t) result Lwt.t }
-
-let required field value =
-  if String.trim value = "" then Error (App_error.Validation (field, "can't be blank"))
-  else Ok value
-
-let option_satisfies predicate = function
-  | Some value -> predicate value
-  | None -> false
 
 let require resource = function
   | Some value -> Ok value
@@ -56,11 +45,9 @@ let create ~secret (repository : Realworld_repository.t) =
     let* found = repository.article ~viewer_id slug in
     Lwt.return (Result.bind found (require "article"))
   in
-  let register (registration : registration) =
-    match required "email" registration.email, required "username" registration.username,
-          required "password" registration.password with
-    | Error error, _, _ | _, Error error, _ | _, _, Error error -> Lwt.return (Error error)
-    | Ok email, Ok username, Ok password ->
+  let register (registration : Realworld_validation.registration) =
+    let email = registration.email and username = registration.username
+    and password = registration.password in
         let* email_user = repository.user_by_email email in
         bind_lwt email_user (function
           | Some _ -> Lwt.return (Error (App_error.Conflict "email"))
@@ -73,27 +60,16 @@ let create ~secret (repository : Realworld_repository.t) =
                     let* created = repository.create_user ~email ~username ~password_hash in
                     Lwt.return (Result.map (fun user -> user, token user) created)))
   in
-  let login credentials =
-    match required "email" credentials.email, required "password" credentials.password with
-    | Error error, _ | _, Error error -> Lwt.return (Error error)
-    | Ok email, Ok password ->
-        let* found = repository.user_by_email email in
-        bind_lwt found (function
-          | Some user when Security.verify_password ~password user.password_hash ->
-              Lwt.return (Ok (user, token user))
-          | _ -> Lwt.return (Error App_error.Invalid_credentials))
+  let login (credentials : Realworld_validation.credentials) =
+    let* found = repository.user_by_email credentials.email in
+    bind_lwt found (function
+      | Some user when Security.verify_password ~password:credentials.password user.password_hash ->
+          Lwt.return (Ok (user, token user))
+      | _ -> Lwt.return (Error App_error.Invalid_credentials))
   in
-  let update_user id ~email ~username ~password ~bio ~image =
-    if Option.is_none email && Option.is_none username && Option.is_none password
-       && Option.is_none bio && Option.is_none image then
-      Lwt.return (Error (App_error.Validation ("user", "must contain at least one field")))
-    else if option_satisfies (fun value -> String.trim value = "") email then
-      Lwt.return (Error (App_error.Validation ("email", "can't be blank")))
-    else if option_satisfies (fun value -> String.trim value = "") username then
-      Lwt.return (Error (App_error.Validation ("username", "can't be blank")))
-    else if option_satisfies (fun value -> String.length value < 8) password then
-      Lwt.return (Error (App_error.Validation ("password", "is too short (minimum is 8 characters)")))
-    else
+  let update_user id (command : Realworld_validation.user_update) =
+      let email = command.email and username = command.username
+      and password = command.password and bio = command.bio and image = command.image in
       let* email_owner =
         match email with
         | None -> Lwt.return (Ok None)
@@ -133,18 +109,13 @@ let create ~secret (repository : Realworld_repository.t) =
     let* unfollowed = repository.unfollow ~follower_id username in
     bind_lwt unfollowed (fun () -> profile ~viewer_id:(Some follower_id) username)
   in
-  let create_article ~author_id (new_article : Realworld.new_article) =
-    match required "title" new_article.title,
-          required "description" new_article.description,
-          required "body" new_article.body with
-    | Error error, _, _ | _, Error error, _ | _, _, Error error -> Lwt.return (Error error)
-    | Ok _, Ok _, Ok _ ->
+  let create_article ~author_id (Realworld_validation.New_article new_article) =
         let suffix = Mirage_crypto_rng_unix.getrandom 4 |> Hex.of_string |> Hex.show in
         let slug = Security.slugify new_article.title ^ "-" ^ suffix in
         let* created = repository.create_article ~author_id ~slug new_article in
         bind_lwt created (fun _ -> article ~viewer_id:(Some author_id) slug)
   in
-  let update_article ~user_id ~slug (update : Realworld.article_update) =
+  let update_article ~user_id ~slug (Realworld_validation.Article_update update) =
     let* existing = article ~viewer_id:(Some user_id) slug in
     bind_lwt existing (fun existing ->
       if existing.author.id <> user_id then Lwt.return (Error (App_error.Forbidden "article"))
@@ -179,10 +150,7 @@ let create ~secret (repository : Realworld_repository.t) =
       let* result = repository.unfavorite ~user_id ~slug in
       bind_lwt result (fun () -> article ~viewer_id:(Some user_id) slug))
   in
-  let create_comment ~user_id ~slug ~body =
-    match required "body" body with
-    | Error error -> Lwt.return (Error error)
-    | Ok body ->
+  let create_comment ~user_id ~slug (Realworld_validation.Comment body) =
         let* existing = article ~viewer_id:(Some user_id) slug in
         bind_lwt existing (fun _ ->
           let* created = repository.create_comment ~author_id:user_id ~slug ~body in

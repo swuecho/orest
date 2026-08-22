@@ -1,3 +1,7 @@
 (test
  (name security_test)
  (libraries todo_backend))
+
+(test
+ (name validation_test)
+ (libraries todo_backend))

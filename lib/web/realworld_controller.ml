@@ -7,17 +7,13 @@ let respond request ?(status = `OK) encode = function
 let user_id (user : Realworld.user) = user.id
 
 let pagination request =
-  let parse name default minimum =
-    match Dream.query request name with
-    | None -> Ok default
-    | Some value ->
-        (match Int32.of_string_opt value with
-        | Some parsed when Int32.compare parsed minimum >= 0 -> Ok parsed
-        | _ -> Error (App_error.Validation (name, "is invalid")))
-  in
-  match parse "limit" 20l 1l, parse "offset" 0l 0l with
-  | Ok limit, Ok offset -> Ok (limit, offset)
-  | Error error, _ | _, Error error -> Error error
+  Realworld_validation.pagination
+    ~limit:(Dream.query request "limit") ~offset:(Dream.query request "offset")
+  |> Result.map_error (fun errors -> App_error.Validation_errors errors)
+
+let validated request = function
+  | Ok value -> Ok value
+  | Error errors -> Error (Realworld_http.respond_error request (App_error.Validation_errors errors))
 
 let routes ~(service : Realworld_service.t) =
   let login request =
@@ -25,23 +21,26 @@ let routes ~(service : Realworld_service.t) =
     match decoded with
     | Error error -> Realworld_http.respond_error request error
     | Ok body ->
-        let credentials : Realworld_service.credentials =
-          { email = body.user.email; password = body.user.password }
-        in
-        let* result = service.login credentials in
-        respond request (fun (user, token) -> Realworld_dto.user_json user token) result
+        (match Realworld_validation.credentials ~email:body.user.email ~password:body.user.password
+               |> validated request with
+         | Error response -> response
+         | Ok credentials ->
+             let* result = service.login credentials in
+             respond request (fun (user, token) -> Realworld_dto.user_json user token) result)
   in
   let register request =
     let* decoded = Http.decode_body Realworld_dto.registration_request_of_yojson request in
     match decoded with
     | Error error -> Realworld_http.respond_error request error
     | Ok body ->
-        let registration : Realworld_service.registration =
-          { email = body.user.email; username = body.user.username; password = body.user.password }
-        in
-        let* result = service.register registration in
-        respond request ~status:`Created
-          (fun (user, token) -> Realworld_dto.user_json user token) result
+        (match Realworld_validation.registration ~email:body.user.email
+                 ~username:body.user.username ~password:body.user.password
+               |> validated request with
+         | Error response -> response
+         | Ok registration ->
+             let* result = service.register registration in
+             respond request ~status:`Created
+               (fun (user, token) -> Realworld_dto.user_json user token) result)
   in
   let current_user request =
     let* result = Realworld_http.required_user service request in
@@ -62,11 +61,13 @@ let routes ~(service : Realworld_service.t) =
               | Realworld_dto.Absent -> None
               | Realworld_dto.Present value -> Some value
             in
-            let* result =
-              service.update_user user.id ~email:update.email ~username:update.username
-                ~password:update.password ~bio:(nullable update.bio) ~image:(nullable update.image)
-            in
-            respond request (fun (user, token) -> Realworld_dto.user_json user token) result)
+            (match Realworld_validation.user_update ~email:update.email ~username:update.username
+                     ~password:update.password ~bio:(nullable update.bio) ~image:(nullable update.image)
+                   |> validated request with
+             | Error response -> response
+             | Ok command ->
+                 let* result = service.update_user user.id command in
+                 respond request (fun (user, token) -> Realworld_dto.user_json user token) result))
   in
   let get_profile request =
     let* viewer = Realworld_http.optional_user service request in
@@ -114,8 +115,14 @@ let routes ~(service : Realworld_service.t) =
         (match decoded with
         | Error error -> Realworld_http.respond_error request error
         | Ok body ->
-            let* result = service.create_article ~author_id:user.id (Realworld_dto.new_article_command body.article) in
-            respond request ~status:`Created Realworld_dto.article_response result)
+            let article = body.article in
+            (match Realworld_validation.new_article ~title:article.title
+                     ~description:article.description ~body:article.body ~tag_list:article.tagList
+                   |> validated request with
+             | Error response -> response
+             | Ok command ->
+                 let* result = service.create_article ~author_id:user.id command in
+                 respond request ~status:`Created Realworld_dto.article_response result))
   in
   let get_article request =
     let* viewer = Realworld_http.optional_user service request in
@@ -134,9 +141,19 @@ let routes ~(service : Realworld_service.t) =
         (match decoded with
         | Error error -> Realworld_http.respond_error request error
         | Ok body ->
-            let* result = service.update_article ~user_id:user.id ~slug:(Dream.param request "slug")
-                (Realworld_dto.article_update_command body.article) in
-            respond request Realworld_dto.article_response result)
+            let article = body.article in
+            let tag_list = match article.tagList with
+              | Realworld_dto.Tags_absent -> None
+              | Realworld_dto.Tags_present tags -> Some tags
+            in
+            (match Realworld_validation.article_update ~title:article.title
+                     ~description:article.description ~body:article.body ~tag_list
+                   |> validated request with
+             | Error response -> response
+             | Ok command ->
+                 let* result = service.update_article ~user_id:user.id
+                     ~slug:(Dream.param request "slug") command in
+                 respond request Realworld_dto.article_response result))
   in
   let delete_article request =
     let* authenticated = Realworld_http.required_user service request in
@@ -172,8 +189,12 @@ let routes ~(service : Realworld_service.t) =
         (match decoded with
         | Error error -> Realworld_http.respond_error request error
         | Ok body ->
-            let* result = service.create_comment ~user_id:user.id ~slug:(Dream.param request "slug") ~body:body.comment.body in
-            respond request ~status:`Created Realworld_dto.comment_response result)
+            (match Realworld_validation.comment_body body.comment.body |> validated request with
+             | Error response -> response
+             | Ok comment_body ->
+                 let* result = service.create_comment ~user_id:user.id
+                     ~slug:(Dream.param request "slug") comment_body in
+                 respond request ~status:`Created Realworld_dto.comment_response result))
   in
   let delete_comment request =
     let* authenticated = Realworld_http.required_user service request in
