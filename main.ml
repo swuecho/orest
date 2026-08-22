@@ -28,6 +28,11 @@ let json ?(status = `OK) value =
 let error ?(status = `Bad_Request) message =
   json ~status (`Assoc [ ("error", `String message) ])
 
+let database_error request db_error =
+  Dream.error (fun log ->
+      log ~request "Database operation failed: %s" (Caqti_error.show db_error));
+  error ~status:`Internal_Server_Error "internal server error"
+
 let with_database operation = Runtime.Database.use pool operation
 
 let todo_json ~id ~title ~completed ~order =
@@ -63,11 +68,11 @@ let decode_body decoder request =
     Yojson.Safe.from_string body |> decoder |> Lwt.return
   with Yojson.Json_error message -> Lwt.return (Error message)
 
-let get_all _request =
+let get_all request =
   let* result = with_database (fun db -> Queries.ListTodos.execute db ()) in
   match result with
   | Ok todos -> json (`List (List.map todo_row_json todos))
-  | Error db_error -> error ~status:`Internal_Server_Error (Caqti_error.show db_error)
+  | Error db_error -> database_error request db_error
 
 let get_one request =
   match int64_param request with
@@ -77,7 +82,7 @@ let get_one request =
       (match result with
       | Ok (todo :: _) -> json (todo_row_json todo)
       | Ok [] -> error ~status:`Not_Found "todo not found"
-      | Error db_error -> error ~status:`Internal_Server_Error (Caqti_error.show db_error))
+      | Error db_error -> database_error request db_error)
 
 let create request =
   let* body = decode_body create_body_of_yojson request in
@@ -90,7 +95,7 @@ let create request =
       let* result = with_database (fun db -> Queries.CreateTodo.execute db params) in
       (match result with
       | Ok todo -> json ~status:`Created (todo_row_json todo)
-      | Error db_error -> error ~status:`Internal_Server_Error (Caqti_error.show db_error))
+      | Error db_error -> database_error request db_error)
 
 let patch request =
   match int64_param request with
@@ -107,7 +112,7 @@ let patch request =
           (match result with
           | Ok (updated :: _) -> json (todo_row_json updated)
           | Ok [] -> error ~status:`Not_Found "todo not found"
-          | Error db_error -> error ~status:`Internal_Server_Error (Caqti_error.show db_error)))
+          | Error db_error -> database_error request db_error))
 
 let delete_one request =
   match int64_param request with
@@ -116,13 +121,13 @@ let delete_one request =
       let* result = with_database (fun db -> Queries.DeleteTodo.execute db { id }) in
       (match result with
       | Ok () -> Dream.empty `No_Content
-      | Error db_error -> error ~status:`Internal_Server_Error (Caqti_error.show db_error))
+      | Error db_error -> database_error request db_error)
 
-let delete_all _request =
+let delete_all request =
   let* result = with_database (fun db -> Queries.DeleteAllTodos.execute db ()) in
   match result with
   | Ok () -> Dream.empty `No_Content
-  | Error db_error -> error ~status:`Internal_Server_Error (Caqti_error.show db_error)
+  | Error db_error -> database_error request db_error
 
 let options _request = Dream.empty `No_Content
 
