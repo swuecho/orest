@@ -1,5 +1,9 @@
 # RealWorld endpoint pipeline
 
+For a focused explanation of why `request` is absent from `fun body ->` and
+then appears in a later continuation, see
+[Why `request` seems to disappear](ocaml-hidden-request-parameter.md).
+
 The RealWorld controller uses small endpoint combinators to handle decoding,
 validation, authentication, and response encoding. For example, the login
 handler is defined as:
