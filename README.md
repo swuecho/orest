@@ -13,6 +13,10 @@ profiles and follows, articles and feeds, comments, favorites, and tags.
 See [docs/realworld-hurl.md](docs/realworld-hurl.md) for instructions on running
 the official RealWorld Hurl specification tests locally.
 
+See [docs/realworld-endpoint-pipeline.md](docs/realworld-endpoint-pipeline.md)
+for an explanation of the controller combinators, partial application, and the
+request flow through handlers such as login.
+
 ## Project layout
 
 ```text
