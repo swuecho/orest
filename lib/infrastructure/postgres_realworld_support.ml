@@ -4,7 +4,7 @@ type pool =
   ((module Caqti_lwt.CONNECTION), Caqti_error.t) Caqti_lwt_unix.Pool.t
 
 let database_error error =
-  App_error.Repository_failure (Caqti_error.show error)
+  Repository_error.failure (Caqti_error.show error)
 
 let map_result result = Result.map_error database_error result
 

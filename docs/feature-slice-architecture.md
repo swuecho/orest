@@ -13,8 +13,10 @@ tags        tag queries
 ```
 
 Each slice owns a small controller, DTO module, validation module, and
-application service. Shared HTTP, domain, security, and persistence mechanisms
-remain reusable infrastructure.
+application service. Repository contracts live in `lib/ports`, separate from
+both their application consumers and infrastructure implementations. Shared
+HTTP, domain, security, and persistence mechanisms remain reusable
+infrastructure.
 
 ```text
 Feature controller
@@ -22,9 +24,37 @@ Feature controller
   -> feature DTO
   -> validated command
   -> feature service
-  -> narrow repository capability
+  -> narrow outbound port
   -> feature PostgreSQL adapter
 ```
+
+## Ports and adapters
+
+The outbound repository contracts are owned by `lib/ports`:
+
+```text
+lib/ports/realworld_repository.ml
+lib/ports/todo_repository.ml
+```
+
+Application services depend on these contracts but not on PostgreSQL.
+Infrastructure adapters also depend on the contracts in order to implement
+them. The executable connects each adapter to the service that requires its
+port.
+
+```text
+Application service -> repository port <- PostgreSQL adapter
+```
+
+Moving the contracts out of `lib/application` makes their boundary role
+explicit: they are not use-case implementations and they are not persistence
+implementations.
+
+Repository ports return `Repository_error.t`, not `App_error.t`. PostgreSQL
+adapters translate driver failures into this port-owned error, and application
+services translate it into `App_error.Repository_failure`. As a result, ports
+and adapters do not depend on HTTP, validation, authentication, or other
+application-facing error cases.
 
 ## Composition roots
 
@@ -177,7 +207,8 @@ transaction boundary remain private to the article adapter.
 
 Add a new slice in this order:
 
-1. Define its narrow repository capability in `Realworld_repository`.
+1. Define its narrow repository capability in
+   `lib/ports/realworld_repository.ml`.
 2. Implement the capability in a feature-specific PostgreSQL adapter.
 3. Create a feature service containing its use cases.
 4. Create a feature controller using the endpoint combinators.

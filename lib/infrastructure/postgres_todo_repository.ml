@@ -5,7 +5,7 @@ let todo_of_row (row : Queries.todo_row) : Todo.t =
 
 let map_database_error result =
   Result.map_error
-    (fun error -> App_error.Repository_failure (Caqti_error.show error))
+    (fun error -> Repository_error.failure (Caqti_error.show error))
     result
 
 let create pool : Todo_repository.t =
