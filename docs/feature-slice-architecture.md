@@ -23,7 +23,7 @@ Feature controller
   -> validated command
   -> feature service
   -> narrow repository capability
-  -> PostgreSQL adapter
+  -> feature PostgreSQL adapter
 ```
 
 ## Composition roots
@@ -130,12 +130,32 @@ string -> (Realworld.user, App_error.t) result Lwt.t
 Passing the function instead of the user-service record keeps non-user
 controllers unaware of registration, login, and account-update operations.
 
+## Infrastructure slices
+
+The PostgreSQL adapter follows the same feature boundaries:
+
+```text
+Postgres_realworld_user_repository
+Postgres_realworld_profile_repository
+Postgres_realworld_article_repository
+Postgres_realworld_comment_repository
+Postgres_realworld_tag_repository
+```
+
+Each adapter constructs exactly one repository capability record.
+`Postgres_realworld_repository` contains no queries; it only assembles the five
+capabilities for the application composition root.
+
+Connection-pool use, Caqti error translation, and transaction execution are
+centralized in `Postgres_realworld_support`. Article tag writes and their
+transaction boundary remain private to the article adapter.
+
 ## Adding a feature
 
 Add a new slice in this order:
 
 1. Define its narrow repository capability in `Realworld_repository`.
-2. Implement the capability in `Postgres_realworld_repository`.
+2. Implement the capability in a feature-specific PostgreSQL adapter.
 3. Create a feature service containing its use cases.
 4. Create a feature controller using the endpoint combinators.
 5. Add the service and route list to the two composition modules.
