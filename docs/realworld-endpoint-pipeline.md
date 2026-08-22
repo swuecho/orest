@@ -6,14 +6,14 @@ handler is defined as:
 
 ```ocaml
 let login =
-  Endpoint.decode Realworld_dto.login_request_of_yojson
+  Endpoint.decode Realworld_user_dto.login_request_of_yojson
   @@ fun body ->
   Endpoint.validate
-    (Realworld_validation.credentials
+    (Realworld_user_validation.credentials
        ~email:body.user.email ~password:body.user.password)
   @@ fun credentials request ->
   Endpoint.respond request
-    (fun (user, token) -> Realworld_dto.user_json user token)
+    (fun (user, token) -> Realworld_user_dto.response user token)
     (service.login credentials)
 ```
 
@@ -99,16 +99,16 @@ Without `@@` or hidden partial application, the handler is approximately:
 ```ocaml
 let login request =
   Endpoint.decode
-    Realworld_dto.login_request_of_yojson
+    Realworld_user_dto.login_request_of_yojson
     (fun body request ->
       Endpoint.validate
-        (Realworld_validation.credentials
+        (Realworld_user_validation.credentials
            ~email:body.user.email
            ~password:body.user.password)
         (fun credentials request ->
           Endpoint.respond request
             (fun (user, token) ->
-              Realworld_dto.user_json user token)
+              Realworld_user_dto.response user token)
             (service.login credentials))
         request)
     request

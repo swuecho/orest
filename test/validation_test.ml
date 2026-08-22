@@ -7,7 +7,7 @@ let messages = function
 
 let () =
   let registration_errors =
-    Realworld_validation.registration ~email:"not-an-email" ~username:"  "
+    Realworld_user_validation.registration ~email:"not-an-email" ~username:"  "
       ~password:"short"
     |> messages
   in
@@ -19,7 +19,7 @@ let () =
        registration_errors);
 
   let registration =
-    Realworld_validation.registration ~email:"  user@example.com "
+    Realworld_user_validation.registration ~email:"  user@example.com "
       ~username:" alice " ~password:"password123"
   in
   (match registration with
@@ -31,20 +31,20 @@ let () =
 
   assert
     (messages
-       (Realworld_validation.user_update ~email:None ~username:None
+       (Realworld_user_validation.update ~email:None ~username:None
           ~password:None ~bio:None ~image:None)
      = [ "user", "must contain at least one field" ]);
 
   (match
-     Realworld_validation.new_article ~title:"  A title "
+     Realworld_article_validation.create ~title:"  A title "
        ~description:" description " ~body:" body "
        ~tag_list:[ " ocaml "; "api"; "ocaml" ]
    with
    | Error _ -> assert false
-   | Ok (Realworld_validation.New_article article) ->
+   | Ok (Realworld_article_validation.Create article) ->
        assert (article.title = "A title");
        assert (article.tag_list = [ "api"; "ocaml" ]));
 
   assert
-    (messages (Realworld_validation.pagination ~limit:(Some "101") ~offset:(Some "-1"))
+    (messages (Realworld_article_validation.pagination ~limit:(Some "101") ~offset:(Some "-1"))
      = [ "limit", "is invalid"; "offset", "is invalid" ])

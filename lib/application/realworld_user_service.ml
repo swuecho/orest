@@ -3,10 +3,10 @@ open Lwt.Syntax
 module Support = Realworld_service_support
 
 type t =
-  { register : Realworld_validation.registration -> (Realworld.user * string, App_error.t) result Lwt.t;
-    login : Realworld_validation.credentials -> (Realworld.user * string, App_error.t) result Lwt.t;
+  { register : Realworld_user_validation.registration -> (Realworld.user * string, App_error.t) result Lwt.t;
+    login : Realworld_user_validation.credentials -> (Realworld.user * string, App_error.t) result Lwt.t;
     authenticate : string -> (Realworld.user, App_error.t) result Lwt.t;
-    update : int64 -> Realworld_validation.user_update -> (Realworld.user * string, App_error.t) result Lwt.t }
+    update : int64 -> Realworld_user_validation.update -> (Realworld.user * string, App_error.t) result Lwt.t }
 
 let create ~secret ~(users : Realworld_repository.users)
     ~(profiles : Realworld_repository.profiles) =
@@ -18,7 +18,7 @@ let create ~secret ~(users : Realworld_repository.users)
         let* found = users.by_id id in
         Lwt.return (Result.bind found (Support.require "user"))
   in
-  let register (registration : Realworld_validation.registration) =
+  let register (registration : Realworld_user_validation.registration) =
     let* email_owner = users.by_email registration.email in
     Support.bind_lwt email_owner (function
       | Some _ -> Lwt.return (Error (App_error.Conflict "email"))
@@ -34,14 +34,14 @@ let create ~secret ~(users : Realworld_repository.users)
                 in
                 Lwt.return (Result.map (fun user -> user, token user) created)))
   in
-  let login (credentials : Realworld_validation.credentials) =
+  let login (credentials : Realworld_user_validation.credentials) =
     let* found = users.by_email credentials.email in
     Support.bind_lwt found (function
       | Some user when Security.verify_password ~password:credentials.password user.password_hash ->
           Lwt.return (Ok (user, token user))
       | _ -> Lwt.return (Error App_error.Invalid_credentials))
   in
-  let update id (command : Realworld_validation.user_update) =
+  let update id (command : Realworld_user_validation.update) =
     let* email_owner =
       match command.email with
       | None -> Lwt.return (Ok None)

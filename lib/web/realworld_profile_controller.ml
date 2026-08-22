@@ -6,7 +6,7 @@ let routes ~authenticate (service : Realworld_profile_service.t) =
   let get =
     Endpoint.optional_user authenticate
     @@ fun viewer request ->
-    Endpoint.respond request Realworld_dto.profile_response
+    Endpoint.respond request Realworld_profile_dto.response
       (service.get ~viewer_id:(Option.map user_id viewer)
          (Dream.param request "username"))
   in
@@ -14,7 +14,7 @@ let routes ~authenticate (service : Realworld_profile_service.t) =
     Endpoint.required_user authenticate
     @@ fun user request ->
     let operation = if follow then service.follow else service.unfollow in
-    Endpoint.respond request Realworld_dto.profile_response
+    Endpoint.respond request Realworld_profile_dto.response
       (operation ~follower_id:user.id (Dream.param request "username"))
   in
   [ Dream.get "/api/profiles/:username" get;

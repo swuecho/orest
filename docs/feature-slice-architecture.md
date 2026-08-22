@@ -12,13 +12,14 @@ comments    comment creation, listing, and deletion
 tags        tag queries
 ```
 
-Each slice owns a small controller and application service. Shared HTTP,
-validation, domain, security, and persistence mechanisms remain reusable
-infrastructure.
+Each slice owns a small controller, DTO module, validation module, and
+application service. Shared HTTP, domain, security, and persistence mechanisms
+remain reusable infrastructure.
 
 ```text
 Feature controller
   -> endpoint pipeline
+  -> feature DTO
   -> validated command
   -> feature service
   -> narrow repository capability
@@ -72,6 +73,22 @@ profile, or tag persistence operations.
 Controllers follow the same rule. A comment controller receives the comment
 service plus the shared authentication function, rather than the aggregate
 RealWorld service.
+
+Feature DTO and validation modules follow the same boundary. For example, the
+comment controller imports `Realworld_comment_dto` and
+`Realworld_comment_validation`; it has no dependency on user or article request
+schemas.
+
+## Enforced module interfaces
+
+Feature services and validation modules have explicit `.mli` interfaces.
+Validated commands use private records or private variants, so callers can
+inspect a successfully validated command where necessary but cannot construct
+one without its validation function.
+
+Service records are also private. Controllers may call the operations exposed
+by a service, while only the approved service constructor can assemble those
+operations and their dependencies.
 
 ## Commands and queries
 

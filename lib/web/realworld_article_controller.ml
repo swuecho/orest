@@ -3,7 +3,7 @@ module Endpoint = Realworld_endpoint
 let user_id (user : Realworld.user) = user.id
 
 let pagination request =
-  Realworld_validation.pagination
+  Realworld_article_validation.pagination
     ~limit:(Dream.query request "limit") ~offset:(Dream.query request "offset")
 
 let routes ~authenticate (service : Realworld_article_service.t) =
@@ -20,7 +20,7 @@ let routes ~authenticate (service : Realworld_article_service.t) =
             offset }
         in
         Endpoint.respond request
-          (fun (articles, count) -> Realworld_dto.articles_response articles count)
+          (fun (articles, count) -> Realworld_article_dto.list_response articles count)
           (service.list ~viewer_id:(Option.map user_id viewer) filters))
       request
   in
@@ -30,47 +30,47 @@ let routes ~authenticate (service : Realworld_article_service.t) =
     Endpoint.validate (pagination request)
       (fun (limit, offset) request ->
         Endpoint.respond request
-          (fun (articles, count) -> Realworld_dto.articles_response articles count)
+          (fun (articles, count) -> Realworld_article_dto.list_response articles count)
           (service.feed ~viewer_id:user.id ~limit ~offset))
       request
   in
   let create =
     Endpoint.required_user authenticate
     @@ fun user ->
-    Endpoint.decode Realworld_dto.new_article_request_of_yojson
+    Endpoint.decode Realworld_article_dto.create_request_of_yojson
     @@ fun body ->
     let article = body.article in
     Endpoint.validate
-      (Realworld_validation.new_article ~title:article.title
+      (Realworld_article_validation.create ~title:article.title
          ~description:article.description ~body:article.body
          ~tag_list:article.tagList)
     @@ fun command request ->
-    Endpoint.respond request ~status:`Created Realworld_dto.article_response
+    Endpoint.respond request ~status:`Created Realworld_article_dto.response
       (service.create ~author_id:user.id command)
   in
   let get =
     Endpoint.optional_user authenticate
     @@ fun viewer request ->
-    Endpoint.respond request Realworld_dto.article_response
+    Endpoint.respond request Realworld_article_dto.response
       (service.get ~viewer_id:(Option.map user_id viewer)
          (Dream.param request "slug"))
   in
   let update =
     Endpoint.required_user authenticate
     @@ fun user ->
-    Endpoint.decode Realworld_dto.update_article_request_of_yojson
+    Endpoint.decode Realworld_article_dto.update_request_of_yojson
     @@ fun body ->
     let article = body.article in
     let tag_list =
       match article.tagList with
-      | Realworld_dto.Tags_absent -> None
-      | Realworld_dto.Tags_present tags -> Some tags
+      | Realworld_article_dto.Tags_absent -> None
+      | Realworld_article_dto.Tags_present tags -> Some tags
     in
     Endpoint.validate
-      (Realworld_validation.article_update ~title:article.title
+      (Realworld_article_validation.update ~title:article.title
          ~description:article.description ~body:article.body ~tag_list)
     @@ fun command request ->
-    Endpoint.respond request Realworld_dto.article_response
+    Endpoint.respond request Realworld_article_dto.response
       (service.update ~user_id:user.id ~slug:(Dream.param request "slug") command)
   in
   let delete =
@@ -83,7 +83,7 @@ let routes ~authenticate (service : Realworld_article_service.t) =
     Endpoint.required_user authenticate
     @@ fun user request ->
     let operation = if favorite then service.favorite else service.unfavorite in
-    Endpoint.respond request Realworld_dto.article_response
+    Endpoint.respond request Realworld_article_dto.response
       (operation ~user_id:user.id ~slug:(Dream.param request "slug"))
   in
   [ Dream.get "/api/articles/feed" feed;

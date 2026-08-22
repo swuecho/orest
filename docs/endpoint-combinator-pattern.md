@@ -70,13 +70,13 @@ no_content     (* return 204 for a successful unit result *)
 let create_comment =
   Endpoint.required_user service
   @@ fun user ->
-  Endpoint.decode Realworld_dto.new_comment_request_of_yojson
+  Endpoint.decode Realworld_comment_dto.create_request_of_yojson
   @@ fun body ->
   Endpoint.validate
-    (Realworld_validation.comment_body body.comment.body)
+    (Realworld_comment_validation.create body.comment.body)
   @@ fun comment request ->
   Endpoint.respond request ~status:`Created
-    Realworld_dto.comment_response
+    Realworld_comment_dto.response
     (service.create_comment ~user_id:user.id
        ~slug:(Dream.param request "slug") comment)
 ```
@@ -130,7 +130,7 @@ all be unnecessary:
 
 ```ocaml
 let tags request =
-  Endpoint.respond request Realworld_dto.tags_response (service.tags ())
+  Endpoint.respond request Realworld_tag_dto.response (service.list ())
 ```
 
 Do not add a combinator for behavior used by only one simple endpoint. Extract

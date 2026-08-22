@@ -6,18 +6,18 @@ let routes ~authenticate (service : Realworld_comment_service.t) =
   let list =
     Endpoint.optional_user authenticate
     @@ fun viewer request ->
-    Endpoint.respond request Realworld_dto.comments_response
+    Endpoint.respond request Realworld_comment_dto.list_response
       (service.list ~viewer_id:(Option.map user_id viewer)
          ~slug:(Dream.param request "slug"))
   in
   let create =
     Endpoint.required_user authenticate
     @@ fun user ->
-    Endpoint.decode Realworld_dto.new_comment_request_of_yojson
+    Endpoint.decode Realworld_comment_dto.create_request_of_yojson
     @@ fun body ->
-    Endpoint.validate (Realworld_validation.comment_body body.comment.body)
+    Endpoint.validate (Realworld_comment_validation.create body.comment.body)
     @@ fun comment request ->
-    Endpoint.respond request ~status:`Created Realworld_dto.comment_response
+    Endpoint.respond request ~status:`Created Realworld_comment_dto.response
       (service.create ~user_id:user.id ~slug:(Dream.param request "slug") comment)
   in
   let delete =

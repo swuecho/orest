@@ -1,0 +1,17 @@
+type login_user = private { email : string; password : string }
+type login_request = private { user : login_user }
+type new_user = private { username : string; email : string; password : string }
+type registration_request = private { user : new_user }
+type nullable_string = private Absent | Present of string option
+type update = private
+  { email : string option;
+    username : string option;
+    password : string option;
+    bio : nullable_string;
+    image : nullable_string }
+type update_request = private { user : update }
+
+val login_request_of_yojson : Yojson.Safe.t -> (login_request, string) result
+val registration_request_of_yojson : Yojson.Safe.t -> (registration_request, string) result
+val update_request_of_yojson : Yojson.Safe.t -> (update_request, string) result
+val response : Realworld.user -> string -> Yojson.Safe.t

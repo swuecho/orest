@@ -3,7 +3,7 @@ open Lwt.Syntax
 module Support = Realworld_service_support
 
 type t =
-  { create : user_id:int64 -> slug:string -> Realworld_validation.comment -> (Realworld.comment, App_error.t) result Lwt.t;
+  { create : user_id:int64 -> slug:string -> Realworld_comment_validation.create -> (Realworld.comment, App_error.t) result Lwt.t;
     list : viewer_id:int64 option -> slug:string -> (Realworld.comment list, App_error.t) result Lwt.t;
     delete : user_id:int64 -> slug:string -> id:int64 -> (unit, App_error.t) result Lwt.t }
 
@@ -13,7 +13,7 @@ let create_service ~(articles : Realworld_repository.articles)
     let* found = articles.get ~viewer_id slug in
     Lwt.return (Result.bind found (Support.require "article"))
   in
-  let create ~user_id ~slug (Realworld_validation.Comment body) =
+  let create ~user_id ~slug (Realworld_comment_validation.Create body) =
     let* existing = article ~viewer_id:(Some user_id) slug in
     Support.bind_lwt existing (fun _ ->
       let* created = comments.create ~author_id:user_id ~slug ~body in
