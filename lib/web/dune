@@ -1,0 +1,6 @@
+(library
+ (name todo_backend_web)
+ (wrapped false)
+ (preprocess (pps ppx_deriving_yojson))
+ (libraries todo_backend_domain todo_backend_application dream lwt.unix ptime
+   yojson))

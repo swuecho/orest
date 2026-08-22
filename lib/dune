@@ -1,8 +1,0 @@
-(include_subdirs unqualified)
-
-(library
- (name todo_backend)
- (wrapped false)
- (preprocess (pps ppx_deriving_yojson))
- (libraries base64 digestif dream hex mirage-crypto-rng.unix ptime
-   sqlc-ocaml-runtime-lwt caqti-lwt.unix caqti-driver-postgresql lwt.unix yojson))

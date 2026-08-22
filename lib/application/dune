@@ -1,0 +1,5 @@
+(library
+ (name todo_backend_application)
+ (wrapped false)
+ (libraries todo_backend_domain todo_backend_ports base64 digestif
+   mirage-crypto-rng.unix lwt.unix yojson))

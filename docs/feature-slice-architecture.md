@@ -56,6 +56,37 @@ services translate it into `App_error.Repository_failure`. As a result, ports
 and adapters do not depend on HTTP, validation, authentication, or other
 application-facing error cases.
 
+## Enforced build boundaries
+
+Each architectural layer is a separate unwrapped Dune library:
+
+```text
+todo_backend_domain
+todo_backend_ports
+todo_backend_application
+todo_backend_infrastructure
+todo_backend_web
+todo_backend_config
+```
+
+Their declared dependencies enforce this graph during compilation:
+
+```text
+domain
+  ↑
+ports
+  ↑                 ↑
+application     infrastructure
+  ↑                 ↑
+web          executable composition root
+```
+
+More precisely, application and infrastructure both depend on ports and
+domain; infrastructure does not depend on application, and web does not depend
+on infrastructure. The executable is the only target that links every layer
+to construct the running system. A dependency in the opposite direction now
+fails at build time instead of relying on convention or review.
+
 ## Composition roots
 
 `Realworld_service` no longer implements use cases. It constructs and groups
