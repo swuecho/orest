@@ -42,3 +42,9 @@ let int64_param name next request =
   | None ->
       Realworld_http.respond_error request
         (App_error.invalid name "is invalid")
+
+let param name parse next request =
+  match parse (Dream.param request name) with
+  | Ok value -> next value request
+  | Error message ->
+      Realworld_http.respond_error request (App_error.invalid name message)

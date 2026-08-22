@@ -50,14 +50,17 @@ let routes ~authenticate (service : Realworld_article_service.t) =
   in
   let get =
     Endpoint.optional_user authenticate
-    @@ fun viewer request ->
+    @@ fun viewer ->
+    Endpoint.param "slug" Slug.parse
+    @@ fun slug request ->
     Endpoint.respond request Realworld_article_dto.response
-      (service.get ~viewer_id:(Option.map user_id viewer)
-         (Dream.param request "slug"))
+      (service.get ~viewer_id:(Option.map user_id viewer) slug)
   in
   let update =
     Endpoint.required_user authenticate
     @@ fun user ->
+    Endpoint.param "slug" Slug.parse
+    @@ fun slug ->
     Endpoint.decode Realworld_article_dto.update_request_of_yojson
     @@ fun body ->
     let article = body.article in
@@ -71,20 +74,24 @@ let routes ~authenticate (service : Realworld_article_service.t) =
          ~description:article.description ~body:article.body ~tag_list)
     @@ fun command request ->
     Endpoint.respond request Realworld_article_dto.response
-      (service.update ~user_id:user.id ~slug:(Dream.param request "slug") command)
+      (service.update ~user_id:user.id ~slug command)
   in
   let delete =
     Endpoint.required_user authenticate
-    @@ fun user request ->
+    @@ fun user ->
+    Endpoint.param "slug" Slug.parse
+    @@ fun slug request ->
     Endpoint.no_content request
-      (service.delete ~user_id:user.id ~slug:(Dream.param request "slug"))
+      (service.delete ~user_id:user.id ~slug)
   in
   let change_favorite favorite =
     Endpoint.required_user authenticate
-    @@ fun user request ->
+    @@ fun user ->
+    Endpoint.param "slug" Slug.parse
+    @@ fun slug request ->
     let operation = if favorite then service.favorite else service.unfavorite in
     Endpoint.respond request Realworld_article_dto.response
-      (operation ~user_id:user.id ~slug:(Dream.param request "slug"))
+      (operation ~user_id:user.id ~slug)
   in
   [ Dream.get "/api/articles/feed" feed;
     Dream.get "/api/articles" list;

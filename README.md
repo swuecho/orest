@@ -24,6 +24,10 @@ new endpoints.
 See [docs/feature-slice-architecture.md](docs/feature-slice-architecture.md)
 for the RealWorld feature boundaries, dependency rules, and extension guide.
 
+See [docs/opaque-domain-types.md](docs/opaque-domain-types.md) for the opaque
+identifier and validated-value pattern used across HTTP, application, domain,
+and PostgreSQL boundaries.
+
 ## Project layout
 
 ```text

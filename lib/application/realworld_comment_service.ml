@@ -3,9 +3,9 @@ open Lwt.Syntax
 module Support = Realworld_service_support
 
 type t =
-  { create : user_id:int64 -> slug:string -> Realworld_comment_validation.create -> (Realworld.comment, App_error.t) result Lwt.t;
-    list : viewer_id:int64 option -> slug:string -> (Realworld.comment list, App_error.t) result Lwt.t;
-    delete : user_id:int64 -> slug:string -> id:int64 -> (unit, App_error.t) result Lwt.t }
+  { create : user_id:User_id.t -> slug:Slug.t -> Realworld_comment_validation.create -> (Realworld.comment, App_error.t) result Lwt.t;
+    list : viewer_id:User_id.t option -> slug:Slug.t -> (Realworld.comment list, App_error.t) result Lwt.t;
+    delete : user_id:User_id.t -> slug:Slug.t -> id:Comment_id.t -> (unit, App_error.t) result Lwt.t }
 
 let create_service ~(articles : Realworld_repository.articles)
     ~(comments : Realworld_repository.comments) =
@@ -31,9 +31,9 @@ let create_service ~(articles : Realworld_repository.articles)
       let* found = comments.get ~viewer_id:(Some user_id) id in
       Support.bind_lwt found (function
         | None -> Lwt.return (Error (App_error.Not_found "comment"))
-        | Some comment when comment.article_id <> existing_article.id ->
+        | Some comment when not (Article_id.equal comment.article_id existing_article.id) ->
             Lwt.return (Error (App_error.Not_found "comment"))
-        | Some comment when comment.author_id <> user_id ->
+        | Some comment when not (User_id.equal comment.author_id user_id) ->
             Lwt.return (Error (App_error.Forbidden "comment"))
         | Some _ -> comments.delete ~author_id:user_id ~id))
   in

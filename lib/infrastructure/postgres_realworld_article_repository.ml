@@ -1,8 +1,11 @@
 open Lwt.Syntax
 
+let stored parse value =
+  match parse value with Ok value -> value | Error message -> failwith message
+
 let article_of_row (row : Queries.get_article_row) : Realworld.article =
-  { id = row.id;
-    slug = row.slug;
+  { id = Article_id.of_int64 row.id;
+    slug = stored Slug.parse row.slug;
     title = row.title;
     description = row.description;
     body = row.body;
@@ -12,8 +15,8 @@ let article_of_row (row : Queries.get_article_row) : Realworld.article =
     favorited = row.favorited;
     favorites_count = row.favorites_count;
     author =
-      { id = row.author_id;
-        username = row.author_username;
+      { id = User_id.of_int64 row.author_id;
+        username = stored Username.parse row.author_username;
         bio = row.author_bio;
         image = row.author_image;
         following = row.following } }
@@ -32,24 +35,28 @@ let create pool : Realworld_repository.articles =
       (Postgres_realworld_support.transaction (fun db ->
          let* created =
            Queries.CreateArticle.execute db
-             { slug; title = article.title; description = article.description;
-               body = article.body; author_id }
+             { slug = Slug.to_string slug; title = article.title;
+               description = article.description; body = article.body;
+               author_id = User_id.to_int64 author_id }
          in
          match created with
          | Error _ as error -> Lwt.return error
          | Ok row ->
              let* tags = add_tags db ~article_id:row.id article.tag_list in
-             Lwt.return (Result.map (fun () -> row.id) tags)))
+             Lwt.return (Result.map (fun () -> Article_id.of_int64 row.id) tags)))
   in
   let get ~viewer_id slug =
     Postgres_realworld_support.use pool (fun db ->
-      Queries.GetArticle.execute db { viewer_id; slug })
+      Queries.GetArticle.execute db
+        { viewer_id = Option.map User_id.to_int64 viewer_id;
+          slug = Slug.to_string slug })
     |> Lwt.map
          (Result.map (function [] -> None | row :: _ -> Some (article_of_row row)))
   in
   let list ~viewer_id (filters : Realworld.article_filters) =
     let params : Queries.ListArticles.params =
-      { viewer_id; tag = filters.tag; author = filters.author;
+      { viewer_id = Option.map User_id.to_int64 viewer_id;
+        tag = filters.tag; author = filters.author;
         favorited_by = filters.favorited_by; article_offset = filters.offset;
         article_limit = filters.limit }
     in
@@ -73,12 +80,14 @@ let create pool : Realworld_repository.articles =
     Postgres_realworld_support.use pool (fun db ->
       let* rows =
         Queries.FeedArticles.execute db
-          { viewer_id; article_offset = offset; article_limit = limit }
+          { viewer_id = User_id.to_int64 viewer_id;
+            article_offset = offset; article_limit = limit }
       in
       match rows with
       | Error _ as error -> Lwt.return error
       | Ok rows ->
-          let* count = Queries.CountFeedArticles.execute db { viewer_id } in
+          let* count = Queries.CountFeedArticles.execute db
+              { viewer_id = User_id.to_int64 viewer_id } in
           Lwt.return
             (Result.map
                (fun (count : Queries.CountFeedArticles.row) ->
@@ -87,7 +96,9 @@ let create pool : Realworld_repository.articles =
   in
   let update ~author_id ~slug ~new_slug (update : Realworld.article_update) =
     let params : Queries.UpdateArticle.params =
-      { author_id; slug; new_slug; title = update.title;
+      { author_id = User_id.to_int64 author_id;
+        slug = Slug.to_string slug;
+        new_slug = Option.map Slug.to_string new_slug; title = update.title;
         description = update.description; body = update.body }
     in
     Postgres_realworld_support.use pool
@@ -108,18 +119,22 @@ let create pool : Realworld_repository.articles =
                     | Error _ as error -> Lwt.return error
                     | Ok () -> add_tags db ~article_id:row.id tags)
              in
-             Lwt.return (Result.map (fun () -> Some row.slug) tags)))
+             Lwt.return
+               (Result.map (fun () -> Some (stored Slug.parse row.slug)) tags)))
   in
   let delete ~author_id ~slug =
     Postgres_realworld_support.use pool (fun db ->
-      Queries.DeleteArticle.execute db { slug; author_id })
+      Queries.DeleteArticle.execute db
+        { slug = Slug.to_string slug; author_id = User_id.to_int64 author_id })
   in
   let favorite ~user_id ~slug =
     Postgres_realworld_support.use pool (fun db ->
-      Queries.FavoriteArticle.execute db { user_id; slug })
+      Queries.FavoriteArticle.execute db
+        { user_id = User_id.to_int64 user_id; slug = Slug.to_string slug })
   in
   let unfavorite ~user_id ~slug =
     Postgres_realworld_support.use pool (fun db ->
-      Queries.UnfavoriteArticle.execute db { user_id; slug })
+      Queries.UnfavoriteArticle.execute db
+        { user_id = User_id.to_int64 user_id; slug = Slug.to_string slug })
   in
   { create; get; list; feed; update; delete; favorite; unfavorite }

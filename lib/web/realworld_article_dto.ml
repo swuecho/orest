@@ -31,7 +31,7 @@ let timestamp value = `String (Ptime.to_rfc3339 ~frac_s:6 value)
 
 let json (article : Realworld.article) =
   `Assoc
-    [ ("slug", `String article.slug);
+    [ ("slug", `String (Slug.to_string article.slug));
       ("title", `String article.title);
       ("description", `String article.description);
       ("body", `String article.body);

@@ -1,6 +1,32 @@
 module Endpoint = Realworld_endpoint
 
 let routes (service : Realworld_user_service.t) =
+  (* The fully expanded equivalent of [login] below. Keeping the request
+     explicit at every stage shows how each pipeline helper either
+     short-circuits with an error response or calls the next stage. *)
+  let _login_expanded request =
+    let open Lwt.Syntax in
+    let* decoded =
+      Http.decode_body Realworld_user_dto.login_request_of_yojson request
+    in
+    match decoded with
+    | Error error -> Realworld_http.respond_error request error
+    | Ok body ->
+        let validated =
+          Realworld_user_validation.credentials
+            ~email:body.user.email ~password:body.user.password
+        in
+        (match validated with
+        | Error errors ->
+            Realworld_http.respond_error request
+              (App_error.Invalid_input errors)
+        | Ok credentials ->
+            let* result = service.login credentials in
+            match result with
+            | Error error -> Realworld_http.respond_error request error
+            | Ok (user, token) ->
+                Http.json (Realworld_user_dto.response user token))
+  in
   let login =
     Endpoint.decode Realworld_user_dto.login_request_of_yojson
     @@ fun body ->

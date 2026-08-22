@@ -102,6 +102,29 @@ The slices use a lightweight command/query separation:
 This is not a separate CQRS framework or database model. The distinction is
 used only to make application operations and their effects explicit.
 
+## Domain boundaries
+
+Database and HTTP primitives are converted into opaque domain values at the
+application boundary:
+
+```text
+User_id.t       Article_id.t       Comment_id.t
+Email.t         Username.t         Slug.t
+Password_hash.t
+```
+
+Identifiers from different aggregates cannot be interchanged accidentally.
+Email and username normalization happens before their private values are
+created, while PostgreSQL adapters explicitly convert trusted stored values.
+
+The domain entities are split into `Realworld_user`, `Realworld_profile`,
+`Realworld_article`, and `Realworld_comment`. The remaining `Realworld` module
+is only a compatibility namespace of type aliases and contains no domain logic.
+
+The public user entity does not include a password hash. Login persistence
+returns a separate `Realworld_user.login_record`, so password-bearing data is
+available only to authentication code.
+
 ## Cross-feature collaboration
 
 Feature slices may depend on another feature's narrow capability when required

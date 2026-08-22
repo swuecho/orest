@@ -1,9 +1,9 @@
-type registration = { email : string; username : string; password : string }
-type credentials = { email : string; password : string }
+type registration = { email : Email.t; username : Username.t; password : string }
+type credentials = { email : Email.t; password : string }
 
 type update =
-  { email : string option;
-    username : string option;
+  { email : Email.t option;
+    username : Username.t option;
     password : string option;
     bio : string option option;
     image : string option option }
@@ -11,18 +11,14 @@ type update =
 let nonempty value = value <> ""
 let minimum length value = String.length value >= length
 
-let email value =
-  Validation.string ~field:"email"
-    [ nonempty, "can't be blank";
-      (fun candidate ->
-        match String.index_opt candidate '@' with
-        | Some index -> index > 0 && index < String.length candidate - 1
-        | None -> false),
-      "is invalid" ]
-    value
+let domain field parse value =
+  match parse value with
+  | Ok value -> Ok value
+  | Error message -> Validation.invalid field message
 
-let username value =
-  Validation.string ~field:"username" [ nonempty, "can't be blank" ] value
+let email = domain "email" Email.parse
+
+let username = domain "username" Username.parse
 
 let password value =
   Validation.string ~trim:false ~field:"password"

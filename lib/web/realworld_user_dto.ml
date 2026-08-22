@@ -26,8 +26,8 @@ let response (user : Realworld.user) token =
   `Assoc
     [ ("user",
        `Assoc
-         [ ("email", `String user.email);
+         [ ("email", `String (Email.to_string user.email));
            ("token", `String token);
-           ("username", `String user.username);
+           ("username", `String (Username.to_string user.username));
            ("bio", Option.fold ~none:`Null ~some:(fun value -> `String value) user.bio);
            ("image", Option.fold ~none:`Null ~some:(fun value -> `String value) user.image) ]) ]

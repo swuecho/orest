@@ -1,8 +1,8 @@
-type registration = private { email : string; username : string; password : string }
-type credentials = private { email : string; password : string }
+type registration = private { email : Email.t; username : Username.t; password : string }
+type credentials = private { email : Email.t; password : string }
 type update = private
-  { email : string option;
-    username : string option;
+  { email : Email.t option;
+    username : Username.t option;
     password : string option;
     bio : string option option;
     image : string option option }

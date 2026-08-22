@@ -5,7 +5,7 @@ let timestamp value = `String (Ptime.to_rfc3339 ~frac_s:6 value)
 
 let json (comment : Realworld.comment) =
   `Assoc
-    [ ("id", `Intlit (Int64.to_string comment.id));
+    [ ("id", `Intlit (Comment_id.to_int64 comment.id |> Int64.to_string));
       ("createdAt", timestamp comment.created_at);
       ("updatedAt", timestamp comment.updated_at);
       ("body", `String comment.body);

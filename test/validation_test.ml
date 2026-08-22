@@ -25,8 +25,8 @@ let () =
   (match registration with
    | Error _ -> assert false
    | Ok command ->
-       assert (command.email = "user@example.com");
-       assert (command.username = "alice");
+       assert (Email.to_string command.email = "user@example.com");
+       assert (Username.to_string command.username = "alice");
        assert (command.password = "password123"));
 
   assert
@@ -48,3 +48,8 @@ let () =
   assert
     (messages (Realworld_article_validation.pagination ~limit:(Some "101") ~offset:(Some "-1"))
      = [ "limit", "is invalid"; "offset", "is invalid" ])
+
+let () =
+  assert (Email.parse "invalid" = Error "is invalid");
+  assert (Username.parse "   " = Error "can't be blank");
+  assert (Slug.to_string (Slug.of_title "Hello, Typed World!") = "hello-typed-world")
