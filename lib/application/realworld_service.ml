@@ -124,13 +124,7 @@ let create ~secret (repository : Realworld_repository.t) =
         let* updated = repository.update_article ~author_id:user_id ~slug ~new_slug update in
         bind_lwt updated (function
           | None -> Lwt.return (Error (App_error.Not_found "article"))
-          | Some current_slug ->
-              let* tags =
-                match update.tag_list with
-                | None -> Lwt.return (Ok ())
-                | Some tags -> repository.replace_tags ~article_id:existing.id tags
-              in
-              bind_lwt tags (fun () -> article ~viewer_id:(Some user_id) current_slug)))
+          | Some current_slug -> article ~viewer_id:(Some user_id) current_slug))
   in
   let delete_article ~user_id ~slug =
     let* existing = article ~viewer_id:(Some user_id) slug in

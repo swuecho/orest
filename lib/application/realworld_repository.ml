@@ -13,7 +13,6 @@ type t =
     list_articles : viewer_id:int64 option -> Realworld.article_filters -> (Realworld.article list * int64, App_error.t) result Lwt.t;
     feed : viewer_id:int64 -> limit:int32 -> offset:int32 -> (Realworld.article list * int64, App_error.t) result Lwt.t;
     update_article : author_id:int64 -> slug:string -> new_slug:string option -> Realworld.article_update -> (string option, App_error.t) result Lwt.t;
-    replace_tags : article_id:int64 -> string list -> (unit, App_error.t) result Lwt.t;
     delete_article : author_id:int64 -> slug:string -> (unit, App_error.t) result Lwt.t;
     favorite : user_id:int64 -> slug:string -> (unit, App_error.t) result Lwt.t;
     unfavorite : user_id:int64 -> slug:string -> (unit, App_error.t) result Lwt.t;

@@ -49,6 +49,18 @@ let comment_of_row (row : Queries.get_comment_row) : Realworld.comment =
 
 let create pool : Realworld_repository.t =
   let use operation = Runtime.Database.use pool operation in
+  let transaction operation database =
+    let module Database = (val database : Caqti_lwt.CONNECTION) in
+    Database.with_transaction (fun () -> operation database)
+  in
+  let rec add_tags database ~article_id = function
+    | [] -> Lwt.return (Ok ())
+    | tag :: rest ->
+        let* added = Queries.AddArticleTag.execute database { article_id; tag } in
+        (match added with
+         | Error _ as error -> Lwt.return error
+         | Ok () -> add_tags database ~article_id rest)
+  in
   let create_user ~email ~username ~password_hash =
     use (fun db -> Queries.CreateAppUser.execute db { email; username; password_hash })
     |> Lwt.map map_result |> Lwt.map (Result.map user_of_row)
@@ -100,7 +112,7 @@ let create pool : Realworld_repository.t =
     use (fun db -> Queries.UnfollowUser.execute db { follower_id; username }) |> Lwt.map map_result
   in
   let create_article ~author_id ~slug (article : Realworld.new_article) =
-    use (fun db ->
+    use (transaction (fun db ->
         let* created =
           Queries.CreateArticle.execute db
             { slug; title = article.title; description = article.description; body = article.body; author_id }
@@ -108,13 +120,8 @@ let create pool : Realworld_repository.t =
         match created with
         | Error _ as error -> Lwt.return error
         | Ok row ->
-            let rec add_tags = function
-              | [] -> Lwt.return (Ok row.id)
-              | tag :: rest ->
-                  let* added = Queries.AddArticleTag.execute db { article_id = row.id; tag } in
-                  (match added with Error _ as error -> Lwt.return error | Ok () -> add_tags rest)
-            in
-            add_tags article.tag_list)
+            let* tags = add_tags db ~article_id:row.id article.tag_list in
+            Lwt.return (Result.map (fun () -> row.id) tags)))
     |> Lwt.map map_result
   in
   let article ~viewer_id slug =
@@ -166,26 +173,24 @@ let create pool : Realworld_repository.t =
       { author_id; slug; new_slug; title = update.title;
         description = update.description; body = update.body }
     in
-    use (fun db -> Queries.UpdateArticle.execute db params)
-    |> Lwt.map map_result
-    |> Lwt.map
-         (Result.map (function
-           | [] -> None
-           | (row : Queries.UpdateArticle.row) :: _ -> Some row.slug))
-  in
-  let replace_tags ~article_id tags =
-    use (fun db ->
-        let* deleted = Queries.DeleteArticleTags.execute db { article_id } in
-        match deleted with
+    use (transaction (fun db ->
+        let* updated = Queries.UpdateArticle.execute db params in
+        match updated with
         | Error _ as error -> Lwt.return error
-        | Ok () ->
-            let rec add = function
-              | [] -> Lwt.return (Ok ())
-              | tag :: rest ->
-                  let* result = Queries.AddArticleTag.execute db { article_id; tag } in
-                  (match result with Error _ as error -> Lwt.return error | Ok () -> add rest)
+        | Ok [] -> Lwt.return (Ok None)
+        | Ok ((row : Queries.UpdateArticle.row) :: _) ->
+            let* tags =
+              match update.tag_list with
+              | None -> Lwt.return (Ok ())
+              | Some tags ->
+                  let* deleted =
+                    Queries.DeleteArticleTags.execute db { article_id = row.id }
+                  in
+                  (match deleted with
+                   | Error _ as error -> Lwt.return error
+                   | Ok () -> add_tags db ~article_id:row.id tags)
             in
-            add tags)
+            Lwt.return (Result.map (fun () -> Some row.slug) tags)))
     |> Lwt.map map_result
   in
   let delete_article ~author_id ~slug =
@@ -221,6 +226,6 @@ let create pool : Realworld_repository.t =
          (Result.map (List.map (fun (row : Queries.ListTags.row) -> row.tag)))
   in
   { create_user; user_by_email; user_by_id; update_user; profile; follow; unfollow;
-    create_article; article; list_articles; feed; update_article; replace_tags;
+    create_article; article; list_articles; feed; update_article;
     delete_article; favorite; unfavorite; create_comment; comment; comments;
     delete_comment; tags }
