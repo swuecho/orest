@@ -40,60 +40,28 @@ let todo_json ~id ~title ~completed ~order =
 let todo_row_json (row : Queries.todo_row) =
   todo_json ~id:row.id ~title:row.title ~completed:row.completed ~order:row.order
 
+type create_body =
+  { title : string;
+    completed : bool [@default false];
+    order : int32 [@default 0l] }
+[@@deriving of_yojson]
+
+type patch_body =
+  { title : string option [@default None];
+    completed : bool option [@default None];
+    order : int32 option [@default None] }
+[@@deriving of_yojson]
+
 let int64_param request =
   match Int64.of_string_opt (Dream.param request "id") with
   | Some id -> Ok id
   | None -> Error "invalid todo id"
 
-let object_body request =
+let decode_body decoder request =
   let* body = Dream.body request in
   try
-    match Yojson.Safe.from_string body with
-    | `Assoc fields -> Lwt.return (Ok fields)
-    | _ -> Lwt.return (Error "request body must be a JSON object")
+    Yojson.Safe.from_string body |> decoder |> Lwt.return
   with Yojson.Json_error message -> Lwt.return (Error message)
-
-let field name fields = List.assoc_opt name fields
-
-let title_field fields =
-  match field "title" fields with
-  | Some (`String value) -> Ok value
-  | Some _ -> Error "title must be a string"
-  | None -> Error "title is required"
-
-let bool_field ~default name fields =
-  match field name fields with
-  | Some (`Bool value) -> Ok value
-  | Some _ -> Error (name ^ " must be a boolean")
-  | None -> Ok default
-
-let order_field ~default fields =
-  match field "order" fields with
-  | Some (`Int value) -> Ok (Int32.of_int value)
-  | Some (`Intlit value) ->
-      (match Int32.of_string_opt value with Some value -> Ok value | None -> Error "order must be an integer")
-  | Some _ -> Error "order must be an integer"
-  | None -> Ok default
-
-let optional_title_field fields =
-  match field "title" fields with
-  | Some (`String value) -> Ok (Some value)
-  | Some _ -> Error "title must be a string"
-  | None -> Ok None
-
-let optional_bool_field name fields =
-  match field name fields with
-  | Some (`Bool value) -> Ok (Some value)
-  | Some _ -> Error (name ^ " must be a boolean")
-  | None -> Ok None
-
-let optional_order_field fields =
-  match field "order" fields with
-  | Some (`Int value) -> Ok (Some (Int32.of_int value))
-  | Some (`Intlit value) ->
-      (match Int32.of_string_opt value with Some value -> Ok (Some value) | None -> Error "order must be an integer")
-  | Some _ -> Error "order must be an integer"
-  | None -> Ok None
 
 let get_all _request =
   let* result = with_database (fun db -> Queries.ListTodos.execute db ()) in
@@ -112,36 +80,34 @@ let get_one request =
       | Error db_error -> error ~status:`Internal_Server_Error (Caqti_error.show db_error))
 
 let create request =
-  let* parsed = object_body request in
-  match parsed with
+  let* body = decode_body create_body_of_yojson request in
+  match body with
   | Error message -> error message
-  | Ok fields ->
-      (match (title_field fields, bool_field ~default:false "completed" fields, order_field ~default:0l fields) with
-      | Ok title, Ok completed, Ok order ->
-          let params : Queries.CreateTodo.params = { title; completed; todo_order = order } in
-          let* result = with_database (fun db -> Queries.CreateTodo.execute db params) in
-          (match result with
-          | Ok todo -> json ~status:`Created (todo_row_json todo)
-          | Error db_error -> error ~status:`Internal_Server_Error (Caqti_error.show db_error))
-      | Error message, _, _ | _, Error message, _ | _, _, Error message -> error message)
+  | Ok body ->
+      let params : Queries.CreateTodo.params =
+        { title = body.title; completed = body.completed; todo_order = body.order }
+      in
+      let* result = with_database (fun db -> Queries.CreateTodo.execute db params) in
+      (match result with
+      | Ok todo -> json ~status:`Created (todo_row_json todo)
+      | Error db_error -> error ~status:`Internal_Server_Error (Caqti_error.show db_error))
 
 let patch request =
   match int64_param request with
   | Error message -> error message
   | Ok id ->
-      let* parsed = object_body request in
-      (match parsed with
+      let* body = decode_body patch_body_of_yojson request in
+      (match body with
       | Error message -> error message
-      | Ok fields ->
-          (match (optional_title_field fields, optional_bool_field "completed" fields, optional_order_field fields) with
-          | Ok title, Ok completed, Ok todo_order ->
-              let params : Queries.PatchTodo.params = { id; title; completed; todo_order } in
-              let* result = with_database (fun db -> Queries.PatchTodo.execute db params) in
-              (match result with
-              | Ok (updated :: _) -> json (todo_row_json updated)
-              | Ok [] -> error ~status:`Not_Found "todo not found"
-              | Error db_error -> error ~status:`Internal_Server_Error (Caqti_error.show db_error))
-          | Error message, _, _ | _, Error message, _ | _, _, Error message -> error message))
+      | Ok body ->
+          let params : Queries.PatchTodo.params =
+            { id; title = body.title; completed = body.completed; todo_order = body.order }
+          in
+          let* result = with_database (fun db -> Queries.PatchTodo.execute db params) in
+          (match result with
+          | Ok (updated :: _) -> json (todo_row_json updated)
+          | Ok [] -> error ~status:`Not_Found "todo not found"
+          | Error db_error -> error ~status:`Internal_Server_Error (Caqti_error.show db_error)))
 
 let delete_one request =
   match int64_param request with

@@ -1,3 +1,4 @@
 (executable
  (name main)
+ (preprocess (pps ppx_deriving_yojson))
  (libraries dream sqlc-ocaml-runtime-lwt caqti-lwt.unix caqti-driver-postgresql lwt.unix yojson))
