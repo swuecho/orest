@@ -25,25 +25,19 @@ let routes (service : Realworld_user_service.t) =
             | Ok (user, token) ->
                 Http.json (Realworld_user_dto.response user token))
   in
-  (* A monadic version: this local [let*] unwraps successful asynchronous
-     results and stops at the first error. *)
+  (* A monadic version: [let*] unwraps successful asynchronous results and
+     stops at the first error. *)
   let _login_with_let_star request =
-    let ( let* ) operation next =
-      Lwt.bind operation (function
-        | Ok value -> next value
-        | Error error -> Lwt.return (Error error))
-    in
+    let open Endpoint.Operation.Syntax in
     let operation =
       let* body =
         Http.decode_body Realworld_user_dto.login_request_of_yojson request
       in
-      let validation =
+      let* credentials =
         Realworld_user_validation.credentials
           ~email:body.user.email ~password:body.user.password
-        |> Result.map_error (fun errors -> App_error.Invalid_input errors)
-        |> Lwt.return
+        |> Endpoint.Operation.of_validation
       in
-      let* credentials = validation in
       service.login credentials
     in
     Endpoint.respond request

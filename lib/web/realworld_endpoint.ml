@@ -1,5 +1,26 @@
 open Lwt.Syntax
 
+module Operation = struct
+  type 'a t = ('a, App_error.t) result Lwt.t
+
+  let return value = Lwt.return (Ok value)
+  let of_result result = Lwt.return result
+
+  let bind operation next =
+    Lwt.bind operation (function
+      | Ok value -> next value
+      | Error error -> Lwt.return (Error error))
+
+  let of_validation validation =
+    validation
+    |> Result.map_error (fun errors -> App_error.Invalid_input errors)
+    |> of_result
+
+  module Syntax = struct
+    let ( let* ) = bind
+  end
+end
+
 let respond request ?(status = `OK) encode operation =
   let* result = operation in
   match result with

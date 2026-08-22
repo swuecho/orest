@@ -5,3 +5,7 @@
 (test
  (name validation_test)
  (libraries todo_backend))
+
+(test
+ (name endpoint_operation_test)
+ (libraries todo_backend))
