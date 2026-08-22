@@ -17,6 +17,10 @@ See [docs/realworld-endpoint-pipeline.md](docs/realworld-endpoint-pipeline.md)
 for an explanation of the controller combinators, partial application, and the
 request flow through handlers such as login.
 
+See [docs/endpoint-combinator-pattern.md](docs/endpoint-combinator-pattern.md)
+for a concise architectural summary and guidance for applying the pattern to
+new endpoints.
+
 ## Project layout
 
 ```text
