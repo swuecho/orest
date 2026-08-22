@@ -1,0 +1,3 @@
+(test
+ (name security_test)
+ (libraries todo_backend))

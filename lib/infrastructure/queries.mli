@@ -7,11 +7,103 @@ type todos = {
   todo_order : int32;
 }
 
+type app_users = {
+  id : int64;
+  email : string;
+  username : string;
+  password_hash : string;
+  bio : string option;
+  image : string option;
+}
+
+type follows = {
+  follower_id : int64;
+  followed_id : int64;
+}
+
+type articles = {
+  id : int64;
+  slug : string;
+  title : string;
+  description : string;
+  body : string;
+  author_id : int64;
+  created_at : Ptime.t;
+  updated_at : Ptime.t;
+}
+
+type article_tags = {
+  article_id : int64;
+  tag : string;
+}
+
+type favorites = {
+  user_id : int64;
+  article_id : int64;
+}
+
+type comments = {
+  id : int64;
+  article_id : int64;
+  author_id : int64;
+  body : string;
+  created_at : Ptime.t;
+  updated_at : Ptime.t;
+}
+
 type todo_row = {
   id : int64;
   title : string;
   completed : bool;
   order : int32;
+}
+
+type app_user_row = {
+  id : int64;
+  email : string;
+  username : string;
+  password_hash : string;
+  bio : string option;
+  image : string option;
+}
+
+type article_row = {
+  id : int64;
+}
+
+type get_article_row = {
+  id : int64;
+  slug : string;
+  title : string;
+  description : string;
+  body : string;
+  created_at : Ptime.t;
+  updated_at : Ptime.t;
+  author_id : int64;
+  author_username : string;
+  author_bio : string option;
+  author_image : string option;
+  following : bool;
+  favorited : bool;
+  favorites_count : int64;
+  tag_list : string list;
+}
+
+type count_articles_row = {
+  count : int64;
+}
+
+type get_comment_row = {
+  id : int64;
+  article_id : int64;
+  author_id : int64;
+  body : string;
+  created_at : Ptime.t;
+  updated_at : Ptime.t;
+  author_username : string;
+  author_bio : string option;
+  author_image : string option;
+  following : bool;
 }
 
 (** Query [CreateTodo] (returns exactly one row). *)
@@ -119,5 +211,475 @@ module DeleteAllTodos : sig
     (module Caqti_lwt.CONNECTION) ->
     params ->
     (unit, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+end
+
+(** Query [CreateAppUser] (returns exactly one row). *)
+module CreateAppUser : sig
+  type params = {
+    email : string;
+    username : string;
+    password_hash : string;
+  }
+  type row = app_user_row
+
+  (** Execute [CreateAppUser]. *)
+  val execute :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    (row, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+end
+
+(** Query [FindAppUserByEmail] (returns zero or more rows). *)
+module FindAppUserByEmail : sig
+  type params = {
+    email : string;
+  }
+  type row = app_user_row
+
+  (** Execute [FindAppUserByEmail]. *)
+  val execute :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    (row list, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+
+  (** Fold rows without materializing the complete result list. *)
+  val fold :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    init:'a ->
+    f:(row -> 'a -> 'a) ->
+    ('a, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+end
+
+(** Query [FindAppUserById] (returns zero or more rows). *)
+module FindAppUserById : sig
+  type params = {
+    id : int64;
+  }
+  type row = app_user_row
+
+  (** Execute [FindAppUserById]. *)
+  val execute :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    (row list, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+
+  (** Fold rows without materializing the complete result list. *)
+  val fold :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    init:'a ->
+    f:(row -> 'a -> 'a) ->
+    ('a, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+end
+
+(** Query [UpdateAppUser] (returns zero or more rows). *)
+module UpdateAppUser : sig
+  type params = {
+    email : string option;
+    username : string option;
+    password_hash : string option;
+    bio : string option;
+    image : string option;
+    id : int64;
+  }
+  type row = {
+    user_id : int64;
+    user_email : string;
+    user_username : string;
+    user_password_hash : string;
+    user_bio : string option;
+    user_image : string option;
+  }
+
+  (** Execute [UpdateAppUser]. *)
+  val execute :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    (row list, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+
+  (** Fold rows without materializing the complete result list. *)
+  val fold :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    init:'a ->
+    f:(row -> 'a -> 'a) ->
+    ('a, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+end
+
+(** Query [GetProfile] (returns zero or more rows). *)
+module GetProfile : sig
+  type params = {
+    viewer_id : int64 option;
+    username : string;
+  }
+  type row = {
+    id : int64;
+    username : string;
+    bio : string option;
+    image : string option;
+    following : bool;
+  }
+
+  (** Execute [GetProfile]. *)
+  val execute :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    (row list, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+
+  (** Fold rows without materializing the complete result list. *)
+  val fold :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    init:'a ->
+    f:(row -> 'a -> 'a) ->
+    ('a, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+end
+
+(** Query [FollowUser] (executes without returning rows). *)
+module FollowUser : sig
+  type params = {
+    follower_id : int64;
+    username : string;
+  }
+
+  (** Execute [FollowUser]. *)
+  val execute :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    (unit, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+end
+
+(** Query [UnfollowUser] (executes without returning rows). *)
+module UnfollowUser : sig
+  type params = {
+    follower_id : int64;
+    username : string;
+  }
+
+  (** Execute [UnfollowUser]. *)
+  val execute :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    (unit, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+end
+
+(** Query [CreateArticle] (returns exactly one row). *)
+module CreateArticle : sig
+  type params = {
+    slug : string;
+    title : string;
+    description : string;
+    body : string;
+    author_id : int64;
+  }
+  type row = article_row
+
+  (** Execute [CreateArticle]. *)
+  val execute :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    (row, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+end
+
+(** Query [AddArticleTag] (executes without returning rows). *)
+module AddArticleTag : sig
+  type params = {
+    article_id : int64;
+    tag : string;
+  }
+
+  (** Execute [AddArticleTag]. *)
+  val execute :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    (unit, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+end
+
+(** Query [DeleteArticleTags] (executes without returning rows). *)
+module DeleteArticleTags : sig
+  type params = {
+    article_id : int64;
+  }
+
+  (** Execute [DeleteArticleTags]. *)
+  val execute :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    (unit, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+end
+
+(** Query [GetArticle] (returns zero or more rows). *)
+module GetArticle : sig
+  type params = {
+    viewer_id : int64 option;
+    slug : string;
+  }
+  type row = get_article_row
+
+  (** Execute [GetArticle]. *)
+  val execute :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    (row list, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+
+  (** Fold rows without materializing the complete result list. *)
+  val fold :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    init:'a ->
+    f:(row -> 'a -> 'a) ->
+    ('a, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+end
+
+(** Query [ListArticles] (returns zero or more rows). *)
+module ListArticles : sig
+  type params = {
+    viewer_id : int64 option;
+    tag : string option;
+    author : string option;
+    favorited_by : string option;
+    article_offset : int32;
+    article_limit : int32;
+  }
+  type row = get_article_row
+
+  (** Execute [ListArticles]. *)
+  val execute :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    (row list, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+
+  (** Fold rows without materializing the complete result list. *)
+  val fold :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    init:'a ->
+    f:(row -> 'a -> 'a) ->
+    ('a, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+end
+
+(** Query [CountArticles] (returns exactly one row). *)
+module CountArticles : sig
+  type params = {
+    tag : string option;
+    author : string option;
+    favorited_by : string option;
+  }
+  type row = count_articles_row
+
+  (** Execute [CountArticles]. *)
+  val execute :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    (row, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+end
+
+(** Query [FeedArticles] (returns zero or more rows). *)
+module FeedArticles : sig
+  type params = {
+    viewer_id : int64;
+    article_offset : int32;
+    article_limit : int32;
+  }
+  type row = get_article_row
+
+  (** Execute [FeedArticles]. *)
+  val execute :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    (row list, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+
+  (** Fold rows without materializing the complete result list. *)
+  val fold :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    init:'a ->
+    f:(row -> 'a -> 'a) ->
+    ('a, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+end
+
+(** Query [CountFeedArticles] (returns exactly one row). *)
+module CountFeedArticles : sig
+  type params = {
+    viewer_id : int64;
+  }
+  type row = count_articles_row
+
+  (** Execute [CountFeedArticles]. *)
+  val execute :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    (row, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+end
+
+(** Query [UpdateArticle] (returns zero or more rows). *)
+module UpdateArticle : sig
+  type params = {
+    new_slug : string option;
+    title : string option;
+    description : string option;
+    body : string option;
+    slug : string;
+    author_id : int64;
+  }
+  type row = {
+    id : int64;
+    slug : string;
+  }
+
+  (** Execute [UpdateArticle]. *)
+  val execute :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    (row list, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+
+  (** Fold rows without materializing the complete result list. *)
+  val fold :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    init:'a ->
+    f:(row -> 'a -> 'a) ->
+    ('a, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+end
+
+(** Query [DeleteArticle] (executes without returning rows). *)
+module DeleteArticle : sig
+  type params = {
+    slug : string;
+    author_id : int64;
+  }
+
+  (** Execute [DeleteArticle]. *)
+  val execute :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    (unit, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+end
+
+(** Query [FavoriteArticle] (executes without returning rows). *)
+module FavoriteArticle : sig
+  type params = {
+    user_id : int64;
+    slug : string;
+  }
+
+  (** Execute [FavoriteArticle]. *)
+  val execute :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    (unit, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+end
+
+(** Query [UnfavoriteArticle] (executes without returning rows). *)
+module UnfavoriteArticle : sig
+  type params = {
+    user_id : int64;
+    slug : string;
+  }
+
+  (** Execute [UnfavoriteArticle]. *)
+  val execute :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    (unit, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+end
+
+(** Query [CreateComment] (returns exactly one row). *)
+module CreateComment : sig
+  type params = {
+    author_id : int64;
+    body : string;
+    slug : string;
+  }
+  type row = article_row
+
+  (** Execute [CreateComment]. *)
+  val execute :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    (row, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+end
+
+(** Query [GetComment] (returns zero or more rows). *)
+module GetComment : sig
+  type params = {
+    viewer_id : int64 option;
+    id : int64;
+  }
+  type row = get_comment_row
+
+  (** Execute [GetComment]. *)
+  val execute :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    (row list, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+
+  (** Fold rows without materializing the complete result list. *)
+  val fold :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    init:'a ->
+    f:(row -> 'a -> 'a) ->
+    ('a, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+end
+
+(** Query [ListComments] (returns zero or more rows). *)
+module ListComments : sig
+  type params = {
+    viewer_id : int64 option;
+    slug : string;
+  }
+  type row = get_comment_row
+
+  (** Execute [ListComments]. *)
+  val execute :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    (row list, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+
+  (** Fold rows without materializing the complete result list. *)
+  val fold :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    init:'a ->
+    f:(row -> 'a -> 'a) ->
+    ('a, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+end
+
+(** Query [DeleteComment] (executes without returning rows). *)
+module DeleteComment : sig
+  type params = {
+    id : int64;
+    author_id : int64;
+  }
+
+  (** Execute [DeleteComment]. *)
+  val execute :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    (unit, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+end
+
+(** Query [ListTags] (returns zero or more rows). *)
+module ListTags : sig
+  type params = unit
+  type row = {
+    tag : string;
+  }
+
+  (** Execute [ListTags]. *)
+  val execute :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    (row list, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+
+  (** Fold rows without materializing the complete result list. *)
+  val fold :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    init:'a ->
+    f:(row -> 'a -> 'a) ->
+    ('a, [> Caqti_error.call_or_retrieve ]) result Lwt.t
 end
 

@@ -1,0 +1,224 @@
+open Lwt.Syntax
+
+module Runtime = Sqlc_ocaml_runtime_lwt
+
+let database_error error =
+  App_error.Repository_failure (Caqti_error.show error)
+
+let map_result result = Result.map_error database_error result
+
+let user_of_row (row : Queries.app_user_row) : Realworld.user =
+  { id = row.id;
+    email = row.email;
+    username = row.username;
+    password_hash = row.password_hash;
+    bio = row.bio;
+    image = row.image }
+
+let article_of_row (row : Queries.get_article_row) : Realworld.article =
+  { id = row.id;
+    slug = row.slug;
+    title = row.title;
+    description = row.description;
+    body = row.body;
+    tag_list = row.tag_list;
+    created_at = row.created_at;
+    updated_at = row.updated_at;
+    favorited = row.favorited;
+    favorites_count = row.favorites_count;
+    author =
+      { id = row.author_id;
+        username = row.author_username;
+        bio = row.author_bio;
+        image = row.author_image;
+        following = row.following } }
+
+let comment_of_row (row : Queries.get_comment_row) : Realworld.comment =
+  { id = row.id;
+    article_id = row.article_id;
+    author_id = row.author_id;
+    body = row.body;
+    created_at = row.created_at;
+    updated_at = row.updated_at;
+    author =
+      { id = row.author_id;
+        username = row.author_username;
+        bio = row.author_bio;
+        image = row.author_image;
+        following = row.following } }
+
+let create pool : Realworld_repository.t =
+  let use operation = Runtime.Database.use pool operation in
+  let create_user ~email ~username ~password_hash =
+    use (fun db -> Queries.CreateAppUser.execute db { email; username; password_hash })
+    |> Lwt.map map_result |> Lwt.map (Result.map user_of_row)
+  in
+  let user_by_email email =
+    use (fun db -> Queries.FindAppUserByEmail.execute db { email })
+    |> Lwt.map map_result
+    |> Lwt.map (Result.map (function [] -> None | row :: _ -> Some (user_of_row row)))
+  in
+  let user_by_id id =
+    use (fun db -> Queries.FindAppUserById.execute db { id })
+    |> Lwt.map map_result
+    |> Lwt.map (Result.map (function [] -> None | row :: _ -> Some (user_of_row row)))
+  in
+  let update_user id (update : Realworld.user_update) =
+    let params : Queries.UpdateAppUser.params =
+      { id;
+        email = update.email;
+        username = update.username;
+        password_hash = update.password_hash;
+        bio = update.bio;
+        image = update.image }
+    in
+    use (fun db -> Queries.UpdateAppUser.execute db params)
+    |> Lwt.map map_result
+    |> Lwt.map
+         (Result.map (function
+           | [] -> None
+           | (row : Queries.UpdateAppUser.row) :: _ ->
+               Some Realworld.{ id = row.user_id; email = row.user_email;
+                 username = row.user_username; password_hash = row.user_password_hash;
+                 bio = row.user_bio; image = row.user_image }))
+  in
+  let profile ~viewer_id username =
+    use (fun db -> Queries.GetProfile.execute db { viewer_id; username })
+    |> Lwt.map map_result
+    |> Lwt.map
+         (Result.map (function
+           | [] -> None
+           | (row : Queries.GetProfile.row) :: _ ->
+               Some Realworld.{ id = row.id; username = row.username; bio = row.bio; image = row.image; following = row.following }))
+  in
+  let follow ~follower_id username =
+    use (fun db -> Queries.FollowUser.execute db { follower_id; username }) |> Lwt.map map_result
+  in
+  let unfollow ~follower_id username =
+    use (fun db -> Queries.UnfollowUser.execute db { follower_id; username }) |> Lwt.map map_result
+  in
+  let create_article ~author_id ~slug (article : Realworld.new_article) =
+    use (fun db ->
+        let* created =
+          Queries.CreateArticle.execute db
+            { slug; title = article.title; description = article.description; body = article.body; author_id }
+        in
+        match created with
+        | Error _ as error -> Lwt.return error
+        | Ok row ->
+            let rec add_tags = function
+              | [] -> Lwt.return (Ok row.id)
+              | tag :: rest ->
+                  let* added = Queries.AddArticleTag.execute db { article_id = row.id; tag } in
+                  (match added with Error _ as error -> Lwt.return error | Ok () -> add_tags rest)
+            in
+            add_tags article.tag_list)
+    |> Lwt.map map_result
+  in
+  let article ~viewer_id slug =
+    use (fun db -> Queries.GetArticle.execute db { viewer_id; slug })
+    |> Lwt.map map_result
+    |> Lwt.map (Result.map (function [] -> None | row :: _ -> Some (article_of_row row)))
+  in
+  let list_articles ~viewer_id (filters : Realworld.article_filters) =
+    let params : Queries.ListArticles.params =
+      { viewer_id; tag = filters.tag; author = filters.author;
+        favorited_by = filters.favorited_by; article_offset = filters.offset;
+        article_limit = filters.limit }
+    in
+    let count_params : Queries.CountArticles.params =
+      { tag = filters.tag; author = filters.author; favorited_by = filters.favorited_by }
+    in
+    use (fun db ->
+        let* rows = Queries.ListArticles.execute db params in
+        match rows with
+        | Error _ as error -> Lwt.return error
+        | Ok rows ->
+            let* count = Queries.CountArticles.execute db count_params in
+            Lwt.return
+              (Result.map
+                 (fun (count : Queries.CountArticles.row) ->
+                   List.map article_of_row rows, count.count)
+                 count))
+    |> Lwt.map map_result
+  in
+  let feed ~viewer_id ~limit ~offset =
+    use (fun db ->
+        let* rows =
+          Queries.FeedArticles.execute db
+            { viewer_id; article_offset = offset; article_limit = limit }
+        in
+        match rows with
+        | Error _ as error -> Lwt.return error
+        | Ok rows ->
+            let* count = Queries.CountFeedArticles.execute db { viewer_id } in
+            Lwt.return
+              (Result.map
+                 (fun (count : Queries.CountFeedArticles.row) ->
+                   List.map article_of_row rows, count.count)
+                 count))
+    |> Lwt.map map_result
+  in
+  let update_article ~author_id ~slug ~new_slug (update : Realworld.article_update) =
+    let params : Queries.UpdateArticle.params =
+      { author_id; slug; new_slug; title = update.title;
+        description = update.description; body = update.body }
+    in
+    use (fun db -> Queries.UpdateArticle.execute db params)
+    |> Lwt.map map_result
+    |> Lwt.map
+         (Result.map (function
+           | [] -> None
+           | (row : Queries.UpdateArticle.row) :: _ -> Some row.slug))
+  in
+  let replace_tags ~article_id tags =
+    use (fun db ->
+        let* deleted = Queries.DeleteArticleTags.execute db { article_id } in
+        match deleted with
+        | Error _ as error -> Lwt.return error
+        | Ok () ->
+            let rec add = function
+              | [] -> Lwt.return (Ok ())
+              | tag :: rest ->
+                  let* result = Queries.AddArticleTag.execute db { article_id; tag } in
+                  (match result with Error _ as error -> Lwt.return error | Ok () -> add rest)
+            in
+            add tags)
+    |> Lwt.map map_result
+  in
+  let delete_article ~author_id ~slug =
+    use (fun db -> Queries.DeleteArticle.execute db { slug; author_id }) |> Lwt.map map_result
+  in
+  let favorite ~user_id ~slug =
+    use (fun db -> Queries.FavoriteArticle.execute db { user_id; slug }) |> Lwt.map map_result
+  in
+  let unfavorite ~user_id ~slug =
+    use (fun db -> Queries.UnfavoriteArticle.execute db { user_id; slug }) |> Lwt.map map_result
+  in
+  let create_comment ~author_id ~slug ~body =
+    use (fun db -> Queries.CreateComment.execute db { author_id; slug; body })
+    |> Lwt.map map_result
+    |> Lwt.map (Result.map (fun (row : Queries.CreateComment.row) -> row.id))
+  in
+  let comment ~viewer_id id =
+    use (fun db -> Queries.GetComment.execute db { viewer_id; id })
+    |> Lwt.map map_result
+    |> Lwt.map (Result.map (function [] -> None | row :: _ -> Some (comment_of_row row)))
+  in
+  let comments ~viewer_id ~slug =
+    use (fun db -> Queries.ListComments.execute db { viewer_id; slug })
+    |> Lwt.map map_result |> Lwt.map (Result.map (List.map comment_of_row))
+  in
+  let delete_comment ~author_id ~id =
+    use (fun db -> Queries.DeleteComment.execute db { id; author_id }) |> Lwt.map map_result
+  in
+  let tags () =
+    use (fun db -> Queries.ListTags.execute db ())
+    |> Lwt.map map_result
+    |> Lwt.map
+         (Result.map (List.map (fun (row : Queries.ListTags.row) -> row.tag)))
+  in
+  { create_user; user_by_email; user_by_id; update_user; profile; follow; unfollow;
+    create_article; article; list_articles; feed; update_article; replace_tags;
+    delete_article; favorite; unfavorite; create_comment; comment; comments;
+    delete_comment; tags }

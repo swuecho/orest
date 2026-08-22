@@ -7,11 +7,103 @@ type todos = {
   todo_order : int32;
 }
 
+type app_users = {
+  id : int64;
+  email : string;
+  username : string;
+  password_hash : string;
+  bio : string option;
+  image : string option;
+}
+
+type follows = {
+  follower_id : int64;
+  followed_id : int64;
+}
+
+type articles = {
+  id : int64;
+  slug : string;
+  title : string;
+  description : string;
+  body : string;
+  author_id : int64;
+  created_at : Ptime.t;
+  updated_at : Ptime.t;
+}
+
+type article_tags = {
+  article_id : int64;
+  tag : string;
+}
+
+type favorites = {
+  user_id : int64;
+  article_id : int64;
+}
+
+type comments = {
+  id : int64;
+  article_id : int64;
+  author_id : int64;
+  body : string;
+  created_at : Ptime.t;
+  updated_at : Ptime.t;
+}
+
 type todo_row = {
   id : int64;
   title : string;
   completed : bool;
   order : int32;
+}
+
+type app_user_row = {
+  id : int64;
+  email : string;
+  username : string;
+  password_hash : string;
+  bio : string option;
+  image : string option;
+}
+
+type article_row = {
+  id : int64;
+}
+
+type get_article_row = {
+  id : int64;
+  slug : string;
+  title : string;
+  description : string;
+  body : string;
+  created_at : Ptime.t;
+  updated_at : Ptime.t;
+  author_id : int64;
+  author_username : string;
+  author_bio : string option;
+  author_image : string option;
+  following : bool;
+  favorited : bool;
+  favorites_count : int64;
+  tag_list : string list;
+}
+
+type count_articles_row = {
+  count : int64;
+}
+
+type get_comment_row = {
+  id : int64;
+  article_id : int64;
+  author_id : int64;
+  body : string;
+  created_at : Ptime.t;
+  updated_at : Ptime.t;
+  author_username : string;
+  author_bio : string option;
+  author_image : string option;
+  following : bool;
 }
 
 module CreateTodo = struct
@@ -197,5 +289,835 @@ module DeleteAllTodos = struct
 
   let execute (module Db : Caqti_lwt.CONNECTION) (params : params) =
     Db.exec request (encode_params params)
+end
+
+module CreateAppUser = struct
+  type params = {
+    email : string;
+    username : string;
+    password_hash : string;
+  }
+  type row = app_user_row
+
+  let sql =
+    {sql|INSERT INTO app_users (email, username, password_hash)
+VALUES (?, ?, ?)
+RETURNING id, email, username, password_hash, bio, image|sql}
+
+  let params_type =
+    Caqti_type.t2 (Caqti_type.t2 (Caqti_type.string) (Caqti_type.string)) (Caqti_type.string)
+
+  let row_type =
+    Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.int64) (Caqti_type.string)) (Caqti_type.string)) (Caqti_type.string)) (Caqti_type.option (Caqti_type.string))) (Caqti_type.option (Caqti_type.string))
+
+  let encode_params (params : params) =
+    ((params.email, params.username), params.password_hash)
+
+  let decode_row (((((v_id, v_email), v_username), v_password_hash), v_bio), v_image) =
+    { id = v_id; email = v_email; username = v_username; password_hash = v_password_hash; bio = v_bio; image = v_image }
+
+  let request =
+    let open Caqti_request.Infix in
+    (params_type ->! row_type) sql
+
+  let execute (module Db : Caqti_lwt.CONNECTION) (params : params) =
+    Db.find request (encode_params params)
+    |> Lwt.map (Result.map decode_row)
+end
+
+module FindAppUserByEmail = struct
+  type params = {
+    email : string;
+  }
+  type row = app_user_row
+
+  let sql =
+    {sql|SELECT id, email, username, password_hash, bio, image
+FROM app_users WHERE email = ?|sql}
+
+  let params_type =
+    Caqti_type.string
+
+  let row_type =
+    Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.int64) (Caqti_type.string)) (Caqti_type.string)) (Caqti_type.string)) (Caqti_type.option (Caqti_type.string))) (Caqti_type.option (Caqti_type.string))
+
+  let encode_params (params : params) =
+    params.email
+
+  let decode_row (((((v_id, v_email), v_username), v_password_hash), v_bio), v_image) =
+    { id = v_id; email = v_email; username = v_username; password_hash = v_password_hash; bio = v_bio; image = v_image }
+
+  let request =
+    let open Caqti_request.Infix in
+    (params_type ->* row_type) sql
+
+  let execute (module Db : Caqti_lwt.CONNECTION) (params : params) =
+    Db.collect_list request (encode_params params)
+    |> Lwt.map (Result.map (List.map decode_row))
+
+  let fold (module Db : Caqti_lwt.CONNECTION) (params : params) ~init ~f =
+    Db.fold request (fun raw acc -> f (decode_row raw) acc) (encode_params params) init
+end
+
+module FindAppUserById = struct
+  type params = {
+    id : int64;
+  }
+  type row = app_user_row
+
+  let sql =
+    {sql|SELECT id, email, username, password_hash, bio, image
+FROM app_users WHERE id = ?|sql}
+
+  let params_type =
+    Caqti_type.int64
+
+  let row_type =
+    Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.int64) (Caqti_type.string)) (Caqti_type.string)) (Caqti_type.string)) (Caqti_type.option (Caqti_type.string))) (Caqti_type.option (Caqti_type.string))
+
+  let encode_params (params : params) =
+    params.id
+
+  let decode_row (((((v_id, v_email), v_username), v_password_hash), v_bio), v_image) =
+    { id = v_id; email = v_email; username = v_username; password_hash = v_password_hash; bio = v_bio; image = v_image }
+
+  let request =
+    let open Caqti_request.Infix in
+    (params_type ->* row_type) sql
+
+  let execute (module Db : Caqti_lwt.CONNECTION) (params : params) =
+    Db.collect_list request (encode_params params)
+    |> Lwt.map (Result.map (List.map decode_row))
+
+  let fold (module Db : Caqti_lwt.CONNECTION) (params : params) ~init ~f =
+    Db.fold request (fun raw acc -> f (decode_row raw) acc) (encode_params params) init
+end
+
+module UpdateAppUser = struct
+  type params = {
+    email : string option;
+    username : string option;
+    password_hash : string option;
+    bio : string option;
+    image : string option;
+    id : int64;
+  }
+  type row = {
+    user_id : int64;
+    user_email : string;
+    user_username : string;
+    user_password_hash : string;
+    user_bio : string option;
+    user_image : string option;
+  }
+
+  let sql =
+    {sql|UPDATE app_users
+SET email = COALESCE(?, email),
+    username = COALESCE(?, username),
+    password_hash = COALESCE(?, password_hash),
+    bio = COALESCE(?, bio),
+    image = COALESCE(?, image)
+WHERE id = ?
+RETURNING id AS user_id, email AS user_email, username AS user_username,
+          password_hash AS user_password_hash, bio AS user_bio, image AS user_image|sql}
+
+  let params_type =
+    Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.option (Caqti_type.string)) (Caqti_type.option (Caqti_type.string))) (Caqti_type.option (Caqti_type.string))) (Caqti_type.option (Caqti_type.string))) (Caqti_type.option (Caqti_type.string))) (Caqti_type.int64)
+
+  let row_type =
+    Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.int64) (Caqti_type.string)) (Caqti_type.string)) (Caqti_type.string)) (Caqti_type.option (Caqti_type.string))) (Caqti_type.option (Caqti_type.string))
+
+  let encode_params (params : params) =
+    (((((params.email, params.username), params.password_hash), params.bio), params.image), params.id)
+
+  let decode_row (((((v_user_id, v_user_email), v_user_username), v_user_password_hash), v_user_bio), v_user_image) =
+    { user_id = v_user_id; user_email = v_user_email; user_username = v_user_username; user_password_hash = v_user_password_hash; user_bio = v_user_bio; user_image = v_user_image }
+
+  let request =
+    let open Caqti_request.Infix in
+    (params_type ->* row_type) sql
+
+  let execute (module Db : Caqti_lwt.CONNECTION) (params : params) =
+    Db.collect_list request (encode_params params)
+    |> Lwt.map (Result.map (List.map decode_row))
+
+  let fold (module Db : Caqti_lwt.CONNECTION) (params : params) ~init ~f =
+    Db.fold request (fun raw acc -> f (decode_row raw) acc) (encode_params params) init
+end
+
+module GetProfile = struct
+  type params = {
+    viewer_id : int64 option;
+    username : string;
+  }
+  type row = {
+    id : int64;
+    username : string;
+    bio : string option;
+    image : string option;
+    following : bool;
+  }
+
+  let sql =
+    {sql|SELECT u.id, u.username, u.bio, u.image,
+       EXISTS (
+         SELECT 1 FROM follows f
+         WHERE f.follower_id = ? AND f.followed_id = u.id
+       ) AS following
+FROM app_users u WHERE u.username = ?|sql}
+
+  let params_type =
+    Caqti_type.t2 (Caqti_type.option (Caqti_type.int64)) (Caqti_type.string)
+
+  let row_type =
+    Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.int64) (Caqti_type.string)) (Caqti_type.option (Caqti_type.string))) (Caqti_type.option (Caqti_type.string))) (Caqti_type.bool)
+
+  let encode_params (params : params) =
+    (params.viewer_id, params.username)
+
+  let decode_row ((((v_id, v_username), v_bio), v_image), v_following) =
+    { id = v_id; username = v_username; bio = v_bio; image = v_image; following = v_following }
+
+  let request =
+    let open Caqti_request.Infix in
+    (params_type ->* row_type) sql
+
+  let execute (module Db : Caqti_lwt.CONNECTION) (params : params) =
+    Db.collect_list request (encode_params params)
+    |> Lwt.map (Result.map (List.map decode_row))
+
+  let fold (module Db : Caqti_lwt.CONNECTION) (params : params) ~init ~f =
+    Db.fold request (fun raw acc -> f (decode_row raw) acc) (encode_params params) init
+end
+
+module FollowUser = struct
+  type params = {
+    follower_id : int64;
+    username : string;
+  }
+
+  let sql =
+    {sql|INSERT INTO follows (follower_id, followed_id)
+SELECT ?, id FROM app_users WHERE username = ?
+ON CONFLICT DO NOTHING|sql}
+
+  let params_type =
+    Caqti_type.t2 (Caqti_type.int64) (Caqti_type.string)
+
+  let encode_params (params : params) =
+    (params.follower_id, params.username)
+
+  let request =
+    let open Caqti_request.Infix in
+    (params_type ->. Caqti_type.unit) sql
+
+  let execute (module Db : Caqti_lwt.CONNECTION) (params : params) =
+    Db.exec request (encode_params params)
+end
+
+module UnfollowUser = struct
+  type params = {
+    follower_id : int64;
+    username : string;
+  }
+
+  let sql =
+    {sql|DELETE FROM follows
+WHERE follower_id = ?
+  AND followed_id = (SELECT id FROM app_users WHERE username = ?)|sql}
+
+  let params_type =
+    Caqti_type.t2 (Caqti_type.int64) (Caqti_type.string)
+
+  let encode_params (params : params) =
+    (params.follower_id, params.username)
+
+  let request =
+    let open Caqti_request.Infix in
+    (params_type ->. Caqti_type.unit) sql
+
+  let execute (module Db : Caqti_lwt.CONNECTION) (params : params) =
+    Db.exec request (encode_params params)
+end
+
+module CreateArticle = struct
+  type params = {
+    slug : string;
+    title : string;
+    description : string;
+    body : string;
+    author_id : int64;
+  }
+  type row = article_row
+
+  let sql =
+    {sql|INSERT INTO articles (slug, title, description, body, author_id)
+VALUES (?, ?, ?, ?, ?)
+RETURNING id|sql}
+
+  let params_type =
+    Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.string) (Caqti_type.string)) (Caqti_type.string)) (Caqti_type.string)) (Caqti_type.int64)
+
+  let row_type =
+    Caqti_type.int64
+
+  let encode_params (params : params) =
+    ((((params.slug, params.title), params.description), params.body), params.author_id)
+
+  let decode_row v_id =
+    { id = v_id }
+
+  let request =
+    let open Caqti_request.Infix in
+    (params_type ->! row_type) sql
+
+  let execute (module Db : Caqti_lwt.CONNECTION) (params : params) =
+    Db.find request (encode_params params)
+    |> Lwt.map (Result.map decode_row)
+end
+
+module AddArticleTag = struct
+  type params = {
+    article_id : int64;
+    tag : string;
+  }
+
+  let sql =
+    {sql|INSERT INTO article_tags (article_id, tag) VALUES (?, ?)
+ON CONFLICT DO NOTHING|sql}
+
+  let params_type =
+    Caqti_type.t2 (Caqti_type.int64) (Caqti_type.string)
+
+  let encode_params (params : params) =
+    (params.article_id, params.tag)
+
+  let request =
+    let open Caqti_request.Infix in
+    (params_type ->. Caqti_type.unit) sql
+
+  let execute (module Db : Caqti_lwt.CONNECTION) (params : params) =
+    Db.exec request (encode_params params)
+end
+
+module DeleteArticleTags = struct
+  type params = {
+    article_id : int64;
+  }
+
+  let sql =
+    {sql|DELETE FROM article_tags WHERE article_id = ?|sql}
+
+  let params_type =
+    Caqti_type.int64
+
+  let encode_params (params : params) =
+    params.article_id
+
+  let request =
+    let open Caqti_request.Infix in
+    (params_type ->. Caqti_type.unit) sql
+
+  let execute (module Db : Caqti_lwt.CONNECTION) (params : params) =
+    Db.exec request (encode_params params)
+end
+
+module GetArticle = struct
+  type params = {
+    viewer_id : int64 option;
+    slug : string;
+  }
+  type row = get_article_row
+
+  let sql =
+    {sql|SELECT a.id, a.slug, a.title, a.description, a.body, a.created_at, a.updated_at,
+       u.id AS author_id, u.username AS author_username, u.bio AS author_bio,
+       u.image AS author_image,
+       EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = ? AND f.followed_id = u.id) AS following,
+       EXISTS (SELECT 1 FROM favorites fv WHERE fv.user_id = ? AND fv.article_id = a.id) AS favorited,
+       (SELECT COUNT(*) FROM favorites fc WHERE fc.article_id = a.id) AS favorites_count,
+       ARRAY(SELECT t.tag FROM article_tags t WHERE t.article_id = a.id ORDER BY t.tag)::text[] AS tag_list
+FROM articles a JOIN app_users u ON u.id = a.author_id
+WHERE a.slug = ?|sql}
+
+  let params_type =
+    Caqti_type.t2 (Caqti_type.t2 (Caqti_type.option (Caqti_type.int64)) (Caqti_type.option (Caqti_type.int64))) (Caqti_type.string)
+
+  let row_type =
+    Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.int64) (Caqti_type.string)) (Caqti_type.string)) (Caqti_type.string)) (Caqti_type.string)) (Caqti_type.ptime)) (Caqti_type.ptime)) (Caqti_type.int64)) (Caqti_type.string)) (Caqti_type.option (Caqti_type.string))) (Caqti_type.option (Caqti_type.string))) (Caqti_type.bool)) (Caqti_type.bool)) (Caqti_type.int64)) (Sqlc_runtime.Array.codec ~encode_element:(fun x -> x) ~decode_element:(fun x -> Ok x))
+
+  let encode_params (params : params) =
+    ((params.viewer_id, params.viewer_id), params.slug)
+
+  let decode_row ((((((((((((((v_id, v_slug), v_title), v_description), v_body), v_created_at), v_updated_at), v_author_id), v_author_username), v_author_bio), v_author_image), v_following), v_favorited), v_favorites_count), v_tag_list) =
+    { id = v_id; slug = v_slug; title = v_title; description = v_description; body = v_body; created_at = v_created_at; updated_at = v_updated_at; author_id = v_author_id; author_username = v_author_username; author_bio = v_author_bio; author_image = v_author_image; following = v_following; favorited = v_favorited; favorites_count = v_favorites_count; tag_list = v_tag_list }
+
+  let request =
+    let open Caqti_request.Infix in
+    (params_type ->* row_type) sql
+
+  let execute (module Db : Caqti_lwt.CONNECTION) (params : params) =
+    Db.collect_list request (encode_params params)
+    |> Lwt.map (Result.map (List.map decode_row))
+
+  let fold (module Db : Caqti_lwt.CONNECTION) (params : params) ~init ~f =
+    Db.fold request (fun raw acc -> f (decode_row raw) acc) (encode_params params) init
+end
+
+module ListArticles = struct
+  type params = {
+    viewer_id : int64 option;
+    tag : string option;
+    author : string option;
+    favorited_by : string option;
+    article_offset : int32;
+    article_limit : int32;
+  }
+  type row = get_article_row
+
+  let sql =
+    {sql|SELECT a.id, a.slug, a.title, a.description, a.body, a.created_at, a.updated_at,
+       u.id AS author_id, u.username AS author_username, u.bio AS author_bio,
+       u.image AS author_image,
+       EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = ? AND f.followed_id = u.id) AS following,
+       EXISTS (SELECT 1 FROM favorites fv WHERE fv.user_id = ? AND fv.article_id = a.id) AS favorited,
+       (SELECT COUNT(*) FROM favorites fc WHERE fc.article_id = a.id) AS favorites_count,
+       ARRAY(SELECT t.tag FROM article_tags t WHERE t.article_id = a.id ORDER BY t.tag)::text[] AS tag_list
+FROM articles a JOIN app_users u ON u.id = a.author_id
+WHERE (?::text IS NULL OR EXISTS (SELECT 1 FROM article_tags t WHERE t.article_id = a.id AND t.tag = ?))
+  AND (?::text IS NULL OR u.username = ?)
+  AND (?::text IS NULL OR EXISTS (
+        SELECT 1 FROM favorites fv JOIN app_users fu ON fu.id = fv.user_id
+        WHERE fv.article_id = a.id AND fu.username = ?))
+ORDER BY a.created_at DESC
+LIMIT ? OFFSET ?|sql}
+
+  let params_type =
+    Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.option (Caqti_type.int64)) (Caqti_type.option (Caqti_type.int64))) (Caqti_type.option (Caqti_type.string))) (Caqti_type.option (Caqti_type.string))) (Caqti_type.option (Caqti_type.string))) (Caqti_type.option (Caqti_type.string))) (Caqti_type.option (Caqti_type.string))) (Caqti_type.option (Caqti_type.string))) (Caqti_type.int32)) (Caqti_type.int32)
+
+  let row_type =
+    Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.int64) (Caqti_type.string)) (Caqti_type.string)) (Caqti_type.string)) (Caqti_type.string)) (Caqti_type.ptime)) (Caqti_type.ptime)) (Caqti_type.int64)) (Caqti_type.string)) (Caqti_type.option (Caqti_type.string))) (Caqti_type.option (Caqti_type.string))) (Caqti_type.bool)) (Caqti_type.bool)) (Caqti_type.int64)) (Sqlc_runtime.Array.codec ~encode_element:(fun x -> x) ~decode_element:(fun x -> Ok x))
+
+  let encode_params (params : params) =
+    (((((((((params.viewer_id, params.viewer_id), params.tag), params.tag), params.author), params.author), params.favorited_by), params.favorited_by), params.article_limit), params.article_offset)
+
+  let decode_row ((((((((((((((v_id, v_slug), v_title), v_description), v_body), v_created_at), v_updated_at), v_author_id), v_author_username), v_author_bio), v_author_image), v_following), v_favorited), v_favorites_count), v_tag_list) =
+    { id = v_id; slug = v_slug; title = v_title; description = v_description; body = v_body; created_at = v_created_at; updated_at = v_updated_at; author_id = v_author_id; author_username = v_author_username; author_bio = v_author_bio; author_image = v_author_image; following = v_following; favorited = v_favorited; favorites_count = v_favorites_count; tag_list = v_tag_list }
+
+  let request =
+    let open Caqti_request.Infix in
+    (params_type ->* row_type) sql
+
+  let execute (module Db : Caqti_lwt.CONNECTION) (params : params) =
+    Db.collect_list request (encode_params params)
+    |> Lwt.map (Result.map (List.map decode_row))
+
+  let fold (module Db : Caqti_lwt.CONNECTION) (params : params) ~init ~f =
+    Db.fold request (fun raw acc -> f (decode_row raw) acc) (encode_params params) init
+end
+
+module CountArticles = struct
+  type params = {
+    tag : string option;
+    author : string option;
+    favorited_by : string option;
+  }
+  type row = count_articles_row
+
+  let sql =
+    {sql|SELECT COUNT(*)
+FROM articles a JOIN app_users u ON u.id = a.author_id
+WHERE (?::text IS NULL OR EXISTS (SELECT 1 FROM article_tags t WHERE t.article_id = a.id AND t.tag = ?))
+  AND (?::text IS NULL OR u.username = ?)
+  AND (?::text IS NULL OR EXISTS (
+        SELECT 1 FROM favorites fv JOIN app_users fu ON fu.id = fv.user_id
+        WHERE fv.article_id = a.id AND fu.username = ?))|sql}
+
+  let params_type =
+    Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.option (Caqti_type.string)) (Caqti_type.option (Caqti_type.string))) (Caqti_type.option (Caqti_type.string))) (Caqti_type.option (Caqti_type.string))) (Caqti_type.option (Caqti_type.string))) (Caqti_type.option (Caqti_type.string))
+
+  let row_type =
+    Caqti_type.int64
+
+  let encode_params (params : params) =
+    (((((params.tag, params.tag), params.author), params.author), params.favorited_by), params.favorited_by)
+
+  let decode_row v_count =
+    { count = v_count }
+
+  let request =
+    let open Caqti_request.Infix in
+    (params_type ->! row_type) sql
+
+  let execute (module Db : Caqti_lwt.CONNECTION) (params : params) =
+    Db.find request (encode_params params)
+    |> Lwt.map (Result.map decode_row)
+end
+
+module FeedArticles = struct
+  type params = {
+    viewer_id : int64;
+    article_offset : int32;
+    article_limit : int32;
+  }
+  type row = get_article_row
+
+  let sql =
+    {sql|SELECT a.id, a.slug, a.title, a.description, a.body, a.created_at, a.updated_at,
+       u.id AS author_id, u.username AS author_username, u.bio AS author_bio,
+       u.image AS author_image, TRUE AS following,
+       EXISTS (SELECT 1 FROM favorites fv WHERE fv.user_id = ? AND fv.article_id = a.id) AS favorited,
+       (SELECT COUNT(*) FROM favorites fc WHERE fc.article_id = a.id) AS favorites_count,
+       ARRAY(SELECT t.tag FROM article_tags t WHERE t.article_id = a.id ORDER BY t.tag)::text[] AS tag_list
+FROM articles a
+JOIN app_users u ON u.id = a.author_id
+JOIN follows f ON f.followed_id = a.author_id AND f.follower_id = ?
+ORDER BY a.created_at DESC
+LIMIT ? OFFSET ?|sql}
+
+  let params_type =
+    Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.int64) (Caqti_type.int64)) (Caqti_type.int32)) (Caqti_type.int32)
+
+  let row_type =
+    Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.int64) (Caqti_type.string)) (Caqti_type.string)) (Caqti_type.string)) (Caqti_type.string)) (Caqti_type.ptime)) (Caqti_type.ptime)) (Caqti_type.int64)) (Caqti_type.string)) (Caqti_type.option (Caqti_type.string))) (Caqti_type.option (Caqti_type.string))) (Caqti_type.bool)) (Caqti_type.bool)) (Caqti_type.int64)) (Sqlc_runtime.Array.codec ~encode_element:(fun x -> x) ~decode_element:(fun x -> Ok x))
+
+  let encode_params (params : params) =
+    (((params.viewer_id, params.viewer_id), params.article_limit), params.article_offset)
+
+  let decode_row ((((((((((((((v_id, v_slug), v_title), v_description), v_body), v_created_at), v_updated_at), v_author_id), v_author_username), v_author_bio), v_author_image), v_following), v_favorited), v_favorites_count), v_tag_list) =
+    { id = v_id; slug = v_slug; title = v_title; description = v_description; body = v_body; created_at = v_created_at; updated_at = v_updated_at; author_id = v_author_id; author_username = v_author_username; author_bio = v_author_bio; author_image = v_author_image; following = v_following; favorited = v_favorited; favorites_count = v_favorites_count; tag_list = v_tag_list }
+
+  let request =
+    let open Caqti_request.Infix in
+    (params_type ->* row_type) sql
+
+  let execute (module Db : Caqti_lwt.CONNECTION) (params : params) =
+    Db.collect_list request (encode_params params)
+    |> Lwt.map (Result.map (List.map decode_row))
+
+  let fold (module Db : Caqti_lwt.CONNECTION) (params : params) ~init ~f =
+    Db.fold request (fun raw acc -> f (decode_row raw) acc) (encode_params params) init
+end
+
+module CountFeedArticles = struct
+  type params = {
+    viewer_id : int64;
+  }
+  type row = count_articles_row
+
+  let sql =
+    {sql|SELECT COUNT(*) FROM articles a
+JOIN follows f ON f.followed_id = a.author_id AND f.follower_id = ?|sql}
+
+  let params_type =
+    Caqti_type.int64
+
+  let row_type =
+    Caqti_type.int64
+
+  let encode_params (params : params) =
+    params.viewer_id
+
+  let decode_row v_count =
+    { count = v_count }
+
+  let request =
+    let open Caqti_request.Infix in
+    (params_type ->! row_type) sql
+
+  let execute (module Db : Caqti_lwt.CONNECTION) (params : params) =
+    Db.find request (encode_params params)
+    |> Lwt.map (Result.map decode_row)
+end
+
+module UpdateArticle = struct
+  type params = {
+    new_slug : string option;
+    title : string option;
+    description : string option;
+    body : string option;
+    slug : string;
+    author_id : int64;
+  }
+  type row = {
+    id : int64;
+    slug : string;
+  }
+
+  let sql =
+    {sql|UPDATE articles
+SET slug = COALESCE(?, slug),
+    title = COALESCE(?, title),
+    description = COALESCE(?, description),
+    body = COALESCE(?, body),
+    updated_at = CURRENT_TIMESTAMP
+WHERE slug = ? AND author_id = ?
+RETURNING id, slug|sql}
+
+  let params_type =
+    Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.option (Caqti_type.string)) (Caqti_type.option (Caqti_type.string))) (Caqti_type.option (Caqti_type.string))) (Caqti_type.option (Caqti_type.string))) (Caqti_type.string)) (Caqti_type.int64)
+
+  let row_type =
+    Caqti_type.t2 (Caqti_type.int64) (Caqti_type.string)
+
+  let encode_params (params : params) =
+    (((((params.new_slug, params.title), params.description), params.body), params.slug), params.author_id)
+
+  let decode_row (v_id, v_slug) =
+    { id = v_id; slug = v_slug }
+
+  let request =
+    let open Caqti_request.Infix in
+    (params_type ->* row_type) sql
+
+  let execute (module Db : Caqti_lwt.CONNECTION) (params : params) =
+    Db.collect_list request (encode_params params)
+    |> Lwt.map (Result.map (List.map decode_row))
+
+  let fold (module Db : Caqti_lwt.CONNECTION) (params : params) ~init ~f =
+    Db.fold request (fun raw acc -> f (decode_row raw) acc) (encode_params params) init
+end
+
+module DeleteArticle = struct
+  type params = {
+    slug : string;
+    author_id : int64;
+  }
+
+  let sql =
+    {sql|DELETE FROM articles WHERE slug = ? AND author_id = ?|sql}
+
+  let params_type =
+    Caqti_type.t2 (Caqti_type.string) (Caqti_type.int64)
+
+  let encode_params (params : params) =
+    (params.slug, params.author_id)
+
+  let request =
+    let open Caqti_request.Infix in
+    (params_type ->. Caqti_type.unit) sql
+
+  let execute (module Db : Caqti_lwt.CONNECTION) (params : params) =
+    Db.exec request (encode_params params)
+end
+
+module FavoriteArticle = struct
+  type params = {
+    user_id : int64;
+    slug : string;
+  }
+
+  let sql =
+    {sql|INSERT INTO favorites (user_id, article_id)
+SELECT ?, id FROM articles WHERE slug = ?
+ON CONFLICT DO NOTHING|sql}
+
+  let params_type =
+    Caqti_type.t2 (Caqti_type.int64) (Caqti_type.string)
+
+  let encode_params (params : params) =
+    (params.user_id, params.slug)
+
+  let request =
+    let open Caqti_request.Infix in
+    (params_type ->. Caqti_type.unit) sql
+
+  let execute (module Db : Caqti_lwt.CONNECTION) (params : params) =
+    Db.exec request (encode_params params)
+end
+
+module UnfavoriteArticle = struct
+  type params = {
+    user_id : int64;
+    slug : string;
+  }
+
+  let sql =
+    {sql|DELETE FROM favorites
+WHERE user_id = ?
+  AND article_id = (SELECT id FROM articles WHERE slug = ?)|sql}
+
+  let params_type =
+    Caqti_type.t2 (Caqti_type.int64) (Caqti_type.string)
+
+  let encode_params (params : params) =
+    (params.user_id, params.slug)
+
+  let request =
+    let open Caqti_request.Infix in
+    (params_type ->. Caqti_type.unit) sql
+
+  let execute (module Db : Caqti_lwt.CONNECTION) (params : params) =
+    Db.exec request (encode_params params)
+end
+
+module CreateComment = struct
+  type params = {
+    author_id : int64;
+    body : string;
+    slug : string;
+  }
+  type row = article_row
+
+  let sql =
+    {sql|INSERT INTO comments (article_id, author_id, body)
+SELECT a.id, ?, ? FROM articles a WHERE a.slug = ?
+RETURNING id|sql}
+
+  let params_type =
+    Caqti_type.t2 (Caqti_type.t2 (Caqti_type.int64) (Caqti_type.string)) (Caqti_type.string)
+
+  let row_type =
+    Caqti_type.int64
+
+  let encode_params (params : params) =
+    ((params.author_id, params.body), params.slug)
+
+  let decode_row v_id =
+    { id = v_id }
+
+  let request =
+    let open Caqti_request.Infix in
+    (params_type ->! row_type) sql
+
+  let execute (module Db : Caqti_lwt.CONNECTION) (params : params) =
+    Db.find request (encode_params params)
+    |> Lwt.map (Result.map decode_row)
+end
+
+module GetComment = struct
+  type params = {
+    viewer_id : int64 option;
+    id : int64;
+  }
+  type row = get_comment_row
+
+  let sql =
+    {sql|SELECT c.id, c.article_id, c.author_id, c.body, c.created_at, c.updated_at,
+       u.username AS author_username, u.bio AS author_bio, u.image AS author_image,
+       EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = ? AND f.followed_id = u.id) AS following
+FROM comments c JOIN app_users u ON u.id = c.author_id
+WHERE c.id = ?|sql}
+
+  let params_type =
+    Caqti_type.t2 (Caqti_type.option (Caqti_type.int64)) (Caqti_type.int64)
+
+  let row_type =
+    Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.int64) (Caqti_type.int64)) (Caqti_type.int64)) (Caqti_type.string)) (Caqti_type.ptime)) (Caqti_type.ptime)) (Caqti_type.string)) (Caqti_type.option (Caqti_type.string))) (Caqti_type.option (Caqti_type.string))) (Caqti_type.bool)
+
+  let encode_params (params : params) =
+    (params.viewer_id, params.id)
+
+  let decode_row (((((((((v_id, v_article_id), v_author_id), v_body), v_created_at), v_updated_at), v_author_username), v_author_bio), v_author_image), v_following) =
+    { id = v_id; article_id = v_article_id; author_id = v_author_id; body = v_body; created_at = v_created_at; updated_at = v_updated_at; author_username = v_author_username; author_bio = v_author_bio; author_image = v_author_image; following = v_following }
+
+  let request =
+    let open Caqti_request.Infix in
+    (params_type ->* row_type) sql
+
+  let execute (module Db : Caqti_lwt.CONNECTION) (params : params) =
+    Db.collect_list request (encode_params params)
+    |> Lwt.map (Result.map (List.map decode_row))
+
+  let fold (module Db : Caqti_lwt.CONNECTION) (params : params) ~init ~f =
+    Db.fold request (fun raw acc -> f (decode_row raw) acc) (encode_params params) init
+end
+
+module ListComments = struct
+  type params = {
+    viewer_id : int64 option;
+    slug : string;
+  }
+  type row = get_comment_row
+
+  let sql =
+    {sql|SELECT c.id, c.article_id, c.author_id, c.body, c.created_at, c.updated_at,
+       u.username AS author_username, u.bio AS author_bio, u.image AS author_image,
+       EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = ? AND f.followed_id = u.id) AS following
+FROM comments c
+JOIN app_users u ON u.id = c.author_id
+JOIN articles a ON a.id = c.article_id
+WHERE a.slug = ?
+ORDER BY c.created_at ASC|sql}
+
+  let params_type =
+    Caqti_type.t2 (Caqti_type.option (Caqti_type.int64)) (Caqti_type.string)
+
+  let row_type =
+    Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.int64) (Caqti_type.int64)) (Caqti_type.int64)) (Caqti_type.string)) (Caqti_type.ptime)) (Caqti_type.ptime)) (Caqti_type.string)) (Caqti_type.option (Caqti_type.string))) (Caqti_type.option (Caqti_type.string))) (Caqti_type.bool)
+
+  let encode_params (params : params) =
+    (params.viewer_id, params.slug)
+
+  let decode_row (((((((((v_id, v_article_id), v_author_id), v_body), v_created_at), v_updated_at), v_author_username), v_author_bio), v_author_image), v_following) =
+    { id = v_id; article_id = v_article_id; author_id = v_author_id; body = v_body; created_at = v_created_at; updated_at = v_updated_at; author_username = v_author_username; author_bio = v_author_bio; author_image = v_author_image; following = v_following }
+
+  let request =
+    let open Caqti_request.Infix in
+    (params_type ->* row_type) sql
+
+  let execute (module Db : Caqti_lwt.CONNECTION) (params : params) =
+    Db.collect_list request (encode_params params)
+    |> Lwt.map (Result.map (List.map decode_row))
+
+  let fold (module Db : Caqti_lwt.CONNECTION) (params : params) ~init ~f =
+    Db.fold request (fun raw acc -> f (decode_row raw) acc) (encode_params params) init
+end
+
+module DeleteComment = struct
+  type params = {
+    id : int64;
+    author_id : int64;
+  }
+
+  let sql =
+    {sql|DELETE FROM comments WHERE id = ? AND author_id = ?|sql}
+
+  let params_type =
+    Caqti_type.t2 (Caqti_type.int64) (Caqti_type.int64)
+
+  let encode_params (params : params) =
+    (params.id, params.author_id)
+
+  let request =
+    let open Caqti_request.Infix in
+    (params_type ->. Caqti_type.unit) sql
+
+  let execute (module Db : Caqti_lwt.CONNECTION) (params : params) =
+    Db.exec request (encode_params params)
+end
+
+module ListTags = struct
+  type params = unit
+  type row = {
+    tag : string;
+  }
+
+  let sql =
+    {sql|SELECT DISTINCT tag FROM article_tags ORDER BY tag|sql}
+
+  let params_type =
+    Caqti_type.unit
+
+  let row_type =
+    Caqti_type.string
+
+  let encode_params (_params : params) =
+    ()
+
+  let decode_row v_tag =
+    { tag = v_tag }
+
+  let request =
+    let open Caqti_request.Infix in
+    (params_type ->* row_type) sql
+
+  let execute (module Db : Caqti_lwt.CONNECTION) (params : params) =
+    Db.collect_list request (encode_params params)
+    |> Lwt.map (Result.map (List.map decode_row))
+
+  let fold (module Db : Caqti_lwt.CONNECTION) (params : params) ~init ~f =
+    Db.fold request (fun raw acc -> f (decode_row raw) acc) (encode_params params) init
 end
 

@@ -1,10 +1,14 @@
-# Todo-Backend API example
+# OCaml Todo and RealWorld APIs
 
 This example implements the [Todo-Backend specification](https://www.todobackend.com/)
 with OCaml 5, Dream, Lwt, PostgreSQL, sqlc-ocaml, Caqti 2.x, Yojson, and Dune.
 
 The API root is `http://localhost:8080/todos`; PostgreSQL is exposed on host
 port 5439.
+
+The server also implements the [RealWorld API specification](https://github.com/realworld-apps/realworld/tree/main/specs/api)
+under `http://localhost:8080/api`, including JWT authentication, users,
+profiles and follows, articles and feeds, comments, favorites, and tags.
 
 ## Project layout
 
@@ -20,6 +24,17 @@ db/                          PostgreSQL schema and source SQL queries
 
 Dependencies point inward: the web and infrastructure layers depend on the
 application and domain layers, while `bin/main.ml` assembles the application.
+
+## Configuration
+
+The application recognizes these environment variables:
+
+- `DATABASE_URL`
+- `PUBLIC_TODOS_URL`
+- `INTERFACE`
+- `PORT`
+- `CORS_ALLOW_ORIGIN`
+- `JWT_SECRET` (set this to a strong secret outside local development)
 
 ## Local development
 
