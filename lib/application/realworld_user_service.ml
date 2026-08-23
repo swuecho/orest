@@ -1,6 +1,6 @@
-open Lwt.Syntax
+open Lwt_result.Syntax
 
-module Support = Realworld_service_support
+module Result = Application_result
 
 type t =
   { register : Realworld_user_validation.registration -> (Realworld.user * string, App_error.t) result Lwt.t;
@@ -18,60 +18,60 @@ let create ~secret ~(users : Realworld_repository.users)
     | None -> Lwt.return (Error App_error.Unauthorized)
     | Some id ->
         let* found =
-          Support.repository (users.by_id (User_id.of_int64 id))
+          Result.repository (users.by_id (User_id.of_int64 id))
         in
-        Lwt.return (Result.bind found (Support.require "user"))
+        Lwt.return (Result.require "user" found)
   in
   let register (registration : Realworld_user_validation.registration) =
-    let* email_owner = Support.repository (users.by_email registration.email) in
-    Support.bind_lwt email_owner (function
-      | Some _ -> Lwt.return (Error (App_error.Conflict "email"))
+    let* email_owner = Result.repository (users.by_email registration.email) in
+    match email_owner with
+      | Some _ -> Lwt_result.fail (App_error.Conflict "email")
       | None ->
           let* username_owner =
-            Support.repository
+            Result.repository
               (profiles.get ~viewer_id:None registration.username)
           in
-          Support.bind_lwt username_owner (function
-            | Some _ -> Lwt.return (Error (App_error.Conflict "username"))
+          (match username_owner with
+            | Some _ -> Lwt_result.fail (App_error.Conflict "username")
             | None ->
                 let password_hash =
                   Security.hash_password registration.password |> Password_hash.of_string
                 in
                 let* created =
-                  Support.repository
+                  Result.repository
                     (users.create ~email:registration.email
                        ~username:registration.username ~password_hash)
                 in
-                Lwt.return (Result.map (fun user -> user, token user) created)))
+                Lwt_result.return (created, token created))
   in
   let login (credentials : Realworld_user_validation.credentials) =
-    let* found = Support.repository (users.by_email credentials.email) in
-    Support.bind_lwt found (function
+    let* found = Result.repository (users.by_email credentials.email) in
+    (match found with
       | Some record when
           Security.verify_password ~password:credentials.password
             (Password_hash.to_string record.password_hash) ->
-          Lwt.return (Ok (record.user, token record.user))
-      | _ -> Lwt.return (Error App_error.Invalid_credentials))
+          Lwt_result.return (record.user, token record.user)
+      | _ -> Lwt_result.fail App_error.Invalid_credentials)
   in
   let update id (command : Realworld_user_validation.update) =
     let* email_owner =
       match command.email with
-      | None -> Lwt.return (Ok None)
-      | Some email -> Support.repository (users.by_email email)
+      | None -> Lwt_result.return None
+      | Some email -> Result.repository (users.by_email email)
     in
-    Support.bind_lwt email_owner (function
+    (match email_owner with
       | Some record when not (User_id.equal record.user.id id) ->
-          Lwt.return (Error (App_error.Conflict "email"))
+          Lwt_result.fail (App_error.Conflict "email")
       | _ ->
           let* username_owner =
             match command.username with
-            | None -> Lwt.return (Ok None)
+            | None -> Lwt_result.return None
             | Some username ->
-                Support.repository (profiles.get ~viewer_id:None username)
+                Result.repository (profiles.get ~viewer_id:None username)
           in
-          Support.bind_lwt username_owner (function
+          (match username_owner with
             | Some profile when not (User_id.equal profile.id id) ->
-                Lwt.return (Error (App_error.Conflict "username"))
+                Lwt_result.fail (App_error.Conflict "username")
             | _ ->
                 let update : Realworld.user_update =
                   { email = command.email;
@@ -84,9 +84,10 @@ let create ~secret ~(users : Realworld_repository.users)
                     bio = command.bio;
                     image = command.image }
                 in
-                let* updated = Support.repository (users.update id update) in
-                Lwt.return
-                  (Result.bind updated (Support.require "user")
-                   |> Result.map (fun user -> user, token user))))
+                let* updated = Result.repository (users.update id update) in
+                let* user =
+                  Lwt.return (Result.require "user" updated)
+                in
+                Lwt_result.return (user, token user)))
   in
   { register; login; authenticate; update }

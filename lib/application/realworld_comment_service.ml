@@ -1,6 +1,6 @@
-open Lwt.Syntax
+open Lwt_result.Syntax
 
-module Support = Realworld_service_support
+module Result = Application_result
 
 type t =
   { create : user_id:User_id.t -> slug:Slug.t -> Realworld_comment_validation.create -> (Realworld.comment, App_error.t) result Lwt.t;
@@ -10,39 +10,35 @@ type t =
 let create_service ~(articles : Realworld_repository.articles)
     ~(comments : Realworld_repository.comments) =
   let article ~viewer_id slug =
-    let* found = Support.repository (articles.get ~viewer_id slug) in
-    Lwt.return (Result.bind found (Support.require "article"))
+    let* found = Result.repository (articles.get ~viewer_id slug) in
+    Lwt.return (Result.require "article" found)
   in
   let create ~user_id ~slug (Realworld_comment_validation.Create body) =
-    let* existing = article ~viewer_id:(Some user_id) slug in
-    Support.bind_lwt existing (fun _ ->
-      let* created =
-        Support.repository (comments.create ~author_id:user_id ~slug ~body)
-      in
-      Support.bind_lwt created (fun id ->
-        let* found =
-          Support.repository (comments.get ~viewer_id:(Some user_id) id)
-        in
-        Lwt.return (Result.bind found (Support.require "comment"))))
+    let* _ = article ~viewer_id:(Some user_id) slug in
+    let* id =
+      Result.repository (comments.create ~author_id:user_id ~slug ~body)
+    in
+    let* found =
+      Result.repository (comments.get ~viewer_id:(Some user_id) id)
+    in
+    Lwt.return (Result.require "comment" found)
   in
   let list ~viewer_id ~slug =
-    let* existing = article ~viewer_id slug in
-    Support.bind_lwt existing (fun _ ->
-      Support.repository (comments.list ~viewer_id ~slug))
+    let* _ = article ~viewer_id slug in
+    Result.repository (comments.list ~viewer_id ~slug)
   in
   let delete ~user_id ~slug ~id =
     let* existing_article = article ~viewer_id:(Some user_id) slug in
-    Support.bind_lwt existing_article (fun existing_article ->
-      let* found =
-        Support.repository (comments.get ~viewer_id:(Some user_id) id)
-      in
-      Support.bind_lwt found (function
-        | None -> Lwt.return (Error (App_error.Not_found "comment"))
-        | Some comment when not (Article_id.equal comment.article_id existing_article.id) ->
-            Lwt.return (Error (App_error.Not_found "comment"))
-        | Some comment when not (User_id.equal comment.author_id user_id) ->
-            Lwt.return (Error (App_error.Forbidden "comment"))
-        | Some _ ->
-            Support.repository (comments.delete ~author_id:user_id ~id)))
+    let* found =
+      Result.repository (comments.get ~viewer_id:(Some user_id) id)
+    in
+    (match found with
+     | None -> Lwt_result.fail (App_error.Not_found "comment")
+     | Some comment when not (Article_id.equal comment.article_id existing_article.id) ->
+         Lwt_result.fail (App_error.Not_found "comment")
+     | Some comment when not (User_id.equal comment.author_id user_id) ->
+         Lwt_result.fail (App_error.Forbidden "comment")
+     | Some _ ->
+         Result.repository (comments.delete ~author_id:user_id ~id))
   in
   { create; list; delete }

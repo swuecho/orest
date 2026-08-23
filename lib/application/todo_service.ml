@@ -6,28 +6,23 @@ type t =
     delete : int64 -> (unit, App_error.t) result Lwt.t;
     delete_all : unit -> (unit, App_error.t) result Lwt.t }
 
-let require_todo = function
-  | Some todo -> Ok todo
-  | None -> Error (App_error.Not_found "todo not found")
-
-let map_repository operation =
-  Lwt.map
-    (Result.map_error (fun (Repository_error.Failure details) ->
-         App_error.Repository_failure details))
-    operation
-
 let create (repository : Todo_repository.t) =
-  { list = (fun () -> map_repository (repository.list ()));
+  { list = (fun () -> Application_result.repository (repository.list ()));
     get =
       (fun id ->
         repository.find id
-        |> map_repository
-        |> Lwt.map (fun result -> Result.bind result require_todo));
-    create = (fun todo -> map_repository (repository.create todo));
+        |> Application_result.repository
+        |> Lwt.map
+             (fun result ->
+               Result.bind result (Application_result.require "todo not found")));
+    create = (fun todo -> Application_result.repository (repository.create todo));
     patch =
       (fun id changes ->
         repository.patch id changes
-        |> map_repository
-        |> Lwt.map (fun result -> Result.bind result require_todo));
-    delete = (fun id -> map_repository (repository.delete id));
-    delete_all = (fun () -> map_repository (repository.delete_all ())) }
+        |> Application_result.repository
+        |> Lwt.map
+             (fun result ->
+               Result.bind result (Application_result.require "todo not found")));
+    delete = (fun id -> Application_result.repository (repository.delete id));
+    delete_all =
+      (fun () -> Application_result.repository (repository.delete_all ())) }
