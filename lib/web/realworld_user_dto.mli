@@ -14,4 +14,5 @@ type update_request = private { user : update }
 val login_request_of_yojson : Yojson.Safe.t -> (login_request, string) result
 val registration_request_of_yojson : Yojson.Safe.t -> (registration_request, string) result
 val update_request_of_yojson : Yojson.Safe.t -> (update_request, string) result
+val validate_update : update_request -> Realworld_user_validation.update Validation.t
 val response : Realworld.user -> string -> Yojson.Safe.t

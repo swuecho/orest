@@ -1,26 +1,5 @@
 open Lwt.Syntax
 
-module Operation = struct
-  type 'a t = ('a, App_error.t) result Lwt.t
-
-  let return value = Lwt.return (Ok value)
-  let of_result result = Lwt.return result
-
-  let bind operation next =
-    Lwt.bind operation (function
-      | Ok value -> next value
-      | Error error -> Lwt.return (Error error))
-
-  let of_validation validation =
-    validation
-    |> Result.map_error (fun errors -> App_error.Invalid_input errors)
-    |> of_result
-
-  module Syntax = struct
-    let ( let* ) = bind
-  end
-end
-
 let respond request ?(status = `OK) encode operation =
   let* result = operation in
   match result with
@@ -56,6 +35,11 @@ let validate validation next request =
   | Ok command -> next command request
   | Error errors ->
       Realworld_http.respond_error request (App_error.Invalid_input errors)
+
+let require_valid = function
+  | Ok value -> Lwt_result.return value
+  | Error errors ->
+      errors |> App_error.invalid_input |> Lwt_result.fail
 
 let int64_param name next request =
   match Int64.of_string_opt (Dream.param request name) with

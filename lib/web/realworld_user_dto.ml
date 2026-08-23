@@ -22,6 +22,16 @@ type update =
 [@@deriving of_yojson]
 type update_request = { user : update } [@@deriving of_yojson]
 
+let validate_update body =
+  let update = body.user in
+  let nullable = function
+    | Absent -> None
+    | Present value -> Some value
+  in
+  Realworld_user_validation.update ~email:update.email
+    ~username:update.username ~password:update.password
+    ~bio:(nullable update.bio) ~image:(nullable update.image)
+
 let response (user : Realworld.user) token =
   `Assoc
     [ ("user",

@@ -28,21 +28,19 @@ let routes (service : Realworld_user_service.t) =
   (* A monadic version: [let*] unwraps successful asynchronous results and
      stops at the first error. *)
   let _login_with_let_star request =
-    let open Endpoint.Operation.Syntax in
-    let operation =
-      let* body =
-        Http.decode_body Realworld_user_dto.login_request_of_yojson request
-      in
-      let* credentials =
-        Realworld_user_validation.credentials
-          ~email:body.user.email ~password:body.user.password
-        |> Endpoint.Operation.of_validation
-      in
-      service.login credentials
-    in
-    Endpoint.respond request
-      (fun (user, token) -> Realworld_user_dto.response user token)
-      operation
+    let open Lwt_result.Syntax in
+    (let* body =
+       Http.decode_body Realworld_user_dto.login_request_of_yojson request
+     in
+     match
+       Realworld_user_validation.credentials
+         ~email:body.user.email ~password:body.user.password
+     with
+     | Error errors ->
+         errors |> App_error.invalid_input |> Lwt_result.fail
+     | Ok credentials -> service.login credentials)
+    |> Endpoint.respond request (fun (user, token) ->
+           Realworld_user_dto.response user token)
   in
   (* Step 2: introduce the endpoint helpers. Every request parameter and
      application remains explicit. *)
@@ -133,24 +131,31 @@ let routes (service : Realworld_user_service.t) =
     let token = Option.value ~default:"" (Realworld_http.token request) in
     Http.json (Realworld_user_dto.response user token)
   in
+  let _update_with_let_star request =
+    let open Lwt_result.Syntax in
+    (let* user =
+       Realworld_http.required_user service.authenticate request
+     in
+     let* body =
+       Http.decode_body Realworld_user_dto.update_request_of_yojson request
+     in
+     let* validated_update =
+       body |> Realworld_user_dto.validate_update |> Endpoint.require_valid
+     in
+     service.update user.id validated_update)
+    |> Endpoint.respond request (fun (user, token) ->
+           Realworld_user_dto.response user token)
+  in
   let update =
     Endpoint.required_user service.authenticate
     @@ fun user ->
     Endpoint.decode Realworld_user_dto.update_request_of_yojson
     @@ fun body ->
-    let update = body.user in
-    let nullable = function
-      | Realworld_user_dto.Absent -> None
-      | Realworld_user_dto.Present value -> Some value
-    in
-    Endpoint.validate
-      (Realworld_user_validation.update ~email:update.email
-         ~username:update.username ~password:update.password
-         ~bio:(nullable update.bio) ~image:(nullable update.image))
-    @@ fun command request ->
+    Endpoint.validate (Realworld_user_dto.validate_update body)
+    @@ fun validated_update request ->
     Endpoint.respond request
       (fun (user, token) -> Realworld_user_dto.response user token)
-      (service.update user.id command)
+      (service.update user.id validated_update)
   in
   [ Dream.post "/api/users/login" login;
     Dream.post "/api/users" register;

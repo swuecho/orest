@@ -5,8 +5,3 @@
 (test
  (name validation_test)
  (libraries todo_backend_domain todo_backend_application))
-
-(test
- (name endpoint_operation_test)
- (libraries todo_backend_domain todo_backend_application todo_backend_web
-   lwt.unix))

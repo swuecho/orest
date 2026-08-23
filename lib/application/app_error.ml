@@ -9,5 +9,7 @@ type t =
   | Not_found of string
   | Repository_failure of string
 
+let invalid_input errors = Invalid_input errors
+
 let invalid field message =
   Invalid_input [ { Validation.field; message } ]
