@@ -36,15 +36,13 @@ let validate validation next request =
   | Error errors ->
       Realworld_http.respond_error request (App_error.Invalid_input errors)
 
-let require_valid = function
+let decode_and_validate_body decoder validate_body request =
+  let open Lwt_result.Syntax in
+  let* decoded = Http.decode_body decoder request in
+  match validate_body decoded with
   | Ok value -> Lwt_result.return value
   | Error errors ->
       errors |> App_error.invalid_input |> Lwt_result.fail
-
-let decode_and_validate_body decoder validate request =
-  let open Lwt_result.Syntax in
-  let* body = Http.decode_body decoder request in
-  body |> validate |> require_valid
 
 let int64_param name next request =
   match Int64.of_string_opt (Dream.param request name) with
