@@ -29,7 +29,7 @@ let rec add_tags database ~article_id = function
        | Error _ as error -> Lwt.return error
        | Ok () -> add_tags database ~article_id rest)
 
-let create pool : Realworld_repository.articles =
+let create pool : Realworld_article_port.t =
   let create ~author_id ~slug (article : Realworld.new_article) =
     Postgres_realworld_support.use pool
       (Postgres_realworld_support.transaction (fun db ->

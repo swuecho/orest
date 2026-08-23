@@ -9,9 +9,14 @@ let () =
   let repository = Postgres_todo_repository.create pool in
   let service = Todo_service.create repository in
 
-  let realworld_repository = Postgres_realworld_repository.create pool in
+  let users = Postgres_realworld_user_repository.create pool in
+  let profiles = Postgres_realworld_profile_repository.create pool in
+  let articles = Postgres_realworld_article_repository.create pool in
+  let comments = Postgres_realworld_comment_repository.create pool in
+  let tags = Postgres_realworld_tag_repository.create pool in
   let realworld_service =
-    Realworld_service.create ~secret:config.jwt_secret realworld_repository
+    Realworld_service.create ~secret:config.jwt_secret ~users ~profiles
+      ~articles ~comments ~tags
   in
 
 

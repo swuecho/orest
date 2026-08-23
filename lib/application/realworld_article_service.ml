@@ -12,7 +12,7 @@ type t =
     favorite : user_id:User_id.t -> slug:Slug.t -> (Realworld.article, App_error.t) result Lwt.t;
     unfavorite : user_id:User_id.t -> slug:Slug.t -> (Realworld.article, App_error.t) result Lwt.t }
 
-let create_service (repository : Realworld_repository.articles) =
+let create_service (repository : Realworld_article_port.t) =
   let get ~viewer_id slug =
     let* found = Result.repository (repository.get ~viewer_id slug) in
     Lwt.return (Result.require "article" found)

@@ -33,7 +33,11 @@ Feature controller
 The outbound repository contracts are owned by `lib/ports`:
 
 ```text
-lib/ports/realworld_repository.ml
+lib/ports/realworld_user_port.ml
+lib/ports/realworld_profile_port.ml
+lib/ports/realworld_article_port.ml
+lib/ports/realworld_comment_port.ml
+lib/ports/realworld_tag_port.ml
 lib/ports/todo_repository.ml
 ```
 
@@ -112,7 +116,9 @@ User_controller.routes ...
 ```
 
 The executable remains the outer composition root. It creates the database
-pool, repositories, services, and route tree.
+pool, each feature adapter, the services, and the route tree. There is no
+aggregate repository value through which a service can discover unrelated
+persistence capabilities.
 
 ## Narrow dependencies
 
@@ -120,7 +126,7 @@ Feature services do not receive the complete persistence adapter. They receive
 only the capabilities their use cases require:
 
 ```ocaml
-type comments =
+type Realworld_comment_port.t =
   { create : ...;
     get : ...;
     list : ...;
@@ -226,9 +232,10 @@ Postgres_realworld_comment_repository
 Postgres_realworld_tag_repository
 ```
 
-Each adapter constructs exactly one repository capability record.
-`Postgres_realworld_repository` contains no queries; it only assembles the five
-capabilities for the application composition root.
+Each adapter constructs exactly one port record. The executable wires those
+ports directly into `Realworld_service`, which distributes only the required
+ports to each feature service. No infrastructure-level service locator or
+aggregate repository is constructed.
 
 Connection-pool use, Caqti error translation, and transaction execution are
 centralized in `Postgres_realworld_support`. Article tag writes and their
@@ -238,8 +245,8 @@ transaction boundary remain private to the article adapter.
 
 Add a new slice in this order:
 
-1. Define its narrow repository capability in
-   `lib/ports/realworld_repository.ml`.
+1. Define its narrow capability in a dedicated
+   `lib/ports/realworld_<feature>_port.ml` module.
 2. Implement the capability in a feature-specific PostgreSQL adapter.
 3. Create a feature service containing its use cases.
 4. Create a feature controller using the endpoint combinators.

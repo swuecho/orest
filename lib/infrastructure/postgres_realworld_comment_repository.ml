@@ -15,7 +15,7 @@ let comment_of_row (row : Queries.get_comment_row) : Realworld.comment =
         image = row.author_image;
         following = row.following } }
 
-let create pool : Realworld_repository.comments =
+let create pool : Realworld_comment_port.t =
   let create ~author_id ~slug ~body =
     Postgres_realworld_support.use pool (fun db ->
       Queries.CreateComment.execute db

@@ -1,7 +1,7 @@
 let stored parse value =
   match parse value with Ok value -> value | Error message -> failwith message
 
-let create pool : Realworld_repository.profiles =
+let create pool : Realworld_profile_port.t =
   let get ~viewer_id username =
     Postgres_realworld_support.use pool (fun db ->
       Queries.GetProfile.execute db

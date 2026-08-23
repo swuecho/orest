@@ -7,7 +7,7 @@ type t =
     follow : follower_id:User_id.t -> Username.t -> (Realworld.profile, App_error.t) result Lwt.t;
     unfollow : follower_id:User_id.t -> Username.t -> (Realworld.profile, App_error.t) result Lwt.t }
 
-let create (repository : Realworld_repository.profiles) =
+let create (repository : Realworld_profile_port.t) =
   let get ~viewer_id username =
     let* found = Result.repository (repository.get ~viewer_id username) in
     Lwt.return (Result.require "profile" found)

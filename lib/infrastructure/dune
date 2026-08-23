@@ -1,5 +1,11 @@
 (library
  (name todo_backend_infrastructure)
  (wrapped false)
- (libraries todo_backend_domain todo_backend_ports lwt.unix ptime
-   sqlc-ocaml-runtime-lwt caqti-lwt.unix caqti-driver-postgresql))
+ (libraries
+  todo_backend_domain
+  todo_backend_ports
+  lwt.unix
+  ptime
+  sqlc-ocaml-runtime-lwt
+  caqti-lwt.unix
+  caqti-driver-postgresql))

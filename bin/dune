@@ -1,5 +1,11 @@
 (executable
  (name main)
- (libraries todo_backend_config todo_backend_domain todo_backend_ports
-   todo_backend_application todo_backend_infrastructure todo_backend_web dream
-   sqlc-ocaml-runtime-lwt))
+ (libraries
+  todo_backend_config
+  todo_backend_domain
+  todo_backend_ports
+  todo_backend_application
+  todo_backend_infrastructure
+  todo_backend_web
+  dream
+  sqlc-ocaml-runtime-lwt))

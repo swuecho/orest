@@ -1,4 +1,4 @@
-let create pool : Realworld_repository.tags =
+let create pool : Realworld_tag_port.t =
   let list () =
     Postgres_realworld_support.use pool (fun db -> Queries.ListTags.execute db ())
     |> Lwt.map

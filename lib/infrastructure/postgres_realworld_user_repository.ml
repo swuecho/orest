@@ -8,7 +8,7 @@ let user_of_row (row : Queries.app_user_row) : Realworld.user =
     bio = row.bio;
     image = row.image }
 
-let create pool : Realworld_repository.users =
+let create pool : Realworld_user_port.t =
   let create ~email ~username ~password_hash =
     Postgres_realworld_support.use pool (fun db ->
       Queries.CreateAppUser.execute db

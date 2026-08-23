@@ -8,8 +8,8 @@ type t =
     authenticate : string -> (Realworld.user, App_error.t) result Lwt.t;
     update : User_id.t -> Realworld_user_validation.update -> (Realworld.user * string, App_error.t) result Lwt.t }
 
-let create ~secret ~(users : Realworld_repository.users)
-    ~(profiles : Realworld_repository.profiles) =
+let create ~secret ~(users : Realworld_user_port.t)
+    ~(profiles : Realworld_profile_port.t) =
   let token (user : Realworld.user) =
     Security.issue_token ~secret (User_id.to_int64 user.id)
   in

@@ -8,4 +8,4 @@ type t = private
     favorite : user_id:User_id.t -> slug:Slug.t -> (Realworld.article, App_error.t) result Lwt.t;
     unfavorite : user_id:User_id.t -> slug:Slug.t -> (Realworld.article, App_error.t) result Lwt.t }
 
-val create_service : Realworld_repository.articles -> t
+val create_service : Realworld_article_port.t -> t
