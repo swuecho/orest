@@ -39,8 +39,7 @@ let routes (service : Realworld_user_service.t) =
      | Error errors ->
          errors |> App_error.invalid_input |> Lwt_result.fail
      | Ok credentials -> service.login credentials)
-    |> Endpoint.respond request (fun (user, token) ->
-           Realworld_user_dto.response user token)
+    |> Endpoint.respond request Realworld_user_dto.response_with_token
   in
   (* Step 2: introduce the endpoint helpers. Every request parameter and
      application remains explicit. *)
@@ -131,7 +130,7 @@ let routes (service : Realworld_user_service.t) =
     let token = Option.value ~default:"" (Realworld_http.token request) in
     Http.json (Realworld_user_dto.response user token)
   in
-  let _update_with_let_star request =
+  let update request =
     let open Lwt_result.Syntax in
     (let* user =
        Realworld_http.required_user service.authenticate request
@@ -143,19 +142,7 @@ let routes (service : Realworld_user_service.t) =
        body |> Realworld_user_dto.validate_update |> Endpoint.require_valid
      in
      service.update user.id validated_update)
-    |> Endpoint.respond request (fun (user, token) ->
-           Realworld_user_dto.response user token)
-  in
-  let update =
-    Endpoint.required_user service.authenticate
-    @@ fun user ->
-    Endpoint.decode Realworld_user_dto.update_request_of_yojson
-    @@ fun body ->
-    Endpoint.validate (Realworld_user_dto.validate_update body)
-    @@ fun validated_update request ->
-    Endpoint.respond request
-      (fun (user, token) -> Realworld_user_dto.response user token)
-      (service.update user.id validated_update)
+    |> Endpoint.respond request Realworld_user_dto.response_with_token
   in
   [ Dream.post "/api/users/login" login;
     Dream.post "/api/users" register;

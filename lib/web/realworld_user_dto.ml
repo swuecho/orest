@@ -41,3 +41,5 @@ let response (user : Realworld.user) token =
            ("username", `String (Username.to_string user.username));
            ("bio", Option.fold ~none:`Null ~some:(fun value -> `String value) user.bio);
            ("image", Option.fold ~none:`Null ~some:(fun value -> `String value) user.image) ]) ]
+
+let response_with_token (user, token) = response user token

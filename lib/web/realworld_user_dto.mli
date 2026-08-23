@@ -16,3 +16,4 @@ val registration_request_of_yojson : Yojson.Safe.t -> (registration_request, str
 val update_request_of_yojson : Yojson.Safe.t -> (update_request, string) result
 val validate_update : update_request -> Realworld_user_validation.update Validation.t
 val response : Realworld.user -> string -> Yojson.Safe.t
+val response_with_token : Realworld.user * string -> Yojson.Safe.t

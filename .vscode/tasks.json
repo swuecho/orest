@@ -1,0 +1,30 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "dune: build (watch)",
+      "type": "process",
+      "command": "opam",
+      "args": [
+        "exec",
+        "--switch=default",
+        "--",
+        "dune",
+        "build",
+        "--watch",
+        "--terminal-persistence=clear-on-rebuild"
+      ],
+      "isBackground": true,
+      "problemMatcher": [],
+      "runOptions": {
+        "runOn": "folderOpen",
+        "instanceLimit": 1
+      },
+      "presentation": {
+        "reveal": "silent",
+        "panel": "dedicated",
+        "clear": true
+      }
+    }
+  ]
+}
