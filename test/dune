@@ -1,10 +1,10 @@
 (test
  (name security_test)
- (libraries todo_backend_domain todo_backend_application))
+ (libraries todo_backend_domain todo_backend_application ounit2))
 
 (test
  (name validation_test)
- (libraries todo_backend_domain todo_backend_application))
+ (libraries todo_backend_domain todo_backend_application ounit2))
 
 (test
  (name endpoint_test)
@@ -12,5 +12,6 @@
   todo_backend_domain
   todo_backend_application
   todo_backend_web
+  ounit2
   lwt.unix
   dream))

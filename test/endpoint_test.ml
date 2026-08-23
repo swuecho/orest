@@ -1,3 +1,5 @@
+open OUnit2
+
 let name_of_yojson = function
   | `Assoc fields ->
       (match List.assoc_opt "name" fields with
@@ -15,18 +17,27 @@ let run body =
   |> Realworld_endpoint.decode_and_validate_body name_of_yojson validate_name
   |> Lwt_main.run
 
-let () =
+let test_malformed_json _ =
   match run "{" with
   | Error (App_error.Invalid_request _) -> ()
-  | _ -> assert false
+  | _ -> assert_failure "expected malformed JSON to produce Invalid_request"
 
-let () =
+let test_invalid_input _ =
   match run {|{"name":"   "}|} with
   | Error (App_error.Invalid_input errors) ->
-      assert
-        (errors
-         = [ { Validation.field = "name"; message = "can't be blank" } ])
-  | _ -> assert false
+      assert_equal
+        [ { Validation.field = "name"; message = "can't be blank" } ]
+        errors
+  | _ -> assert_failure "expected a blank name to produce Invalid_input"
 
-let () =
-  assert (run {|{"name":" Alice "}|} = Ok "Alice")
+let test_valid_input _ =
+  assert_equal (Ok "Alice") (run {|{"name":" Alice "}|})
+
+let suite =
+  "endpoint"
+  >::: [ "malformed JSON" >:: test_malformed_json;
+         "invalid input" >:: test_invalid_input;
+         "valid input" >:: test_valid_input
+       ]
+
+let () = run_test_tt_main suite

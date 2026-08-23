@@ -20,6 +20,7 @@ depends: [
   "yojson"
   "lwt"
   "dream"
+  "ounit2" {with-test}
   "caqti" {>= "2.0" & < "3.0"}
   "caqti-lwt" {>= "2.0" & < "3.0"}
   "caqti-driver-postgresql" {>= "2.0" & < "3.0"}
