@@ -7,13 +7,23 @@ services:
       POSTGRES_PASSWORD: todo
     ports:
       - "5439:5432"
-    volumes:
-      - ./db/schema.sql:/docker-entrypoint-initdb.d/001-schema.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U todo -d todobackend"]
       interval: 1s
       timeout: 3s
       retries: 30
+
+  migrate:
+    build:
+      context: .
+      args:
+        EXAMPLE_BASE_IMAGE: ${EXAMPLE_BASE_IMAGE:-sqlc-ocaml-example-base:local}
+    environment:
+      DATABASE_URL: postgresql://todo:todo@db:5432/todobackend
+    entrypoint: ["opam", "exec", "--", "migra", "migrate", "--dir", "db/migrations"]
+    depends_on:
+      db:
+        condition: service_healthy
 
   api:
     build:
@@ -26,5 +36,5 @@ services:
     ports:
       - "8080:8080"
     depends_on:
-      db:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully

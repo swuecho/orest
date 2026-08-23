@@ -1,0 +1,35 @@
+#!/bin/sh
+set -eu
+
+: "${DATABASE_URL:=postgresql://todo:todo@localhost:5439/todobackend_test}"
+
+case "$DATABASE_URL" in
+  */*test* | */*integration*) ;;
+  *)
+    echo "Refusing to modify a database not named for testing: $DATABASE_URL" >&2
+    exit 2
+    ;;
+esac
+
+migra migrate --dir db/migrations
+migra rollback --dir db/migrations --all
+
+tables_after_rollback=$(psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -Atqc \
+  "SELECT count(*) FROM information_schema.tables
+   WHERE table_schema = 'public'
+     AND table_name IN
+       ('todos','app_users','follows','articles','article_tags','favorites','comments')")
+test "$tables_after_rollback" = "0"
+
+migra migrate --dir db/migrations
+
+counts=$(psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -Atqc \
+  "SELECT count(*) FROM information_schema.tables
+   WHERE table_schema = 'public'
+     AND table_name IN
+       ('todos','app_users','follows','articles','article_tags','favorites','comments');
+   SELECT count(*) FROM schema_migrations;")
+test "$counts" = "7
+1"
+
+echo "Migration apply/rollback/reapply test passed."

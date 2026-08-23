@@ -36,6 +36,7 @@ lib/config/                  Environment-backed configuration
 lib/domain/                  Framework-independent domain types
 lib/application/             Services, errors, and repository contracts
 lib/infrastructure/          PostgreSQL adapter and sqlc-generated queries
+db/migrations/               Ordered, transactional SQL migrations
 lib/web/                     Dream controllers, DTOs, HTTP helpers, middleware
 db/                          PostgreSQL schema and source SQL queries
 ```
@@ -65,11 +66,16 @@ dune build
 DATABASE_URL=postgresql://hwu@localhost:5432/hwu dune exec ./bin/main.exe
 ```
 
-Initialize the schema in the local Homebrew PostgreSQL database once:
+Apply pending versioned migrations to the configured database:
 
 ```sh
-psql "postgresql://hwu@localhost:5432/hwu" -f db/schema.sql
+DATABASE_URL=postgresql://hwu@localhost:5432/hwu \
+  migra migrate --dir db/migrations
 ```
+
+`db/schema.sql` remains the schema snapshot consumed by sqlc. Runtime database
+changes must be added as a new file under `db/migrations`; never edit a
+migration after it has been applied because Migra validates stored checksums.
 
 Alternatively, run the containerized development stack and smoke test:
 
@@ -77,6 +83,32 @@ Alternatively, run the containerized development stack and smoke test:
 docker compose up --build
 ./e2e.sh
 ```
+
+Compose runs migrations to completion before starting the API.
+
+## Tests
+
+Fast unit tests do not require PostgreSQL:
+
+```sh
+dune runtest
+```
+
+The database integration workflow verifies migration apply/rollback/reapply,
+starts the real server, and runs the pinned official RealWorld Hurl contract
+(13 files and 154 requests at the currently pinned revision):
+
+```sh
+createdb todobackend_test
+DATABASE_URL=postgresql://localhost/todobackend_test \
+  ./test/integration/migrations.sh
+DATABASE_URL=postgresql://localhost/todobackend_test \
+  ./test/integration/realworld.sh
+```
+
+Both scripts refuse database URLs whose database name does not contain `test`
+or `integration`. GitHub Actions runs the same workflow against a PostgreSQL 17
+service container.
 
 Manual requests:
 

@@ -25,6 +25,26 @@ hurl --version
 git --version
 ```
 
+## Automated integration test (recommended)
+
+The repository runner applies pending migrations, checks out a pinned revision
+of the official specification into a temporary directory, starts the API,
+waits for readiness, runs all Hurl files sequentially, and cleans up the server
+and checkout:
+
+```sh
+createdb todobackend_test
+DATABASE_URL=postgresql://localhost/todobackend_test \
+  ./test/integration/realworld.sh
+```
+
+For safety, the runner refuses a database URL whose database name does not
+contain `test` or `integration`. Override `REALWORLD_SPEC_REV` deliberately when
+testing an upstream spec update; CI uses the revision declared in the script
+and workflow.
+
+The remaining instructions describe the equivalent manual workflow.
+
 ## 1. Build the application
 
 From the project root:
@@ -55,7 +75,8 @@ user. Supply `-U` or a complete connection URL if your setup differs.
 
 ```sh
 createdb realworld_hurl_test
-psql -d realworld_hurl_test -v ON_ERROR_STOP=1 -f db/schema.sql
+DATABASE_URL=postgresql://localhost/realworld_hurl_test \
+  migra migrate --dir db/migrations
 ```
 
 Using an isolated database prevents the suite's users, articles, comments, and
@@ -145,10 +166,11 @@ port, user, password, and database.
 
 ### Tables are missing
 
-Recreate the isolated database or apply the current schema again:
+Apply all pending versioned migrations:
 
 ```sh
-psql -d realworld_hurl_test -v ON_ERROR_STOP=1 -f db/schema.sql
+DATABASE_URL=postgresql://localhost/realworld_hurl_test \
+  migra migrate --dir db/migrations
 ```
 
 ### Port 18081 is already in use

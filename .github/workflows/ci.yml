@@ -1,0 +1,71 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions: read-all
+
+jobs:
+  build-and-unit-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: ocaml/setup-ocaml@v3
+        with:
+          ocaml-compiler: "5.4"
+          dune-cache: true
+      - name: Pin the sqlc OCaml runtime
+        run: |
+          git clone --quiet https://github.com/swuecho/sqlc-ocaml.git "$RUNNER_TEMP/sqlc-ocaml"
+          git -C "$RUNNER_TEMP/sqlc-ocaml" checkout --quiet 858a927643a48fcd17362056d2b3993ddeedd8de
+          opam pin add --no-action sqlc-ocaml-runtime-lwt "$RUNNER_TEMP/sqlc-ocaml/runtime"
+      - run: opam install . --deps-only --with-test
+      - run: opam exec -- dune build @all
+      - run: opam exec -- dune runtest
+
+  postgres-realworld-spec:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: todobackend_test
+          POSTGRES_USER: todo
+          POSTGRES_PASSWORD: todo
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U todo -d todobackend_test"
+          --health-interval 1s
+          --health-timeout 3s
+          --health-retries 30
+    env:
+      DATABASE_URL: postgresql://todo:todo@localhost:5432/todobackend_test
+      PORT: 18081
+      JWT_SECRET: integration-test-secret-not-for-production
+      REALWORLD_SPEC_REV: 5d510ce6ec41bb97723e92fbd8d3e3458a381c09
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install PostgreSQL and Hurl system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes libpq-dev postgresql-client
+          curl --location --remote-name https://github.com/Orange-OpenSource/hurl/releases/download/8.0.1/hurl_8.0.1_amd64.deb
+          sudo apt-get install --yes ./hurl_8.0.1_amd64.deb
+      - uses: ocaml/setup-ocaml@v3
+        with:
+          ocaml-compiler: "5.4"
+          dune-cache: true
+      - name: Pin the sqlc OCaml runtime
+        run: |
+          git clone --quiet https://github.com/swuecho/sqlc-ocaml.git "$RUNNER_TEMP/sqlc-ocaml"
+          git -C "$RUNNER_TEMP/sqlc-ocaml" checkout --quiet 858a927643a48fcd17362056d2b3993ddeedd8de
+          opam pin add --no-action sqlc-ocaml-runtime-lwt "$RUNNER_TEMP/sqlc-ocaml/runtime"
+      - run: opam install . --deps-only --with-test
+      - run: opam install migra
+      - run: opam exec -- dune build ./bin/main.exe
+      - name: Test migration apply, rollback, and reapply
+        run: opam exec -- ./test/integration/migrations.sh
+      - name: Run versioned migrations and official RealWorld specification
+        run: opam exec -- ./test/integration/realworld.sh
