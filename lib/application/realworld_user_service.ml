@@ -1,7 +1,5 @@
 open Lwt_result.Syntax
 
-module Result = Application_result
-
 type t =
   { register : Realworld_user_validation.registration -> (Realworld.user * string, App_error.t) result Lwt.t;
     login : Realworld_user_validation.credentials -> (Realworld.user * string, App_error.t) result Lwt.t;
@@ -17,10 +15,8 @@ let create ~secret ~(users : Realworld_user_port.t)
     match Security.verify_token ~secret encoded with
     | None -> Lwt.return (Error App_error.Unauthorized)
     | Some id ->
-        let* found =
-          users.by_id (User_id.of_int64 id)
-        in
-        Lwt.return (Result.require "user" found)
+        users.by_id (User_id.of_int64 id)
+        |> Application_result.required ~resource:"user"
   in
   let register (registration : Realworld_user_validation.registration) =
     let* email_owner = users.by_email registration.email in
@@ -82,9 +78,9 @@ let create ~secret ~(users : Realworld_user_port.t)
                     bio = command.bio;
                     image = command.image }
                 in
-                let* updated = users.update id update in
                 let* user =
-                  Lwt.return (Result.require "user" updated)
+                  users.update id update
+                  |> Application_result.required ~resource:"user"
                 in
                 Lwt_result.return (user, token user)))
   in

@@ -1,7 +1,5 @@
 open Lwt_result.Syntax
 
-module Result = Application_result
-
 type t =
   { create : author_id:User_id.t -> Realworld_article_validation.create -> (Realworld.article, App_error.t) result Lwt.t;
     get : viewer_id:User_id.t option -> Slug.t -> (Realworld.article, App_error.t) result Lwt.t;
@@ -14,7 +12,8 @@ type t =
 
 let create_service (repository : Realworld_article_port.t) =
   let get ~viewer_id slug =
-    Result.required "article" (repository.get ~viewer_id slug)
+    repository.get ~viewer_id slug
+    |> Application_result.required ~resource:"article"
   in
   let create ~author_id (Realworld_article_validation.Create article) =
     let slug = Slug.generate ~title:article.title in
@@ -28,8 +27,8 @@ let create_service (repository : Realworld_article_port.t) =
     else
       let new_slug = Option.map Slug.of_title update.Realworld_article.title in
       let* current_slug =
-        Result.required "article"
-          (repository.update ~author_id:user_id ~slug ~new_slug update)
+        repository.update ~author_id:user_id ~slug ~new_slug update
+        |> Application_result.required ~resource:"article"
       in
       get ~viewer_id:(Some user_id) current_slug
   in

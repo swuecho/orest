@@ -11,15 +11,11 @@ let create (repository : Todo_repository.t) =
     get =
       (fun id ->
         repository.find id
-        |> Lwt.map
-             (fun result ->
-               Result.bind result (Application_result.require "todo not found")));
+        |> Application_result.required ~resource:"todo not found");
     create = repository.create;
     patch =
       (fun id changes ->
         repository.patch id changes
-        |> Lwt.map
-             (fun result ->
-               Result.bind result (Application_result.require "todo not found")));
+        |> Application_result.required ~resource:"todo not found");
     delete = repository.delete;
     delete_all = repository.delete_all }

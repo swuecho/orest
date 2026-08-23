@@ -1,7 +1,5 @@
 open Lwt_result.Syntax
 
-module Result = Application_result
-
 type t =
   { create : user_id:User_id.t -> slug:Slug.t -> Realworld_comment_validation.create -> (Realworld.comment, App_error.t) result Lwt.t;
     list : viewer_id:User_id.t option -> slug:Slug.t -> (Realworld.comment list, App_error.t) result Lwt.t;
@@ -10,18 +8,16 @@ type t =
 let create_service ~(articles : Realworld_article_port.t)
     ~(comments : Realworld_comment_port.t) =
   let article ~viewer_id slug =
-    let* found = articles.get ~viewer_id slug in
-    Lwt.return (Result.require "article" found)
+    articles.get ~viewer_id slug
+    |> Application_result.required ~resource:"article"
   in
   let create ~user_id ~slug (Realworld_comment_validation.Create body) =
     let* _ = article ~viewer_id:(Some user_id) slug in
     let* id =
       comments.create ~author_id:user_id ~slug ~body
     in
-    let* found =
-      comments.get ~viewer_id:(Some user_id) id
-    in
-    Lwt.return (Result.require "comment" found)
+    comments.get ~viewer_id:(Some user_id) id
+    |> Application_result.required ~resource:"comment"
   in
   let list ~viewer_id ~slug =
     let* _ = article ~viewer_id slug in
@@ -29,16 +25,15 @@ let create_service ~(articles : Realworld_article_port.t)
   in
   let delete ~user_id ~slug ~id =
     let* existing_article = article ~viewer_id:(Some user_id) slug in
-    let* found =
+    let* comment =
       comments.get ~viewer_id:(Some user_id) id
+      |> Application_result.required ~resource:"comment"
     in
-    (match found with
-     | None -> Lwt_result.fail (App_error.Not_found "comment")
-     | Some comment when not (Article_id.equal comment.article_id existing_article.id) ->
-         Lwt_result.fail (App_error.Not_found "comment")
-     | Some comment when not (User_id.equal comment.author_id user_id) ->
-         Lwt_result.fail (App_error.Forbidden "comment")
-     | Some _ ->
-         comments.delete ~author_id:user_id ~id)
+    if not (Article_id.equal comment.article_id existing_article.id) then
+      Lwt_result.fail (App_error.Not_found "comment")
+    else if not (User_id.equal comment.author_id user_id) then
+      Lwt_result.fail (App_error.Forbidden "comment")
+    else
+      comments.delete ~author_id:user_id ~id
   in
   { create; list; delete }
