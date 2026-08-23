@@ -3,8 +3,10 @@ set -eu
 
 : "${DATABASE_URL:=postgresql://todo:todo@localhost:5439/todobackend_test}"
 
-case "$DATABASE_URL" in
-  */*test* | */*integration*) ;;
+database_name=${DATABASE_URL##*/}
+database_name=${database_name%%\?*}
+case "$database_name" in
+  *test* | *integration*) ;;
   *)
     echo "Refusing to modify a database not named for testing: $DATABASE_URL" >&2
     exit 2

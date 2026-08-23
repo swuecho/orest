@@ -6,8 +6,10 @@ set -eu
 : "${JWT_SECRET:=integration-test-secret-not-for-production}"
 : "${REALWORLD_SPEC_REV:=5d510ce6ec41bb97723e92fbd8d3e3458a381c09}"
 
-case "$DATABASE_URL" in
-  */*test* | */*integration*) ;;
+database_name=${DATABASE_URL##*/}
+database_name=${database_name%%\?*}
+case "$database_name" in
+  *test* | *integration*) ;;
   *)
     echo "Refusing to run against a database not named for testing: $DATABASE_URL" >&2
     exit 2
