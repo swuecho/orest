@@ -9,7 +9,7 @@ type t =
 
 let create (repository : Realworld_profile_port.t) =
   let get ~viewer_id username =
-    let* found = Result.repository (repository.get ~viewer_id username) in
+    let* found = repository.get ~viewer_id username in
     Lwt.return (Result.require "profile" found)
   in
   let follow ~follower_id username =
@@ -17,12 +17,12 @@ let create (repository : Realworld_profile_port.t) =
     if User_id.equal target.id follower_id then
       Lwt_result.fail (App_error.invalid "profile" "can't follow yourself")
     else
-      let* () = Result.repository (repository.follow ~follower_id username) in
+      let* () = repository.follow ~follower_id username in
       get ~viewer_id:(Some follower_id) username
   in
   let unfollow ~follower_id username =
     let* () =
-      Result.repository (repository.unfollow ~follower_id username)
+      repository.unfollow ~follower_id username
     in
     get ~viewer_id:(Some follower_id) username
   in

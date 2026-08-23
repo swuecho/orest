@@ -1,4 +1,4 @@
-type error = { field : string; message : string }
+type error = App_error.validation_error = { field : string; message : string }
 type errors = error list
 type 'a t = ('a, errors) result
 
@@ -36,4 +36,3 @@ let string ?(trim = true) ~field checks value =
 let optional validator = function
   | None -> Ok None
   | Some value -> map Option.some (validator value)
-

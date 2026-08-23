@@ -54,11 +54,11 @@ Moving the contracts out of `lib/application` makes their boundary role
 explicit: they are not use-case implementations and they are not persistence
 implementations.
 
-Repository ports return `Repository_error.t`, not `App_error.t`. PostgreSQL
-adapters translate driver failures into this port-owned error, and application
-services translate it into `App_error.Repository_failure`. As a result, ports
-and adapters do not depend on HTTP, validation, authentication, or other
-application-facing error cases.
+Repository ports return `App_error.t`, which is part of their application-facing
+contract. PostgreSQL adapters translate driver failures into
+`App_error.Repository_failure` at the infrastructure boundary. Application
+services can therefore compose repository operations directly instead of
+repeating an error adapter at every call site.
 
 ## Enforced build boundaries
 

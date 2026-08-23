@@ -1,4 +1,4 @@
-type error = { field : string; message : string }
+type error = App_error.validation_error = { field : string; message : string }
 type errors = error list
 type 'a t = ('a, errors) result
 

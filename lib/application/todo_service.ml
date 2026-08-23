@@ -7,22 +7,19 @@ type t =
     delete_all : unit -> (unit, App_error.t) result Lwt.t }
 
 let create (repository : Todo_repository.t) =
-  { list = (fun () -> Application_result.repository (repository.list ()));
+  { list = repository.list;
     get =
       (fun id ->
         repository.find id
-        |> Application_result.repository
         |> Lwt.map
              (fun result ->
                Result.bind result (Application_result.require "todo not found")));
-    create = (fun todo -> Application_result.repository (repository.create todo));
+    create = repository.create;
     patch =
       (fun id changes ->
         repository.patch id changes
-        |> Application_result.repository
         |> Lwt.map
              (fun result ->
                Result.bind result (Application_result.require "todo not found")));
-    delete = (fun id -> Application_result.repository (repository.delete id));
-    delete_all =
-      (fun () -> Application_result.repository (repository.delete_all ())) }
+    delete = repository.delete;
+    delete_all = repository.delete_all }

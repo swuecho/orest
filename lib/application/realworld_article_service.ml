@@ -14,14 +14,11 @@ type t =
 
 let create_service (repository : Realworld_article_port.t) =
   let get ~viewer_id slug =
-    let* found = Result.repository (repository.get ~viewer_id slug) in
-    Lwt.return (Result.require "article" found)
+    Result.required "article" (repository.get ~viewer_id slug)
   in
   let create ~author_id (Realworld_article_validation.Create article) =
     let slug = Slug.generate ~title:article.title in
-    let* _ =
-      Result.repository (repository.create ~author_id ~slug article)
-    in
+    let* _ = repository.create ~author_id ~slug article in
     get ~viewer_id:(Some author_id) slug
   in
   let update ~user_id ~slug (Realworld_article_validation.Update update) =
@@ -30,33 +27,30 @@ let create_service (repository : Realworld_article_port.t) =
       Lwt_result.fail (App_error.Forbidden "article")
     else
       let new_slug = Option.map Slug.of_title update.Realworld_article.title in
-      let* updated =
-        Result.repository
+      let* current_slug =
+        Result.required "article"
           (repository.update ~author_id:user_id ~slug ~new_slug update)
       in
-      (match updated with
-       | None -> Lwt_result.fail (App_error.Not_found "article")
-       | Some current_slug -> get ~viewer_id:(Some user_id) current_slug)
+      get ~viewer_id:(Some user_id) current_slug
   in
   let delete ~user_id ~slug =
     let* existing = get ~viewer_id:(Some user_id) slug in
     if not (User_id.equal existing.author.id user_id) then
       Lwt_result.fail (App_error.Forbidden "article")
-    else Result.repository (repository.delete ~author_id:user_id ~slug)
+    else repository.delete ~author_id:user_id ~slug
   in
   let favorite ~user_id ~slug =
     let* _ = get ~viewer_id:(Some user_id) slug in
-    let* () = Result.repository (repository.favorite ~user_id ~slug) in
+    let* () = repository.favorite ~user_id ~slug in
     get ~viewer_id:(Some user_id) slug
   in
   let unfavorite ~user_id ~slug =
     let* _ = get ~viewer_id:(Some user_id) slug in
-    let* () = Result.repository (repository.unfavorite ~user_id ~slug) in
+    let* () = repository.unfavorite ~user_id ~slug in
     get ~viewer_id:(Some user_id) slug
   in
   { create; get;
-    list = (fun ~viewer_id filters -> Result.repository (repository.list ~viewer_id filters));
-    feed = (fun ~viewer_id ~limit ~offset ->
-      Result.repository (repository.feed ~viewer_id ~limit ~offset));
+    list = repository.list;
+    feed = repository.feed;
     update; delete;
     favorite; unfavorite }

@@ -1,6 +1,8 @@
+type validation_error = { field : string; message : string }
+
 type t =
   | Invalid_request of string
-  | Invalid_input of Validation.errors
+  | Invalid_input of validation_error list
   | Missing_token
   | Unauthorized
   | Invalid_credentials
@@ -12,4 +14,6 @@ type t =
 let invalid_input errors = Invalid_input errors
 
 let invalid field message =
-  Invalid_input [ { Validation.field; message } ]
+  Invalid_input [ { field; message } ]
+
+let repository_failure details = Repository_failure details

@@ -5,9 +5,13 @@ let health_routes database =
   let ready request =
     Database.readiness database |> Lwt.map (function
       | Ok () -> Dream.response ~status:`OK {|{"status":"up"}|}
-      | Error (Repository_error.Failure details) ->
+      | Error (App_error.Repository_failure details) ->
           Dream.error (fun log ->
               log ~request "Database readiness check failed: %s" details);
+          Dream.response ~status:`Service_Unavailable {|{"status":"down"}|}
+      | Error _ ->
+          Dream.error (fun log ->
+              log ~request "Database readiness check failed unexpectedly");
           Dream.response ~status:`Service_Unavailable {|{"status":"down"}|})
   in
   [ Dream.get "/health/live" live; Dream.get "/health/ready" ready ]

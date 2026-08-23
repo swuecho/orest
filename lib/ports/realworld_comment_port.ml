@@ -1,4 +1,4 @@
-type 'a result_lwt = ('a, Repository_error.t) result Lwt.t
+type 'a result_lwt = ('a, App_error.t) result Lwt.t
 
 type t =
   { create :

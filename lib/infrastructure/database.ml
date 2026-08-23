@@ -6,7 +6,7 @@ type t =
   ((module Caqti_lwt.CONNECTION), Caqti_error.t) Caqti_lwt_unix.Pool.t
 
 let database_error error =
-  Repository_error.failure (Caqti_error.show error)
+  App_error.repository_failure (Caqti_error.show error)
 
 let map_result result = Result.map_error database_error result
 
@@ -16,7 +16,8 @@ let connect_uri database_url =
 let connect_uri_exn database_url =
   match connect_uri database_url with
   | Ok database -> database
-  | Error (Repository_error.Failure details) -> failwith details
+  | Error (App_error.Repository_failure details) -> failwith details
+  | Error _ -> failwith "unexpected database error"
 
 let close = Caqti_lwt_unix.Pool.drain
 let pool_size = Caqti_lwt_unix.Pool.size
@@ -43,5 +44,5 @@ let readiness database =
   | Ok true -> Lwt.return (Ok ())
   | Ok false ->
       Lwt.return
-        (Error (Repository_error.failure "database connection is not ready"))
+        (Error (App_error.repository_failure "database connection is not ready"))
   | Error _ as error -> Lwt.return error
