@@ -1,1 +1,1 @@
-val create : Postgres_realworld_support.pool -> Realworld_user_port.t
+val create : Database.t -> Realworld_user_port.t

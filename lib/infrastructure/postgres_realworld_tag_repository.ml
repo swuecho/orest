@@ -1,6 +1,6 @@
-let create pool : Realworld_tag_port.t =
+let create (database : Database.t) : Realworld_tag_port.t =
   let list () =
-    Postgres_realworld_support.use pool (fun db -> Queries.ListTags.execute db ())
+    Database.with_connection database (fun db -> Queries.ListTags.execute db ())
     |> Lwt.map
          (Result.map (List.map (fun (row : Queries.ListTags.row) -> row.tag)))
   in

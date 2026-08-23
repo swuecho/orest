@@ -29,10 +29,9 @@ let rec add_tags database ~article_id = function
        | Error _ as error -> Lwt.return error
        | Ok () -> add_tags database ~article_id rest)
 
-let create pool : Realworld_article_port.t =
+let create (database : Database.t) : Realworld_article_port.t =
   let create ~author_id ~slug (article : Realworld.new_article) =
-    Postgres_realworld_support.use pool
-      (Postgres_realworld_support.transaction (fun db ->
+    Database.with_transaction database (fun db ->
          let* created =
            Queries.CreateArticle.execute db
              { slug = Slug.to_string slug; title = article.title;
@@ -43,10 +42,10 @@ let create pool : Realworld_article_port.t =
          | Error _ as error -> Lwt.return error
          | Ok row ->
              let* tags = add_tags db ~article_id:row.id article.tag_list in
-             Lwt.return (Result.map (fun () -> Article_id.of_int64 row.id) tags)))
+             Lwt.return (Result.map (fun () -> Article_id.of_int64 row.id) tags))
   in
   let get ~viewer_id slug =
-    Postgres_realworld_support.use pool (fun db ->
+    Database.with_connection database (fun db ->
       Queries.GetArticle.execute db
         { viewer_id = Option.map User_id.to_int64 viewer_id;
           slug = Slug.to_string slug })
@@ -64,7 +63,7 @@ let create pool : Realworld_article_port.t =
       { tag = filters.tag; author = filters.author;
         favorited_by = filters.favorited_by }
     in
-    Postgres_realworld_support.use pool (fun db ->
+    Database.with_connection database (fun db ->
       let* rows = Queries.ListArticles.execute db params in
       match rows with
       | Error _ as error -> Lwt.return error
@@ -77,7 +76,7 @@ let create pool : Realworld_article_port.t =
                count))
   in
   let feed ~viewer_id ~limit ~offset =
-    Postgres_realworld_support.use pool (fun db ->
+    Database.with_connection database (fun db ->
       let* rows =
         Queries.FeedArticles.execute db
           { viewer_id = User_id.to_int64 viewer_id;
@@ -101,8 +100,7 @@ let create pool : Realworld_article_port.t =
         new_slug = Option.map Slug.to_string new_slug; title = update.title;
         description = update.description; body = update.body }
     in
-    Postgres_realworld_support.use pool
-      (Postgres_realworld_support.transaction (fun db ->
+    Database.with_transaction database (fun db ->
          let* updated = Queries.UpdateArticle.execute db params in
          match updated with
          | Error _ as error -> Lwt.return error
@@ -120,20 +118,20 @@ let create pool : Realworld_article_port.t =
                     | Ok () -> add_tags db ~article_id:row.id tags)
              in
              Lwt.return
-               (Result.map (fun () -> Some (stored Slug.parse row.slug)) tags)))
+               (Result.map (fun () -> Some (stored Slug.parse row.slug)) tags))
   in
   let delete ~author_id ~slug =
-    Postgres_realworld_support.use pool (fun db ->
+    Database.with_connection database (fun db ->
       Queries.DeleteArticle.execute db
         { slug = Slug.to_string slug; author_id = User_id.to_int64 author_id })
   in
   let favorite ~user_id ~slug =
-    Postgres_realworld_support.use pool (fun db ->
+    Database.with_connection database (fun db ->
       Queries.FavoriteArticle.execute db
         { user_id = User_id.to_int64 user_id; slug = Slug.to_string slug })
   in
   let unfavorite ~user_id ~slug =
-    Postgres_realworld_support.use pool (fun db ->
+    Database.with_connection database (fun db ->
       Queries.UnfavoriteArticle.execute db
         { user_id = User_id.to_int64 user_id; slug = Slug.to_string slug })
   in

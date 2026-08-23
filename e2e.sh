@@ -2,6 +2,7 @@
 set -eu
 
 api="http://localhost:8080/todos"
+readiness="http://localhost:8080/health/ready"
 compose="docker compose -f compose.yaml"
 
 cleanup() {
@@ -17,7 +18,7 @@ $compose exec -T db psql -U todo -d todobackend -v ON_ERROR_STOP=1 \
   -c "TRUNCATE todos RESTART IDENTITY"
 
 attempt=0
-until curl -fsS "$api" >/dev/null; do
+until curl -fsS "$readiness" >/dev/null; do
   attempt=$((attempt + 1))
   if [ "$attempt" -ge 30 ]; then
     echo "Todo-Backend API did not become ready" >&2

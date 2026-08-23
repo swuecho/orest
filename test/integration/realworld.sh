@@ -49,7 +49,8 @@ DATABASE_URL="$DATABASE_URL" PORT="$PORT" JWT_SECRET="$JWT_SECRET" \
 server_pid=$!
 
 attempt=0
-until curl --fail --silent --show-error "http://localhost:$PORT/api/tags" >/dev/null; do
+until curl --fail --silent --show-error \
+  "http://localhost:$PORT/health/ready" >/dev/null; do
   attempt=$((attempt + 1))
   if ! kill -0 "$server_pid" >/dev/null 2>&1; then
     cat "$temporary_directory/server.log" >&2

@@ -1,9 +1,9 @@
 let stored parse value =
   match parse value with Ok value -> value | Error message -> failwith message
 
-let create pool : Realworld_profile_port.t =
+let create (database : Database.t) : Realworld_profile_port.t =
   let get ~viewer_id username =
-    Postgres_realworld_support.use pool (fun db ->
+    Database.with_connection database (fun db ->
       Queries.GetProfile.execute db
         { viewer_id = Option.map User_id.to_int64 viewer_id;
           username = Username.to_string username })
@@ -16,13 +16,13 @@ let create pool : Realworld_profile_port.t =
                  bio = row.bio; image = row.image; following = row.following }))
   in
   let follow ~follower_id username =
-    Postgres_realworld_support.use pool (fun db ->
+    Database.with_connection database (fun db ->
       Queries.FollowUser.execute db
         { follower_id = User_id.to_int64 follower_id;
           username = Username.to_string username })
   in
   let unfollow ~follower_id username =
-    Postgres_realworld_support.use pool (fun db ->
+    Database.with_connection database (fun db ->
       Queries.UnfollowUser.execute db
         { follower_id = User_id.to_int64 follower_id;
           username = Username.to_string username })

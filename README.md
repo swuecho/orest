@@ -86,6 +86,20 @@ docker compose up --build
 
 Compose runs migrations to completion before starting the API.
 
+## Database infrastructure
+
+`Database` is the shared PostgreSQL runtime used by every adapter. It owns
+pool creation and draining, connection checkout, transaction execution,
+driver-error translation, and readiness validation. Repository modules should
+use `Database.with_connection` or `Database.with_transaction` rather than
+calling Caqti or the sqlc runtime's pool API directly.
+
+The server exposes two operational endpoints:
+
+- `GET /health/live` reports whether the process is serving requests.
+- `GET /health/ready` validates a pooled database connection and returns 503
+  when PostgreSQL is unavailable.
+
 ## Tests
 
 Fast unit tests do not require PostgreSQL:

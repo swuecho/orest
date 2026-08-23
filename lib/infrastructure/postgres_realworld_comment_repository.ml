@@ -15,9 +15,9 @@ let comment_of_row (row : Queries.get_comment_row) : Realworld.comment =
         image = row.author_image;
         following = row.following } }
 
-let create pool : Realworld_comment_port.t =
+let create (database : Database.t) : Realworld_comment_port.t =
   let create ~author_id ~slug ~body =
-    Postgres_realworld_support.use pool (fun db ->
+    Database.with_connection database (fun db ->
       Queries.CreateComment.execute db
         { author_id = User_id.to_int64 author_id;
           slug = Slug.to_string slug; body })
@@ -26,7 +26,7 @@ let create pool : Realworld_comment_port.t =
             Comment_id.of_int64 row.id))
   in
   let get ~viewer_id id =
-    Postgres_realworld_support.use pool (fun db ->
+    Database.with_connection database (fun db ->
       Queries.GetComment.execute db
         { viewer_id = Option.map User_id.to_int64 viewer_id;
           id = Comment_id.to_int64 id })
@@ -34,14 +34,14 @@ let create pool : Realworld_comment_port.t =
          (Result.map (function [] -> None | row :: _ -> Some (comment_of_row row)))
   in
   let list ~viewer_id ~slug =
-    Postgres_realworld_support.use pool (fun db ->
+    Database.with_connection database (fun db ->
       Queries.ListComments.execute db
         { viewer_id = Option.map User_id.to_int64 viewer_id;
           slug = Slug.to_string slug })
     |> Lwt.map (Result.map (List.map comment_of_row))
   in
   let delete ~author_id ~id =
-    Postgres_realworld_support.use pool (fun db ->
+    Database.with_connection database (fun db ->
       Queries.DeleteComment.execute db
         { id = Comment_id.to_int64 id;
           author_id = User_id.to_int64 author_id })

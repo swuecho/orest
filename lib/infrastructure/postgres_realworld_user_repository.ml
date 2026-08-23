@@ -8,9 +8,9 @@ let user_of_row (row : Queries.app_user_row) : Realworld.user =
     bio = row.bio;
     image = row.image }
 
-let create pool : Realworld_user_port.t =
+let create (database : Database.t) : Realworld_user_port.t =
   let create ~email ~username ~password_hash =
-    Postgres_realworld_support.use pool (fun db ->
+    Database.with_connection database (fun db ->
       Queries.CreateAppUser.execute db
         { email = Email.to_string email;
           username = Username.to_string username;
@@ -18,7 +18,7 @@ let create pool : Realworld_user_port.t =
     |> Lwt.map (Result.map user_of_row)
   in
   let by_email email =
-    Postgres_realworld_support.use pool (fun db ->
+    Database.with_connection database (fun db ->
       Queries.FindAppUserByEmail.execute db { email = Email.to_string email })
     |> Lwt.map
          (Result.map (function
@@ -28,7 +28,7 @@ let create pool : Realworld_user_port.t =
                  password_hash = Password_hash.of_string row.password_hash }))
   in
   let by_id id =
-    Postgres_realworld_support.use pool (fun db ->
+    Database.with_connection database (fun db ->
       Queries.FindAppUserById.execute db { id = User_id.to_int64 id })
     |> Lwt.map
          (Result.map (function [] -> None | row :: _ -> Some (user_of_row row)))
@@ -44,7 +44,7 @@ let create pool : Realworld_user_port.t =
         set_image = Option.is_some update.image;
         image = Option.join update.image }
     in
-    Postgres_realworld_support.use pool (fun db ->
+    Database.with_connection database (fun db ->
       Queries.UpdateAppUser.execute db params)
     |> Lwt.map
          (Result.map (function

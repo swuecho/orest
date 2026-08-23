@@ -35,6 +35,11 @@ services:
       PUBLIC_TODOS_URL: http://localhost:8080/todos
     ports:
       - "8080:8080"
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://localhost:8080/health/ready"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
     depends_on:
       migrate:
         condition: service_completed_successfully

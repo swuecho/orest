@@ -7,5 +7,4 @@
   todo_backend_application
   todo_backend_infrastructure
   todo_backend_web
-  dream
-  sqlc-ocaml-runtime-lwt))
+  dream))
