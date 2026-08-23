@@ -135,11 +135,10 @@ let routes (service : Realworld_user_service.t) =
     (let* user =
        Realworld_http.required_user service.authenticate request
      in
-     let* body =
-       Http.decode_body Realworld_user_dto.update_request_of_yojson request
-     in
      let* validated_update =
-       body |> Realworld_user_dto.validate_update |> Endpoint.require_valid
+       Endpoint.decode_and_validate_body
+         Realworld_user_dto.update_request_of_yojson
+         Realworld_user_dto.to_validated_update request
      in
      service.update user.id validated_update)
     |> Endpoint.respond request Realworld_user_dto.response_with_token

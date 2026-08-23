@@ -41,6 +41,11 @@ let require_valid = function
   | Error errors ->
       errors |> App_error.invalid_input |> Lwt_result.fail
 
+let decode_and_validate_body decoder validate request =
+  let open Lwt_result.Syntax in
+  let* body = Http.decode_body decoder request in
+  body |> validate |> require_valid
+
 let int64_param name next request =
   match Int64.of_string_opt (Dream.param request name) with
   | Some value -> next value request

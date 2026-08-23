@@ -22,7 +22,7 @@ type update =
 [@@deriving of_yojson]
 type update_request = { user : update } [@@deriving of_yojson]
 
-let validate_update body =
+let to_validated_update body =
   let update = body.user in
   let nullable = function
     | Absent -> None
