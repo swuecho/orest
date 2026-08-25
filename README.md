@@ -79,6 +79,10 @@ The application recognizes these environment variables:
 
 ## Local development
 
+For a complete machine setup, including native packages, the CI-pinned
+`sqlc-ocaml` runtime, OPAM dependencies, and troubleshooting, see
+[docs/setup.md](docs/setup.md).
+
 The `sqlc-ocaml` repository is expected to be a sibling directory containing
 `bin/sqlc-gen-ocaml`:
 

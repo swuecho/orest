@@ -26,23 +26,6 @@ let password_params : Passe.Argon2.params =
     parallelism = password_parallelism;
   }
 
-(* Temporary verification path for hashes written before Argon2id was adopted.
-   A successful login upgrades the stored value in [Realworld_user_service]. *)
-let verify_legacy_password ~password encoded =
-  let derive ~salt =
-    let rec loop remaining value =
-      if remaining = 0 then value
-      else
-        Sha256.digest_string (salt ^ value)
-        |> Sha256.to_raw_string
-        |> loop (remaining - 1)
-    in
-    loop 50_000 password |> base64url
-  in
-  match String.split_on_char '$' encoded with
-  | [ salt; expected ] -> secure_equal expected (derive ~salt)
-  | _ -> false
-
 let hash_password password =
   match Passe.Argon2.hash ~params:password_params password with
   | Ok hash -> Passe.hash_to_string hash
@@ -55,10 +38,7 @@ let verify_password ~password encoded =
   let hash = Passe.hash_of_string encoded in
   match Passe.Argon2.verify ~hash password with
   | Ok matches -> matches
-  | Error _ -> verify_legacy_password ~password encoded
-
-let password_needs_rehash encoded =
-  not (String.starts_with ~prefix:"$argon2id$v=19$m=65536,t=3,p=1$" encoded)
+  | Error _ -> false
 
 let sign ~secret value =
   Sha256.hmac_string ~key:secret value |> Sha256.to_raw_string |> base64url
