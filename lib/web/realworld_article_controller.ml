@@ -115,10 +115,10 @@ let endpoints ~authenticate (service : Realworld_article_service.t) =
       ~summary:"List articles" ~operation_id:"listArticles"
       ~security:Endpoint.Optional_token ~parameters:list_parameters
       ~responses:(response "200" "Articles" Realworld_schema.article_list_response :: errors);
-    Endpoint.post "/api/articles" create ~tags:[ "Articles" ]
+    Endpoint.post_with_body "/api/articles" create ~tags:[ "Articles" ]
       ~summary:"Create an article" ~operation_id:"createArticle"
       ~security:Endpoint.Required_token
-      ~request_schema:Realworld_schema.create_article_request
+      ~body:Realworld_article_input.create
       ~responses:(response "201" "Created article" Realworld_schema.article_response :: errors);
     Endpoint.get "/api/articles/:slug" get ~tags:[ "Articles" ]
       ~summary:"Get an article" ~operation_id:"getArticle"

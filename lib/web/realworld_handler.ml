@@ -44,8 +44,10 @@ let decode_and_validate_body decoder validate_body request =
   | Error errors ->
       errors |> App_error.invalid_input |> Lwt_result.fail
 
-let input decode next request =
-  let* decoded = decode request in
+let input body next request =
+  let* decoded =
+    decode_and_validate_body body.Endpoint.decode body.validate request
+  in
   match decoded with
   | Ok value -> next value request
   | Error error -> Realworld_http.respond_error request error

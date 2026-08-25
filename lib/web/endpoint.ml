@@ -93,6 +93,11 @@ let put = make ~meth:`PUT
 let patch = make ~meth:`PATCH
 let delete = make ~meth:`DELETE
 
+let post_with_body ?tags ?parameters ?security ~summary ~operation_id ~body
+    ~responses path handler =
+  post ?tags ?parameters ?security ~summary ~operation_id
+    ~request_schema:body.body_schema ~responses path handler
+
 let respond_json response request operation =
   let open Lwt.Syntax in
   let* result = operation request in

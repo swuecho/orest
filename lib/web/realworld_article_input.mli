@@ -1,3 +1,3 @@
 val create :
-  Dream.request ->
-  (Realworld_article_validation.create, App_error.t) result Lwt.t
+  (Realworld_article_dto.create_request,
+   Realworld_article_validation.create) Endpoint.json_body
