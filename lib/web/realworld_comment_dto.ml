@@ -9,31 +9,31 @@ type create_request = { comment : create }
 let validate_create (request : create_request) =
   Realworld_comment_validation.create request.comment.body
 
-type comment =
-  { id : int64 [@openapi.format "int64"];
-    created_at : string [@key "createdAt"] [@openapi.format "date-time"];
-    updated_at : string [@key "updatedAt"] [@openapi.format "date-time"];
-    body : string;
-    author : Realworld_profile_dto.profile }
-[@@deriving to_yojson, openapi_schema]
-[@@openapi.component "Comment"]
+type comment = {
+  id : int64; [@openapi.format "int64"]
+  created_at : string; [@key "createdAt"] [@openapi.format "date-time"]
+  updated_at : string; [@key "updatedAt"] [@openapi.format "date-time"]
+  body : string;
+  author : Realworld_profile_dto.profile;
+}
+[@@deriving to_yojson, openapi_schema] [@@openapi.component "Comment"]
 
 type response = { comment : comment }
-[@@deriving to_yojson, openapi_schema]
-[@@openapi.component "CommentResponse"]
+[@@deriving to_yojson, openapi_schema] [@@openapi.component "CommentResponse"]
 
 type list_response = { comments : comment list }
-[@@deriving to_yojson, openapi_schema]
-[@@openapi.component "CommentListResponse"]
+[@@deriving to_yojson, openapi_schema] [@@openapi.component "CommentListResponse"]
 
 let timestamp value = Ptime.to_rfc3339 ~frac_s:6 value
 
 let of_domain (comment : Realworld.comment) =
-  { id = Comment_id.to_int64 comment.id;
+  {
+    id = Comment_id.to_int64 comment.id;
     created_at = timestamp comment.created_at;
     updated_at = timestamp comment.updated_at;
     body = comment.body;
-    author = Realworld_profile_dto.of_domain comment.author }
+    author = Realworld_profile_dto.of_domain comment.author;
+  }
 
 let response comment = response_to_yojson { comment = of_domain comment }
 

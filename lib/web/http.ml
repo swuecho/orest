@@ -1,7 +1,6 @@
 open Lwt.Syntax
 
-let json ?(status = `OK) value =
-  Dream.json ~status (Yojson.Safe.to_string value)
+let json ?(status = `OK) value = Dream.json ~status (Yojson.Safe.to_string value)
 
 let error ?(status = `Bad_Request) message =
   json ~status (`Assoc [ ("error", `String message) ])
@@ -11,17 +10,18 @@ let unprocessable_entity = Dream.int_to_status 422
 let max_json_body_bytes =
   match Sys.getenv_opt "MAX_JSON_BODY_BYTES" with
   | None -> 1_048_576
-  | Some value ->
-      (match int_of_string_opt value with
-       | Some bytes when bytes > 0 -> bytes
-       | _ -> invalid_arg "MAX_JSON_BODY_BYTES must be a positive integer")
+  | Some value -> (
+      match int_of_string_opt value with
+      | Some bytes when bytes > 0 -> bytes
+      | _ -> invalid_arg "MAX_JSON_BODY_BYTES must be a positive integer")
 
 let respond_error request = function
   | App_error.Invalid_request message -> error message
   | App_error.Invalid_input errors ->
       let message =
         errors
-        |> List.map (fun ({ Validation.field; message } : Validation.error) -> field ^ " " ^ message)
+        |> List.map (fun ({ Validation.field; message } : Validation.error) ->
+            field ^ " " ^ message)
         |> String.concat ", "
       in
       error ~status:unprocessable_entity message
@@ -36,8 +36,7 @@ let respond_error request = function
   | App_error.Conflict resource -> error ~status:`Conflict (resource ^ " conflict")
   | App_error.Not_found message -> error ~status:`Not_Found message
   | App_error.Repository_failure details ->
-      Dream.error (fun log ->
-          log ~request "Database operation failed: %s" details);
+      Dream.error (fun log -> log ~request "Database operation failed: %s" details);
       error ~status:`Internal_Server_Error "internal server error"
 
 let is_json_content_type request =
@@ -45,14 +44,15 @@ let is_json_content_type request =
   | None -> false
   | Some value ->
       value |> String.split_on_char ';' |> List.hd |> String.trim
-      |> String.lowercase_ascii |> String.equal "application/json"
+      |> String.lowercase_ascii
+      |> String.equal "application/json"
 
 let content_length_exceeds ~max_bytes request =
   match Dream.header request "Content-Length" with
-  | Some value ->
-      (match int_of_string_opt value with
-       | Some length -> length > max_bytes
-       | None -> false)
+  | Some value -> (
+      match int_of_string_opt value with
+      | Some length -> length > max_bytes
+      | None -> false)
   | None -> false
 
 let read_body ~max_bytes request =
@@ -83,10 +83,10 @@ let decode_body ?(max_bytes = max_json_body_bytes) decoder request =
     let* body = read_body ~max_bytes request in
     match body with
     | Error _ as error -> Lwt.return error
-    | Ok body ->
-        (try
-           Yojson.Safe.from_string body |> decoder
-           |> Result.map_error (fun message -> App_error.Invalid_request message)
-           |> Lwt.return
-         with Yojson.Json_error message ->
-           Lwt.return (Error (App_error.Invalid_request message)))
+    | Ok body -> (
+        try
+          Yojson.Safe.from_string body |> decoder
+          |> Result.map_error (fun message -> App_error.Invalid_request message)
+          |> Lwt.return
+        with Yojson.Json_error message ->
+          Lwt.return (Error (App_error.Invalid_request message)))

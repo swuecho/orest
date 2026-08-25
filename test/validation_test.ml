@@ -4,7 +4,7 @@ let messages = function
   | Ok _ -> []
   | Error errors ->
       List.map
-        (fun ({ Validation.field; message } : Validation.error) -> field, message)
+        (fun ({ Validation.field; message } : Validation.error) -> (field, message))
         errors
 
 let test_invalid_registration _ =
@@ -27,36 +27,34 @@ let test_valid_registration _ =
       ~username:" alice " ~password:"password123"
   in
   match registration with
-   | Error _ -> assert_failure "expected registration to be valid"
-   | Ok command ->
-       assert_equal "user@example.com" (Email.to_string command.email);
-       assert_equal "alice" (Username.to_string command.username);
-       assert_equal "password123" command.password
+  | Error _ -> assert_failure "expected registration to be valid"
+  | Ok command ->
+      assert_equal "user@example.com" (Email.to_string command.email);
+      assert_equal "alice" (Username.to_string command.username);
+      assert_equal "password123" command.password
 
 let test_empty_update _ =
   assert_equal
-    [ "user", "must contain at least one field" ]
+    [ ("user", "must contain at least one field") ]
     (messages
-       (Realworld_user_validation.update ~email:None ~username:None
-          ~password:None ~bio:None ~image:None))
+       (Realworld_user_validation.update ~email:None ~username:None ~password:None
+          ~bio:None ~image:None))
 
 let test_valid_article _ =
   match
-     Realworld_article_validation.create ~title:"  A title "
-       ~description:" description " ~body:" body "
-       ~tag_list:[ " ocaml "; "api"; "ocaml" ]
-   with
-   | Error _ -> assert_failure "expected article to be valid"
-   | Ok (Realworld_article_validation.Create article) ->
-       assert_equal "A title" article.title;
-       assert_equal [ "api"; "ocaml" ] article.tag_list
+    Realworld_article_validation.create ~title:"  A title " ~description:" description "
+      ~body:" body " ~tag_list:[ " ocaml "; "api"; "ocaml" ]
+  with
+  | Error _ -> assert_failure "expected article to be valid"
+  | Ok (Realworld_article_validation.Create article) ->
+      assert_equal "A title" article.title;
+      assert_equal [ "api"; "ocaml" ] article.tag_list
 
 let test_invalid_pagination _ =
   assert_equal
-    [ "limit", "is invalid"; "offset", "is invalid" ]
+    [ ("limit", "is invalid"); ("offset", "is invalid") ]
     (messages
-       (Realworld_article_validation.pagination ~limit:(Some "101")
-          ~offset:(Some "-1")))
+       (Realworld_article_validation.pagination ~limit:(Some "101") ~offset:(Some "-1")))
 
 let test_domain_parsing _ =
   assert_equal (Error "is invalid") (Email.parse "invalid");
@@ -74,18 +72,20 @@ let test_todo_request_validation _ =
   let patch : Todo_dto.patch_request =
     { title = Some "   "; completed = None; order = None }
   in
-  assert_equal [ "title", "can't be blank" ]
+  assert_equal
+    [ ("title", "can't be blank") ]
     (messages (Todo_dto.validate_patch patch))
 
 let suite =
   "validation"
-  >::: [ "invalid registration" >:: test_invalid_registration;
+  >::: [
+         "invalid registration" >:: test_invalid_registration;
          "valid registration" >:: test_valid_registration;
          "empty update" >:: test_empty_update;
          "valid article" >:: test_valid_article;
          "invalid pagination" >:: test_invalid_pagination;
          "domain parsing" >:: test_domain_parsing;
-         "todo request validation" >:: test_todo_request_validation
+         "todo request validation" >:: test_todo_request_validation;
        ]
 
 let () = run_test_tt_main suite

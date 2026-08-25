@@ -2,14 +2,16 @@ type t = { errors : (string * string list) list }
 
 let to_yojson response =
   `Assoc
-    [ ("errors",
-       `Assoc
-         (List.map
-            (fun (field, messages) ->
-              field, `List (List.map (fun message -> `String message) messages))
-            response.errors)) ]
+    [
+      ( "errors",
+        `Assoc
+          (List.map
+             (fun (field, messages) ->
+               (field, `List (List.map (fun message -> `String message) messages)))
+             response.errors) );
+    ]
 
-let one field message = to_yojson { errors = [ field, [ message ] ] }
+let one field message = to_yojson { errors = [ (field, [ message ]) ] }
 
 let validation errors =
   let add fields ({ Validation.field; message } : Validation.error) =
@@ -22,15 +24,21 @@ let validation errors =
    additionalProperties schema rather than a fixed record derivation. *)
 let response_openapi_schema =
   `Assoc
-    [ ("type", `String "object");
-      ("properties",
-       `Assoc
-         [ ("errors",
-            `Assoc
-              [ ("type", `String "object");
-                ("additionalProperties",
-                 Openapi_schema_runtime.array
-                   (`Assoc [ ("type", `String "string") ])) ]) ]);
+    [
+      ("type", `String "object");
+      ( "properties",
+        `Assoc
+          [
+            ( "errors",
+              `Assoc
+                [
+                  ("type", `String "object");
+                  ( "additionalProperties",
+                    Openapi_schema_runtime.array (`Assoc [ ("type", `String "string") ])
+                  );
+                ] );
+          ] );
       ("required", `List [ `String "errors" ]);
       ("additionalProperties", `Bool false);
-      ("x-component-name", `String "ErrorResponse") ]
+      ("x-component-name", `String "ErrorResponse");
+    ]

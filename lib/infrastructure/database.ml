@@ -1,13 +1,9 @@
 module Runtime = Sqlc_ocaml_runtime_lwt
 
 type connection = (module Caqti_lwt.CONNECTION)
+type t = ((module Caqti_lwt.CONNECTION), Caqti_error.t) Caqti_lwt_unix.Pool.t
 
-type t =
-  ((module Caqti_lwt.CONNECTION), Caqti_error.t) Caqti_lwt_unix.Pool.t
-
-let database_error error =
-  App_error.repository_failure (Caqti_error.show error)
-
+let database_error error = App_error.repository_failure (Caqti_error.show error)
 let map_result result = Result.map_error database_error result
 
 let connect_uri database_url =
@@ -34,9 +30,7 @@ let readiness database =
   let open Lwt.Syntax in
   let* result =
     Runtime.Database.use database (fun connection ->
-        let module Connection =
-          (val connection : Caqti_lwt.CONNECTION)
-        in
+        let module Connection = (val connection : Caqti_lwt.CONNECTION) in
         let+ valid = Connection.validate () in
         Ok valid)
   in

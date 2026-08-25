@@ -14,8 +14,5 @@ type t =
   | Repository_failure of string
 
 let invalid_input errors = Invalid_input errors
-
-let invalid field message =
-  Invalid_input [ { field; message } ]
-
+let invalid field message = Invalid_input [ { field; message } ]
 let repository_failure details = Repository_failure details

@@ -11,10 +11,6 @@ val map3 : ('a -> 'b -> 'c -> 'd) -> 'a t -> 'b t -> 'c t -> 'd t
 val all : 'a t list -> 'a list t
 
 val string :
-  ?trim:bool ->
-  field:string ->
-  ((string -> bool) * string) list ->
-  string ->
-  string t
+  ?trim:bool -> field:string -> ((string -> bool) * string) list -> string -> string t
 
 val optional : ('a -> 'b t) -> 'a option -> 'b option t

@@ -25,10 +25,6 @@ let create (database : Database.t) : Todo_repository.t =
     use (fun db -> Queries.PatchTodo.execute db params)
     |> Lwt.map (Result.map (function [] -> None | row :: _ -> Some (todo_of_row row)))
   in
-  let delete id =
-    use (fun db -> Queries.DeleteTodo.execute db { id })
-  in
-  let delete_all () =
-    use (fun db -> Queries.DeleteAllTodos.execute db ())
-  in
+  let delete id = use (fun db -> Queries.DeleteTodo.execute db { id }) in
+  let delete_all () = use (fun db -> Queries.DeleteAllTodos.execute db ()) in
   { list; find; create; patch; delete; delete_all }

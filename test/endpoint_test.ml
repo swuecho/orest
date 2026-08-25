@@ -1,10 +1,10 @@
 open OUnit2
 
 let name_of_yojson = function
-  | `Assoc fields ->
-      (match List.assoc_opt "name" fields with
-       | Some (`String name) -> Ok name
-       | _ -> Error "name must be a string")
+  | `Assoc fields -> (
+      match List.assoc_opt "name" fields with
+      | Some (`String name) -> Ok name
+      | _ -> Error "name must be a string")
   | _ -> Error "expected an object"
 
 let validate_name name =
@@ -16,11 +16,10 @@ let run body =
   let open Lwt_result.Syntax in
   let operation =
     let* decoded =
-      Dream.request ~headers:[ "Content-Type", "application/json" ] body
+      Dream.request ~headers:[ ("Content-Type", "application/json") ] body
       |> Http.decode_body name_of_yojson
     in
-    validate_name decoded
-    |> Result.map_error App_error.invalid_input |> Lwt.return
+    validate_name decoded |> Result.map_error App_error.invalid_input |> Lwt.return
   in
   Lwt_main.run operation
 
@@ -32,23 +31,20 @@ let test_malformed_json _ =
 let test_invalid_input _ =
   match run {|{"name":"   "}|} with
   | Error (App_error.Invalid_input errors) ->
-      assert_equal
-        [ { Validation.field = "name"; message = "can't be blank" } ]
-        errors
+      assert_equal [ { Validation.field = "name"; message = "can't be blank" } ] errors
   | _ -> assert_failure "expected a blank name to produce Invalid_input"
 
-let test_valid_input _ =
-  assert_equal (Ok "Alice") (run {|{"name":" Alice "}|})
+let test_valid_input _ = assert_equal (Ok "Alice") (run {|{"name":" Alice "}|})
 
 let test_unsupported_media_type _ =
-  let request = Dream.request ~headers:[ "Content-Type", "text/plain" ] "{}" in
+  let request = Dream.request ~headers:[ ("Content-Type", "text/plain") ] "{}" in
   match Http.decode_body name_of_yojson request |> Lwt_main.run with
   | Error App_error.Unsupported_media_type -> ()
   | _ -> assert_failure "expected Unsupported_media_type"
 
 let test_payload_too_large _ =
   let request =
-    Dream.request ~headers:[ "Content-Type", "application/json" ] {|{"name":"x"}|}
+    Dream.request ~headers:[ ("Content-Type", "application/json") ] {|{"name":"x"}|}
   in
   match Http.decode_body ~max_bytes:4 name_of_yojson request |> Lwt_main.run with
   | Error App_error.Payload_too_large -> ()
@@ -56,11 +52,12 @@ let test_payload_too_large _ =
 
 let suite =
   "endpoint"
-  >::: [ "malformed JSON" >:: test_malformed_json;
+  >::: [
+         "malformed JSON" >:: test_malformed_json;
          "invalid input" >:: test_invalid_input;
          "valid input" >:: test_valid_input;
          "unsupported media type" >:: test_unsupported_media_type;
-         "payload too large" >:: test_payload_too_large
+         "payload too large" >:: test_payload_too_large;
        ]
 
 let () = run_test_tt_main suite

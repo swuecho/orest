@@ -5,17 +5,17 @@ let normalize title =
   let pending_dash = ref false in
   String.lowercase_ascii title
   |> String.iter (fun character ->
-       if (character >= 'a' && character <= 'z')
-          || (character >= '0' && character <= '9') then begin
-         if !pending_dash && Buffer.length buffer > 0 then Buffer.add_char buffer '-';
-         pending_dash := false;
-         Buffer.add_char buffer character
-       end else pending_dash := true);
+      if (character >= 'a' && character <= 'z') || (character >= '0' && character <= '9')
+      then begin
+        if !pending_dash && Buffer.length buffer > 0 then Buffer.add_char buffer '-';
+        pending_dash := false;
+        Buffer.add_char buffer character
+      end
+      else pending_dash := true);
   let slug = Buffer.contents buffer in
   if slug = "" then "article" else slug
 
 let with_suffix ~title ~suffix = normalize title ^ "-" ^ suffix
-
 let of_title title = normalize title
 
 let parse value =

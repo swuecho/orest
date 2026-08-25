@@ -12,8 +12,7 @@ let assoc name = function
 
 let test_path_and_method _ =
   let document =
-    [ endpoint ~meth:`GET "/todos/:id" ] |> Endpoint.contracts
-    |> Openapi_document.json
+    [ endpoint ~meth:`GET "/todos/:id" ] |> Endpoint.contracts |> Openapi_document.json
   in
   let paths = assoc "paths" document in
   let item = assoc "/todos/{id}" paths in
@@ -29,15 +28,15 @@ let test_schema_derivation _ =
 
 let test_nested_realworld_schema_derivation _ =
   let article =
-    Realworld_article_dto.response_openapi_schema
-    |> assoc "properties" |> assoc "article"
+    Realworld_article_dto.response_openapi_schema |> assoc "properties"
+    |> assoc "article"
   in
   let properties = assoc "properties" article in
   ignore (assoc "author" properties);
   ignore (assoc "tagList" properties);
   let create_article =
-    Realworld_article_dto.create_request_openapi_schema
-    |> assoc "properties" |> assoc "article"
+    Realworld_article_dto.create_request_openapi_schema |> assoc "properties"
+    |> assoc "article"
   in
   assert_equal
     (`List [ `String "title"; `String "description"; `String "body" ])
@@ -45,8 +44,10 @@ let test_nested_realworld_schema_derivation _ =
 
 let test_request_body _ =
   let document =
-    [ endpoint ~meth:`POST "/todos"
-        ~request_schema:Todo_dto.create_request_openapi_schema ]
+    [
+      endpoint ~meth:`POST "/todos"
+        ~request_schema:Todo_dto.create_request_openapi_schema;
+    ]
     |> Endpoint.contracts |> Openapi_document.json
   in
   let operation = document |> assoc "paths" |> assoc "/todos" |> assoc "post" in
@@ -54,8 +55,8 @@ let test_request_body _ =
 
 let test_typed_json_endpoint _ =
   let decode = function
-    | `Assoc fields ->
-        (match List.assoc_opt "value" fields with
+    | `Assoc fields -> (
+        match List.assoc_opt "value" fields with
         | Some (`Int value) -> Ok value
         | _ -> Error "value must be an integer")
     | _ -> Error "expected an object"
@@ -69,11 +70,11 @@ let test_typed_json_endpoint _ =
       (fun value -> `Assoc [ ("doubled", `Int value) ])
   in
   let endpoint =
-    Endpoint.post_json "/double" ~summary:"Double" ~operation_id:"double"
-      ~body ~response (fun value _request -> Lwt.return (Ok (value * 2)))
+    Endpoint.post_json "/double" ~summary:"Double" ~operation_id:"double" ~body
+      ~response (fun value _request -> Lwt.return (Ok (value * 2)))
   in
   let http_response =
-    Dream.request ~headers:[ "Content-Type", "application/json" ] {|{"value":3}|}
+    Dream.request ~headers:[ ("Content-Type", "application/json") ] {|{"value":3}|}
     |> endpoint.handler |> Lwt_main.run
   in
   assert_equal `Created (Dream.status http_response);
@@ -90,19 +91,21 @@ let test_typed_json_endpoint _ =
 
 let test_validated_json_endpoint _ =
   let decode = function
-    | `Assoc fields ->
-        (match List.assoc_opt "name" fields with
+    | `Assoc fields -> (
+        match List.assoc_opt "name" fields with
         | Some (`String value) -> Ok value
         | _ -> Error "name must be a string")
     | _ -> Error "expected an object"
   in
   let validate value =
     Validation.string ~field:"name"
-      [ (fun name -> name <> ""), "can't be blank" ] value
+      [ ((fun name -> name <> ""), "can't be blank") ]
+      value
   in
   let body =
     Endpoint.validated_json_body
-      ~schema:(`Assoc [ ("type", `String "object") ]) ~validate decode
+      ~schema:(`Assoc [ ("type", `String "object") ])
+      ~validate decode
   in
   let response =
     Endpoint.json_response ~description:"Name"
@@ -110,11 +113,11 @@ let test_validated_json_endpoint _ =
       (fun value -> `String value)
   in
   let endpoint =
-    Endpoint.post_json "/names" ~summary:"Name" ~operation_id:"name"
-      ~body ~response (fun name _request -> Lwt.return (Ok name))
+    Endpoint.post_json "/names" ~summary:"Name" ~operation_id:"name" ~body ~response
+      (fun name _request -> Lwt.return (Ok name))
   in
   let run body =
-    Dream.request ~headers:[ "Content-Type", "application/json" ] body
+    Dream.request ~headers:[ ("Content-Type", "application/json") ] body
     |> endpoint.handler |> Lwt_main.run
   in
   let malformed = run {|{"name":1}|} in
@@ -129,35 +132,44 @@ let unavailable () = Lwt.return (Error (App_error.Repository_failure "unused"))
 
 let realworld_endpoints () =
   let users : Realworld_user_port.t =
-    { create = (fun ~email:_ ~username:_ ~password_hash:_ -> unavailable ());
+    {
+      create = (fun ~email:_ ~username:_ ~password_hash:_ -> unavailable ());
       by_email = (fun _ -> unavailable ());
       by_id = (fun _ -> unavailable ());
-      update = (fun _ _ -> unavailable ()) }
+      update = (fun _ _ -> unavailable ());
+    }
   in
   let profiles : Realworld_profile_port.t =
-    { get = (fun ~viewer_id:_ _ -> unavailable ());
+    {
+      get = (fun ~viewer_id:_ _ -> unavailable ());
       follow = (fun ~follower_id:_ _ -> unavailable ());
-      unfollow = (fun ~follower_id:_ _ -> unavailable ()) }
+      unfollow = (fun ~follower_id:_ _ -> unavailable ());
+    }
   in
   let articles : Realworld_article_port.t =
-    { create = (fun ~author_id:_ ~slug:_ _ -> unavailable ());
+    {
+      create = (fun ~author_id:_ ~slug:_ _ -> unavailable ());
       get = (fun ~viewer_id:_ _ -> unavailable ());
       list = (fun ~viewer_id:_ _ -> unavailable ());
       feed = (fun ~viewer_id:_ ~limit:_ ~offset:_ -> unavailable ());
       update = (fun ~author_id:_ ~slug:_ ~new_slug:_ _ -> unavailable ());
       delete = (fun ~author_id:_ ~slug:_ -> unavailable ());
       favorite = (fun ~user_id:_ ~slug:_ -> unavailable ());
-      unfavorite = (fun ~user_id:_ ~slug:_ -> unavailable ()) }
+      unfavorite = (fun ~user_id:_ ~slug:_ -> unavailable ());
+    }
   in
   let comments : Realworld_comment_port.t =
-    { create = (fun ~author_id:_ ~slug:_ ~body:_ -> unavailable ());
+    {
+      create = (fun ~author_id:_ ~slug:_ ~body:_ -> unavailable ());
       get = (fun ~viewer_id:_ _ -> unavailable ());
       list = (fun ~viewer_id:_ ~slug:_ -> unavailable ());
-      delete = (fun ~author_id:_ ~id:_ -> unavailable ()) }
+      delete = (fun ~author_id:_ ~id:_ -> unavailable ());
+    }
   in
   let tags : Realworld_tag_port.t = { list = unavailable } in
   let user_service =
-    Realworld_user_service.create ~now:(fun () -> 0.)
+    Realworld_user_service.create
+      ~now:(fun () -> 0.)
       ~secret:"openapi-test" ~users ~profiles
   in
   let profile_service = Realworld_profile_service.create profiles in
@@ -179,11 +191,20 @@ let test_realworld_documentation _ =
   in
   let paths = assoc "paths" document in
   let expected =
-    [ "/api/users/login"; "/api/users"; "/api/user";
-      "/api/profiles/{username}"; "/api/profiles/{username}/follow";
-      "/api/articles"; "/api/articles/feed"; "/api/articles/{slug}";
-      "/api/articles/{slug}/favorite"; "/api/articles/{slug}/comments";
-      "/api/articles/{slug}/comments/{id}"; "/api/tags" ]
+    [
+      "/api/users/login";
+      "/api/users";
+      "/api/user";
+      "/api/profiles/{username}";
+      "/api/profiles/{username}/follow";
+      "/api/articles";
+      "/api/articles/feed";
+      "/api/articles/{slug}";
+      "/api/articles/{slug}/favorite";
+      "/api/articles/{slug}/comments";
+      "/api/articles/{slug}/comments/{id}";
+      "/api/tags";
+    ]
   in
   List.iter (fun path -> ignore (assoc path paths)) expected;
   let create_article = paths |> assoc "/api/articles" |> assoc "post" in
@@ -191,8 +212,8 @@ let test_realworld_documentation _ =
   ignore (assoc "security" create_article);
   ignore (create_article |> assoc "responses" |> assoc "422");
   let list_articles = paths |> assoc "/api/articles" |> assoc "get" in
-  assert_equal 5 (list_articles |> assoc "parameters" |> Yojson.Safe.Util.to_list
-                  |> List.length)
+  assert_equal 5
+    (list_articles |> assoc "parameters" |> Yojson.Safe.Util.to_list |> List.length)
 
 let test_realworld_components _ =
   let document =
@@ -204,21 +225,23 @@ let test_realworld_components _ =
   ignore (assoc "ErrorResponse" schemas);
   let response_schema =
     document |> assoc "paths" |> assoc "/api/articles/{slug}" |> assoc "get"
-    |> assoc "responses" |> assoc "200" |> assoc "content"
-    |> assoc "application/json" |> assoc "schema"
+    |> assoc "responses" |> assoc "200" |> assoc "content" |> assoc "application/json"
+    |> assoc "schema"
   in
   assert_equal (`String "#/components/schemas/ArticleResponse")
     (assoc "$ref" response_schema)
 
 let suite =
   "openapi"
-  >::: [ "path and method" >:: test_path_and_method;
+  >::: [
+         "path and method" >:: test_path_and_method;
          "derived schema" >:: test_schema_derivation;
          "nested RealWorld schema" >:: test_nested_realworld_schema_derivation;
          "request body" >:: test_request_body;
          "typed JSON endpoint" >:: test_typed_json_endpoint;
          "validated JSON endpoint" >:: test_validated_json_endpoint;
          "RealWorld API documentation" >:: test_realworld_documentation;
-         "RealWorld components" >:: test_realworld_components ]
+         "RealWorld components" >:: test_realworld_components;
+       ]
 
 let () = run_test_tt_main suite

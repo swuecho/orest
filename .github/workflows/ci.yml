@@ -24,7 +24,8 @@ jobs:
           git clone --quiet https://github.com/swuecho/sqlc-ocaml.git "$RUNNER_TEMP/sqlc-ocaml"
           git -C "$RUNNER_TEMP/sqlc-ocaml" checkout --quiet 858a927643a48fcd17362056d2b3993ddeedd8de
           opam pin add --no-action sqlc-ocaml-runtime-lwt "$RUNNER_TEMP/sqlc-ocaml/runtime"
-      - run: opam install . --deps-only --with-test
+      - run: opam install . --deps-only --with-test --with-dev-setup
+      - run: opam exec -- dune fmt
       - run: opam exec -- dune build @all
       - run: opam exec -- dune runtest
 

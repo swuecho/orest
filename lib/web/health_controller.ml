@@ -16,15 +16,17 @@ let endpoints ~readiness =
         Http.json ~status:`Service_Unavailable (Health_dto.json "down")
   in
   let schema = Health_dto.response_openapi_schema in
-  [ Endpoint.get "/health/live" live ~tags:[ "Health" ]
-      ~summary:"Liveness check" ~operation_id:"getLiveness"
+  [
+    Endpoint.get "/health/live" live ~tags:[ "Health" ] ~summary:"Liveness check"
+      ~operation_id:"getLiveness"
       ~responses:
-        [ Endpoint.response ~status:"200" ~description:"Process is running"
-            ~schema () ];
-    Endpoint.get "/health/ready" ready ~tags:[ "Health" ]
-      ~summary:"Readiness check" ~operation_id:"getReadiness"
+        [ Endpoint.response ~status:"200" ~description:"Process is running" ~schema () ];
+    Endpoint.get "/health/ready" ready ~tags:[ "Health" ] ~summary:"Readiness check"
+      ~operation_id:"getReadiness"
       ~responses:
-        [ Endpoint.response ~status:"200" ~description:"Database is ready"
-            ~schema ();
-          Endpoint.response ~status:"503" ~description:"Database is unavailable"
-            ~schema () ] ]
+        [
+          Endpoint.response ~status:"200" ~description:"Database is ready" ~schema ();
+          Endpoint.response ~status:"503" ~description:"Database is unavailable" ~schema
+            ();
+        ];
+  ]

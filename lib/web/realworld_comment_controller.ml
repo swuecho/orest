@@ -25,8 +25,7 @@ let endpoints ~authenticate (service : Realworld_comment_service.t) =
       Endpoint.string_schema
   in
   let id =
-    Endpoint.parameter ~location:`Path ~name:"id" ~required:true
-      Endpoint.integer_schema
+    Endpoint.parameter ~location:`Path ~name:"id" ~required:true Endpoint.integer_schema
   in
   let response ?status description schema encode =
     Endpoint.json_response ?status ~description ~schema encode
@@ -41,16 +40,16 @@ let endpoints ~authenticate (service : Realworld_comment_service.t) =
         (response "Comments" Realworld_comment_dto.list_response_openapi_schema
            Realworld_comment_dto.list_response)
       ~error_responses:errors ~respond_error;
-    Endpoint.post_json "/api/articles/:slug/comments" create
-      ~tags:[ "Comments" ] ~summary:"Create a comment"
-      ~operation_id:"createComment" ~security:Endpoint.Required_token
-      ~parameters:[ slug ] ~body:Realworld_comment_endpoint.create_body
+    Endpoint.post_json "/api/articles/:slug/comments" create ~tags:[ "Comments" ]
+      ~summary:"Create a comment" ~operation_id:"createComment"
+      ~security:Endpoint.Required_token ~parameters:[ slug ]
+      ~body:Realworld_comment_endpoint.create_body
       ~response:
         (response ~status:`Created "Created comment"
            Realworld_comment_dto.response_openapi_schema Realworld_comment_dto.response)
       ~error_responses:errors ~respond_error;
     Endpoint.delete_no_content "/api/articles/:slug/comments/:id" delete
-      ~tags:[ "Comments" ] ~summary:"Delete a comment"
-      ~operation_id:"deleteComment" ~security:Endpoint.Required_token
-      ~parameters:[ slug; id ] ~error_responses:errors ~respond_error;
+      ~tags:[ "Comments" ] ~summary:"Delete a comment" ~operation_id:"deleteComment"
+      ~security:Endpoint.Required_token ~parameters:[ slug; id ] ~error_responses:errors
+      ~respond_error;
   ]

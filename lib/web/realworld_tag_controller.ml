@@ -6,6 +6,5 @@ let endpoints (service : Realworld_tag_service.t) =
   in
   [
     Endpoint.get_json "/api/tags" list ~tags:[ "Tags" ] ~summary:"List tags"
-      ~operation_id:"listTags" ~response
-      ~respond_error:Realworld_http.respond_error;
+      ~operation_id:"listTags" ~response ~respond_error:Realworld_http.respond_error;
   ]

@@ -18,10 +18,13 @@ let secure_equal left right =
 let password_time_cost = 3
 let password_memory_cost = 65_536
 let password_parallelism = 1
+
 let password_params : Passe.Argon2.params =
-  { t_cost = password_time_cost;
+  {
+    t_cost = password_time_cost;
     m_cost = password_memory_cost;
-    parallelism = password_parallelism }
+    parallelism = password_parallelism;
+  }
 
 (* Temporary verification path for hashes written before Argon2id was adopted.
    A successful login upgrades the stored value in [Realworld_user_service]. *)
@@ -45,8 +48,8 @@ let hash_password password =
   | Ok hash -> Passe.hash_to_string hash
   | Error error ->
       failwith
-        (Format.asprintf "Argon2id password hashing failed: %a"
-           Passe.Argon2.pp_error error)
+        (Format.asprintf "Argon2id password hashing failed: %a" Passe.Argon2.pp_error
+           error)
 
 let verify_password ~password encoded =
   let hash = Passe.hash_of_string encoded in
@@ -64,39 +67,46 @@ let issue_token ~now ~secret user_id =
   let header = base64url {|{"alg":"HS256","typ":"JWT"}|} in
   let expires = Int64.of_float (now +. (7. *. 24. *. 60. *. 60.)) in
   let payload =
-    `Assoc [ ("sub", `String (Int64.to_string user_id)); ("exp", `Intlit (Int64.to_string expires)) ]
-    |> Yojson.Safe.to_string
-    |> base64url
+    `Assoc
+      [
+        ("sub", `String (Int64.to_string user_id));
+        ("exp", `Intlit (Int64.to_string expires));
+      ]
+    |> Yojson.Safe.to_string |> base64url
   in
   let unsigned = header ^ "." ^ payload in
   unsigned ^ "." ^ sign ~secret unsigned
 
 let verify_token ~now ~secret token =
   match String.split_on_char '.' token with
-  | [ header; payload; signature ] ->
+  | [ header; payload; signature ] -> (
       let unsigned = header ^ "." ^ payload in
       if not (secure_equal signature (sign ~secret unsigned)) then None
       else
-        (match unbase64url payload with
+        match unbase64url payload with
         | Error _ -> None
-        | Ok raw ->
-            (try
-               match Yojson.Safe.from_string raw with
-               | `Assoc fields ->
-                   let subject = List.assoc_opt "sub" fields in
-                   let expiration = List.assoc_opt "exp" fields in
-                   let id = match subject with Some (`String value) -> Int64.of_string_opt value | _ -> None in
-                   let exp =
-                     match expiration with
-                     | Some (`Int value) -> Some (Int64.of_int value)
-                     | Some (`Intlit value) -> Int64.of_string_opt value
-                     | _ -> None
-                   in
-                   (match id, exp with
-                   | Some id, Some exp when Int64.to_float exp > now -> Some id
-                   | _ -> None)
-               | _ -> None
-             with Yojson.Json_error _ -> None))
+        | Ok raw -> (
+            try
+              match Yojson.Safe.from_string raw with
+              | `Assoc fields -> (
+                  let subject = List.assoc_opt "sub" fields in
+                  let expiration = List.assoc_opt "exp" fields in
+                  let id =
+                    match subject with
+                    | Some (`String value) -> Int64.of_string_opt value
+                    | _ -> None
+                  in
+                  let exp =
+                    match expiration with
+                    | Some (`Int value) -> Some (Int64.of_int value)
+                    | Some (`Intlit value) -> Int64.of_string_opt value
+                    | _ -> None
+                  in
+                  match (id, exp) with
+                  | Some id, Some exp when Int64.to_float exp > now -> Some id
+                  | _ -> None)
+              | _ -> None
+            with Yojson.Json_error _ -> None))
   | _ -> None
 
 let slugify title =
@@ -104,10 +114,12 @@ let slugify title =
   let pending_dash = ref false in
   String.lowercase_ascii title
   |> String.iter (fun character ->
-         if (character >= 'a' && character <= 'z') || (character >= '0' && character <= '9') then begin
-           if !pending_dash && Buffer.length buffer > 0 then Buffer.add_char buffer '-';
-           pending_dash := false;
-           Buffer.add_char buffer character
-         end else pending_dash := true);
+      if (character >= 'a' && character <= 'z') || (character >= '0' && character <= '9')
+      then begin
+        if !pending_dash && Buffer.length buffer > 0 then Buffer.add_char buffer '-';
+        pending_dash := false;
+        Buffer.add_char buffer character
+      end
+      else pending_dash := true);
   let slug = Buffer.contents buffer in
   if slug = "" then "article" else slug

@@ -1,17 +1,14 @@
 let user_id (user : Realworld.user) = user.id
 
 let pagination request =
-  Realworld_article_validation.pagination
-    ~limit:(Dream.query request "limit")
+  Realworld_article_validation.pagination ~limit:(Dream.query request "limit")
     ~offset:(Dream.query request "offset")
 
 let endpoints ~authenticate (service : Realworld_article_service.t) =
   let list request =
     let open Lwt_result.Syntax in
     let* viewer = Realworld_http.optional_user authenticate request in
-    let* limit, offset =
-      Realworld_http.validation (pagination request)
-    in
+    let* limit, offset = Realworld_http.validation (pagination request) in
     let filters : Realworld.article_filters =
       {
         tag = Dream.query request "tag";
@@ -26,9 +23,7 @@ let endpoints ~authenticate (service : Realworld_article_service.t) =
   let feed request =
     let open Lwt_result.Syntax in
     let* user = Realworld_http.required_user authenticate request in
-    let* limit, offset =
-      Realworld_http.validation (pagination request)
-    in
+    let* limit, offset = Realworld_http.validation (pagination request) in
     service.feed ~viewer_id:user.id ~limit ~offset
   in
   let create command request =
@@ -62,8 +57,7 @@ let endpoints ~authenticate (service : Realworld_article_service.t) =
     operation ~user_id:user.id ~slug
   in
   let query name description =
-    Endpoint.parameter ~location:`Query ~name ~description
-      Endpoint.string_schema
+    Endpoint.parameter ~location:`Query ~name ~description Endpoint.string_schema
   in
   let pagination_parameters =
     [
@@ -90,8 +84,8 @@ let endpoints ~authenticate (service : Realworld_article_service.t) =
   in
   let article_list_response description =
     Endpoint.json_response ~description
-      ~schema:Realworld_article_dto.list_response_openapi_schema (fun (articles, count) ->
-        Realworld_article_dto.list_response articles count)
+      ~schema:Realworld_article_dto.list_response_openapi_schema
+      (fun (articles, count) -> Realworld_article_dto.list_response articles count)
   in
   let errors = Endpoint.standard_error_responses in
   let respond_error = Realworld_http.respond_error in
@@ -101,9 +95,9 @@ let endpoints ~authenticate (service : Realworld_article_service.t) =
       ~security:Endpoint.Required_token ~parameters:pagination_parameters
       ~response:(article_list_response "Article feed")
       ~error_responses:errors ~respond_error;
-    Endpoint.get_json "/api/articles" list ~tags:[ "Articles" ]
-      ~summary:"List articles" ~operation_id:"listArticles"
-      ~security:Endpoint.Optional_token ~parameters:list_parameters
+    Endpoint.get_json "/api/articles" list ~tags:[ "Articles" ] ~summary:"List articles"
+      ~operation_id:"listArticles" ~security:Endpoint.Optional_token
+      ~parameters:list_parameters
       ~response:(article_list_response "Articles")
       ~error_responses:errors ~respond_error;
     Endpoint.post_json "/api/articles" create ~tags:[ "Articles" ]
@@ -114,8 +108,7 @@ let endpoints ~authenticate (service : Realworld_article_service.t) =
     Endpoint.get_json "/api/articles/:slug" get ~tags:[ "Articles" ]
       ~summary:"Get an article" ~operation_id:"getArticle"
       ~security:Endpoint.Optional_token ~parameters:[ slug ]
-      ~response:(article_response "Article")
-      ~error_responses:errors ~respond_error;
+      ~response:(article_response "Article") ~error_responses:errors ~respond_error;
     Endpoint.put_json "/api/articles/:slug" update ~tags:[ "Articles" ]
       ~summary:"Update an article" ~operation_id:"updateArticle"
       ~security:Endpoint.Required_token ~parameters:[ slug ]
@@ -124,12 +117,12 @@ let endpoints ~authenticate (service : Realworld_article_service.t) =
       ~error_responses:errors ~respond_error;
     Endpoint.delete_no_content "/api/articles/:slug" delete ~tags:[ "Articles" ]
       ~summary:"Delete an article" ~operation_id:"deleteArticle"
-      ~security:Endpoint.Required_token ~parameters:[ slug ]
-      ~error_responses:errors ~respond_error;
-    Endpoint.post_result_json "/api/articles/:slug/favorite"
-      (change_favorite true) ~tags:[ "Favorites" ]
-      ~summary:"Favorite an article" ~operation_id:"favoriteArticle"
-      ~security:Endpoint.Required_token ~parameters:[ slug ]
+      ~security:Endpoint.Required_token ~parameters:[ slug ] ~error_responses:errors
+      ~respond_error;
+    Endpoint.post_result_json "/api/articles/:slug/favorite" (change_favorite true)
+      ~tags:[ "Favorites" ] ~summary:"Favorite an article"
+      ~operation_id:"favoriteArticle" ~security:Endpoint.Required_token
+      ~parameters:[ slug ]
       ~response:(article_response "Favorited article")
       ~error_responses:errors ~respond_error;
     Endpoint.delete_json "/api/articles/:slug/favorite" (change_favorite false)

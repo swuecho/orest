@@ -1,8 +1,9 @@
-type create =
-  { title : string;
-    description : string;
-    body : string;
-    tag_list : string list [@key "tagList"] [@default []] }
+type create = {
+  title : string;
+  description : string;
+  body : string;
+  tag_list : string list; [@key "tagList"] [@default []]
+}
 [@@deriving of_yojson { strict = true }, openapi_schema]
 [@@openapi.component "CreateArticle"]
 
@@ -26,11 +27,12 @@ let tag_list_update_of_yojson = function
 let tag_list_update_openapi_schema =
   Openapi_schema_runtime.array (`Assoc [ ("type", `String "string") ])
 
-type update =
-  { title : string option [@default None];
-    description : string option [@default None];
-    body : string option [@default None];
-    tag_list : tag_list_update [@key "tagList"] [@default Tags_absent] }
+type update = {
+  title : string option; [@default None]
+  description : string option; [@default None]
+  body : string option; [@default None]
+  tag_list : tag_list_update; [@key "tagList"] [@default Tags_absent]
+}
 [@@deriving of_yojson { strict = true }, openapi_schema]
 [@@openapi.component "UpdateArticle"]
 
@@ -41,60 +43,57 @@ type update_request = { article : update }
 let validate_create (request : create_request) =
   let article = request.article in
   Realworld_article_validation.create ~title:article.title
-    ~description:article.description ~body:article.body
-    ~tag_list:article.tag_list
+    ~description:article.description ~body:article.body ~tag_list:article.tag_list
 
 let validate_update (request : update_request) =
   let article = request.article in
   let tag_list =
-    match article.tag_list with
-    | Tags_absent -> None
-    | Tags_present tags -> Some tags
+    match article.tag_list with Tags_absent -> None | Tags_present tags -> Some tags
   in
   Realworld_article_validation.update ~title:article.title
     ~description:article.description ~body:article.body ~tag_list
 
-type article =
-  { slug : string;
-    title : string;
-    description : string;
-    body : string;
-    tag_list : string list [@key "tagList"];
-    created_at : string [@key "createdAt"] [@openapi.format "date-time"];
-    updated_at : string [@key "updatedAt"] [@openapi.format "date-time"];
-    favorited : bool;
-    favorites_count : int64 [@key "favoritesCount"] [@openapi.format "int64"];
-    author : Realworld_profile_dto.profile }
-[@@deriving to_yojson, openapi_schema]
-[@@openapi.component "Article"]
+type article = {
+  slug : string;
+  title : string;
+  description : string;
+  body : string;
+  tag_list : string list; [@key "tagList"]
+  created_at : string; [@key "createdAt"] [@openapi.format "date-time"]
+  updated_at : string; [@key "updatedAt"] [@openapi.format "date-time"]
+  favorited : bool;
+  favorites_count : int64; [@key "favoritesCount"] [@openapi.format "int64"]
+  author : Realworld_profile_dto.profile;
+}
+[@@deriving to_yojson, openapi_schema] [@@openapi.component "Article"]
 
 type response = { article : article }
-[@@deriving to_yojson, openapi_schema]
-[@@openapi.component "ArticleResponse"]
+[@@deriving to_yojson, openapi_schema] [@@openapi.component "ArticleResponse"]
 
-type article_summary =
-  { slug : string;
-    title : string;
-    description : string;
-    tag_list : string list [@key "tagList"];
-    created_at : string [@key "createdAt"] [@openapi.format "date-time"];
-    updated_at : string [@key "updatedAt"] [@openapi.format "date-time"];
-    favorited : bool;
-    favorites_count : int64 [@key "favoritesCount"] [@openapi.format "int64"];
-    author : Realworld_profile_dto.profile }
-[@@deriving to_yojson, openapi_schema]
-[@@openapi.component "ArticleSummary"]
+type article_summary = {
+  slug : string;
+  title : string;
+  description : string;
+  tag_list : string list; [@key "tagList"]
+  created_at : string; [@key "createdAt"] [@openapi.format "date-time"]
+  updated_at : string; [@key "updatedAt"] [@openapi.format "date-time"]
+  favorited : bool;
+  favorites_count : int64; [@key "favoritesCount"] [@openapi.format "int64"]
+  author : Realworld_profile_dto.profile;
+}
+[@@deriving to_yojson, openapi_schema] [@@openapi.component "ArticleSummary"]
 
-type list_response =
-  { articles : article_summary list;
-    articles_count : int64 [@key "articlesCount"] }
-[@@deriving to_yojson, openapi_schema]
-[@@openapi.component "ArticleListResponse"]
+type list_response = {
+  articles : article_summary list;
+  articles_count : int64; [@key "articlesCount"]
+}
+[@@deriving to_yojson, openapi_schema] [@@openapi.component "ArticleListResponse"]
 
 let timestamp value = Ptime.to_rfc3339 ~frac_s:6 value
 
 let of_domain (article : Realworld.article) : article =
-  { slug = Slug.to_string article.slug;
+  {
+    slug = Slug.to_string article.slug;
     title = article.title;
     description = article.description;
     body = article.body;
@@ -103,10 +102,12 @@ let of_domain (article : Realworld.article) : article =
     updated_at = timestamp article.updated_at;
     favorited = article.favorited;
     favorites_count = article.favorites_count;
-    author = Realworld_profile_dto.of_domain article.author }
+    author = Realworld_profile_dto.of_domain article.author;
+  }
 
 let summary_of_domain (article : Realworld.article) : article_summary =
-  { slug = Slug.to_string article.slug;
+  {
+    slug = Slug.to_string article.slug;
     title = article.title;
     description = article.description;
     tag_list = article.tag_list;
@@ -114,7 +115,8 @@ let summary_of_domain (article : Realworld.article) : article_summary =
     updated_at = timestamp article.updated_at;
     favorited = article.favorited;
     favorites_count = article.favorites_count;
-    author = Realworld_profile_dto.of_domain article.author }
+    author = Realworld_profile_dto.of_domain article.author;
+  }
 
 let response article = response_to_yojson { article = of_domain article }
 

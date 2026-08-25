@@ -1,20 +1,29 @@
 open Lwt_result.Syntax
 
-type t =
-  { create : user_id:User_id.t -> slug:Slug.t -> Realworld_comment_validation.create -> (Realworld.comment, App_error.t) result Lwt.t;
-    list : viewer_id:User_id.t option -> slug:Slug.t -> (Realworld.comment list, App_error.t) result Lwt.t;
-    delete : user_id:User_id.t -> slug:Slug.t -> id:Comment_id.t -> (unit, App_error.t) result Lwt.t }
+type t = {
+  create :
+    user_id:User_id.t ->
+    slug:Slug.t ->
+    Realworld_comment_validation.create ->
+    (Realworld.comment, App_error.t) result Lwt.t;
+  list :
+    viewer_id:User_id.t option ->
+    slug:Slug.t ->
+    (Realworld.comment list, App_error.t) result Lwt.t;
+  delete :
+    user_id:User_id.t ->
+    slug:Slug.t ->
+    id:Comment_id.t ->
+    (unit, App_error.t) result Lwt.t;
+}
 
 let create ~find_article ~(comments : Realworld_comment_port.t) =
   let article ~viewer_id slug =
-    find_article ~viewer_id slug
-    |> Application_result.required ~resource:"article"
+    find_article ~viewer_id slug |> Application_result.required ~resource:"article"
   in
   let create ~user_id ~slug (Realworld_comment_validation.Create body) =
     let* _ = article ~viewer_id:(Some user_id) slug in
-    let* id =
-      comments.create ~author_id:user_id ~slug ~body
-    in
+    let* id = comments.create ~author_id:user_id ~slug ~body in
     comments.get ~viewer_id:(Some user_id) id
     |> Application_result.required ~resource:"comment"
   in
@@ -34,7 +43,6 @@ let create ~find_article ~(comments : Realworld_comment_port.t) =
       Lwt_result.fail (App_error.Not_found "comment")
     else if not (User_id.equal comment.author_id user_id) then
       Lwt_result.fail (App_error.Forbidden "comment")
-    else
-      comments.delete ~author_id:user_id ~id
+    else comments.delete ~author_id:user_id ~id
   in
   { create; list; delete }

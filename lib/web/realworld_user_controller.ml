@@ -20,9 +20,8 @@ let endpoints (service : Realworld_user_service.t) =
   let errors = Endpoint.standard_error_responses in
   let respond_error = Realworld_http.respond_error in
   [
-    Endpoint.post_json "/api/users/login" login ~tags:[ "Users" ]
-      ~summary:"Log in" ~operation_id:"loginUser"
-      ~body:Realworld_user_endpoint.login_body
+    Endpoint.post_json "/api/users/login" login ~tags:[ "Users" ] ~summary:"Log in"
+      ~operation_id:"loginUser" ~body:Realworld_user_endpoint.login_body
       ~response:(user_response "Authenticated user")
       ~error_responses:errors ~respond_error;
     Endpoint.post_json "/api/users" register ~tags:[ "Users" ]

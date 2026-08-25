@@ -31,10 +31,10 @@ let test_tokens _ =
   let token = Security.issue_token ~now:issued_at ~secret:"test-secret" 42L in
   assert_equal (Some 42L)
     (Security.verify_token ~now:issued_at ~secret:"test-secret" token);
+  assert_equal None (Security.verify_token ~now:issued_at ~secret:"wrong-secret" token);
   assert_equal None
-    (Security.verify_token ~now:issued_at ~secret:"wrong-secret" token);
-  assert_equal None
-    (Security.verify_token ~now:(issued_at +. (8. *. 24. *. 60. *. 60.))
+    (Security.verify_token
+       ~now:(issued_at +. (8. *. 24. *. 60. *. 60.))
        ~secret:"test-secret" token)
 
 let test_slugify _ =
@@ -42,12 +42,13 @@ let test_slugify _ =
 
 let suite =
   "security"
-  >::: [ "password hashing" >:: test_password_hashing;
+  >::: [
+         "password hashing" >:: test_password_hashing;
          "malformed password hash" >:: test_malformed_password_hash;
          "existing Argon2 hash" >:: test_existing_argon2_hash;
          "legacy hash upgrade" >:: test_legacy_hash_is_marked_for_upgrade;
          "tokens" >:: test_tokens;
-         "slugify" >:: test_slugify
+         "slugify" >:: test_slugify;
        ]
 
 let () = run_test_tt_main suite

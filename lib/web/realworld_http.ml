@@ -1,26 +1,33 @@
 let unprocessable_entity = Dream.int_to_status 422
-
 let error_json = Realworld_error_dto.one
 
 let respond_error request = function
-  | App_error.Invalid_request message -> Http.json ~status:unprocessable_entity (error_json "body" message)
+  | App_error.Invalid_request message ->
+      Http.json ~status:unprocessable_entity (error_json "body" message)
   | App_error.Invalid_input errors ->
       Http.json ~status:unprocessable_entity (Realworld_error_dto.validation errors)
   | App_error.Payload_too_large ->
-      Http.json ~status:`Payload_Too_Large
-        (error_json "body" "is too large")
+      Http.json ~status:`Payload_Too_Large (error_json "body" "is too large")
   | App_error.Unsupported_media_type ->
       Http.json ~status:`Unsupported_Media_Type
         (error_json "contentType" "must be application/json")
-  | App_error.Missing_token -> Http.json ~status:`Unauthorized (error_json "token" "is missing")
-  | App_error.Unauthorized -> Http.json ~status:`Unauthorized (error_json "token" "is invalid or missing")
-  | App_error.Invalid_credentials -> Http.json ~status:`Unauthorized (error_json "credentials" "invalid")
-  | App_error.Forbidden resource -> Http.json ~status:`Forbidden (error_json resource "forbidden")
-  | App_error.Conflict resource -> Http.json ~status:`Conflict (error_json resource "has already been taken")
-  | App_error.Not_found resource -> Http.json ~status:`Not_Found (error_json resource "not found")
+  | App_error.Missing_token ->
+      Http.json ~status:`Unauthorized (error_json "token" "is missing")
+  | App_error.Unauthorized ->
+      Http.json ~status:`Unauthorized (error_json "token" "is invalid or missing")
+  | App_error.Invalid_credentials ->
+      Http.json ~status:`Unauthorized (error_json "credentials" "invalid")
+  | App_error.Forbidden resource ->
+      Http.json ~status:`Forbidden (error_json resource "forbidden")
+  | App_error.Conflict resource ->
+      Http.json ~status:`Conflict (error_json resource "has already been taken")
+  | App_error.Not_found resource ->
+      Http.json ~status:`Not_Found (error_json resource "not found")
   | App_error.Repository_failure details ->
-      Dream.error (fun log -> log ~request "RealWorld database operation failed: %s" details);
-      Http.json ~status:`Internal_Server_Error (error_json "server" "internal server error")
+      Dream.error (fun log ->
+          log ~request "RealWorld database operation failed: %s" details);
+      Http.json ~status:`Internal_Server_Error
+        (error_json "server" "internal server error")
 
 let token request =
   match Dream.header request "Authorization" with
@@ -38,8 +45,7 @@ let required_user authenticate request =
   | None -> Lwt.return (Error App_error.Missing_token)
   | Some token -> authenticate token
 
-let validation result =
-  result |> Result.map_error App_error.invalid_input |> Lwt.return
+let validation result = result |> Result.map_error App_error.invalid_input |> Lwt.return
 
 let path name parse request =
   Dream.param request name |> parse

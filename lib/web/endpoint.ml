@@ -2,10 +2,7 @@ type http_method = Api_contract.http_method
 type parameter_location = Api_contract.parameter_location
 type parameter = Api_contract.parameter
 type response = Api_contract.response
-type security = Api_contract.security =
-  | No_security
-  | Required_token
-  | Optional_token
+type security = Api_contract.security = No_security | Required_token | Optional_token
 
 type ('raw, 'validated) json_body = {
   decode : Yojson.Safe.t -> ('raw, string) result;
@@ -20,10 +17,7 @@ type 'a json_response = {
   response_description : string;
 }
 
-type t = {
-  contract : Api_contract.operation;
-  handler : Dream.handler;
-}
+type t = { contract : Api_contract.operation; handler : Dream.handler }
 
 let string_schema = `Assoc [ ("type", `String "string") ]
 let integer_schema = `Assoc [ ("type", `String "integer") ]
@@ -51,10 +45,12 @@ let standard_error_responses =
   ]
 
 let json_request_error_responses =
-  [ response ~status:"413" ~description:"Request body is too large"
+  [
+    response ~status:"413" ~description:"Request body is too large"
       ~schema:Realworld_error_dto.response_openapi_schema ();
     response ~status:"415" ~description:"Content type is not application/json"
-      ~schema:Realworld_error_dto.response_openapi_schema () ]
+      ~schema:Realworld_error_dto.response_openapi_schema ();
+  ]
 
 let json_body ~schema decode =
   { decode; validate = Validation.valid; body_schema = schema }
@@ -76,12 +72,20 @@ let documented_json_response json =
     ~description:json.response_description ~schema:json.response_schema ()
 
 let make ?(tags = []) ?(parameters = []) ?request_schema
-    ?(responses =
-      [ response ~status:"200" ~description:"Successful response" () ])
+    ?(responses = [ response ~status:"200" ~description:"Successful response" () ])
     ?(security = No_security) ~meth ~operation_id ~summary path handler =
   let contract : Api_contract.operation =
-    { meth; path; tags; summary; operation_id; parameters; request_schema;
-      responses; security }
+    {
+      meth;
+      path;
+      tags;
+      summary;
+      operation_id;
+      parameters;
+      request_schema;
+      responses;
+      security;
+    }
   in
   { contract; handler }
 
@@ -91,56 +95,50 @@ let put = make ~meth:`PUT
 let patch = make ~meth:`PATCH
 let delete = make ~meth:`DELETE
 
-let post_with_body ?tags ?parameters ?security ~summary ~operation_id ~body
-    ~responses path handler =
+let post_with_body ?tags ?parameters ?security ~summary ~operation_id ~body ~responses
+    path handler =
   post ?tags ?parameters ?security ~summary ~operation_id
     ~request_schema:body.body_schema
-    ~responses:(responses @ json_request_error_responses) path handler
+    ~responses:(responses @ json_request_error_responses)
+    path handler
 
-let put_with_body ?tags ?parameters ?security ~summary ~operation_id ~body
-    ~responses path handler =
+let put_with_body ?tags ?parameters ?security ~summary ~operation_id ~body ~responses
+    path handler =
   put ?tags ?parameters ?security ~summary ~operation_id
     ~request_schema:body.body_schema
-    ~responses:(responses @ json_request_error_responses) path handler
+    ~responses:(responses @ json_request_error_responses)
+    path handler
 
-let respond_json ?(respond_error = Http.respond_error) response request
-    operation =
+let respond_json ?(respond_error = Http.respond_error) response request operation =
   let open Lwt.Syntax in
   let* result = operation request in
   match result with
-  | Ok value ->
-      Http.json ~status:response.response_status (response.encode value)
+  | Ok value -> Http.json ~status:response.response_status (response.encode value)
   | Error error -> respond_error request error
 
-let get_json ?tags ?parameters ?security ?(error_responses = []) ?respond_error
-    ~summary ~operation_id ~response path operation =
-  let handler request =
-    respond_json ?respond_error response request operation
-  in
+let get_json ?tags ?parameters ?security ?(error_responses = []) ?respond_error ~summary
+    ~operation_id ~response path operation =
+  let handler request = respond_json ?respond_error response request operation in
   get ?tags ?parameters ?security ~summary ~operation_id
     ~responses:(documented_json_response response :: error_responses)
     path handler
 
-let post_result_json ?tags ?parameters ?security ?(error_responses = [])
-    ?respond_error ~summary ~operation_id ~response path operation =
-  let handler request =
-    respond_json ?respond_error response request operation
-  in
+let post_result_json ?tags ?parameters ?security ?(error_responses = []) ?respond_error
+    ~summary ~operation_id ~response path operation =
+  let handler request = respond_json ?respond_error response request operation in
   post ?tags ?parameters ?security ~summary ~operation_id
     ~responses:(documented_json_response response :: error_responses)
     path handler
 
-let delete_json ?tags ?parameters ?security ?(error_responses = [])
-    ?respond_error ~summary ~operation_id ~response path operation =
-  let handler request =
-    respond_json ?respond_error response request operation
-  in
+let delete_json ?tags ?parameters ?security ?(error_responses = []) ?respond_error
+    ~summary ~operation_id ~response path operation =
+  let handler request = respond_json ?respond_error response request operation in
   delete ?tags ?parameters ?security ~summary ~operation_id
     ~responses:(documented_json_response response :: error_responses)
     path handler
 
-let with_json_body ?(respond_error = Http.respond_error) body response operation
-    request =
+let with_json_body ?(respond_error = Http.respond_error) body response operation request
+    =
   let open Lwt.Syntax in
   let* decoded = Http.decode_body body.decode request in
   match decoded with
@@ -153,38 +151,32 @@ let with_json_body ?(respond_error = Http.respond_error) body response operation
 
 let post_json ?tags ?parameters ?security ?(error_responses = []) ?respond_error
     ~summary ~operation_id ~body ~response path operation =
-  let handler request =
-    with_json_body ?respond_error body response operation request
-  in
+  let handler request = with_json_body ?respond_error body response operation request in
   post ?tags ?parameters ?security ~summary ~operation_id
     ~request_schema:body.body_schema
     ~responses:
-      (documented_json_response response :: error_responses
-       @ json_request_error_responses)
+      ((documented_json_response response :: error_responses)
+      @ json_request_error_responses)
     path handler
 
-let put_json ?tags ?parameters ?security ?(error_responses = []) ?respond_error
-    ~summary ~operation_id ~body ~response path operation =
-  let handler request =
-    with_json_body ?respond_error body response operation request
-  in
+let put_json ?tags ?parameters ?security ?(error_responses = []) ?respond_error ~summary
+    ~operation_id ~body ~response path operation =
+  let handler request = with_json_body ?respond_error body response operation request in
   put ?tags ?parameters ?security ~summary ~operation_id
     ~request_schema:body.body_schema
     ~responses:
-      (documented_json_response response :: error_responses
-       @ json_request_error_responses)
+      ((documented_json_response response :: error_responses)
+      @ json_request_error_responses)
     path handler
 
-let patch_json ?tags ?parameters ?security ?(error_responses = [])
-    ?respond_error ~summary ~operation_id ~body ~response path operation =
-  let handler request =
-    with_json_body ?respond_error body response operation request
-  in
+let patch_json ?tags ?parameters ?security ?(error_responses = []) ?respond_error
+    ~summary ~operation_id ~body ~response path operation =
+  let handler request = with_json_body ?respond_error body response operation request in
   patch ?tags ?parameters ?security ~summary ~operation_id
     ~request_schema:body.body_schema
     ~responses:
-      (documented_json_response response :: error_responses
-       @ json_request_error_responses)
+      ((documented_json_response response :: error_responses)
+      @ json_request_error_responses)
     path handler
 
 let no_content_handler ?(respond_error = Http.respond_error) operation request =
@@ -194,11 +186,10 @@ let no_content_handler ?(respond_error = Http.respond_error) operation request =
   | Ok () -> Dream.empty `No_Content
   | Error error -> respond_error request error
 
-let delete_no_content ?tags ?parameters ?security ?(error_responses = [])
-    ?respond_error ~summary ~operation_id path operation =
+let delete_no_content ?tags ?parameters ?security ?(error_responses = []) ?respond_error
+    ~summary ~operation_id path operation =
   delete ?tags ?parameters ?security ~summary ~operation_id
-    ~responses:
-      (response ~status:"204" ~description:"No content" () :: error_responses)
+    ~responses:(response ~status:"204" ~description:"No content" () :: error_responses)
     path
     (no_content_handler ?respond_error operation)
 

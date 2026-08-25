@@ -24,49 +24,42 @@ let endpoints ~(service : Todo_service.t) ~public_todos_url =
 
   let response_schema = Todo_dto.response_openapi_schema in
   let todo_response ?status description =
-    Endpoint.json_response ?status ~description ~schema:response_schema
-      response_json
+    Endpoint.json_response ?status ~description ~schema:response_schema response_json
   in
   let todo_body =
-    Endpoint.validated_json_body
-      ~schema:Todo_dto.create_request_openapi_schema
+    Endpoint.validated_json_body ~schema:Todo_dto.create_request_openapi_schema
       ~validate:Todo_dto.validate_create Todo_dto.create_request_of_yojson
   in
   let patch_body =
-    Endpoint.validated_json_body
-      ~schema:Todo_dto.patch_request_openapi_schema
+    Endpoint.validated_json_body ~schema:Todo_dto.patch_request_openapi_schema
       ~validate:Todo_dto.validate_patch Todo_dto.patch_request_of_yojson
   in
   let id_parameter =
     Endpoint.parameter ~name:"id" ~location:`Path ~required:true
       ~description:"Todo identifier" Endpoint.integer_schema
   in
-  [ Endpoint.get_json "/todos" (fun _request -> service.list ())
+  [
+    Endpoint.get_json "/todos"
+      (fun _request -> service.list ())
       ~response:
         (Endpoint.json_response ~description:"Todos"
-           ~schema:(`Assoc [ ("type", `String "array");
-                             ("items", response_schema) ])
+           ~schema:(`Assoc [ ("type", `String "array"); ("items", response_schema) ])
            (fun todos -> `List (List.map response_json todos)))
-      ~tags:[ "Todos" ]
-      ~summary:"List todos" ~operation_id:"listTodos"
-      ;
-    Endpoint.post_json "/todos" create ~tags:[ "Todos" ]
-      ~summary:"Create a todo" ~operation_id:"createTodo"
-      ~body:todo_body ~response:(todo_response ~status:`Created "Todo created");
-    Endpoint.delete_no_content "/todos" (fun _request -> service.delete_all ())
-      ~tags:[ "Todos" ]
-      ~summary:"Delete all todos" ~operation_id:"deleteAllTodos"
-      ;
-    Endpoint.get_json "/todos/:id" get_one ~tags:[ "Todos" ]
-      ~summary:"Get a todo" ~operation_id:"getTodo" ~parameters:[ id_parameter ]
+      ~tags:[ "Todos" ] ~summary:"List todos" ~operation_id:"listTodos";
+    Endpoint.post_json "/todos" create ~tags:[ "Todos" ] ~summary:"Create a todo"
+      ~operation_id:"createTodo" ~body:todo_body
+      ~response:(todo_response ~status:`Created "Todo created");
+    Endpoint.delete_no_content "/todos"
+      (fun _request -> service.delete_all ())
+      ~tags:[ "Todos" ] ~summary:"Delete all todos" ~operation_id:"deleteAllTodos";
+    Endpoint.get_json "/todos/:id" get_one ~tags:[ "Todos" ] ~summary:"Get a todo"
+      ~operation_id:"getTodo" ~parameters:[ id_parameter ]
       ~response:(todo_response "Todo");
-    Endpoint.patch_json "/todos/:id" patch ~tags:[ "Todos" ]
-      ~summary:"Update a todo" ~operation_id:"updateTodo"
-      ~parameters:[ id_parameter ] ~body:patch_body
+    Endpoint.patch_json "/todos/:id" patch ~tags:[ "Todos" ] ~summary:"Update a todo"
+      ~operation_id:"updateTodo" ~parameters:[ id_parameter ] ~body:patch_body
       ~response:(todo_response "Todo updated");
     Endpoint.delete_no_content "/todos/:id" delete_one ~tags:[ "Todos" ]
-      ~summary:"Delete a todo" ~operation_id:"deleteTodo"
-      ~parameters:[ id_parameter ]
+      ~summary:"Delete a todo" ~operation_id:"deleteTodo" ~parameters:[ id_parameter ];
   ]
 
 let routes ~service ~public_todos_url =

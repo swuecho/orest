@@ -10,7 +10,7 @@ let map function_ = function
   | Error errors -> Error errors
 
 let apply function_result value_result =
-  match function_result, value_result with
+  match (function_result, value_result) with
   | Ok function_, Ok value -> Ok (function_ value)
   | Error left, Error right -> Error (left @ right)
   | Error errors, _ | _, Error errors -> Error errors

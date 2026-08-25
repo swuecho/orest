@@ -9,12 +9,7 @@ type parameter = {
   schema : Yojson.Safe.t;
 }
 
-type response = {
-  status : string;
-  description : string;
-  schema : Yojson.Safe.t option;
-}
-
+type response = { status : string; description : string; schema : Yojson.Safe.t option }
 type security = No_security | Required_token | Optional_token
 
 type operation = {
