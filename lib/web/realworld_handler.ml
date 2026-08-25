@@ -44,6 +44,12 @@ let decode_and_validate_body decoder validate_body request =
   | Error errors ->
       errors |> App_error.invalid_input |> Lwt_result.fail
 
+let input decode next request =
+  let* decoded = decode request in
+  match decoded with
+  | Ok value -> next value request
+  | Error error -> Realworld_http.respond_error request error
+
 let int64_param name next request =
   match Int64.of_string_opt (Dream.param request name) with
   | Some value -> next value request

@@ -37,13 +37,7 @@ let endpoints ~authenticate (service : Realworld_article_service.t) =
   let create =
     Handler.required_user authenticate
     @@ fun user ->
-    Handler.decode Realworld_article_dto.create_request_of_yojson
-    @@ fun body ->
-    let article = body.article in
-    Handler.validate
-      (Realworld_article_validation.create ~title:article.title
-         ~description:article.description ~body:article.body
-         ~tag_list:article.tagList)
+    Handler.input Realworld_article_input.create
     @@ fun command request ->
     Handler.respond request ~status:`Created Realworld_article_dto.response
       (service.create ~author_id:user.id command)
