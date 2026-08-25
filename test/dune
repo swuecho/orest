@@ -15,3 +15,12 @@
   ounit2
   lwt.unix
   dream))
+
+(test
+ (name openapi_test)
+ (libraries
+  todo_backend_domain
+  todo_backend_application
+  todo_backend_web
+  ounit2
+  dream))

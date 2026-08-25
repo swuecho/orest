@@ -1,0 +1,4 @@
+(library
+ (name ppx_openapi_schema)
+ (kind ppx_rewriter)
+ (libraries ppxlib yojson))

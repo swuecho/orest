@@ -5,7 +5,7 @@ let id_param request =
   | Some id -> Ok id
   | None -> Error (App_error.Invalid_request "invalid todo id")
 
-let routes ~(service : Todo_service.t) ~public_todos_url =
+let endpoints ~(service : Todo_service.t) ~public_todos_url =
   let response_json = Todo_dto.response_json ~public_todos_url in
 
   let get_all request =
@@ -67,9 +67,39 @@ let routes ~(service : Todo_service.t) ~public_todos_url =
     | Error error -> Http.respond_error request error
   in
 
-  [ Dream.get "/todos" get_all;
-    Dream.post "/todos" create;
-    Dream.delete "/todos" delete_all;
-    Dream.get "/todos/:id" get_one;
-    Dream.patch "/todos/:id" patch;
-    Dream.delete "/todos/:id" delete_one ]
+  let response_schema = Todo_dto.response_openapi_schema in
+  let todo_response status description =
+    Endpoint.response ~status ~description ~schema:response_schema ()
+  in
+  let id_parameter =
+    Endpoint.parameter ~name:"id" ~location:`Path ~required:true
+      ~description:"Todo identifier" Endpoint.integer_schema
+  in
+  [ Endpoint.get "/todos" get_all ~tags:[ "Todos" ]
+      ~summary:"List todos" ~operation_id:"listTodos"
+      ~responses:
+        [ Endpoint.response ~status:"200" ~description:"Todos"
+            ~schema:(`Assoc [ ("type", `String "array");
+                              ("items", response_schema) ]) () ];
+    Endpoint.post "/todos" create ~tags:[ "Todos" ]
+      ~summary:"Create a todo" ~operation_id:"createTodo"
+      ~request_schema:Todo_dto.create_request_openapi_schema
+      ~responses:[ todo_response "201" "Todo created" ];
+    Endpoint.delete "/todos" delete_all ~tags:[ "Todos" ]
+      ~summary:"Delete all todos" ~operation_id:"deleteAllTodos"
+      ~responses:[ Endpoint.response ~status:"204" ~description:"Todos deleted" () ];
+    Endpoint.get "/todos/:id" get_one ~tags:[ "Todos" ]
+      ~summary:"Get a todo" ~operation_id:"getTodo" ~parameters:[ id_parameter ]
+      ~responses:[ todo_response "200" "Todo" ];
+    Endpoint.patch "/todos/:id" patch ~tags:[ "Todos" ]
+      ~summary:"Update a todo" ~operation_id:"updateTodo"
+      ~parameters:[ id_parameter ]
+      ~request_schema:Todo_dto.patch_request_openapi_schema
+      ~responses:[ todo_response "200" "Todo updated" ];
+    Endpoint.delete "/todos/:id" delete_one ~tags:[ "Todos" ]
+      ~summary:"Delete a todo" ~operation_id:"deleteTodo"
+      ~parameters:[ id_parameter ]
+      ~responses:[ Endpoint.response ~status:"204" ~description:"Todo deleted" () ] ]
+
+let routes ~service ~public_todos_url =
+  endpoints ~service ~public_todos_url |> Endpoint.dream_routes

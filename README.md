@@ -104,6 +104,18 @@ The server exposes two operational endpoints:
 - `GET /health/ready` validates a pooled database connection and returns 503
   when PostgreSQL is unavailable.
 
+## API documentation
+
+The server generates an OpenAPI 3.1 document from the same endpoint
+descriptors used to construct its Dream routes. DTO JSON Schemas are generated
+from their OCaml record definitions at compile time.
+
+- `GET /openapi.json` returns the generated OpenAPI document.
+- `GET /docs` serves the interactive Scalar API reference.
+
+Todo and health endpoints use the generated endpoint pipeline. RealWorld
+endpoints will be added incrementally as their controllers are migrated.
+
 ## Tests
 
 Fast unit tests do not require PostgreSQL:
