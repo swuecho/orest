@@ -30,4 +30,4 @@ let rec flatten path = function
         errors
   | Validate.GroupError errors -> List.concat_map (flatten path) errors
 
-let result = Result.map_error (flatten "")
+let result value = Result.map_error (flatten "") value

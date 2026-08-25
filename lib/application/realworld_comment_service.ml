@@ -23,7 +23,9 @@ let create ~find_article ~(comments : Realworld_comment_port.t) =
     comments.list ~viewer_id ~slug
   in
   let delete ~user_id ~slug ~id =
-    let* existing_article = article ~viewer_id:(Some user_id) slug in
+    let* (existing_article : Realworld.article) =
+      article ~viewer_id:(Some user_id) slug
+    in
     let* comment =
       comments.get ~viewer_id:(Some user_id) id
       |> Application_result.required ~resource:"comment"

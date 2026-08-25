@@ -24,17 +24,17 @@ type patch_request =
 
 let validate_create (request : create_request) =
   validate_create_request request |> Validate_adapter.result
-  |> Result.map (fun request : Todo.create ->
-         { title = String.trim request.title;
-           completed = request.completed;
-           order = request.order })
+  |> Result.map (fun (request : create_request) ->
+         ({ title = String.trim request.title;
+            completed = request.completed;
+            order = request.order } : Todo.create))
 
 let validate_patch (request : patch_request) =
   validate_patch_request request |> Validate_adapter.result
-  |> Result.map (fun request : Todo.patch ->
-         { title = Option.map String.trim request.title;
-           completed = request.completed;
-           order = request.order })
+  |> Result.map (fun (request : patch_request) ->
+         ({ title = Option.map String.trim request.title;
+            completed = request.completed;
+            order = request.order } : Todo.patch))
 
 let response_json ~public_todos_url (todo : Todo.t) =
   response_to_yojson
