@@ -93,19 +93,19 @@ fails at build time instead of relying on convention or review.
 
 ## Composition roots
 
-`Realworld_service` no longer implements use cases. It constructs and groups
-the feature services:
+The executable constructs each feature service explicitly from its narrow
+repository dependencies:
 
 ```ocaml
-type t =
-  { users : Realworld_user_service.t;
-    profiles : Realworld_profile_service.t;
-    articles : Realworld_article_service.t;
-    comments : Realworld_comment_service.t;
-    tags : Realworld_tag_service.t }
+let users = Realworld_user_service.create ...
+let profiles = Realworld_profile_service.create ...
+let articles = Realworld_article_service.create ...
+let comments = Realworld_comment_service.create ...
+let tags = Realworld_tag_service.create ...
 ```
 
-Likewise, `Realworld_controller` only combines feature route lists:
+`Realworld_controller` receives those services as explicit dependencies and
+only combines their feature route lists:
 
 ```ocaml
 User_controller.routes ...
@@ -116,9 +116,9 @@ User_controller.routes ...
 ```
 
 The executable remains the outer composition root. It creates the database
-pool, each feature adapter, the services, and the route tree. There is no
-aggregate repository value through which a service can discover unrelated
-persistence capabilities.
+pool, each feature adapter, each service, and the route tree. There is no
+aggregate service or repository value through which a consumer can discover
+unrelated capabilities.
 
 ## Narrow dependencies
 
@@ -233,9 +233,8 @@ Postgres_realworld_tag_repository
 ```
 
 Each adapter constructs exactly one port record. The executable wires those
-ports directly into `Realworld_service`, which distributes only the required
-ports to each feature service. No infrastructure-level service locator or
-aggregate repository is constructed.
+ports directly into the feature service that requires them. No service
+locator, aggregate service record, or aggregate repository is constructed.
 
 Connection-pool use, Caqti error translation, and transaction execution are
 centralized in `Postgres_realworld_support`. Article tag writes and their
@@ -250,11 +249,12 @@ Add a new slice in this order:
 2. Implement the capability in a feature-specific PostgreSQL adapter.
 3. Create a feature service containing its use cases.
 4. Create a feature controller using the endpoint combinators.
-5. Add the service and route list to the two composition modules.
+5. Construct the service and pass it explicitly to `Realworld_controller` in
+   the executable composition root.
 6. Add validation, service, and repository tests at their respective boundaries.
 
-Avoid adding feature-specific behavior to `Realworld_service` or
-`Realworld_controller`; those modules should remain composition-only.
+Avoid adding feature-specific behavior to `Realworld_controller`; it should
+remain route composition-only.
 
 ## Design constraints
 

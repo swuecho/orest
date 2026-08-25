@@ -1,35 +1,8 @@
-open Lwt.Syntax
-
 let options _request = Dream.empty `No_Content
 
-let health_endpoints database =
-  let live _request = Http.json (Health_dto.json "up") in
-  let ready request =
-    let* readiness = Database.readiness database in
-    match readiness with
-      | Ok () -> Http.json (Health_dto.json "up")
-      | Error (App_error.Repository_failure details) ->
-          Dream.error (fun log ->
-              log ~request "Database readiness check failed: %s" details);
-          Http.json ~status:`Service_Unavailable (Health_dto.json "down")
-      | Error _ ->
-          Dream.error (fun log ->
-              log ~request "Database readiness check failed unexpectedly");
-          Http.json ~status:`Service_Unavailable (Health_dto.json "down")
-  in
-  let schema = Health_dto.response_openapi_schema in
-  [ Endpoint.get "/health/live" live ~tags:[ "Health" ]
-      ~summary:"Liveness check" ~operation_id:"getLiveness"
-      ~responses:
-        [ Endpoint.response ~status:"200" ~description:"Process is running"
-            ~schema () ];
-    Endpoint.get "/health/ready" ready ~tags:[ "Health" ]
-      ~summary:"Readiness check" ~operation_id:"getReadiness"
-      ~responses:
-        [ Endpoint.response ~status:"200" ~description:"Database is ready"
-            ~schema ();
-          Endpoint.response ~status:"503" ~description:"Database is unavailable"
-            ~schema () ] ]
+let generate_slug ~title =
+  let suffix = Mirage_crypto_rng_unix.getrandom 4 |> Hex.of_string |> Hex.show in
+  Slug.with_suffix ~title ~suffix
 
 let () =
   let config = Config.load () in
@@ -38,24 +11,43 @@ let () =
   let repository = Postgres_todo_repository.create database in
   let service = Todo_service.create repository in
 
-  let users = Postgres_realworld_user_repository.create database in
-  let profiles = Postgres_realworld_profile_repository.create database in
-  let articles = Postgres_realworld_article_repository.create database in
-  let comments = Postgres_realworld_comment_repository.create database in
-  let tags = Postgres_realworld_tag_repository.create database in
-  let realworld_service =
-    Realworld_service.create ~secret:config.jwt_secret ~users ~profiles
-      ~articles ~comments ~tags
+  let user_repository = Postgres_realworld_user_repository.create database in
+  let profile_repository =
+    Postgres_realworld_profile_repository.create database
   in
-
-
+  let article_repository =
+    Postgres_realworld_article_repository.create database
+  in
+  let comment_repository =
+    Postgres_realworld_comment_repository.create database
+  in
+  let tag_repository = Postgres_realworld_tag_repository.create database in
+  let users =
+    Realworld_user_service.create ~now:Unix.time ~secret:config.jwt_secret
+      ~users:user_repository ~profiles:profile_repository
+  in
+  let profiles = Realworld_profile_service.create profile_repository in
+  let articles =
+    Realworld_article_service.create ~generate_slug article_repository
+  in
+  let comments =
+    Realworld_comment_service.create ~find_article:article_repository.get
+      ~comments:comment_repository
+  in
+  let tags = Realworld_tag_service.create tag_repository in
   let todo_routes =
     Todo_controller.endpoints ~service ~public_todos_url:config.public_todos_url
   in
 
-  let realworld_endpoints = Realworld_controller.endpoints realworld_service in
+  let realworld_endpoints =
+    Realworld_controller.endpoints ~users ~profiles ~articles ~comments ~tags
+  in
+  let health_endpoints =
+    Health_controller.endpoints
+      ~readiness:(fun () -> Database.readiness database)
+  in
   let documented_endpoints =
-    health_endpoints database @ todo_routes @ realworld_endpoints
+    health_endpoints @ todo_routes @ realworld_endpoints
   in
   Dream.run ~interface:config.interface ~port:config.port
   @@ Dream.logger

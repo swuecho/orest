@@ -6,13 +6,13 @@ type t =
     authenticate : string -> (Realworld.user, App_error.t) result Lwt.t;
     update : User_id.t -> Realworld_user_validation.update -> (Realworld.user * string, App_error.t) result Lwt.t }
 
-let create ~secret ~(users : Realworld_user_port.t)
+let create ~now ~secret ~(users : Realworld_user_port.t)
     ~(profiles : Realworld_profile_port.t) =
   let token (user : Realworld.user) =
-    Security.issue_token ~secret (User_id.to_int64 user.id)
+    Security.issue_token ~now:(now ()) ~secret (User_id.to_int64 user.id)
   in
   let authenticate encoded =
-    match Security.verify_token ~secret encoded with
+    match Security.verify_token ~now:(now ()) ~secret encoded with
     | None -> Lwt.return (Error App_error.Unauthorized)
     | Some id ->
         users.by_id (User_id.of_int64 id)

@@ -5,10 +5,9 @@ type t =
     list : viewer_id:User_id.t option -> slug:Slug.t -> (Realworld.comment list, App_error.t) result Lwt.t;
     delete : user_id:User_id.t -> slug:Slug.t -> id:Comment_id.t -> (unit, App_error.t) result Lwt.t }
 
-let create_service ~(articles : Realworld_article_port.t)
-    ~(comments : Realworld_comment_port.t) =
+let create ~find_article ~(comments : Realworld_comment_port.t) =
   let article ~viewer_id slug =
-    articles.get ~viewer_id slug
+    find_article ~viewer_id slug
     |> Application_result.required ~resource:"article"
   in
   let create ~user_id ~slug (Realworld_comment_validation.Create body) =

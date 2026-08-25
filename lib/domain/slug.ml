@@ -14,9 +14,7 @@ let normalize title =
   let slug = Buffer.contents buffer in
   if slug = "" then "article" else slug
 
-let generate ~title =
-  let suffix = Mirage_crypto_rng_unix.getrandom 4 |> Hex.of_string |> Hex.show in
-  normalize title ^ "-" ^ suffix
+let with_suffix ~title ~suffix = normalize title ^ "-" ^ suffix
 
 let of_title title = normalize title
 

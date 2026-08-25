@@ -66,9 +66,9 @@ let password_needs_rehash encoded =
 let sign ~secret value =
   Sha256.hmac_string ~key:secret value |> Sha256.to_raw_string |> base64url
 
-let issue_token ~secret user_id =
+let issue_token ~now ~secret user_id =
   let header = base64url {|{"alg":"HS256","typ":"JWT"}|} in
-  let expires = Int64.of_float (Unix.time () +. (7. *. 24. *. 60. *. 60.)) in
+  let expires = Int64.of_float (now +. (7. *. 24. *. 60. *. 60.)) in
   let payload =
     `Assoc [ ("sub", `String (Int64.to_string user_id)); ("exp", `Intlit (Int64.to_string expires)) ]
     |> Yojson.Safe.to_string
@@ -77,7 +77,7 @@ let issue_token ~secret user_id =
   let unsigned = header ^ "." ^ payload in
   unsigned ^ "." ^ sign ~secret unsigned
 
-let verify_token ~secret token =
+let verify_token ~now ~secret token =
   match String.split_on_char '.' token with
   | [ header; payload; signature ] ->
       let unsigned = header ^ "." ^ payload in
@@ -99,7 +99,7 @@ let verify_token ~secret token =
                      | _ -> None
                    in
                    (match id, exp with
-                   | Some id, Some exp when Int64.to_float exp > Unix.time () -> Some id
+                   | Some id, Some exp when Int64.to_float exp > now -> Some id
                    | _ -> None)
                | _ -> None
              with Yojson.Json_error _ -> None))

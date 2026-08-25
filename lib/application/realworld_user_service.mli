@@ -5,5 +5,5 @@ type t = private
     update : User_id.t -> Realworld_user_validation.update -> (Realworld.user * string, App_error.t) result Lwt.t }
 
 val create :
-  secret:string -> users:Realworld_user_port.t ->
+  now:(unit -> float) -> secret:string -> users:Realworld_user_port.t ->
   profiles:Realworld_profile_port.t -> t

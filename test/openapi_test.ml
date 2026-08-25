@@ -134,9 +134,22 @@ let realworld_endpoints () =
       delete = (fun ~author_id:_ ~id:_ -> unavailable ()) }
   in
   let tags : Realworld_tag_port.t = { list = unavailable } in
-  Realworld_service.create ~secret:"openapi-test" ~users ~profiles ~articles
-    ~comments ~tags
-  |> Realworld_controller.endpoints
+  let user_service =
+    Realworld_user_service.create ~now:(fun () -> 0.)
+      ~secret:"openapi-test" ~users ~profiles
+  in
+  let profile_service = Realworld_profile_service.create profiles in
+  let article_service =
+    Realworld_article_service.create
+      ~generate_slug:(fun ~title -> Slug.with_suffix ~title ~suffix:"test")
+      articles
+  in
+  let comment_service =
+    Realworld_comment_service.create ~find_article:articles.get ~comments
+  in
+  let tag_service = Realworld_tag_service.create tags in
+  Realworld_controller.endpoints ~users:user_service ~profiles:profile_service
+    ~articles:article_service ~comments:comment_service ~tags:tag_service
 
 let test_realworld_documentation _ =
   let document = realworld_endpoints () |> Endpoint.openapi_json in

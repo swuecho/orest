@@ -10,13 +10,13 @@ type t =
     favorite : user_id:User_id.t -> slug:Slug.t -> (Realworld.article, App_error.t) result Lwt.t;
     unfavorite : user_id:User_id.t -> slug:Slug.t -> (Realworld.article, App_error.t) result Lwt.t }
 
-let create_service (repository : Realworld_article_port.t) =
+let create ~generate_slug (repository : Realworld_article_port.t) =
   let get ~viewer_id slug =
     repository.get ~viewer_id slug
     |> Application_result.required ~resource:"article"
   in
   let create ~author_id (Realworld_article_validation.Create article) =
-    let slug = Slug.generate ~title:article.title in
+    let slug = generate_slug ~title:article.title in
     let* _ = repository.create ~author_id ~slug article in
     get ~viewer_id:(Some author_id) slug
   in
