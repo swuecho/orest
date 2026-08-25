@@ -80,7 +80,7 @@ let test_valid_article _ =
   in
   match Realworld_article_dto.validate_create request with
   | Error _ -> assert_failure "expected article to be valid"
-  | Ok (Realworld_article_command.Create article) ->
+  | Ok article ->
       assert_equal "A title" article.title;
       assert_equal [ "api"; "ocaml" ] article.tag_list
 

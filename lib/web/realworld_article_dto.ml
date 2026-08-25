@@ -53,8 +53,7 @@ let validate_create (request : create_request) =
   in
   Validation.map2
     (fun (title, description, body) tag_list ->
-      Realworld_article_command.create
-        ({ title; description; body; tag_list } : Realworld.new_article))
+      ({ title; description; body; tag_list } : Realworld.new_article))
     (Validation.map3
        (fun title description body -> (title, description, body))
        (field "title" article.title)
@@ -84,8 +83,7 @@ let validate_update (request : update_request) =
     in
     Validation.map2
       (fun (title, description, body) tag_list ->
-        Realworld_article_command.update
-          ({ title; description; body; tag_list } : Realworld.article_update))
+        ({ title; description; body; tag_list } : Realworld.article_update))
       (Validation.map3
          (fun title description body -> (title, description, body))
          (Validation.optional (field "title") article.title)

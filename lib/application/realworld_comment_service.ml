@@ -4,7 +4,7 @@ type t = {
   create :
     user_id:User_id.t ->
     slug:Slug.t ->
-    Realworld_comment_command.create ->
+    string ->
     (Realworld.comment, App_error.t) result Lwt.t;
   list :
     viewer_id:User_id.t option ->
@@ -21,7 +21,7 @@ let create ~find_article ~(comments : Realworld_comment_port.t) =
   let article ~viewer_id slug =
     find_article ~viewer_id slug |> Application_result.required ~resource:"article"
   in
-  let create ~user_id ~slug (Realworld_comment_command.Create body) =
+  let create ~user_id ~slug body =
     let* _ = article ~viewer_id:(Some user_id) slug in
     let* id = comments.create ~author_id:user_id ~slug ~body in
     comments.get ~viewer_id:(Some user_id) id

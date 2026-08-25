@@ -1,7 +1,7 @@
 type t = private {
   create :
     author_id:User_id.t ->
-    Realworld_article_command.create ->
+    Realworld.new_article ->
     (Realworld.article, App_error.t) result Lwt.t;
   get :
     viewer_id:User_id.t option ->
@@ -19,7 +19,7 @@ type t = private {
   update :
     user_id:User_id.t ->
     slug:Slug.t ->
-    Realworld_article_command.update ->
+    Realworld.article_update ->
     (Realworld.article, App_error.t) result Lwt.t;
   delete : user_id:User_id.t -> slug:Slug.t -> (unit, App_error.t) result Lwt.t;
   favorite :

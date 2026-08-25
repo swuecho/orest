@@ -3,7 +3,7 @@ open Lwt_result.Syntax
 type t = {
   create :
     author_id:User_id.t ->
-    Realworld_article_command.create ->
+    Realworld.new_article ->
     (Realworld.article, App_error.t) result Lwt.t;
   get :
     viewer_id:User_id.t option ->
@@ -21,7 +21,7 @@ type t = {
   update :
     user_id:User_id.t ->
     slug:Slug.t ->
-    Realworld_article_command.update ->
+    Realworld.article_update ->
     (Realworld.article, App_error.t) result Lwt.t;
   delete : user_id:User_id.t -> slug:Slug.t -> (unit, App_error.t) result Lwt.t;
   favorite :
@@ -34,12 +34,12 @@ let create ~generate_slug (repository : Realworld_article_port.t) =
   let get ~viewer_id slug =
     repository.get ~viewer_id slug |> Application_result.required ~resource:"article"
   in
-  let create ~author_id (Realworld_article_command.Create article) =
+  let create ~author_id (article : Realworld.new_article) =
     let slug = generate_slug ~title:article.title in
     let* _ = repository.create ~author_id ~slug article in
     get ~viewer_id:(Some author_id) slug
   in
-  let update ~user_id ~slug (Realworld_article_command.Update update) =
+  let update ~user_id ~slug (update : Realworld.article_update) =
     let* existing = get ~viewer_id:(Some user_id) slug in
     if not (User_id.equal existing.author.id user_id) then
       Lwt_result.fail (App_error.Forbidden "article")

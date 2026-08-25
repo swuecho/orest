@@ -14,7 +14,7 @@ let validate_login (request : login_request) =
       request.user.password
   in
   Validation.map2
-    (fun email password -> Realworld_user_command.credentials ~email ~password)
+    (fun email password -> ({ email; password } : Realworld_user_command.credentials))
     email password
 
 type new_user = { username : string; email : string; password : string }
@@ -39,7 +39,7 @@ let validate_registration (request : registration_request) =
   in
   Validation.map3
     (fun email username password ->
-      Realworld_user_command.registration ~email ~username ~password)
+      ({ email; username; password } : Realworld_user_command.registration))
     email username password
 
 type nullable_string = Absent | Present of string option
@@ -96,8 +96,14 @@ let validate_update (request : update_request) =
     in
     Validation.map3
       (fun email username password ->
-        Realworld_user_command.update ~email ~username ~password
-          ~bio:(nullable update.bio) ~image:(nullable update.image))
+        ({
+           email;
+           username;
+           password;
+           bio = nullable update.bio;
+           image = nullable update.image;
+         }
+          : Realworld_user_command.update))
       email username password
 
 type user = {
