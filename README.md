@@ -108,7 +108,9 @@ The server exposes two operational endpoints:
 
 The server generates an OpenAPI 3.1 document from the same endpoint
 descriptors used to construct its Dream routes. DTO JSON Schemas are generated
-from their OCaml record definitions at compile time.
+from their OCaml record definitions at compile time. Typed JSON endpoint
+constructors keep each request decoder and response encoder coupled to the
+schemas used in the generated document.
 
 - `GET /openapi.json` returns the generated OpenAPI document.
 - `GET /docs` serves the interactive Scalar API reference.

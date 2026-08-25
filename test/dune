@@ -23,4 +23,5 @@
   todo_backend_application
   todo_backend_web
   ounit2
+  lwt.unix
   dream))

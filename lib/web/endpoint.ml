@@ -17,6 +17,18 @@ type response = {
 
 type security = No_security | Required_token | Optional_token
 
+type 'a json_body = {
+  decode : Yojson.Safe.t -> ('a, string) result;
+  body_schema : Yojson.Safe.t;
+}
+
+type 'a json_response = {
+  encode : 'a -> Yojson.Safe.t;
+  response_schema : Yojson.Safe.t;
+  response_status : Dream.status;
+  response_description : string;
+}
+
 type t = {
   meth : http_method;
   path : string;
@@ -38,6 +50,18 @@ let parameter ?description ?(required = false) ~location ~name schema =
 
 let response ?schema ~status ~description () = { status; description; schema }
 
+let json_body ~schema decode = { decode; body_schema = schema }
+
+let json_response ?(status = `OK) ~description ~schema encode =
+  { encode; response_schema = schema; response_status = status;
+    response_description = description }
+
+let documented_json_response json =
+  response
+    ~status:(string_of_int (Dream.status_to_int json.response_status))
+    ~description:json.response_description
+    ~schema:json.response_schema ()
+
 let make ?(tags = []) ?(parameters = []) ?request_schema
     ?(responses = [ response ~status:"200" ~description:"Successful response" () ])
     ?(security = No_security) ~meth ~operation_id ~summary path handler =
@@ -49,6 +73,53 @@ let post = make ~meth:`POST
 let put = make ~meth:`PUT
 let patch = make ~meth:`PATCH
 let delete = make ~meth:`DELETE
+
+let respond_json response request operation =
+  let open Lwt.Syntax in
+  let* result = operation request in
+  match result with
+  | Ok value -> Http.json ~status:response.response_status (response.encode value)
+  | Error error -> Http.respond_error request error
+
+let get_json ?tags ?parameters ?security ~summary ~operation_id ~response path
+    operation =
+  let handler request = respond_json response request operation in
+  get ?tags ?parameters ?security ~summary ~operation_id
+    ~responses:[ documented_json_response response ] path handler
+
+let with_json_body body response operation request =
+  let open Lwt.Syntax in
+  let* decoded = Http.decode_body body.decode request in
+  match decoded with
+  | Error error -> Http.respond_error request error
+  | Ok value -> respond_json response request (operation value)
+
+let post_json ?tags ?parameters ?security ~summary ~operation_id ~body ~response
+    path operation =
+  let handler request = with_json_body body response operation request in
+  post ?tags ?parameters ?security ~summary ~operation_id
+    ~request_schema:body.body_schema
+    ~responses:[ documented_json_response response ] path handler
+
+let patch_json ?tags ?parameters ?security ~summary ~operation_id ~body ~response
+    path operation =
+  let handler request = with_json_body body response operation request in
+  patch ?tags ?parameters ?security ~summary ~operation_id
+    ~request_schema:body.body_schema
+    ~responses:[ documented_json_response response ] path handler
+
+let no_content_handler operation request =
+  let open Lwt.Syntax in
+  let* result = operation request in
+  match result with
+  | Ok () -> Dream.empty `No_Content
+  | Error error -> Http.respond_error request error
+
+let delete_no_content ?tags ?parameters ?security ~summary ~operation_id path
+    operation =
+  delete ?tags ?parameters ?security ~summary ~operation_id
+    ~responses:[ response ~status:"204" ~description:"No content" () ] path
+    (no_content_handler operation)
 
 let dream_route endpoint =
   match endpoint.meth with
