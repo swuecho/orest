@@ -8,6 +8,10 @@ this repository as concrete examples:
 - `validate`, vendored under `vendor/validate` with an OCaml 5.4 compatibility
   patch.
 
+For a step-by-step workflow focused specifically on printing the parsed AST and
+observing rewrites, see
+[PPX development tutorial: inspect the AST and rewrite it](ppx-rewriting-tutorial.md).
+
 ## What PPX is
 
 The OCaml compiler parses source code into an abstract syntax tree (AST) before
