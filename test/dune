@@ -4,7 +4,11 @@
 
 (test
  (name validation_test)
- (libraries todo_backend_domain todo_backend_application ounit2))
+ (libraries
+  todo_backend_domain
+  todo_backend_application
+  todo_backend_web
+  ounit2))
 
 (test
  (name endpoint_test)

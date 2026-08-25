@@ -17,11 +17,21 @@ type patch_request =
     order : int32 option [@default None] }
 [@@deriving of_yojson, openapi_schema]
 
-let create_command (request : create_request) : Todo.create =
-  { title = request.title; completed = request.completed; order = request.order }
+let title value =
+  Validation.string ~field:"title"
+    [ (fun title -> title <> ""), "can't be blank" ] value
 
-let patch_command (request : patch_request) : Todo.patch =
-  { title = request.title; completed = request.completed; order = request.order }
+let validate_create (request : create_request) =
+  Validation.map
+    (fun title : Todo.create ->
+      { title; completed = request.completed; order = request.order })
+    (title request.title)
+
+let validate_patch (request : patch_request) =
+  Validation.map
+    (fun title : Todo.patch ->
+      { title; completed = request.completed; order = request.order })
+    (Validation.optional title request.title)
 
 let response_json ~public_todos_url (todo : Todo.t) =
   response_to_yojson

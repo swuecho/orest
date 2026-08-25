@@ -64,6 +64,19 @@ let test_domain_parsing _ =
   assert_equal "hello-typed-world"
     (Slug.to_string (Slug.of_title "Hello, Typed World!"))
 
+let test_todo_request_validation _ =
+  let create : Todo_dto.create_request =
+    { title = "  Buy milk  "; completed = false; order = 0l }
+  in
+  (match Todo_dto.validate_create create with
+  | Error _ -> assert_failure "expected todo creation to be valid"
+  | Ok command -> assert_equal "Buy milk" command.title);
+  let patch : Todo_dto.patch_request =
+    { title = Some "   "; completed = None; order = None }
+  in
+  assert_equal [ "title", "can't be blank" ]
+    (messages (Todo_dto.validate_patch patch))
+
 let suite =
   "validation"
   >::: [ "invalid registration" >:: test_invalid_registration;
@@ -71,7 +84,8 @@ let suite =
          "empty update" >:: test_empty_update;
          "valid article" >:: test_valid_article;
          "invalid pagination" >:: test_invalid_pagination;
-         "domain parsing" >:: test_domain_parsing
+         "domain parsing" >:: test_domain_parsing;
+         "todo request validation" >:: test_todo_request_validation
        ]
 
 let () = run_test_tt_main suite

@@ -10,11 +10,11 @@ let endpoints ~(service : Todo_service.t) ~public_todos_url =
     | Error error -> Lwt.return (Error error)
     | Ok id -> service.get id
   in
-  let create body _request = service.create (Todo_dto.create_command body) in
-  let patch body request =
+  let create command _request = service.create command in
+  let patch command request =
     match id_param request with
     | Error error -> Lwt.return (Error error)
-    | Ok id -> service.patch id (Todo_dto.patch_command body)
+    | Ok id -> service.patch id command
   in
   let delete_one request =
     match id_param request with
@@ -28,12 +28,14 @@ let endpoints ~(service : Todo_service.t) ~public_todos_url =
       response_json
   in
   let todo_body =
-    Endpoint.json_body ~schema:Todo_dto.create_request_openapi_schema
-      Todo_dto.create_request_of_yojson
+    Endpoint.validated_json_body
+      ~schema:Todo_dto.create_request_openapi_schema
+      ~validate:Todo_dto.validate_create Todo_dto.create_request_of_yojson
   in
   let patch_body =
-    Endpoint.json_body ~schema:Todo_dto.patch_request_openapi_schema
-      Todo_dto.patch_request_of_yojson
+    Endpoint.validated_json_body
+      ~schema:Todo_dto.patch_request_openapi_schema
+      ~validate:Todo_dto.validate_patch Todo_dto.patch_request_of_yojson
   in
   let id_parameter =
     Endpoint.parameter ~name:"id" ~location:`Path ~required:true
