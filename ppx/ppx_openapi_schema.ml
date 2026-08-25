@@ -2,27 +2,6 @@ open Ppxlib
 
 let assoc fields = `Assoc fields
 
-let rec schema_of_type core_type =
-  let schema =
-    match core_type.ptyp_desc with
-    | Ptyp_constr ({ txt = Lident ("string" | "bytes"); _ }, []) ->
-        assoc [ ("type", `String "string") ]
-    | Ptyp_constr ({ txt = Lident ("int" | "int32" | "int64" | "nativeint"); _ }, []) ->
-        assoc [ ("type", `String "integer") ]
-    | Ptyp_constr ({ txt = Lident "float"; _ }, []) ->
-        assoc [ ("type", `String "number") ]
-    | Ptyp_constr ({ txt = Lident "bool"; _ }, []) ->
-        assoc [ ("type", `String "boolean") ]
-    | Ptyp_constr ({ txt = Lident ("list" | "array"); _ }, [ item ]) ->
-        assoc [ ("type", `String "array"); ("items", schema_of_type item) ]
-    | Ptyp_constr ({ txt = Lident "option"; _ }, [ item ]) ->
-        assoc [ ("anyOf", `List [ schema_of_type item; assoc [ ("type", `String "null") ] ]) ]
-    | _ ->
-        Location.raise_errorf ~loc:core_type.ptyp_loc
-          "openapi_schema: unsupported field type"
-  in
-  schema
-
 let attribute_name attribute = attribute.attr_name.txt
 
 let string_attribute name attributes =
@@ -41,13 +20,60 @@ let has_attribute names attributes =
     (fun attribute -> List.mem (attribute_name attribute) names)
     attributes
 
-let schema_of_record fields =
+let expression_of_json ~loc json =
+  let open Ast_builder.Default in
+  pexp_apply ~loc
+    (pexp_ident ~loc
+       { txt = Longident.parse "Yojson.Safe.from_string"; loc })
+    [ (Nolabel, estring ~loc (Yojson.Safe.to_string json)) ]
+
+let generated_longident = function
+  | Lident name -> Lident (name ^ "_openapi_schema")
+  | Ldot (parent, name) -> Ldot (parent, name ^ "_openapi_schema")
+  | Lapply _ as identifier -> identifier
+
+let runtime_call ~loc name arguments =
+  Ast_builder.Default.pexp_apply ~loc
+    (Ast_builder.Default.pexp_ident ~loc
+       { txt = Longident.parse ("Openapi_schema_runtime." ^ name); loc })
+    (List.map (fun argument -> Nolabel, argument) arguments)
+
+let rec schema_expression core_type =
+  let loc = core_type.ptyp_loc in
+  match core_type.ptyp_desc with
+  | Ptyp_constr ({ txt = Lident ("string" | "bytes"); _ }, []) ->
+      expression_of_json ~loc (assoc [ ("type", `String "string") ])
+  | Ptyp_constr
+      ({ txt = Lident ("int" | "int32" | "int64" | "nativeint"); _ }, []) ->
+      expression_of_json ~loc (assoc [ ("type", `String "integer") ])
+  | Ptyp_constr ({ txt = Lident "float"; _ }, []) ->
+      expression_of_json ~loc (assoc [ ("type", `String "number") ])
+  | Ptyp_constr ({ txt = Lident "bool"; _ }, []) ->
+      expression_of_json ~loc (assoc [ ("type", `String "boolean") ])
+  | Ptyp_constr ({ txt = Lident ("list" | "array"); _ }, [ item ]) ->
+      runtime_call ~loc "array" [ schema_expression item ]
+  | Ptyp_constr ({ txt = Lident "option"; _ }, [ item ]) ->
+      runtime_call ~loc "nullable" [ schema_expression item ]
+  | Ptyp_constr ({ txt = identifier; _ }, []) ->
+      Ast_builder.Default.pexp_ident ~loc
+        { txt = generated_longident identifier; loc }
+  | _ ->
+      Location.raise_errorf ~loc "openapi_schema: unsupported field type"
+
+let schema_expression_of_record ~loc fields =
+  let open Ast_builder.Default in
   let property field =
-    let name =
-      Option.value ~default:field.pld_name.txt
-        (string_attribute "key" field.pld_attributes)
+    let name = Option.value ~default:field.pld_name.txt
+        (string_attribute "key" field.pld_attributes) in
+    let schema = schema_expression field.pld_type in
+    let schema =
+      match string_attribute "openapi.format" field.pld_attributes with
+      | None -> schema
+      | Some format ->
+          runtime_call ~loc "with_format" [ estring ~loc format; schema ]
     in
-    (name, schema_of_type field.pld_type)
+    pexp_tuple ~loc
+      [ estring ~loc name; schema ]
   in
   let required =
     fields
@@ -57,35 +83,28 @@ let schema_of_record fields =
              | Ptyp_constr ({ txt = Lident "option"; _ }, _) -> true
              | _ -> false
            in
-           not is_option
+           (not is_option
+           || has_attribute [ "openapi.required" ] field.pld_attributes)
            && not (has_attribute [ "default"; "jsonschema.default" ] field.pld_attributes))
     |> List.map (fun field ->
-           `String
-             (Option.value ~default:field.pld_name.txt
-                (string_attribute "key" field.pld_attributes)))
+           Option.value ~default:field.pld_name.txt
+             (string_attribute "key" field.pld_attributes))
   in
-  assoc
-    [ ("type", `String "object");
-      ("properties", assoc (List.map property fields));
-      ("required", `List required);
-      ("additionalProperties", `Bool false) ]
-
-let generated_name type_name = type_name ^ "_openapi_schema"
-
-let expression_of_json ~loc json =
-  let open Ast_builder.Default in
   pexp_apply ~loc
     (pexp_ident ~loc
-       { txt = Longident.parse "Yojson.Safe.from_string"; loc })
-    [ (Nolabel, estring ~loc (Yojson.Safe.to_string json)) ]
+       { txt = Longident.parse "Openapi_schema_runtime.record"; loc })
+    [ (Labelled "required", elist ~loc (List.map (estring ~loc) required));
+      (Nolabel, elist ~loc (List.map property fields)) ]
+
+let generated_name type_name = type_name ^ "_openapi_schema"
 
 let structure ~ctxt (_recursive, declarations) =
   let loc = Expansion_context.Deriver.derived_item_loc ctxt in
   List.map
     (fun declaration ->
-      let schema =
+      let expression =
         match declaration.ptype_kind with
-        | Ptype_record fields -> schema_of_record fields
+        | Ptype_record fields -> schema_expression_of_record ~loc fields
         | _ ->
             Location.raise_errorf ~loc:declaration.ptype_loc
               "openapi_schema currently supports record types"
@@ -93,7 +112,7 @@ let structure ~ctxt (_recursive, declarations) =
       Ast_builder.Default.pstr_value ~loc Nonrecursive
         [ Ast_builder.Default.value_binding ~loc
             ~pat:(Ast_builder.Default.pvar ~loc (generated_name declaration.ptype_name.txt))
-            ~expr:(expression_of_json ~loc schema) ])
+            ~expr:expression ])
     declarations
 
 let () =

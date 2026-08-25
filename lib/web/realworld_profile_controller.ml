@@ -24,7 +24,8 @@ let endpoints ~authenticate (service : Realworld_profile_service.t) =
   in
   let profile_response description =
     Endpoint.json_response ~description
-      ~schema:Realworld_schema.profile_response Realworld_profile_dto.response
+      ~schema:Realworld_profile_dto.response_openapi_schema
+      Realworld_profile_dto.response
   in
   let errors = Endpoint.standard_error_responses in
   let respond_error = Realworld_http.respond_error in

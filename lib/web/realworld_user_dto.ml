@@ -1,9 +1,22 @@
-type login_user = { email : string; password : string } [@@deriving of_yojson]
-type login_request = { user : login_user } [@@deriving of_yojson]
+type login_user = { email : string; password : string }
+[@@deriving of_yojson, openapi_schema]
+
+type login_request = { user : login_user }
+[@@deriving of_yojson, openapi_schema]
+
+let validate_login (request : login_request) =
+  Realworld_user_validation.credentials ~email:request.user.email
+    ~password:request.user.password
 
 type new_user = { username : string; email : string; password : string }
-[@@deriving of_yojson]
-type registration_request = { user : new_user } [@@deriving of_yojson]
+[@@deriving of_yojson, openapi_schema]
+
+type registration_request = { user : new_user }
+[@@deriving of_yojson, openapi_schema]
+
+let validate_registration (request : registration_request) =
+  Realworld_user_validation.registration ~email:request.user.email
+    ~username:request.user.username ~password:request.user.password
 
 type nullable_string = Absent | Present of string option
 
@@ -13,17 +26,22 @@ let nullable_string_of_yojson = function
   | `String value -> Ok (Present (Some value))
   | _ -> Error "expected a string or null"
 
+let nullable_string_openapi_schema =
+  Openapi_schema_runtime.nullable (`Assoc [ ("type", `String "string") ])
+
 type update =
   { email : string option [@default None];
     username : string option [@default None];
     password : string option [@default None];
     bio : nullable_string [@default Absent];
     image : nullable_string [@default Absent] }
-[@@deriving of_yojson]
-type update_request = { user : update } [@@deriving of_yojson]
+[@@deriving of_yojson, openapi_schema]
 
-let to_validated_update body =
-  let update = body.user in
+type update_request = { user : update }
+[@@deriving of_yojson, openapi_schema]
+
+let validate_update (request : update_request) =
+  let update = request.user in
   let nullable = function
     | Absent -> None
     | Present value -> Some value
@@ -32,14 +50,24 @@ let to_validated_update body =
     ~username:update.username ~password:update.password
     ~bio:(nullable update.bio) ~image:(nullable update.image)
 
+type user =
+  { email : string;
+    token : string;
+    username : string;
+    bio : string option [@openapi.required];
+    image : string option [@openapi.required] }
+[@@deriving to_yojson, openapi_schema]
+
+type response = { user : user }
+[@@deriving to_yojson, openapi_schema]
+
 let response (user : Realworld.user) token =
-  `Assoc
-    [ ("user",
-       `Assoc
-         [ ("email", `String (Email.to_string user.email));
-           ("token", `String token);
-           ("username", `String (Username.to_string user.username));
-           ("bio", Option.fold ~none:`Null ~some:(fun value -> `String value) user.bio);
-           ("image", Option.fold ~none:`Null ~some:(fun value -> `String value) user.image) ]) ]
+  response_to_yojson
+    { user =
+        { email = Email.to_string user.email;
+          token;
+          username = Username.to_string user.username;
+          bio = user.bio;
+          image = user.image } }
 
 let response_with_token (user, token) = response user token

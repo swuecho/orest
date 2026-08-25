@@ -1,8 +1,17 @@
-let json (profile : Realworld.profile) =
-  `Assoc
-    [ ("username", `String (Username.to_string profile.username));
-      ("bio", Option.fold ~none:`Null ~some:(fun value -> `String value) profile.bio);
-      ("image", Option.fold ~none:`Null ~some:(fun value -> `String value) profile.image);
-      ("following", `Bool profile.following) ]
+type profile =
+  { username : string;
+    bio : string option [@openapi.required];
+    image : string option [@openapi.required];
+    following : bool }
+[@@deriving to_yojson, openapi_schema]
 
-let response profile = `Assoc [ ("profile", json profile) ]
+type response = { profile : profile }
+[@@deriving to_yojson, openapi_schema]
+
+let of_domain (profile : Realworld.profile) =
+  { username = Username.to_string profile.username;
+    bio = profile.bio;
+    image = profile.image;
+    following = profile.following }
+
+let response profile = response_to_yojson { profile = of_domain profile }

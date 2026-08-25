@@ -21,9 +21,9 @@ let endpoints ~authenticate (service : Realworld_comment_service.t) =
     service.delete ~user_id:user.id ~slug ~id:(Comment_id.of_int64 id)
   in
   let create_body =
-    Endpoint.validated_json_body ~schema:Realworld_schema.create_comment_request
-      ~validate:(fun (body : Realworld_comment_dto.create_request) ->
-        Realworld_comment_validation.create body.comment.body)
+    Endpoint.validated_json_body
+      ~schema:Realworld_comment_dto.create_request_openapi_schema
+      ~validate:Realworld_comment_dto.validate_create
       Realworld_comment_dto.create_request_of_yojson
   in
   let slug =
@@ -44,7 +44,7 @@ let endpoints ~authenticate (service : Realworld_comment_service.t) =
       ~summary:"List article comments" ~operation_id:"listComments"
       ~security:Endpoint.Optional_token ~parameters:[ slug ]
       ~response:
-        (response "Comments" Realworld_schema.comment_list_response
+        (response "Comments" Realworld_comment_dto.list_response_openapi_schema
            Realworld_comment_dto.list_response)
       ~error_responses:errors ~respond_error;
     Endpoint.post_json "/api/articles/:slug/comments" create
@@ -53,7 +53,7 @@ let endpoints ~authenticate (service : Realworld_comment_service.t) =
       ~parameters:[ slug ] ~body:create_body
       ~response:
         (response ~status:`Created "Created comment"
-           Realworld_schema.comment_response Realworld_comment_dto.response)
+           Realworld_comment_dto.response_openapi_schema Realworld_comment_dto.response)
       ~error_responses:errors ~respond_error;
     Endpoint.delete_no_content "/api/articles/:slug/comments/:id" delete
       ~tags:[ "Comments" ] ~summary:"Delete a comment"

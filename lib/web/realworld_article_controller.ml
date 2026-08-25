@@ -6,6 +6,18 @@ let pagination request =
     ~offset:(Dream.query request "offset")
 
 let endpoints ~authenticate (service : Realworld_article_service.t) =
+  let create_body =
+    Endpoint.validated_json_body
+      ~schema:Realworld_article_dto.create_request_openapi_schema
+      ~validate:Realworld_article_dto.validate_create
+      Realworld_article_dto.create_request_of_yojson
+  in
+  let update_body =
+    Endpoint.validated_json_body
+      ~schema:Realworld_article_dto.update_request_openapi_schema
+      ~validate:Realworld_article_dto.validate_update
+      Realworld_article_dto.update_request_of_yojson
+  in
   let list request =
     let open Lwt_result.Syntax in
     let* viewer = Realworld_http.optional_user authenticate request in
@@ -85,11 +97,12 @@ let endpoints ~authenticate (service : Realworld_article_service.t) =
   in
   let article_response ?status description =
     Endpoint.json_response ?status ~description
-      ~schema:Realworld_schema.article_response Realworld_article_dto.response
+      ~schema:Realworld_article_dto.response_openapi_schema
+      Realworld_article_dto.response
   in
   let article_list_response description =
     Endpoint.json_response ~description
-      ~schema:Realworld_schema.article_list_response (fun (articles, count) ->
+      ~schema:Realworld_article_dto.list_response_openapi_schema (fun (articles, count) ->
         Realworld_article_dto.list_response articles count)
   in
   let errors = Endpoint.standard_error_responses in
@@ -107,7 +120,7 @@ let endpoints ~authenticate (service : Realworld_article_service.t) =
       ~error_responses:errors ~respond_error;
     Endpoint.post_json "/api/articles" create ~tags:[ "Articles" ]
       ~summary:"Create an article" ~operation_id:"createArticle"
-      ~security:Endpoint.Required_token ~body:Realworld_article_input.create
+      ~security:Endpoint.Required_token ~body:create_body
       ~response:(article_response ~status:`Created "Created article")
       ~error_responses:errors ~respond_error;
     Endpoint.get_json "/api/articles/:slug" get ~tags:[ "Articles" ]
@@ -118,7 +131,7 @@ let endpoints ~authenticate (service : Realworld_article_service.t) =
     Endpoint.put_json "/api/articles/:slug" update ~tags:[ "Articles" ]
       ~summary:"Update an article" ~operation_id:"updateArticle"
       ~security:Endpoint.Required_token ~parameters:[ slug ]
-      ~body:Realworld_article_input.update
+      ~body:update_body
       ~response:(article_response "Updated article")
       ~error_responses:errors ~respond_error;
     Endpoint.delete_no_content "/api/articles/:slug" delete ~tags:[ "Articles" ]

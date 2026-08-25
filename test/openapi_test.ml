@@ -26,6 +26,22 @@ let test_schema_derivation _ =
   ignore (assoc "completed" properties);
   ignore (assoc "order" properties)
 
+let test_nested_realworld_schema_derivation _ =
+  let article =
+    Realworld_article_dto.response_openapi_schema
+    |> assoc "properties" |> assoc "article"
+  in
+  let properties = assoc "properties" article in
+  ignore (assoc "author" properties);
+  ignore (assoc "tagList" properties);
+  let create_article =
+    Realworld_article_dto.create_request_openapi_schema
+    |> assoc "properties" |> assoc "article"
+  in
+  assert_equal
+    (`List [ `String "title"; `String "description"; `String "body" ])
+    (assoc "required" create_article)
+
 let test_request_body _ =
   let document =
     [ endpoint ~meth:`POST "/todos"
@@ -174,6 +190,7 @@ let suite =
   "openapi"
   >::: [ "path and method" >:: test_path_and_method;
          "derived schema" >:: test_schema_derivation;
+         "nested RealWorld schema" >:: test_nested_realworld_schema_derivation;
          "request body" >:: test_request_body;
          "typed JSON endpoint" >:: test_typed_json_endpoint;
          "validated JSON endpoint" >:: test_validated_json_endpoint;

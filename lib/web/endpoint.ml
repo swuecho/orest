@@ -54,17 +54,17 @@ let response ?schema ~status ~description () = { status; description; schema }
 let standard_error_responses =
   [
     response ~status:"401" ~description:"Authentication failed"
-      ~schema:Realworld_schema.error ();
+      ~schema:Realworld_error_dto.response_openapi_schema ();
     response ~status:"403" ~description:"Operation is forbidden"
-      ~schema:Realworld_schema.error ();
+      ~schema:Realworld_error_dto.response_openapi_schema ();
     response ~status:"404" ~description:"Resource was not found"
-      ~schema:Realworld_schema.error ();
+      ~schema:Realworld_error_dto.response_openapi_schema ();
     response ~status:"409" ~description:"Resource already exists"
-      ~schema:Realworld_schema.error ();
+      ~schema:Realworld_error_dto.response_openapi_schema ();
     response ~status:"422" ~description:"Request validation failed"
-      ~schema:Realworld_schema.error ();
+      ~schema:Realworld_error_dto.response_openapi_schema ();
     response ~status:"500" ~description:"Internal server error"
-      ~schema:Realworld_schema.error ();
+      ~schema:Realworld_error_dto.response_openapi_schema ();
   ]
 
 let json_body ~schema decode =

@@ -1,26 +1,25 @@
 let endpoints (service : Realworld_user_service.t) =
   let login_body =
-    Endpoint.validated_json_body ~schema:Realworld_schema.login_request
-      ~validate:(fun (body : Realworld_user_dto.login_request) ->
-        Realworld_user_validation.credentials ~email:body.user.email
-          ~password:body.user.password)
+    Endpoint.validated_json_body
+      ~schema:Realworld_user_dto.login_request_openapi_schema
+      ~validate:Realworld_user_dto.validate_login
       Realworld_user_dto.login_request_of_yojson
   in
   let registration_body =
-    Endpoint.validated_json_body ~schema:Realworld_schema.registration_request
-      ~validate:(fun (body : Realworld_user_dto.registration_request) ->
-        Realworld_user_validation.registration ~email:body.user.email
-          ~username:body.user.username ~password:body.user.password)
+    Endpoint.validated_json_body
+      ~schema:Realworld_user_dto.registration_request_openapi_schema
+      ~validate:Realworld_user_dto.validate_registration
       Realworld_user_dto.registration_request_of_yojson
   in
   let update_body =
-    Endpoint.validated_json_body ~schema:Realworld_schema.update_user_request
-      ~validate:Realworld_user_dto.to_validated_update
+    Endpoint.validated_json_body
+      ~schema:Realworld_user_dto.update_request_openapi_schema
+      ~validate:Realworld_user_dto.validate_update
       Realworld_user_dto.update_request_of_yojson
   in
   let user_response ?status description =
     Endpoint.json_response ?status ~description
-      ~schema:Realworld_schema.user_response
+      ~schema:Realworld_user_dto.response_openapi_schema
       Realworld_user_dto.response_with_token
   in
   let login credentials _request = service.login credentials in
