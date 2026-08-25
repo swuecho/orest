@@ -18,8 +18,10 @@ let secure_equal left right =
 let password_time_cost = 3
 let password_memory_cost = 65_536
 let password_parallelism = 1
-let password_hash_length = 32
-let password_salt_length = 16
+let password_params : Passe.Argon2.params =
+  { t_cost = password_time_cost;
+    m_cost = password_memory_cost;
+    parallelism = password_parallelism }
 
 (* Temporary verification path for hashes written before Argon2id was adopted.
    A successful login upgrades the stored value in [Realworld_user_service]. *)
@@ -39,24 +41,16 @@ let verify_legacy_password ~password encoded =
   | _ -> false
 
 let hash_password password =
-  let salt = Mirage_crypto_rng_unix.getrandom password_salt_length in
-  let encoded_len =
-    Argon2.encoded_len ~t_cost:password_time_cost ~m_cost:password_memory_cost
-      ~parallelism:password_parallelism ~salt_len:password_salt_length
-      ~hash_len:password_hash_length ~kind:Argon2.ID
-  in
-  match
-    Argon2.hash ~t_cost:password_time_cost
-      ~m_cost:password_memory_cost ~parallelism:password_parallelism
-      ~pwd:password ~salt ~hash_len:password_hash_length ~encoded_len
-      ~kind:Argon2.ID ~version:Argon2.VERSION_13
-  with
-  | Ok (_, encoded) -> encoded
+  match Passe.Argon2.hash ~params:password_params password with
+  | Ok hash -> Passe.hash_to_string hash
   | Error error ->
-      failwith ("Argon2id password hashing failed: " ^ Argon2.ErrorCodes.message error)
+      failwith
+        (Format.asprintf "Argon2id password hashing failed: %a"
+           Passe.Argon2.pp_error error)
 
 let verify_password ~password encoded =
-  match Argon2.verify ~encoded ~pwd:password ~kind:Argon2.ID with
+  let hash = Passe.hash_of_string encoded in
+  match Passe.Argon2.verify ~hash password with
   | Ok matches -> matches
   | Error _ -> verify_legacy_password ~password encoded
 

@@ -5,6 +5,7 @@ set -eu
 : "${PORT:=18081}"
 : "${JWT_SECRET:=integration-test-secret-not-for-production}"
 : "${REALWORLD_SPEC_REV:=5d510ce6ec41bb97723e92fbd8d3e3458a381c09}"
+export DATABASE_URL
 
 database_name=${DATABASE_URL##*/}
 database_name=${database_name%%\?*}

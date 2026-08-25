@@ -62,9 +62,6 @@ The application recognizes these environment variables:
 
 ## Local development
 
-Install the native Argon2 development library first (`brew install argon2` on
-macOS or `apt-get install libargon2-dev` on Debian/Ubuntu).
-
 The `sqlc-ocaml` repository is expected to be a sibling directory containing
 `bin/sqlc-gen-ocaml`:
 

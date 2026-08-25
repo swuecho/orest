@@ -15,6 +15,13 @@ let test_malformed_password_hash _ =
   assert_bool "a malformed hash should not verify"
     (not (Security.verify_password ~password:"password" "not-a-password-hash"))
 
+let test_existing_argon2_hash _ =
+  let encoded =
+    "$argon2id$v=19$m=65536,t=3,p=1$MTIzNDU2Nzg5MDEyMzQ1Ng$Pmx2uXhRcmqdfaFLttAwRYRHMi0tMW41NxANH6npXPY"
+  in
+  assert_bool "an existing standard Argon2id hash should verify"
+    (Security.verify_password ~password:"password" encoded)
+
 let test_legacy_hash_is_marked_for_upgrade _ =
   assert_bool "legacy hashes should be upgraded after login"
     (Security.password_needs_rehash "salt$legacy-hash")
@@ -37,6 +44,7 @@ let suite =
   "security"
   >::: [ "password hashing" >:: test_password_hashing;
          "malformed password hash" >:: test_malformed_password_hash;
+         "existing Argon2 hash" >:: test_existing_argon2_hash;
          "legacy hash upgrade" >:: test_legacy_hash_is_marked_for_upgrade;
          "tokens" >:: test_tokens;
          "slugify" >:: test_slugify

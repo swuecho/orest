@@ -4,9 +4,8 @@
  (libraries
   todo_backend_domain
   todo_backend_ports
-  argon2
+  passe
   base64
   digestif
-  mirage-crypto-rng.unix
   lwt.unix
   yojson))

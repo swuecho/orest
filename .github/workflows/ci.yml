@@ -14,7 +14,7 @@ jobs:
       - name: Install PostgreSQL client library
         run: |
           sudo apt-get update
-          sudo apt-get install --yes libargon2-dev libpq-dev
+          sudo apt-get install --yes libpq-dev
       - uses: ocaml/setup-ocaml@v3
         with:
           ocaml-compiler: "5.4"
@@ -54,7 +54,7 @@ jobs:
       - name: Install PostgreSQL and Hurl system dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install --yes libargon2-dev libpq-dev postgresql-client
+          sudo apt-get install --yes libpq-dev postgresql-client
           curl --location --remote-name https://github.com/Orange-OpenSource/hurl/releases/download/8.0.1/hurl_8.0.1_amd64.deb
           sudo apt-get install --yes ./hurl_8.0.1_amd64.deb
       - uses: ocaml/setup-ocaml@v3

@@ -10,9 +10,9 @@ build: [
 run-test: [["dune" "runtest" "-p" name "-j" jobs]]
 depends: [
   "ocaml" {>= "5.0"}
-  "dune" {>= "3.12"}
+  "dune" {>= "3.19"}
   "base64"
-  "argon2" {>= "1.0.2"}
+  "passe" {>= "0.1.0"}
   "digestif"
   "hex"
   "mirage-crypto-rng"
@@ -30,9 +30,4 @@ depends: [
   "caqti-lwt" {>= "2.0" & < "3.0"}
   "caqti-driver-postgresql" {>= "2.0" & < "3.0"}
   "sqlc-ocaml-runtime-lwt"
-]
-depexts: [
-  ["libargon2-dev"] {os-family = "debian"}
-  ["libargon2-dev"] {os-family = "ubuntu"}
-  ["argon2"] {os-distribution = "homebrew"}
 ]
