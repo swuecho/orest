@@ -22,12 +22,12 @@ let endpoints (service : Realworld_user_service.t) =
   [
     Endpoint.post_json "/api/users/login" login ~tags:[ "Users" ]
       ~summary:"Log in" ~operation_id:"loginUser"
-      ~body:Realworld_user_dto.login_body
+      ~body:Realworld_user_endpoint.login_body
       ~response:(user_response "Authenticated user")
       ~error_responses:errors ~respond_error;
     Endpoint.post_json "/api/users" register ~tags:[ "Users" ]
       ~summary:"Register a user" ~operation_id:"registerUser"
-      ~body:Realworld_user_dto.registration_body
+      ~body:Realworld_user_endpoint.registration_body
       ~response:(user_response ~status:`Created "Registered user")
       ~error_responses:errors ~respond_error;
     Endpoint.get_json "/api/user" current ~tags:[ "Users" ]
@@ -37,7 +37,7 @@ let endpoints (service : Realworld_user_service.t) =
       ~error_responses:errors ~respond_error;
     Endpoint.put_json "/api/user" update ~tags:[ "Users" ]
       ~summary:"Update the current user" ~operation_id:"updateCurrentUser"
-      ~security:Endpoint.Required_token ~body:Realworld_user_dto.update_body
+      ~security:Endpoint.Required_token ~body:Realworld_user_endpoint.update_body
       ~response:(user_response "Updated user")
       ~error_responses:errors ~respond_error;
   ]

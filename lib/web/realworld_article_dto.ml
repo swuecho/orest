@@ -3,11 +3,11 @@ type create =
     description : string;
     body : string;
     tagList : string list [@default []] }
-[@@deriving of_yojson, openapi_schema]
+[@@deriving of_yojson { strict = true }, openapi_schema]
 [@@openapi.component "CreateArticle"]
 
 type create_request = { article : create }
-[@@deriving of_yojson, openapi_schema]
+[@@deriving of_yojson { strict = true }, openapi_schema]
 [@@openapi.component "CreateArticleRequest"]
 
 type tag_list_update = Tags_absent | Tags_present of string list
@@ -31,11 +31,11 @@ type update =
     description : string option [@default None];
     body : string option [@default None];
     tagList : tag_list_update [@default Tags_absent] }
-[@@deriving of_yojson, openapi_schema]
+[@@deriving of_yojson { strict = true }, openapi_schema]
 [@@openapi.component "UpdateArticle"]
 
 type update_request = { article : update }
-[@@deriving of_yojson, openapi_schema]
+[@@deriving of_yojson { strict = true }, openapi_schema]
 [@@openapi.component "UpdateArticleRequest"]
 
 let validate_create (request : create_request) =
@@ -53,14 +53,6 @@ let validate_update (request : update_request) =
   in
   Realworld_article_validation.update ~title:article.title
     ~description:article.description ~body:article.body ~tag_list
-
-let create_body =
-  Endpoint.validated_json_body ~schema:create_request_openapi_schema
-    ~validate:validate_create create_request_of_yojson
-
-let update_body =
-  Endpoint.validated_json_body ~schema:update_request_openapi_schema
-    ~validate:validate_update update_request_of_yojson
 
 type article =
   { slug : string;

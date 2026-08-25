@@ -1,9 +1,9 @@
 type login_user = { email : string; password : string }
-[@@deriving of_yojson, openapi_schema]
+[@@deriving of_yojson { strict = true }, openapi_schema]
 [@@openapi.component "LoginUser"]
 
 type login_request = { user : login_user }
-[@@deriving of_yojson, openapi_schema]
+[@@deriving of_yojson { strict = true }, openapi_schema]
 [@@openapi.component "LoginRequest"]
 
 let validate_login (request : login_request) =
@@ -11,11 +11,11 @@ let validate_login (request : login_request) =
     ~password:request.user.password
 
 type new_user = { username : string; email : string; password : string }
-[@@deriving of_yojson, openapi_schema]
+[@@deriving of_yojson { strict = true }, openapi_schema]
 [@@openapi.component "NewUser"]
 
 type registration_request = { user : new_user }
-[@@deriving of_yojson, openapi_schema]
+[@@deriving of_yojson { strict = true }, openapi_schema]
 [@@openapi.component "RegistrationRequest"]
 
 let validate_registration (request : registration_request) =
@@ -39,11 +39,11 @@ type update =
     password : string option [@default None];
     bio : nullable_string [@default Absent];
     image : nullable_string [@default Absent] }
-[@@deriving of_yojson, openapi_schema]
+[@@deriving of_yojson { strict = true }, openapi_schema]
 [@@openapi.component "UpdateUser"]
 
 type update_request = { user : update }
-[@@deriving of_yojson, openapi_schema]
+[@@deriving of_yojson { strict = true }, openapi_schema]
 [@@openapi.component "UpdateUserRequest"]
 
 let validate_update (request : update_request) =
@@ -55,18 +55,6 @@ let validate_update (request : update_request) =
   Realworld_user_validation.update ~email:update.email
     ~username:update.username ~password:update.password
     ~bio:(nullable update.bio) ~image:(nullable update.image)
-
-let login_body =
-  Endpoint.validated_json_body ~schema:login_request_openapi_schema
-    ~validate:validate_login login_request_of_yojson
-
-let registration_body =
-  Endpoint.validated_json_body ~schema:registration_request_openapi_schema
-    ~validate:validate_registration registration_request_of_yojson
-
-let update_body =
-  Endpoint.validated_json_body ~schema:update_request_openapi_schema
-    ~validate:validate_update update_request_of_yojson
 
 type user =
   { email : string;

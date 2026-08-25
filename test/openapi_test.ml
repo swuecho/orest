@@ -12,7 +12,7 @@ let assoc name = function
 
 let test_path_and_method _ =
   let document =
-    [ endpoint ~meth:`GET "/todos/:id" ] |> Endpoint.openapi_json
+    [ endpoint ~meth:`GET "/todos/:id" ] |> Openapi_document.json
   in
   let paths = assoc "paths" document in
   let item = assoc "/todos/{id}" paths in
@@ -46,7 +46,7 @@ let test_request_body _ =
   let document =
     [ endpoint ~meth:`POST "/todos"
         ~request_schema:Todo_dto.create_request_openapi_schema ]
-    |> Endpoint.openapi_json
+    |> Openapi_document.json
   in
   let operation = document |> assoc "paths" |> assoc "/todos" |> assoc "post" in
   ignore (assoc "requestBody" operation)
@@ -72,16 +72,20 @@ let test_typed_json_endpoint _ =
       ~body ~response (fun value _request -> Lwt.return (Ok (value * 2)))
   in
   let http_response =
-    Dream.request {|{"value":3}|} |> endpoint.handler |> Lwt_main.run
+    Dream.request ~headers:[ "Content-Type", "application/json" ] {|{"value":3}|}
+    |> endpoint.handler |> Lwt_main.run
   in
   assert_equal `Created (Dream.status http_response);
   assert_equal {|{"doubled":6}|} (Lwt_main.run (Dream.body http_response));
   let operation =
-    Endpoint.openapi_json [ endpoint ]
+    Openapi_document.json [ endpoint ]
     |> assoc "paths" |> assoc "/double" |> assoc "post"
   in
   ignore (assoc "requestBody" operation);
-  ignore (assoc "201" (assoc "responses" operation))
+  let responses = assoc "responses" operation in
+  ignore (assoc "201" responses);
+  ignore (assoc "413" responses);
+  ignore (assoc "415" responses)
 
 let test_validated_json_endpoint _ =
   let decode = function
@@ -109,7 +113,8 @@ let test_validated_json_endpoint _ =
       ~body ~response (fun name _request -> Lwt.return (Ok name))
   in
   let run body =
-    Dream.request body |> endpoint.handler |> Lwt_main.run
+    Dream.request ~headers:[ "Content-Type", "application/json" ] body
+    |> endpoint.handler |> Lwt_main.run
   in
   let malformed = run {|{"name":1}|} in
   assert_equal `Bad_Request (Dream.status malformed);
@@ -168,7 +173,7 @@ let realworld_endpoints () =
     ~articles:article_service ~comments:comment_service ~tags:tag_service
 
 let test_realworld_documentation _ =
-  let document = realworld_endpoints () |> Endpoint.openapi_json in
+  let document = realworld_endpoints () |> Openapi_document.json in
   let paths = assoc "paths" document in
   let expected =
     [ "/api/users/login"; "/api/users"; "/api/user";
@@ -187,7 +192,7 @@ let test_realworld_documentation _ =
                   |> List.length)
 
 let test_realworld_components _ =
-  let document = realworld_endpoints () |> Endpoint.openapi_json in
+  let document = realworld_endpoints () |> Openapi_document.json in
   let schemas = document |> assoc "components" |> assoc "schemas" in
   ignore (assoc "Article" schemas);
   ignore (assoc "Profile" schemas);

@@ -44,7 +44,7 @@ let endpoints ~authenticate (service : Realworld_comment_service.t) =
     Endpoint.post_json "/api/articles/:slug/comments" create
       ~tags:[ "Comments" ] ~summary:"Create a comment"
       ~operation_id:"createComment" ~security:Endpoint.Required_token
-      ~parameters:[ slug ] ~body:Realworld_comment_dto.create_body
+      ~parameters:[ slug ] ~body:Realworld_comment_endpoint.create_body
       ~response:
         (response ~status:`Created "Created comment"
            Realworld_comment_dto.response_openapi_schema Realworld_comment_dto.response)

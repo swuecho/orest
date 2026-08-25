@@ -6,6 +6,12 @@ let respond_error request = function
   | App_error.Invalid_request message -> Http.json ~status:unprocessable_entity (error_json "body" message)
   | App_error.Invalid_input errors ->
       Http.json ~status:unprocessable_entity (Realworld_error_dto.validation errors)
+  | App_error.Payload_too_large ->
+      Http.json ~status:`Payload_Too_Large
+        (error_json "body" "is too large")
+  | App_error.Unsupported_media_type ->
+      Http.json ~status:`Unsupported_Media_Type
+        (error_json "contentType" "must be application/json")
   | App_error.Missing_token -> Http.json ~status:`Unauthorized (error_json "token" "is missing")
   | App_error.Unauthorized -> Http.json ~status:`Unauthorized (error_json "token" "is invalid or missing")
   | App_error.Invalid_credentials -> Http.json ~status:`Unauthorized (error_json "credentials" "invalid")

@@ -108,7 +108,7 @@ let endpoints ~authenticate (service : Realworld_article_service.t) =
       ~error_responses:errors ~respond_error;
     Endpoint.post_json "/api/articles" create ~tags:[ "Articles" ]
       ~summary:"Create an article" ~operation_id:"createArticle"
-      ~security:Endpoint.Required_token ~body:Realworld_article_dto.create_body
+      ~security:Endpoint.Required_token ~body:Realworld_article_endpoint.create_body
       ~response:(article_response ~status:`Created "Created article")
       ~error_responses:errors ~respond_error;
     Endpoint.get_json "/api/articles/:slug" get ~tags:[ "Articles" ]
@@ -119,7 +119,7 @@ let endpoints ~authenticate (service : Realworld_article_service.t) =
     Endpoint.put_json "/api/articles/:slug" update ~tags:[ "Articles" ]
       ~summary:"Update an article" ~operation_id:"updateArticle"
       ~security:Endpoint.Required_token ~parameters:[ slug ]
-      ~body:Realworld_article_dto.update_body
+      ~body:Realworld_article_endpoint.update_body
       ~response:(article_response "Updated article")
       ~error_responses:errors ~respond_error;
     Endpoint.delete_no_content "/api/articles/:slug" delete ~tags:[ "Articles" ]

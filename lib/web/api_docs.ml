@@ -20,7 +20,7 @@ let scalar_html =
 
 let routes endpoints =
   let specification =
-    endpoints |> Endpoint.openapi_json |> Yojson.Safe.to_string
+    endpoints |> Openapi_document.json |> Yojson.Safe.to_string
   in
   [ Dream.get "/openapi.json" (fun _request -> Dream.json specification);
     Dream.get "/docs" (fun _request -> Dream.html scalar_html) ]

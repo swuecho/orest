@@ -13,7 +13,7 @@ let validate_name name =
   else Validation.valid name
 
 let run body =
-  Dream.request body
+  Dream.request ~headers:[ "Content-Type", "application/json" ] body
   |> Realworld_handler.decode_and_validate_body name_of_yojson validate_name
   |> Lwt_main.run
 
@@ -33,11 +33,27 @@ let test_invalid_input _ =
 let test_valid_input _ =
   assert_equal (Ok "Alice") (run {|{"name":" Alice "}|})
 
+let test_unsupported_media_type _ =
+  let request = Dream.request ~headers:[ "Content-Type", "text/plain" ] "{}" in
+  match Http.decode_body name_of_yojson request |> Lwt_main.run with
+  | Error App_error.Unsupported_media_type -> ()
+  | _ -> assert_failure "expected Unsupported_media_type"
+
+let test_payload_too_large _ =
+  let request =
+    Dream.request ~headers:[ "Content-Type", "application/json" ] {|{"name":"x"}|}
+  in
+  match Http.decode_body ~max_bytes:4 name_of_yojson request |> Lwt_main.run with
+  | Error App_error.Payload_too_large -> ()
+  | _ -> assert_failure "expected Payload_too_large"
+
 let suite =
   "endpoint"
   >::: [ "malformed JSON" >:: test_malformed_json;
          "invalid input" >:: test_invalid_input;
-         "valid input" >:: test_valid_input
+         "valid input" >:: test_valid_input;
+         "unsupported media type" >:: test_unsupported_media_type;
+         "payload too large" >:: test_payload_too_large
        ]
 
 let () = run_test_tt_main suite

@@ -8,6 +8,14 @@ let error ?(status = `Bad_Request) message =
 
 let unprocessable_entity = Dream.int_to_status 422
 
+let max_json_body_bytes =
+  match Sys.getenv_opt "MAX_JSON_BODY_BYTES" with
+  | None -> 1_048_576
+  | Some value ->
+      (match int_of_string_opt value with
+       | Some bytes when bytes > 0 -> bytes
+       | _ -> invalid_arg "MAX_JSON_BODY_BYTES must be a positive integer")
+
 let respond_error request = function
   | App_error.Invalid_request message -> error message
   | App_error.Invalid_input errors ->
@@ -17,6 +25,10 @@ let respond_error request = function
         |> String.concat ", "
       in
       error ~status:unprocessable_entity message
+  | App_error.Payload_too_large ->
+      error ~status:`Payload_Too_Large "request body is too large"
+  | App_error.Unsupported_media_type ->
+      error ~status:`Unsupported_Media_Type "content type must be application/json"
   | App_error.Missing_token -> error ~status:`Unauthorized "token is missing"
   | App_error.Unauthorized -> error ~status:`Unauthorized "unauthorized"
   | App_error.Invalid_credentials -> error ~status:`Unauthorized "invalid credentials"
@@ -28,12 +40,53 @@ let respond_error request = function
           log ~request "Database operation failed: %s" details);
       error ~status:`Internal_Server_Error "internal server error"
 
-let decode_body decoder request =
-  let* body = Dream.body request in
-  try
-    Yojson.Safe.from_string body
-    |> decoder
-    |> Result.map_error (fun message -> App_error.Invalid_request message)
-    |> Lwt.return
-  with Yojson.Json_error message ->
-    Lwt.return (Error (App_error.Invalid_request message))
+let is_json_content_type request =
+  match Dream.header request "Content-Type" with
+  | None -> false
+  | Some value ->
+      value |> String.split_on_char ';' |> List.hd |> String.trim
+      |> String.lowercase_ascii |> String.equal "application/json"
+
+let content_length_exceeds ~max_bytes request =
+  match Dream.header request "Content-Length" with
+  | Some value ->
+      (match int_of_string_opt value with
+       | Some length -> length > max_bytes
+       | None -> false)
+  | None -> false
+
+let read_body ~max_bytes request =
+  let stream = Dream.body_stream request in
+  let buffer = Buffer.create (min max_bytes 4096) in
+  let rec read size =
+    let* chunk = Dream.read stream in
+    match chunk with
+    | None -> Lwt.return (Ok (Buffer.contents buffer))
+    | Some chunk ->
+        let size = size + String.length chunk in
+        if size > max_bytes then
+          let* () = Dream.close stream in
+          Lwt.return (Error App_error.Payload_too_large)
+        else begin
+          Buffer.add_string buffer chunk;
+          read size
+        end
+  in
+  read 0
+
+let decode_body ?(max_bytes = max_json_body_bytes) decoder request =
+  if not (is_json_content_type request) then
+    Lwt.return (Error App_error.Unsupported_media_type)
+  else if content_length_exceeds ~max_bytes request then
+    Lwt.return (Error App_error.Payload_too_large)
+  else
+    let* body = read_body ~max_bytes request in
+    match body with
+    | Error _ as error -> Lwt.return error
+    | Ok body ->
+        (try
+           Yojson.Safe.from_string body |> decoder
+           |> Result.map_error (fun message -> App_error.Invalid_request message)
+           |> Lwt.return
+         with Yojson.Json_error message ->
+           Lwt.return (Error (App_error.Invalid_request message)))

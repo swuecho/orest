@@ -3,6 +3,8 @@ type validation_error = { field : string; message : string }
 type t =
   | Invalid_request of string
   | Invalid_input of validation_error list
+  | Payload_too_large
+  | Unsupported_media_type
   | Missing_token
   | Unauthorized
   | Invalid_credentials

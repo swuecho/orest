@@ -14,13 +14,13 @@ type create_request =
   { title : string [@custom non_blank];
     completed : bool [@default false];
     order : int32 [@default 0l] }
-[@@deriving of_yojson, openapi_schema, validate]
+[@@deriving of_yojson { strict = true }, openapi_schema, validate]
 
 type patch_request =
   { title : (string[@custom non_blank]) option [@default None];
     completed : bool option [@default None];
     order : int32 option [@default None] }
-[@@deriving of_yojson, openapi_schema, validate]
+[@@deriving of_yojson { strict = true }, openapi_schema, validate]
 
 let validate_create (request : create_request) =
   validate_create_request request |> Validate_adapter.result

@@ -1,0 +1,135 @@
+let openapi_path path =
+  path |> String.split_on_char '/'
+  |> List.map (fun segment ->
+      if String.length segment > 0 && segment.[0] = ':' then
+        Printf.sprintf "{%s}" (String.sub segment 1 (String.length segment - 1))
+      else segment)
+  |> String.concat "/"
+
+let method_name : Endpoint.http_method -> string = function
+  | `GET -> "get" | `POST -> "post" | `PUT -> "put"
+  | `PATCH -> "patch" | `DELETE -> "delete"
+
+let location_name : Endpoint.parameter_location -> string = function
+  | `Path -> "path" | `Query -> "query" | `Header -> "header"
+
+let parameter_json (parameter : Endpoint.parameter) =
+  `Assoc
+    ([ ("name", `String parameter.name);
+       ("in", `String (location_name parameter.location));
+       ("required", `Bool parameter.required);
+       ("schema", parameter.schema) ]
+     @ match parameter.description with
+       | None -> []
+       | Some value -> [ ("description", `String value) ])
+
+let response_json (response : Endpoint.response) =
+  let content =
+    match response.schema with
+    | None -> []
+    | Some schema ->
+        [ ("content",
+           `Assoc [ ("application/json", `Assoc [ ("schema", schema) ]) ]) ]
+  in
+  response.status,
+  `Assoc (("description", `String response.description) :: content)
+
+let security_json : Endpoint.security -> (string * Yojson.Safe.t) list = function
+  | No_security -> []
+  | Required_token ->
+      [ ("security", `List [ `Assoc [ ("TokenAuth", `List []) ] ]) ]
+  | Optional_token ->
+      [ ("security", `List [ `Assoc [ ("TokenAuth", `List []) ]; `Assoc [] ]) ]
+
+let operation_json (endpoint : Endpoint.t) =
+  let request_body =
+    match endpoint.request_schema with
+    | None -> []
+    | Some schema ->
+        [ ("requestBody",
+           `Assoc
+             [ ("required", `Bool true);
+               ("content",
+                `Assoc [ ("application/json", `Assoc [ ("schema", schema) ]) ]) ]) ]
+  in
+  `Assoc
+    ([ ("tags", `List (List.map (fun tag -> `String tag) endpoint.tags));
+       ("summary", `String endpoint.summary);
+       ("operationId", `String endpoint.operation_id);
+       ("parameters", `List (List.map parameter_json endpoint.parameters));
+       ("responses", `Assoc (List.map response_json endpoint.responses)) ]
+     @ request_body @ security_json endpoint.security)
+
+let paths_json endpoints =
+  let add (endpoint : Endpoint.t) paths =
+    let path = openapi_path endpoint.path in
+    let operation = method_name endpoint.meth, operation_json endpoint in
+    let existing = Option.value ~default:[] (List.assoc_opt path paths) in
+    (path, operation :: existing) :: List.remove_assoc path paths
+  in
+  List.fold_right add endpoints []
+  |> List.map (fun (path, operations) -> path, `Assoc operations)
+
+let componentize endpoints =
+  let components = Hashtbl.create 32 in
+  let rec schema = function
+    | `Assoc fields ->
+        let component =
+          match List.assoc_opt "x-component-name" fields with
+          | Some (`String name) -> Some name | _ -> None
+        in
+        let value =
+          fields |> List.remove_assoc "x-component-name"
+          |> List.map (fun (name, value) -> name, schema value)
+          |> fun fields -> `Assoc fields
+        in
+        (match component with
+         | None -> value
+         | Some name ->
+             (match Hashtbl.find_opt components name with
+              | None -> Hashtbl.add components name value
+              | Some existing when existing = value -> ()
+              | Some _ ->
+                  invalid_arg ("conflicting OpenAPI component schema: " ^ name));
+             `Assoc [ ("$ref", `String ("#/components/schemas/" ^ name)) ])
+    | `List values -> `List (List.map schema values)
+    | value -> value
+  in
+  let endpoint (endpoint : Endpoint.t) =
+    { endpoint with
+      parameters =
+        List.map
+          (fun (parameter : Endpoint.parameter) ->
+            { parameter with schema = schema parameter.schema })
+          endpoint.parameters;
+      request_schema = Option.map schema endpoint.request_schema;
+      responses =
+        List.map
+          (fun (response : Endpoint.response) ->
+            { response with schema = Option.map schema response.schema })
+          endpoint.responses }
+  in
+  let endpoints = List.map endpoint endpoints in
+  let schemas =
+    Hashtbl.to_seq components |> List.of_seq
+    |> List.sort (fun (left, _) (right, _) -> String.compare left right)
+  in
+  endpoints, schemas
+
+let json ?(title = "OCaml Todo and RealWorld APIs") ?(version = "1.0.0")
+    endpoints =
+  let endpoints, schemas = componentize endpoints in
+  `Assoc
+    [ ("openapi", `String "3.1.1");
+      ("info", `Assoc [ ("title", `String title); ("version", `String version) ]);
+      ("paths", `Assoc (paths_json endpoints));
+      ("components",
+       `Assoc
+         [ ("securitySchemes",
+            `Assoc
+              [ ("TokenAuth",
+                 `Assoc
+                   [ ("type", `String "apiKey"); ("in", `String "header");
+                     ("name", `String "Authorization");
+                     ("description", `String "Use the complete value: Token <jwt>") ]) ]);
+           ("schemas", `Assoc schemas) ]) ]

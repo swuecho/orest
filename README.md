@@ -59,6 +59,7 @@ The application recognizes these environment variables:
 - `PORT`
 - `CORS_ALLOW_ORIGIN`
 - `JWT_SECRET` (set this to a strong secret outside local development)
+- `MAX_JSON_BODY_BYTES` (defaults to 1048576 bytes)
 
 ## Local development
 

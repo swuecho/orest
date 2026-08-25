@@ -1,17 +1,13 @@
 type create = { body : string }
-[@@deriving of_yojson, openapi_schema]
+[@@deriving of_yojson { strict = true }, openapi_schema]
 [@@openapi.component "CreateComment"]
 
 type create_request = { comment : create }
-[@@deriving of_yojson, openapi_schema]
+[@@deriving of_yojson { strict = true }, openapi_schema]
 [@@openapi.component "CreateCommentRequest"]
 
 let validate_create (request : create_request) =
   Realworld_comment_validation.create request.comment.body
-
-let create_body =
-  Endpoint.validated_json_body ~schema:create_request_openapi_schema
-    ~validate:validate_create create_request_of_yojson
 
 type comment =
   { id : int64 [@openapi.format "int64"];
