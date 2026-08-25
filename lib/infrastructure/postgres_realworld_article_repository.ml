@@ -28,7 +28,10 @@ let article_of_row (row : Queries.get_article_row) : Realworld.article =
 let rec add_tags database ~article_id = function
   | [] -> Lwt.return (Ok ())
   | tag :: rest -> (
-      let* added = Queries.AddArticleTag.execute database { article_id; tag } in
+      let* added =
+        Queries.AddArticleTag.execute database
+          { article_id; tag = Article_tag.to_string tag }
+      in
       match added with
       | Error _ as error -> Lwt.return error
       | Ok () -> add_tags database ~article_id rest)
@@ -40,9 +43,9 @@ let create (database : Database.t) : Realworld_article_port.t =
           Queries.CreateArticle.execute db
             {
               slug = Slug.to_string slug;
-              title = article.title;
-              description = article.description;
-              body = article.body;
+              title = Article_title.to_string article.title;
+              description = Article_description.to_string article.description;
+              body = Article_body.to_string article.body;
               author_id = User_id.to_int64 author_id;
             }
         in
@@ -121,9 +124,9 @@ let create (database : Database.t) : Realworld_article_port.t =
         author_id = User_id.to_int64 author_id;
         slug = Slug.to_string slug;
         new_slug = Option.map Slug.to_string new_slug;
-        title = update.title;
-        description = update.description;
-        body = update.body;
+        title = Option.map Article_title.to_string update.title;
+        description = Option.map Article_description.to_string update.description;
+        body = Option.map Article_body.to_string update.body;
       }
     in
     Database.with_transaction database (fun db ->

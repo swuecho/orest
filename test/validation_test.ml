@@ -53,7 +53,7 @@ let test_valid_registration _ =
   | Ok command ->
       assert_equal "user@example.com" (Email.to_string command.email);
       assert_equal "alice" (Username.to_string command.username);
-      assert_equal "password123" command.password
+      assert_equal "password123" (New_password.to_string command.password)
 
 let test_empty_update _ =
   let request =
@@ -81,8 +81,8 @@ let test_valid_article _ =
   match Realworld_article_dto.validate_create request with
   | Error _ -> assert_failure "expected article to be valid"
   | Ok article ->
-      assert_equal "A title" article.title;
-      assert_equal [ "api"; "ocaml" ] article.tag_list
+      assert_equal "A title" (Article_title.to_string article.title);
+      assert_equal [ "api"; "ocaml" ] (List.map Article_tag.to_string article.tag_list)
 
 let test_invalid_pagination _ =
   assert_equal

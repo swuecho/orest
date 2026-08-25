@@ -21,15 +21,15 @@ type filters = {
 }
 
 type create = {
-  title : string;
-  description : string;
-  body : string;
-  tag_list : string list;
+  title : Article_title.t;
+  description : Article_description.t;
+  body : Article_body.t;
+  tag_list : Article_tag.t list;
 }
 
 type update = {
-  title : string option;
-  description : string option;
-  body : string option;
-  tag_list : string list option;
+  title : Article_title.t option;
+  description : Article_description.t option;
+  body : Article_body.t option;
+  tag_list : Article_tag.t list option;
 }

@@ -9,12 +9,10 @@ type login_request = { user : login_user }
 let validate_login (request : login_request) =
   let email = Validation.parsed ~field:"email" Email.parse request.user.email in
   let password =
-    Validation.string ~trim:false ~field:"password"
-      [ (Validation.nonempty, "can't be blank") ]
-      request.user.password
+    Validation.parsed ~field:"password" Password.parse request.user.password
   in
   Validation.map2
-    (fun email password -> ({ email; password } : Realworld_user_command.credentials))
+    (fun email password -> ({ email; password } : Realworld_user_input.credentials))
     email password
 
 type new_user = { username : string; email : string; password : string }
@@ -30,16 +28,11 @@ let validate_registration (request : registration_request) =
     Validation.parsed ~field:"username" Username.parse request.user.username
   in
   let password =
-    Validation.string ~trim:false ~field:"password"
-      [
-        (Validation.nonempty, "can't be blank");
-        (Validation.minimum_length 8, "is too short (minimum is 8 characters)");
-      ]
-      request.user.password
+    Validation.parsed ~field:"password" New_password.parse request.user.password
   in
   Validation.map3
     (fun email username password ->
-      ({ email; username; password } : Realworld_user_command.registration))
+      ({ email; username; password } : Realworld_user_input.registration))
     email username password
 
 type nullable_string = Absent | Present of string option
@@ -87,11 +80,7 @@ let validate_update (request : update_request) =
     in
     let password =
       Validation.optional
-        (Validation.string ~trim:false ~field:"password"
-           [
-             (Validation.nonempty, "can't be blank");
-             (Validation.minimum_length 8, "is too short (minimum is 8 characters)");
-           ])
+        (Validation.parsed ~field:"password" New_password.parse)
         update.password
     in
     Validation.map3
@@ -103,7 +92,7 @@ let validate_update (request : update_request) =
            bio = nullable update.bio;
            image = nullable update.image;
          }
-          : Realworld_user_command.update))
+          : Realworld_user_input.update))
       email username password
 
 type user = {

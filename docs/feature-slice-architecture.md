@@ -145,14 +145,14 @@ RealWorld service.
 
 Feature DTOs follow the same boundary. For example, the comment controller
 imports `Realworld_comment_dto`, which validates a request body and produces a
-validated string for the service; it has no dependency on user or article
+`Comment_body.t` for the service; it has no dependency on user or article
 request schemas.
 
 ## Enforced module interfaces
 
-Feature services and any non-trivial command modules have explicit `.mli`
-interfaces. DTO validation produces existing domain input types directly when
-possible. Named command records remain plain data and are constructed only
+Feature services and any non-trivial input modules have explicit `.mli`
+interfaces. DTO validation produces opaque domain values directly when
+possible. Named input records remain plain data and are constructed only
 after request values have been decoded, normalized, and checked.
 
 Service records are also private. Controllers may call the operations exposed
@@ -179,7 +179,8 @@ application boundary:
 ```text
 User_id.t       Article_id.t       Comment_id.t
 Email.t         Username.t         Slug.t
-Password_hash.t
+Article_title.t Article_description.t Article_body.t Article_tag.t
+Comment_body.t  Password.t         New_password.t    Password_hash.t
 ```
 
 Identifiers from different aggregates cannot be interchanged accidentally.

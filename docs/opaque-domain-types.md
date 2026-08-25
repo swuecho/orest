@@ -99,16 +99,11 @@ match Email.parse raw_email with
 Once a function receives `Email.t`, it does not need to check whether the value
 is blank or structurally invalid again.
 
-Feature validation translates domain parsing errors into field-aware API
+DTO validation translates domain parsing errors into field-aware API
 errors:
 
 ```ocaml
-let domain field parse value =
-  match parse value with
-  | Ok value -> Ok value
-  | Error message -> Validation.invalid field message
-
-let email = domain "email" Email.parse
+let email = Validation.parsed ~field:"email" Email.parse raw_email
 ```
 
 This separates two responsibilities:

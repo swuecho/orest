@@ -2,15 +2,15 @@ open Lwt_result.Syntax
 
 type t = {
   register :
-    Realworld_user_command.registration ->
+    Realworld_user_input.registration ->
     (Realworld.user * string, App_error.t) result Lwt.t;
   login :
-    Realworld_user_command.credentials ->
+    Realworld_user_input.credentials ->
     (Realworld.user * string, App_error.t) result Lwt.t;
   authenticate : string -> (Realworld.user, App_error.t) result Lwt.t;
   update :
     User_id.t ->
-    Realworld_user_command.update ->
+    Realworld_user_input.update ->
     (Realworld.user * string, App_error.t) result Lwt.t;
 }
 
@@ -26,7 +26,7 @@ let create ~now ~secret ~(users : Realworld_user_port.t)
         users.by_id (User_id.of_int64 id)
         |> Application_result.required ~resource:"user"
   in
-  let register (registration : Realworld_user_command.registration) =
+  let register (registration : Realworld_user_input.registration) =
     let* email_owner = users.by_email registration.email in
     match email_owner with
     | Some _ -> Lwt_result.fail (App_error.Conflict "email")
@@ -36,7 +36,8 @@ let create ~now ~secret ~(users : Realworld_user_port.t)
         | Some _ -> Lwt_result.fail (App_error.Conflict "username")
         | None ->
             let password_hash =
-              Security.hash_password registration.password |> Password_hash.of_string
+              Security.hash_password (New_password.to_string registration.password)
+              |> Password_hash.of_string
             in
             let* created =
               users.create ~email:registration.email ~username:registration.username
@@ -44,11 +45,12 @@ let create ~now ~secret ~(users : Realworld_user_port.t)
             in
             Lwt_result.return (created, token created))
   in
-  let login (credentials : Realworld_user_command.credentials) =
+  let login (credentials : Realworld_user_input.credentials) =
     let* found = users.by_email credentials.email in
     match found with
     | Some record
-      when Security.verify_password ~password:credentials.password
+      when Security.verify_password
+             ~password:(Password.to_string credentials.password)
              (Password_hash.to_string record.password_hash) ->
         let encoded = Password_hash.to_string record.password_hash in
         let* user =
@@ -59,7 +61,7 @@ let create ~now ~secret ~(users : Realworld_user_port.t)
                 username = None;
                 password_hash =
                   Some
-                    (Security.hash_password credentials.password
+                    (Security.hash_password (Password.to_string credentials.password)
                     |> Password_hash.of_string);
                 bio = None;
                 image = None;
@@ -72,7 +74,7 @@ let create ~now ~secret ~(users : Realworld_user_port.t)
         Lwt_result.return (user, token user)
     | _ -> Lwt_result.fail App_error.Invalid_credentials
   in
-  let update id (command : Realworld_user_command.update) =
+  let update id (command : Realworld_user_input.update) =
     let* email_owner =
       match command.email with
       | None -> Lwt_result.return None
@@ -98,7 +100,8 @@ let create ~now ~secret ~(users : Realworld_user_port.t)
                 password_hash =
                   Option.map
                     (fun password ->
-                      Security.hash_password password |> Password_hash.of_string)
+                      Security.hash_password (New_password.to_string password)
+                      |> Password_hash.of_string)
                     command.password;
                 bio = command.bio;
                 image = command.image;

@@ -42,23 +42,24 @@ type update_request = { article : update }
 
 let validate_create (request : create_request) =
   let article = request.article in
-  let field name value =
-    Validation.string ~field:name [ (Validation.nonempty, "can't be blank") ] value
-  in
+  let field name parse value = Validation.parsed ~field:name parse value in
   let tags values =
     values
-    |> List.mapi (fun index value -> field (Printf.sprintf "tagList[%d]" index) value)
+    |> List.mapi (fun index value ->
+        Validation.parsed
+          ~field:(Printf.sprintf "tagList[%d]" index)
+          Article_tag.parse value)
     |> Validation.all
-    |> Validation.map (List.sort_uniq String.compare)
+    |> Validation.map (List.sort_uniq Article_tag.compare)
   in
   Validation.map2
     (fun (title, description, body) tag_list ->
       ({ title; description; body; tag_list } : Realworld.new_article))
     (Validation.map3
        (fun title description body -> (title, description, body))
-       (field "title" article.title)
-       (field "description" article.description)
-       (field "body" article.body))
+       (field "title" Article_title.parse article.title)
+       (field "description" Article_description.parse article.description)
+       (field "body" Article_body.parse article.body))
     (tags article.tag_list)
 
 let validate_update (request : update_request) =
@@ -72,23 +73,26 @@ let validate_update (request : update_request) =
     && Option.is_none article.body && Option.is_none tag_list
   then Validation.invalid "article" "must contain at least one field"
   else
-    let field name value =
-      Validation.string ~field:name [ (Validation.nonempty, "can't be blank") ] value
-    in
+    let field name parse value = Validation.parsed ~field:name parse value in
     let tags values =
       values
-      |> List.mapi (fun index value -> field (Printf.sprintf "tagList[%d]" index) value)
+      |> List.mapi (fun index value ->
+          Validation.parsed
+            ~field:(Printf.sprintf "tagList[%d]" index)
+            Article_tag.parse value)
       |> Validation.all
-      |> Validation.map (List.sort_uniq String.compare)
+      |> Validation.map (List.sort_uniq Article_tag.compare)
     in
     Validation.map2
       (fun (title, description, body) tag_list ->
         ({ title; description; body; tag_list } : Realworld.article_update))
       (Validation.map3
          (fun title description body -> (title, description, body))
-         (Validation.optional (field "title") article.title)
-         (Validation.optional (field "description") article.description)
-         (Validation.optional (field "body") article.body))
+         (Validation.optional (field "title" Article_title.parse) article.title)
+         (Validation.optional
+            (field "description" Article_description.parse)
+            article.description)
+         (Validation.optional (field "body" Article_body.parse) article.body))
       (Validation.optional tags tag_list)
 
 let validate_pagination ~limit ~offset =

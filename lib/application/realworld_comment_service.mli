@@ -2,7 +2,7 @@ type t = private {
   create :
     user_id:User_id.t ->
     slug:Slug.t ->
-    string ->
+    Comment_body.t ->
     (Realworld.comment, App_error.t) result Lwt.t;
   list :
     viewer_id:User_id.t option ->

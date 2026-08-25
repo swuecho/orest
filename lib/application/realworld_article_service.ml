@@ -35,7 +35,7 @@ let create ~generate_slug (repository : Realworld_article_port.t) =
     repository.get ~viewer_id slug |> Application_result.required ~resource:"article"
   in
   let create ~author_id (article : Realworld.new_article) =
-    let slug = generate_slug ~title:article.title in
+    let slug = generate_slug ~title:(Article_title.to_string article.title) in
     let* _ = repository.create ~author_id ~slug article in
     get ~viewer_id:(Some author_id) slug
   in
@@ -44,7 +44,11 @@ let create ~generate_slug (repository : Realworld_article_port.t) =
     if not (User_id.equal existing.author.id user_id) then
       Lwt_result.fail (App_error.Forbidden "article")
     else
-      let new_slug = Option.map Slug.of_title update.Realworld_article.title in
+      let new_slug =
+        Option.map
+          (fun title -> Slug.of_title (Article_title.to_string title))
+          update.Realworld_article.title
+      in
       let* current_slug =
         repository.update ~author_id:user_id ~slug ~new_slug update
         |> Application_result.required ~resource:"article"

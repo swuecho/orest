@@ -1,14 +1,14 @@
 type t = private {
   register :
-    Realworld_user_command.registration ->
+    Realworld_user_input.registration ->
     (Realworld.user * string, App_error.t) result Lwt.t;
   login :
-    Realworld_user_command.credentials ->
+    Realworld_user_input.credentials ->
     (Realworld.user * string, App_error.t) result Lwt.t;
   authenticate : string -> (Realworld.user, App_error.t) result Lwt.t;
   update :
     User_id.t ->
-    Realworld_user_command.update ->
+    Realworld_user_input.update ->
     (Realworld.user * string, App_error.t) result Lwt.t;
 }
 
