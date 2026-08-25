@@ -20,12 +20,6 @@ let endpoints ~authenticate (service : Realworld_comment_service.t) =
     let* id = Realworld_handler.int64_param_result "id" request in
     service.delete ~user_id:user.id ~slug ~id:(Comment_id.of_int64 id)
   in
-  let create_body =
-    Endpoint.validated_json_body
-      ~schema:Realworld_comment_dto.create_request_openapi_schema
-      ~validate:Realworld_comment_dto.validate_create
-      Realworld_comment_dto.create_request_of_yojson
-  in
   let slug =
     Endpoint.parameter ~location:`Path ~name:"slug" ~required:true
       Endpoint.string_schema
@@ -50,7 +44,7 @@ let endpoints ~authenticate (service : Realworld_comment_service.t) =
     Endpoint.post_json "/api/articles/:slug/comments" create
       ~tags:[ "Comments" ] ~summary:"Create a comment"
       ~operation_id:"createComment" ~security:Endpoint.Required_token
-      ~parameters:[ slug ] ~body:create_body
+      ~parameters:[ slug ] ~body:Realworld_comment_dto.create_body
       ~response:
         (response ~status:`Created "Created comment"
            Realworld_comment_dto.response_openapi_schema Realworld_comment_dto.response)

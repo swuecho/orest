@@ -6,18 +6,6 @@ let pagination request =
     ~offset:(Dream.query request "offset")
 
 let endpoints ~authenticate (service : Realworld_article_service.t) =
-  let create_body =
-    Endpoint.validated_json_body
-      ~schema:Realworld_article_dto.create_request_openapi_schema
-      ~validate:Realworld_article_dto.validate_create
-      Realworld_article_dto.create_request_of_yojson
-  in
-  let update_body =
-    Endpoint.validated_json_body
-      ~schema:Realworld_article_dto.update_request_openapi_schema
-      ~validate:Realworld_article_dto.validate_update
-      Realworld_article_dto.update_request_of_yojson
-  in
   let list request =
     let open Lwt_result.Syntax in
     let* viewer = Realworld_http.optional_user authenticate request in
@@ -120,7 +108,7 @@ let endpoints ~authenticate (service : Realworld_article_service.t) =
       ~error_responses:errors ~respond_error;
     Endpoint.post_json "/api/articles" create ~tags:[ "Articles" ]
       ~summary:"Create an article" ~operation_id:"createArticle"
-      ~security:Endpoint.Required_token ~body:create_body
+      ~security:Endpoint.Required_token ~body:Realworld_article_dto.create_body
       ~response:(article_response ~status:`Created "Created article")
       ~error_responses:errors ~respond_error;
     Endpoint.get_json "/api/articles/:slug" get ~tags:[ "Articles" ]
@@ -131,7 +119,7 @@ let endpoints ~authenticate (service : Realworld_article_service.t) =
     Endpoint.put_json "/api/articles/:slug" update ~tags:[ "Articles" ]
       ~summary:"Update an article" ~operation_id:"updateArticle"
       ~security:Endpoint.Required_token ~parameters:[ slug ]
-      ~body:update_body
+      ~body:Realworld_article_dto.update_body
       ~response:(article_response "Updated article")
       ~error_responses:errors ~respond_error;
     Endpoint.delete_no_content "/api/articles/:slug" delete ~tags:[ "Articles" ]

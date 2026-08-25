@@ -1,5 +1,25 @@
-(* Error keys are dynamic field/resource names, so this schema cannot be
-   represented by a fixed OCaml record like the other DTOs. *)
+type t = { errors : (string * string list) list }
+
+let to_yojson response =
+  `Assoc
+    [ ("errors",
+       `Assoc
+         (List.map
+            (fun (field, messages) ->
+              field, `List (List.map (fun message -> `String message) messages))
+            response.errors)) ]
+
+let one field message = to_yojson { errors = [ field, [ message ] ] }
+
+let validation errors =
+  let add fields ({ Validation.field; message } : Validation.error) =
+    let messages = Option.value ~default:[] (List.assoc_opt field fields) in
+    (field, messages @ [ message ]) :: List.remove_assoc field fields
+  in
+  to_yojson { errors = List.fold_left add [] errors |> List.rev }
+
+(* Error keys are dynamic field/resource names, so the inner map needs an
+   additionalProperties schema rather than a fixed record derivation. *)
 let response_openapi_schema =
   `Assoc
     [ ("type", `String "object");
@@ -12,4 +32,5 @@ let response_openapi_schema =
                  Openapi_schema_runtime.array
                    (`Assoc [ ("type", `String "string") ])) ]) ]);
       ("required", `List [ `String "errors" ]);
-      ("additionalProperties", `Bool false) ]
+      ("additionalProperties", `Bool false);
+      ("x-component-name", `String "ErrorResponse") ]

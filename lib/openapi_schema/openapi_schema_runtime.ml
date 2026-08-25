@@ -15,9 +15,12 @@ let rec with_format format = function
        | _ -> `Assoc (("format", `String format) :: fields))
   | schema -> schema
 
-let record ~required properties =
+let record ?component ~required properties =
   `Assoc
-    [ ("type", `String "object");
-      ("properties", `Assoc properties);
-      ("required", `List (List.map (fun name -> `String name) required));
-      ("additionalProperties", `Bool false) ]
+    ([ ("type", `String "object");
+       ("properties", `Assoc properties);
+       ("required", `List (List.map (fun name -> `String name) required));
+       ("additionalProperties", `Bool false) ]
+     @ match component with
+       | None -> []
+       | Some name -> [ ("x-component-name", `String name) ])

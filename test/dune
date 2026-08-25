@@ -29,3 +29,21 @@
   ounit2
   lwt.unix
   dream))
+
+(test
+ (name openapi_schema_test)
+ (preprocess (pps ppx_openapi_schema))
+ (libraries openapi_schema_runtime ounit2 yojson))
+
+(test
+ (name openapi_schema_error_test)
+ (libraries ppx_openapi_schema ppxlib ounit2))
+
+(test
+ (name realworld_dto_test)
+ (libraries
+  todo_backend_domain
+  todo_backend_application
+  todo_backend_web
+  ounit2
+  ptime))

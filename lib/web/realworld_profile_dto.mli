@@ -1,8 +1,4 @@
-type profile =
-  { username : string;
-    bio : string option;
-    image : string option;
-    following : bool }
+type profile
 
 val profile_openapi_schema : Yojson.Safe.t
 val profile_to_yojson : profile -> Yojson.Safe.t

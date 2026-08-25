@@ -4,9 +4,11 @@ type create =
     body : string;
     tagList : string list [@default []] }
 [@@deriving of_yojson, openapi_schema]
+[@@openapi.component "CreateArticle"]
 
 type create_request = { article : create }
 [@@deriving of_yojson, openapi_schema]
+[@@openapi.component "CreateArticleRequest"]
 
 type tag_list_update = Tags_absent | Tags_present of string list
 
@@ -30,9 +32,11 @@ type update =
     body : string option [@default None];
     tagList : tag_list_update [@default Tags_absent] }
 [@@deriving of_yojson, openapi_schema]
+[@@openapi.component "UpdateArticle"]
 
 type update_request = { article : update }
 [@@deriving of_yojson, openapi_schema]
+[@@openapi.component "UpdateArticleRequest"]
 
 let validate_create (request : create_request) =
   let article = request.article in
@@ -50,6 +54,14 @@ let validate_update (request : update_request) =
   Realworld_article_validation.update ~title:article.title
     ~description:article.description ~body:article.body ~tag_list
 
+let create_body =
+  Endpoint.validated_json_body ~schema:create_request_openapi_schema
+    ~validate:validate_create create_request_of_yojson
+
+let update_body =
+  Endpoint.validated_json_body ~schema:update_request_openapi_schema
+    ~validate:validate_update update_request_of_yojson
+
 type article =
   { slug : string;
     title : string;
@@ -62,9 +74,11 @@ type article =
     favoritesCount : int64 [@openapi.format "int64"];
     author : Realworld_profile_dto.profile }
 [@@deriving to_yojson, openapi_schema]
+[@@openapi.component "Article"]
 
 type response = { article : article }
 [@@deriving to_yojson, openapi_schema]
+[@@openapi.component "ArticleResponse"]
 
 type article_summary =
   { slug : string;
@@ -77,11 +91,13 @@ type article_summary =
     favoritesCount : int64 [@openapi.format "int64"];
     author : Realworld_profile_dto.profile }
 [@@deriving to_yojson, openapi_schema]
+[@@openapi.component "ArticleSummary"]
 
 type list_response =
   { articles : article_summary list;
     articlesCount : int64 }
 [@@deriving to_yojson, openapi_schema]
+[@@openapi.component "ArticleListResponse"]
 
 let timestamp value = Ptime.to_rfc3339 ~frac_s:6 value
 

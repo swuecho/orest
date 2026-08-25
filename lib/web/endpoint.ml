@@ -312,8 +312,58 @@ let paths_json endpoints =
   List.fold_right add endpoints []
   |> List.map (fun (path, operations) -> (path, `Assoc operations))
 
+let componentize endpoints =
+  let components = Hashtbl.create 32 in
+  let rec schema = function
+    | `Assoc fields ->
+        let component =
+          match List.assoc_opt "x-component-name" fields with
+          | Some (`String name) -> Some name
+          | _ -> None
+        in
+        let value =
+          fields
+          |> List.remove_assoc "x-component-name"
+          |> List.map (fun (name, value) -> name, schema value)
+          |> fun fields -> `Assoc fields
+        in
+        (match component with
+         | None -> value
+         | Some name ->
+             (match Hashtbl.find_opt components name with
+              | None -> Hashtbl.add components name value
+              | Some existing when existing = value -> ()
+              | Some _ ->
+                  invalid_arg
+                    ("conflicting OpenAPI component schema: " ^ name));
+             `Assoc [ ("$ref", `String ("#/components/schemas/" ^ name)) ])
+    | `List values -> `List (List.map schema values)
+    | value -> value
+  in
+  let endpoint endpoint =
+    { endpoint with
+      parameters =
+        List.map
+          (fun (parameter : parameter) ->
+            { parameter with schema = schema parameter.schema })
+          endpoint.parameters;
+      request_schema = Option.map schema endpoint.request_schema;
+      responses =
+        List.map
+          (fun (response : response) ->
+            { response with schema = Option.map schema response.schema })
+          endpoint.responses }
+  in
+  let endpoints = List.map endpoint endpoints in
+  let schemas =
+    Hashtbl.to_seq components |> List.of_seq
+    |> List.sort (fun (left, _) (right, _) -> String.compare left right)
+  in
+  endpoints, schemas
+
 let openapi_json ?(title = "OCaml Todo and RealWorld APIs") ?(version = "1.0.0")
     endpoints =
+  let endpoints, schemas = componentize endpoints in
   `Assoc
     [
       ("openapi", `String "3.1.1");
@@ -335,5 +385,6 @@ let openapi_json ?(title = "OCaml Todo and RealWorld APIs") ?(version = "1.0.0")
                           `String "Use the complete value: Token <jwt>" );
                       ] );
                 ] );
+            ("schemas", `Assoc schemas);
           ] );
     ]

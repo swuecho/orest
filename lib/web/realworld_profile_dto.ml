@@ -4,9 +4,11 @@ type profile =
     image : string option [@openapi.required];
     following : bool }
 [@@deriving to_yojson, openapi_schema]
+[@@openapi.component "Profile"]
 
 type response = { profile : profile }
 [@@deriving to_yojson, openapi_schema]
+[@@openapi.component "ProfileResponse"]
 
 let of_domain (profile : Realworld.profile) =
   { username = Username.to_string profile.username;

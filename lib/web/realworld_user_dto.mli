@@ -1,15 +1,6 @@
-type login_user = private { email : string; password : string }
-type login_request = private { user : login_user }
-type new_user = private { username : string; email : string; password : string }
-type registration_request = private { user : new_user }
-type nullable_string = private Absent | Present of string option
-type update = private
-  { email : string option;
-    username : string option;
-    password : string option;
-    bio : nullable_string;
-    image : nullable_string }
-type update_request = private { user : update }
+type login_request
+type registration_request
+type update_request
 
 val login_request_of_yojson : Yojson.Safe.t -> (login_request, string) result
 val registration_request_of_yojson : Yojson.Safe.t -> (registration_request, string) result
@@ -23,6 +14,13 @@ val validate_registration :
   registration_request -> Realworld_user_validation.registration Validation.t
 val validate_update :
   update_request -> Realworld_user_validation.update Validation.t
+val login_body :
+  (login_request, Realworld_user_validation.credentials) Endpoint.json_body
+val registration_body :
+  (registration_request, Realworld_user_validation.registration)
+  Endpoint.json_body
+val update_body :
+  (update_request, Realworld_user_validation.update) Endpoint.json_body
 val response_openapi_schema : Yojson.Safe.t
 val response : Realworld.user -> string -> Yojson.Safe.t
 val response_with_token : Realworld.user * string -> Yojson.Safe.t

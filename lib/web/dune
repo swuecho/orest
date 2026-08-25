@@ -6,6 +6,7 @@
  (libraries
   todo_backend_domain
   todo_backend_application
+  openapi_schema_runtime
   dream
   lwt.unix
   ptime

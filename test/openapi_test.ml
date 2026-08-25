@@ -186,6 +186,20 @@ let test_realworld_documentation _ =
   assert_equal 5 (list_articles |> assoc "parameters" |> Yojson.Safe.Util.to_list
                   |> List.length)
 
+let test_realworld_components _ =
+  let document = realworld_endpoints () |> Endpoint.openapi_json in
+  let schemas = document |> assoc "components" |> assoc "schemas" in
+  ignore (assoc "Article" schemas);
+  ignore (assoc "Profile" schemas);
+  ignore (assoc "ErrorResponse" schemas);
+  let response_schema =
+    document |> assoc "paths" |> assoc "/api/articles/{slug}" |> assoc "get"
+    |> assoc "responses" |> assoc "200" |> assoc "content"
+    |> assoc "application/json" |> assoc "schema"
+  in
+  assert_equal (`String "#/components/schemas/ArticleResponse")
+    (assoc "$ref" response_schema)
+
 let suite =
   "openapi"
   >::: [ "path and method" >:: test_path_and_method;
@@ -194,6 +208,7 @@ let suite =
          "request body" >:: test_request_body;
          "typed JSON endpoint" >:: test_typed_json_endpoint;
          "validated JSON endpoint" >:: test_validated_json_endpoint;
-         "RealWorld API documentation" >:: test_realworld_documentation ]
+         "RealWorld API documentation" >:: test_realworld_documentation;
+         "RealWorld components" >:: test_realworld_components ]
 
 let () = run_test_tt_main suite

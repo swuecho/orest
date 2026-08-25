@@ -1,0 +1,5 @@
+(library
+ (name openapi_schema_runtime)
+ (wrapped false)
+ (modules openapi_schema_runtime)
+ (libraries yojson))

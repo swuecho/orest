@@ -30,7 +30,7 @@ let expression_of_json ~loc json =
 let generated_longident = function
   | Lident name -> Lident (name ^ "_openapi_schema")
   | Ldot (parent, name) -> Ldot (parent, name ^ "_openapi_schema")
-  | Lapply _ as identifier -> identifier
+  | Lapply _ -> invalid_arg "applied module paths are not supported"
 
 let runtime_call ~loc name arguments =
   Ast_builder.Default.pexp_apply ~loc
@@ -54,13 +54,19 @@ let rec schema_expression core_type =
       runtime_call ~loc "array" [ schema_expression item ]
   | Ptyp_constr ({ txt = Lident "option"; _ }, [ item ]) ->
       runtime_call ~loc "nullable" [ schema_expression item ]
+  | Ptyp_constr ({ txt = Lapply _; _ }, []) ->
+      Location.raise_errorf ~loc
+        "openapi_schema: applied module types are not supported"
   | Ptyp_constr ({ txt = identifier; _ }, []) ->
       Ast_builder.Default.pexp_ident ~loc
         { txt = generated_longident identifier; loc }
+  | Ptyp_constr (_, _ :: _) ->
+      Location.raise_errorf ~loc
+        "openapi_schema: parameterized named types are not supported"
   | _ ->
       Location.raise_errorf ~loc "openapi_schema: unsupported field type"
 
-let schema_expression_of_record ~loc fields =
+let schema_expression_of_record ~loc ~component fields =
   let open Ast_builder.Default in
   let property field =
     let name = Option.value ~default:field.pld_name.txt
@@ -93,8 +99,11 @@ let schema_expression_of_record ~loc fields =
   pexp_apply ~loc
     (pexp_ident ~loc
        { txt = Longident.parse "Openapi_schema_runtime.record"; loc })
-    [ (Labelled "required", elist ~loc (List.map (estring ~loc) required));
-      (Nolabel, elist ~loc (List.map property fields)) ]
+    ((match component with
+      | None -> []
+      | Some name -> [ (Labelled "component", estring ~loc name) ])
+     @ [ (Labelled "required", elist ~loc (List.map (estring ~loc) required));
+         (Nolabel, elist ~loc (List.map property fields)) ])
 
 let generated_name type_name = type_name ^ "_openapi_schema"
 
@@ -104,7 +113,12 @@ let structure ~ctxt (_recursive, declarations) =
     (fun declaration ->
       let expression =
         match declaration.ptype_kind with
-        | Ptype_record fields -> schema_expression_of_record ~loc fields
+        | Ptype_record fields ->
+            schema_expression_of_record ~loc
+              ~component:
+                (string_attribute "openapi.component"
+                   declaration.ptype_attributes)
+              fields
         | _ ->
             Location.raise_errorf ~loc:declaration.ptype_loc
               "openapi_schema currently supports record types"
