@@ -98,6 +98,11 @@ let post_with_body ?tags ?parameters ?security ~summary ~operation_id ~body
   post ?tags ?parameters ?security ~summary ~operation_id
     ~request_schema:body.body_schema ~responses path handler
 
+let put_with_body ?tags ?parameters ?security ~summary ~operation_id ~body
+    ~responses path handler =
+  put ?tags ?parameters ?security ~summary ~operation_id
+    ~request_schema:body.body_schema ~responses path handler
+
 let respond_json response request operation =
   let open Lwt.Syntax in
   let* result = operation request in

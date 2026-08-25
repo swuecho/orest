@@ -55,17 +55,7 @@ let endpoints ~authenticate (service : Realworld_article_service.t) =
     @@ fun user ->
     Handler.param "slug" Slug.parse
     @@ fun slug ->
-    Handler.decode Realworld_article_dto.update_request_of_yojson
-    @@ fun body ->
-    let article = body.article in
-    let tag_list =
-      match article.tagList with
-      | Realworld_article_dto.Tags_absent -> None
-      | Realworld_article_dto.Tags_present tags -> Some tags
-    in
-    Handler.validate
-      (Realworld_article_validation.update ~title:article.title
-         ~description:article.description ~body:article.body ~tag_list)
+    Handler.input Realworld_article_input.update
     @@ fun command request ->
     Handler.respond request Realworld_article_dto.response
       (service.update ~user_id:user.id ~slug command)
@@ -124,10 +114,10 @@ let endpoints ~authenticate (service : Realworld_article_service.t) =
       ~summary:"Get an article" ~operation_id:"getArticle"
       ~security:Endpoint.Optional_token ~parameters:[ slug ]
       ~responses:(response "200" "Article" Realworld_schema.article_response :: errors);
-    Endpoint.make ~meth:`PUT "/api/articles/:slug" update ~tags:[ "Articles" ]
+    Endpoint.put_with_body "/api/articles/:slug" update ~tags:[ "Articles" ]
       ~summary:"Update an article" ~operation_id:"updateArticle"
       ~security:Endpoint.Required_token ~parameters:[ slug ]
-      ~request_schema:Realworld_schema.update_article_request
+      ~body:Realworld_article_input.update
       ~responses:(response "200" "Updated article" Realworld_schema.article_response :: errors);
     Endpoint.delete "/api/articles/:slug" delete ~tags:[ "Articles" ]
       ~summary:"Delete an article" ~operation_id:"deleteArticle"
