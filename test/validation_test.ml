@@ -7,11 +7,23 @@ let messages = function
         (fun ({ Validation.field; message } : Validation.error) -> (field, message))
         errors
 
+let decode decoder json =
+  match decoder json with Ok value -> value | Error message -> assert_failure message
+
 let test_invalid_registration _ =
   let registration_errors =
-    Realworld_user_validation.registration ~email:"not-an-email" ~username:"  "
-      ~password:"short"
-    |> messages
+    decode Realworld_user_dto.registration_request_of_yojson
+      (`Assoc
+         [
+           ( "user",
+             `Assoc
+               [
+                 ("email", `String "not-an-email");
+                 ("username", `String "  ");
+                 ("password", `String "short");
+               ] );
+         ])
+    |> Realworld_user_dto.validate_registration |> messages
   in
   assert_equal 3 (List.length registration_errors);
   assert_bool "username error is missing"
@@ -23,8 +35,18 @@ let test_invalid_registration _ =
 
 let test_valid_registration _ =
   let registration =
-    Realworld_user_validation.registration ~email:"  user@example.com "
-      ~username:" alice " ~password:"password123"
+    decode Realworld_user_dto.registration_request_of_yojson
+      (`Assoc
+         [
+           ( "user",
+             `Assoc
+               [
+                 ("email", `String "  user@example.com ");
+                 ("username", `String " alice ");
+                 ("password", `String "password123");
+               ] );
+         ])
+    |> Realworld_user_dto.validate_registration
   in
   match registration with
   | Error _ -> assert_failure "expected registration to be valid"
@@ -34,19 +56,31 @@ let test_valid_registration _ =
       assert_equal "password123" command.password
 
 let test_empty_update _ =
+  let request =
+    decode Realworld_user_dto.update_request_of_yojson (`Assoc [ ("user", `Assoc []) ])
+  in
   assert_equal
     [ ("user", "must contain at least one field") ]
-    (messages
-       (Realworld_user_validation.update ~email:None ~username:None ~password:None
-          ~bio:None ~image:None))
+    (messages (Realworld_user_dto.validate_update request))
 
 let test_valid_article _ =
-  match
-    Realworld_article_validation.create ~title:"  A title " ~description:" description "
-      ~body:" body " ~tag_list:[ " ocaml "; "api"; "ocaml" ]
-  with
+  let request =
+    decode Realworld_article_dto.create_request_of_yojson
+      (`Assoc
+         [
+           ( "article",
+             `Assoc
+               [
+                 ("title", `String "  A title ");
+                 ("description", `String " description ");
+                 ("body", `String " body ");
+                 ("tagList", `List [ `String " ocaml "; `String "api"; `String "ocaml" ]);
+               ] );
+         ])
+  in
+  match Realworld_article_dto.validate_create request with
   | Error _ -> assert_failure "expected article to be valid"
-  | Ok (Realworld_article_validation.Create article) ->
+  | Ok (Realworld_article_command.Create article) ->
       assert_equal "A title" article.title;
       assert_equal [ "api"; "ocaml" ] article.tag_list
 
@@ -54,7 +88,8 @@ let test_invalid_pagination _ =
   assert_equal
     [ ("limit", "is invalid"); ("offset", "is invalid") ]
     (messages
-       (Realworld_article_validation.pagination ~limit:(Some "101") ~offset:(Some "-1")))
+       (Realworld_article_dto.validate_pagination ~limit:(Some "101")
+          ~offset:(Some "-1")))
 
 let test_domain_parsing _ =
   assert_equal (Error "is invalid") (Email.parse "invalid");

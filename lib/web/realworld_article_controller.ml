@@ -1,7 +1,7 @@
 let user_id (user : Realworld.user) = user.id
 
 let pagination request =
-  Realworld_article_validation.pagination ~limit:(Dream.query request "limit")
+  Realworld_article_dto.validate_pagination ~limit:(Dream.query request "limit")
     ~offset:(Dream.query request "offset")
 
 let endpoints ~authenticate (service : Realworld_article_service.t) =

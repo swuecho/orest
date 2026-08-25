@@ -2,15 +2,15 @@ open Lwt_result.Syntax
 
 type t = {
   register :
-    Realworld_user_validation.registration ->
+    Realworld_user_command.registration ->
     (Realworld.user * string, App_error.t) result Lwt.t;
   login :
-    Realworld_user_validation.credentials ->
+    Realworld_user_command.credentials ->
     (Realworld.user * string, App_error.t) result Lwt.t;
   authenticate : string -> (Realworld.user, App_error.t) result Lwt.t;
   update :
     User_id.t ->
-    Realworld_user_validation.update ->
+    Realworld_user_command.update ->
     (Realworld.user * string, App_error.t) result Lwt.t;
 }
 
@@ -26,7 +26,7 @@ let create ~now ~secret ~(users : Realworld_user_port.t)
         users.by_id (User_id.of_int64 id)
         |> Application_result.required ~resource:"user"
   in
-  let register (registration : Realworld_user_validation.registration) =
+  let register (registration : Realworld_user_command.registration) =
     let* email_owner = users.by_email registration.email in
     match email_owner with
     | Some _ -> Lwt_result.fail (App_error.Conflict "email")
@@ -44,7 +44,7 @@ let create ~now ~secret ~(users : Realworld_user_port.t)
             in
             Lwt_result.return (created, token created))
   in
-  let login (credentials : Realworld_user_validation.credentials) =
+  let login (credentials : Realworld_user_command.credentials) =
     let* found = users.by_email credentials.email in
     match found with
     | Some record
@@ -72,7 +72,7 @@ let create ~now ~secret ~(users : Realworld_user_port.t)
         Lwt_result.return (user, token user)
     | _ -> Lwt_result.fail App_error.Invalid_credentials
   in
-  let update id (command : Realworld_user_validation.update) =
+  let update id (command : Realworld_user_command.update) =
     let* email_owner =
       match command.email with
       | None -> Lwt_result.return None

@@ -11,12 +11,12 @@ val update_request_of_yojson : Yojson.Safe.t -> (update_request, string) result
 val login_request_openapi_schema : Yojson.Safe.t
 val registration_request_openapi_schema : Yojson.Safe.t
 val update_request_openapi_schema : Yojson.Safe.t
-val validate_login : login_request -> Realworld_user_validation.credentials Validation.t
+val validate_login : login_request -> Realworld_user_command.credentials Validation.t
 
 val validate_registration :
-  registration_request -> Realworld_user_validation.registration Validation.t
+  registration_request -> Realworld_user_command.registration Validation.t
 
-val validate_update : update_request -> Realworld_user_validation.update Validation.t
+val validate_update : update_request -> Realworld_user_command.update Validation.t
 val response_openapi_schema : Yojson.Safe.t
 val response : Realworld.user -> string -> Yojson.Safe.t
 val response_with_token : Realworld.user * string -> Yojson.Safe.t

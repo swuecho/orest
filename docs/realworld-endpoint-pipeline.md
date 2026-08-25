@@ -9,16 +9,11 @@ validation, authentication, and response encoding. For example, the login
 handler is defined as:
 
 ```ocaml
-let login =
-  Endpoint.decode Realworld_user_dto.login_request_of_yojson
-  @@ fun body ->
-  Endpoint.validate
-    (Realworld_user_validation.credentials
-       ~email:body.user.email ~password:body.user.password)
-  @@ fun credentials request ->
-  Endpoint.respond request
-    (fun (user, token) -> Realworld_user_dto.response user token)
-    (service.login credentials)
+let login_body =
+  Endpoint.validated_json_body
+    ~schema:Realworld_user_dto.login_request_openapi_schema
+    ~validate:Realworld_user_dto.validate_login
+    Realworld_user_dto.login_request_of_yojson
 ```
 
 ## The `@@` operator
@@ -173,21 +168,9 @@ part in supplying the request.
 Without `@@` or hidden partial application, the handler is approximately:
 
 ```ocaml
-let login request =
-  Endpoint.decode
-    Realworld_user_dto.login_request_of_yojson
-    (fun body request ->
-      Endpoint.validate
-        (Realworld_user_validation.credentials
-           ~email:body.user.email
-           ~password:body.user.password)
-        (fun credentials request ->
-          Endpoint.respond request
-            (fun (user, token) ->
-              Realworld_user_dto.response user token)
-            (service.login credentials))
-        request)
-    request
+let login credentials request =
+  Endpoint.respond request Realworld_user_dto.response_with_token
+    (service.login credentials)
 ```
 
 The shorter version expresses the same nested callbacks without deeply nested

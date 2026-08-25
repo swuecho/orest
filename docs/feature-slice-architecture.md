@@ -12,8 +12,9 @@ comments    comment creation, listing, and deletion
 tags        tag queries
 ```
 
-Each slice owns a small controller, DTO module, validation module, and
-application service. Repository contracts live in `lib/ports`, separate from
+Each slice owns a small controller, DTO module, command module, and application
+service. Request validation lives at the DTO boundary. Repository contracts
+live in `lib/ports`, separate from
 both their application consumers and infrastructure implementations. Shared
 HTTP, domain, security, and persistence mechanisms remain reusable
 infrastructure.
@@ -141,17 +142,18 @@ Controllers follow the same rule. A comment controller receives the comment
 service plus the shared authentication function, rather than the aggregate
 RealWorld service.
 
-Feature DTO and validation modules follow the same boundary. For example, the
-comment controller imports `Realworld_comment_dto` and
-`Realworld_comment_validation`; it has no dependency on user or article request
-schemas.
+Feature DTO and command modules follow the same boundary. For example, the
+comment controller imports `Realworld_comment_dto`, which validates requests
+and produces `Realworld_comment_command` values; it has no dependency on user
+or article request schemas.
 
 ## Enforced module interfaces
 
-Feature services and validation modules have explicit `.mli` interfaces.
-Validated commands use private records or private variants, so callers can
-inspect a successfully validated command where necessary but cannot construct
-one without its validation function.
+Feature services and command modules have explicit `.mli` interfaces.
+Validated commands use private records or private variants, so services can
+inspect them while construction remains explicit through command constructors.
+DTO validation invokes those constructors only after request values have been
+decoded, normalized, and checked.
 
 Service records are also private. Controllers may call the operations exposed
 by a service, while only the approved service constructor can assemble those

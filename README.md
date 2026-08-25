@@ -51,6 +51,7 @@ support/api_contract/        Framework-neutral HTTP operation metadata
 support/openapi_schema/      Runtime support for generated JSON Schemas
 support/openapi_document/    OpenAPI renderer for API contracts
 support/ppx_openapi_schema/  Compile-time JSON Schema derivation
+support/validation/          Framework- and domain-neutral validation primitives
 db/migrations/               Ordered, transactional SQL migrations
 lib/web/                     Dream controllers, DTOs, HTTP helpers, middleware
 db/                          PostgreSQL schema and source SQL queries

@@ -7,7 +7,10 @@ type create_request = { comment : create }
 [@@openapi.component "CreateCommentRequest"]
 
 let validate_create (request : create_request) =
-  Realworld_comment_validation.create request.comment.body
+  Validation.map Realworld_comment_command.create
+    (Validation.string ~field:"body"
+       [ (Validation.nonempty, "can't be blank") ]
+       request.comment.body)
 
 type comment = {
   id : int64; [@openapi.format "int64"]

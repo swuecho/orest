@@ -1,4 +1,4 @@
 (library
  (name todo_backend_ports)
  (wrapped false)
- (libraries todo_backend_domain lwt))
+ (libraries todo_backend_domain validation_support lwt))

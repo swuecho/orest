@@ -1,4 +1,4 @@
-type validation_error = { field : string; message : string }
+type validation_error = Validation.error = { field : string; message : string }
 
 type t =
   | Invalid_request of string

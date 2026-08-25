@@ -15,14 +15,14 @@ type update = private {
 }
 
 val registration :
-  email:string -> username:string -> password:string -> registration Validation.t
+  email:Email.t -> username:Username.t -> password:string -> registration
 
-val credentials : email:string -> password:string -> credentials Validation.t
+val credentials : email:Email.t -> password:string -> credentials
 
 val update :
-  email:string option ->
-  username:string option ->
+  email:Email.t option ->
+  username:Username.t option ->
   password:string option ->
   bio:string option option ->
   image:string option option ->
-  update Validation.t
+  update

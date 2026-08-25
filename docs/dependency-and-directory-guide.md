@@ -20,6 +20,7 @@ lib/web/endpoint ──> support/api_contract
 lib/web/api_docs ──> support/openapi_document ──> support/api_contract
 DTO schema code ───> support/openapi_schema
 schema compilation ─> support/ppx_openapi_schema
+input validation ────> support/validation
 ```
 
 Arrows mean “may depend on.” A lower-level package must not import a package

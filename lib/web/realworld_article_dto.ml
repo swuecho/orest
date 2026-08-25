@@ -42,16 +42,71 @@ type update_request = { article : update }
 
 let validate_create (request : create_request) =
   let article = request.article in
-  Realworld_article_validation.create ~title:article.title
-    ~description:article.description ~body:article.body ~tag_list:article.tag_list
+  let field name value =
+    Validation.string ~field:name [ (Validation.nonempty, "can't be blank") ] value
+  in
+  let tags values =
+    values
+    |> List.mapi (fun index value -> field (Printf.sprintf "tagList[%d]" index) value)
+    |> Validation.all
+    |> Validation.map (List.sort_uniq String.compare)
+  in
+  Validation.map2
+    (fun (title, description, body) tag_list ->
+      Realworld_article_command.create
+        ({ title; description; body; tag_list } : Realworld.new_article))
+    (Validation.map3
+       (fun title description body -> (title, description, body))
+       (field "title" article.title)
+       (field "description" article.description)
+       (field "body" article.body))
+    (tags article.tag_list)
 
 let validate_update (request : update_request) =
   let article = request.article in
   let tag_list =
     match article.tag_list with Tags_absent -> None | Tags_present tags -> Some tags
   in
-  Realworld_article_validation.update ~title:article.title
-    ~description:article.description ~body:article.body ~tag_list
+  if
+    Option.is_none article.title
+    && Option.is_none article.description
+    && Option.is_none article.body && Option.is_none tag_list
+  then Validation.invalid "article" "must contain at least one field"
+  else
+    let field name value =
+      Validation.string ~field:name [ (Validation.nonempty, "can't be blank") ] value
+    in
+    let tags values =
+      values
+      |> List.mapi (fun index value -> field (Printf.sprintf "tagList[%d]" index) value)
+      |> Validation.all
+      |> Validation.map (List.sort_uniq String.compare)
+    in
+    Validation.map2
+      (fun (title, description, body) tag_list ->
+        Realworld_article_command.update
+          ({ title; description; body; tag_list } : Realworld.article_update))
+      (Validation.map3
+         (fun title description body -> (title, description, body))
+         (Validation.optional (field "title") article.title)
+         (Validation.optional (field "description") article.description)
+         (Validation.optional (field "body") article.body))
+      (Validation.optional tags tag_list)
+
+let validate_pagination ~limit ~offset =
+  let integer ~field ~default ~minimum ~maximum = function
+    | None -> Ok default
+    | Some raw -> (
+        match Int32.of_string_opt raw with
+        | Some value
+          when Int32.compare value minimum >= 0 && Int32.compare value maximum <= 0 ->
+            Ok value
+        | _ -> Validation.invalid field "is invalid")
+  in
+  Validation.map2
+    (fun limit offset -> (limit, offset))
+    (integer ~field:"limit" ~default:20l ~minimum:1l ~maximum:100l limit)
+    (integer ~field:"offset" ~default:0l ~minimum:0l ~maximum:Int32.max_int offset)
 
 type article = {
   slug : string;

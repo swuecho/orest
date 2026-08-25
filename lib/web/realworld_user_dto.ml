@@ -7,8 +7,15 @@ type login_request = { user : login_user }
 [@@openapi.component "LoginRequest"]
 
 let validate_login (request : login_request) =
-  Realworld_user_validation.credentials ~email:request.user.email
-    ~password:request.user.password
+  let email = Validation.parsed ~field:"email" Email.parse request.user.email in
+  let password =
+    Validation.string ~trim:false ~field:"password"
+      [ (Validation.nonempty, "can't be blank") ]
+      request.user.password
+  in
+  Validation.map2
+    (fun email password -> Realworld_user_command.credentials ~email ~password)
+    email password
 
 type new_user = { username : string; email : string; password : string }
 [@@deriving of_yojson { strict = true }, openapi_schema] [@@openapi.component "NewUser"]
@@ -18,8 +25,22 @@ type registration_request = { user : new_user }
 [@@openapi.component "RegistrationRequest"]
 
 let validate_registration (request : registration_request) =
-  Realworld_user_validation.registration ~email:request.user.email
-    ~username:request.user.username ~password:request.user.password
+  let email = Validation.parsed ~field:"email" Email.parse request.user.email in
+  let username =
+    Validation.parsed ~field:"username" Username.parse request.user.username
+  in
+  let password =
+    Validation.string ~trim:false ~field:"password"
+      [
+        (Validation.nonempty, "can't be blank");
+        (Validation.minimum_length 8, "is too short (minimum is 8 characters)");
+      ]
+      request.user.password
+  in
+  Validation.map3
+    (fun email username password ->
+      Realworld_user_command.registration ~email ~username ~password)
+    email username password
 
 type nullable_string = Absent | Present of string option
 
@@ -49,8 +70,35 @@ type update_request = { user : update }
 let validate_update (request : update_request) =
   let update = request.user in
   let nullable = function Absent -> None | Present value -> Some value in
-  Realworld_user_validation.update ~email:update.email ~username:update.username
-    ~password:update.password ~bio:(nullable update.bio) ~image:(nullable update.image)
+  if
+    Option.is_none update.email
+    && Option.is_none update.username
+    && Option.is_none update.password
+    && update.bio = Absent && update.image = Absent
+  then Validation.invalid "user" "must contain at least one field"
+  else
+    let email =
+      Validation.optional (Validation.parsed ~field:"email" Email.parse) update.email
+    in
+    let username =
+      Validation.optional
+        (Validation.parsed ~field:"username" Username.parse)
+        update.username
+    in
+    let password =
+      Validation.optional
+        (Validation.string ~trim:false ~field:"password"
+           [
+             (Validation.nonempty, "can't be blank");
+             (Validation.minimum_length 8, "is too short (minimum is 8 characters)");
+           ])
+        update.password
+    in
+    Validation.map3
+      (fun email username password ->
+        Realworld_user_command.update ~email ~username ~password
+          ~bio:(nullable update.bio) ~image:(nullable update.image))
+      email username password
 
 type user = {
   email : string;

@@ -1,4 +1,4 @@
-type error = App_error.validation_error = { field : string; message : string }
+type error = { field : string; message : string }
 type errors = error list
 type 'a t = ('a, errors) result
 
@@ -36,3 +36,10 @@ let string ?(trim = true) ~field checks value =
 let optional validator = function
   | None -> Ok None
   | Some value -> map Option.some (validator value)
+
+let nonempty value = value <> ""
+let minimum_length length value = String.length value >= length
+let maximum_length length value = String.length value <= length
+
+let parsed ~field parse value =
+  match parse value with Ok value -> Ok value | Error message -> invalid field message

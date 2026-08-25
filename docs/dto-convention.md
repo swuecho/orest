@@ -53,8 +53,9 @@ let create_body =
 ```
 
 The descriptor belongs in `Realworld_article_endpoint`, not in the DTO. The
-DTO owns `create_request`, its decoder and schema, and the conversion to
-`Realworld_article_validation.create`.
+DTO owns `create_request`, its decoder and schema, its input validation, and
+the conversion to `Realworld_article_command.create`. Application command
+modules own validated command types but contain no HTTP request validation.
 
 All request record decoders use strict mode:
 
