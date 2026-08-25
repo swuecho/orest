@@ -67,6 +67,42 @@ let test_typed_json_endpoint _ =
   ignore (assoc "requestBody" operation);
   ignore (assoc "201" (assoc "responses" operation))
 
+let test_validated_json_endpoint _ =
+  let decode = function
+    | `Assoc fields ->
+        (match List.assoc_opt "name" fields with
+        | Some (`String value) -> Ok value
+        | _ -> Error "name must be a string")
+    | _ -> Error "expected an object"
+  in
+  let validate value =
+    Validation.string ~field:"name"
+      [ (fun name -> name <> ""), "can't be blank" ] value
+  in
+  let body =
+    Endpoint.validated_json_body
+      ~schema:(`Assoc [ ("type", `String "object") ]) ~validate decode
+  in
+  let response =
+    Endpoint.json_response ~description:"Name"
+      ~schema:(`Assoc [ ("type", `String "string") ])
+      (fun value -> `String value)
+  in
+  let endpoint =
+    Endpoint.post_json "/names" ~summary:"Name" ~operation_id:"name"
+      ~body ~response (fun name _request -> Lwt.return (Ok name))
+  in
+  let run body =
+    Dream.request body |> endpoint.handler |> Lwt_main.run
+  in
+  let malformed = run {|{"name":1}|} in
+  assert_equal `Bad_Request (Dream.status malformed);
+  let invalid = run {|{"name":"   "}|} in
+  assert_equal 422 (Dream.status invalid |> Dream.status_to_int);
+  let valid = run {|{"name":" Alice "}|} in
+  assert_equal `OK (Dream.status valid);
+  assert_equal {|"Alice"|} (Lwt_main.run (Dream.body valid))
+
 let unavailable () = Lwt.return (Error (App_error.Repository_failure "unused"))
 
 let realworld_endpoints () =
@@ -127,6 +163,7 @@ let suite =
          "derived schema" >:: test_schema_derivation;
          "request body" >:: test_request_body;
          "typed JSON endpoint" >:: test_typed_json_endpoint;
+         "validated JSON endpoint" >:: test_validated_json_endpoint;
          "RealWorld API documentation" >:: test_realworld_documentation ]
 
 let () = run_test_tt_main suite

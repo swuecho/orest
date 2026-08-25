@@ -6,6 +6,8 @@ let json ?(status = `OK) value =
 let error ?(status = `Bad_Request) message =
   json ~status (`Assoc [ ("error", `String message) ])
 
+let unprocessable_entity = Dream.int_to_status 422
+
 let respond_error request = function
   | App_error.Invalid_request message -> error message
   | App_error.Invalid_input errors ->
@@ -14,7 +16,7 @@ let respond_error request = function
         |> List.map (fun ({ Validation.field; message } : Validation.error) -> field ^ " " ^ message)
         |> String.concat ", "
       in
-      error message
+      error ~status:unprocessable_entity message
   | App_error.Missing_token -> error ~status:`Unauthorized "token is missing"
   | App_error.Unauthorized -> error ~status:`Unauthorized "unauthorized"
   | App_error.Invalid_credentials -> error ~status:`Unauthorized "invalid credentials"

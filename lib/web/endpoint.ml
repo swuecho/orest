@@ -17,8 +17,9 @@ type response = {
 
 type security = No_security | Required_token | Optional_token
 
-type 'a json_body = {
-  decode : Yojson.Safe.t -> ('a, string) result;
+type ('raw, 'validated) json_body = {
+  decode : Yojson.Safe.t -> ('raw, string) result;
+  validate : 'raw -> 'validated Validation.t;
   body_schema : Yojson.Safe.t;
 }
 
@@ -64,7 +65,11 @@ let standard_error_responses =
     response ~status:"500" ~description:"Internal server error"
       ~schema:Realworld_schema.error () ]
 
-let json_body ~schema decode = { decode; body_schema = schema }
+let json_body ~schema decode =
+  { decode; validate = Validation.valid; body_schema = schema }
+
+let validated_json_body ~schema ~validate decode =
+  { decode; validate; body_schema = schema }
 
 let json_response ?(status = `OK) ~description ~schema encode =
   { encode; response_schema = schema; response_status = status;
@@ -106,7 +111,11 @@ let with_json_body body response operation request =
   let* decoded = Http.decode_body body.decode request in
   match decoded with
   | Error error -> Http.respond_error request error
-  | Ok value -> respond_json response request (operation value)
+  | Ok raw ->
+      (match body.validate raw with
+      | Error errors ->
+          Http.respond_error request (App_error.Invalid_input errors)
+      | Ok validated -> respond_json response request (operation validated))
 
 let post_json ?tags ?parameters ?security ~summary ~operation_id ~body ~response
     path operation =
