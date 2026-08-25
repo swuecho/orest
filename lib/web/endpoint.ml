@@ -52,7 +52,8 @@ let parameter ?description ?(required = false) ~location ~name schema =
 let response ?schema ~status ~description () = { status; description; schema }
 
 let standard_error_responses =
-  [ response ~status:"401" ~description:"Authentication failed"
+  [
+    response ~status:"401" ~description:"Authentication failed"
       ~schema:Realworld_schema.error ();
     response ~status:"403" ~description:"Operation is forbidden"
       ~schema:Realworld_schema.error ();
@@ -63,7 +64,8 @@ let standard_error_responses =
     response ~status:"422" ~description:"Request validation failed"
       ~schema:Realworld_schema.error ();
     response ~status:"500" ~description:"Internal server error"
-      ~schema:Realworld_schema.error () ]
+      ~schema:Realworld_schema.error ();
+  ]
 
 let json_body ~schema decode =
   { decode; validate = Validation.valid; body_schema = schema }
@@ -72,20 +74,34 @@ let validated_json_body ~schema ~validate decode =
   { decode; validate; body_schema = schema }
 
 let json_response ?(status = `OK) ~description ~schema encode =
-  { encode; response_schema = schema; response_status = status;
-    response_description = description }
+  {
+    encode;
+    response_schema = schema;
+    response_status = status;
+    response_description = description;
+  }
 
 let documented_json_response json =
   response
     ~status:(string_of_int (Dream.status_to_int json.response_status))
-    ~description:json.response_description
-    ~schema:json.response_schema ()
+    ~description:json.response_description ~schema:json.response_schema ()
 
 let make ?(tags = []) ?(parameters = []) ?request_schema
-    ?(responses = [ response ~status:"200" ~description:"Successful response" () ])
+    ?(responses =
+      [ response ~status:"200" ~description:"Successful response" () ])
     ?(security = No_security) ~meth ~operation_id ~summary path handler =
-  { meth; path; tags; summary; operation_id; parameters; request_schema;
-    responses; security; handler }
+  {
+    meth;
+    path;
+    tags;
+    summary;
+    operation_id;
+    parameters;
+    request_schema;
+    responses;
+    security;
+    handler;
+  }
 
 let get = make ~meth:`GET
 let post = make ~meth:`POST
@@ -103,56 +119,98 @@ let put_with_body ?tags ?parameters ?security ~summary ~operation_id ~body
   put ?tags ?parameters ?security ~summary ~operation_id
     ~request_schema:body.body_schema ~responses path handler
 
-let respond_json response request operation =
+let respond_json ?(respond_error = Http.respond_error) response request
+    operation =
   let open Lwt.Syntax in
   let* result = operation request in
   match result with
-  | Ok value -> Http.json ~status:response.response_status (response.encode value)
-  | Error error -> Http.respond_error request error
+  | Ok value ->
+      Http.json ~status:response.response_status (response.encode value)
+  | Error error -> respond_error request error
 
-let get_json ?tags ?parameters ?security ~summary ~operation_id ~response path
-    operation =
-  let handler request = respond_json response request operation in
+let get_json ?tags ?parameters ?security ?(error_responses = []) ?respond_error
+    ~summary ~operation_id ~response path operation =
+  let handler request =
+    respond_json ?respond_error response request operation
+  in
   get ?tags ?parameters ?security ~summary ~operation_id
-    ~responses:[ documented_json_response response ] path handler
+    ~responses:(documented_json_response response :: error_responses)
+    path handler
 
-let with_json_body body response operation request =
+let post_result_json ?tags ?parameters ?security ?(error_responses = [])
+    ?respond_error ~summary ~operation_id ~response path operation =
+  let handler request =
+    respond_json ?respond_error response request operation
+  in
+  post ?tags ?parameters ?security ~summary ~operation_id
+    ~responses:(documented_json_response response :: error_responses)
+    path handler
+
+let delete_json ?tags ?parameters ?security ?(error_responses = [])
+    ?respond_error ~summary ~operation_id ~response path operation =
+  let handler request =
+    respond_json ?respond_error response request operation
+  in
+  delete ?tags ?parameters ?security ~summary ~operation_id
+    ~responses:(documented_json_response response :: error_responses)
+    path handler
+
+let with_json_body ?(respond_error = Http.respond_error) body response operation
+    request =
   let open Lwt.Syntax in
   let* decoded = Http.decode_body body.decode request in
   match decoded with
-  | Error error -> Http.respond_error request error
-  | Ok raw ->
-      (match body.validate raw with
-      | Error errors ->
-          Http.respond_error request (App_error.Invalid_input errors)
-      | Ok validated -> respond_json response request (operation validated))
+  | Error error -> respond_error request error
+  | Ok raw -> (
+      match body.validate raw with
+      | Error errors -> respond_error request (App_error.Invalid_input errors)
+      | Ok validated ->
+          respond_json ~respond_error response request (operation validated))
 
-let post_json ?tags ?parameters ?security ~summary ~operation_id ~body ~response
-    path operation =
-  let handler request = with_json_body body response operation request in
+let post_json ?tags ?parameters ?security ?(error_responses = []) ?respond_error
+    ~summary ~operation_id ~body ~response path operation =
+  let handler request =
+    with_json_body ?respond_error body response operation request
+  in
   post ?tags ?parameters ?security ~summary ~operation_id
     ~request_schema:body.body_schema
-    ~responses:[ documented_json_response response ] path handler
+    ~responses:(documented_json_response response :: error_responses)
+    path handler
 
-let patch_json ?tags ?parameters ?security ~summary ~operation_id ~body ~response
-    path operation =
-  let handler request = with_json_body body response operation request in
+let put_json ?tags ?parameters ?security ?(error_responses = []) ?respond_error
+    ~summary ~operation_id ~body ~response path operation =
+  let handler request =
+    with_json_body ?respond_error body response operation request
+  in
+  put ?tags ?parameters ?security ~summary ~operation_id
+    ~request_schema:body.body_schema
+    ~responses:(documented_json_response response :: error_responses)
+    path handler
+
+let patch_json ?tags ?parameters ?security ?(error_responses = [])
+    ?respond_error ~summary ~operation_id ~body ~response path operation =
+  let handler request =
+    with_json_body ?respond_error body response operation request
+  in
   patch ?tags ?parameters ?security ~summary ~operation_id
     ~request_schema:body.body_schema
-    ~responses:[ documented_json_response response ] path handler
+    ~responses:(documented_json_response response :: error_responses)
+    path handler
 
-let no_content_handler operation request =
+let no_content_handler ?(respond_error = Http.respond_error) operation request =
   let open Lwt.Syntax in
   let* result = operation request in
   match result with
   | Ok () -> Dream.empty `No_Content
-  | Error error -> Http.respond_error request error
+  | Error error -> respond_error request error
 
-let delete_no_content ?tags ?parameters ?security ~summary ~operation_id path
-    operation =
+let delete_no_content ?tags ?parameters ?security ?(error_responses = [])
+    ?respond_error ~summary ~operation_id path operation =
   delete ?tags ?parameters ?security ~summary ~operation_id
-    ~responses:[ response ~status:"204" ~description:"No content" () ] path
-    (no_content_handler operation)
+    ~responses:
+      (response ~status:"204" ~description:"No content" () :: error_responses)
+    path
+    (no_content_handler ?respond_error operation)
 
 let dream_route endpoint =
   match endpoint.meth with
@@ -167,9 +225,9 @@ let dream_routes endpoints = List.map dream_route endpoints
 let openapi_path path =
   path |> String.split_on_char '/'
   |> List.map (fun segment ->
-         if String.length segment > 0 && segment.[0] = ':' then
-           Printf.sprintf "{%s}" (String.sub segment 1 (String.length segment - 1))
-         else segment)
+      if String.length segment > 0 && segment.[0] = ':' then
+        Printf.sprintf "{%s}" (String.sub segment 1 (String.length segment - 1))
+      else segment)
   |> String.concat "/"
 
 let method_name = function
@@ -186,54 +244,63 @@ let location_name = function
 
 let parameter_json parameter =
   `Assoc
-    ([ ("name", `String parameter.name);
+    ([
+       ("name", `String parameter.name);
        ("in", `String (location_name parameter.location));
        ("required", `Bool parameter.required);
-       ("schema", parameter.schema) ]
-    @ match parameter.description with
-      | None -> []
-      | Some description -> [ ("description", `String description) ])
+       ("schema", parameter.schema);
+     ]
+    @
+    match parameter.description with
+    | None -> []
+    | Some description -> [ ("description", `String description) ])
 
 let response_json response =
   let content =
     match response.schema with
     | None -> []
     | Some schema ->
-        [ ("content",
-           `Assoc
-             [ ("application/json",
-                `Assoc [ ("schema", schema) ]) ]) ]
+        [
+          ( "content",
+            `Assoc [ ("application/json", `Assoc [ ("schema", schema) ]) ] );
+        ]
   in
-  (response.status,
-   `Assoc (("description", `String response.description) :: content))
+  ( response.status,
+    `Assoc (("description", `String response.description) :: content) )
 
 let security_json = function
   | No_security -> []
-  | Required_token -> [ ("security", `List [ `Assoc [ ("TokenAuth", `List []) ] ]) ]
+  | Required_token ->
+      [ ("security", `List [ `Assoc [ ("TokenAuth", `List []) ] ]) ]
   | Optional_token ->
-      [ ("security",
-         `List [ `Assoc [ ("TokenAuth", `List []) ]; `Assoc [] ]) ]
+      [ ("security", `List [ `Assoc [ ("TokenAuth", `List []) ]; `Assoc [] ]) ]
 
 let operation_json endpoint =
   let request_body =
     match endpoint.request_schema with
     | None -> []
     | Some schema ->
-        [ ("requestBody",
-           `Assoc
-             [ ("required", `Bool true);
-               ("content",
-                `Assoc
-                  [ ("application/json",
-                     `Assoc [ ("schema", schema) ]) ]) ]) ]
+        [
+          ( "requestBody",
+            `Assoc
+              [
+                ("required", `Bool true);
+                ( "content",
+                  `Assoc [ ("application/json", `Assoc [ ("schema", schema) ]) ]
+                );
+              ] );
+        ]
   in
   `Assoc
-    ([ ("tags", `List (List.map (fun tag -> `String tag) endpoint.tags));
+    ([
+       ("tags", `List (List.map (fun tag -> `String tag) endpoint.tags));
        ("summary", `String endpoint.summary);
        ("operationId", `String endpoint.operation_id);
        ("parameters", `List (List.map parameter_json endpoint.parameters));
-       ("responses", `Assoc (List.map response_json endpoint.responses)) ]
-    @ request_body @ security_json endpoint.security)
+       ("responses", `Assoc (List.map response_json endpoint.responses));
+     ]
+    @ request_body
+    @ security_json endpoint.security)
 
 let paths_json endpoints =
   let add endpoint paths =
@@ -245,21 +312,28 @@ let paths_json endpoints =
   List.fold_right add endpoints []
   |> List.map (fun (path, operations) -> (path, `Assoc operations))
 
-let openapi_json ?(title = "OCaml Todo and RealWorld APIs")
-    ?(version = "1.0.0") endpoints =
+let openapi_json ?(title = "OCaml Todo and RealWorld APIs") ?(version = "1.0.0")
+    endpoints =
   `Assoc
-    [ ("openapi", `String "3.1.1");
-      ("info",
-       `Assoc [ ("title", `String title); ("version", `String version) ]);
+    [
+      ("openapi", `String "3.1.1");
+      ("info", `Assoc [ ("title", `String title); ("version", `String version) ]);
       ("paths", `Assoc (paths_json endpoints));
-      ("components",
-       `Assoc
-         [ ("securitySchemes",
-            `Assoc
-              [ ("TokenAuth",
-                 `Assoc
-                   [ ("type", `String "apiKey");
-                     ("in", `String "header");
-                     ("name", `String "Authorization");
-                     ("description",
-                      `String "Use the complete value: Token <jwt>") ]) ]) ]) ]
+      ( "components",
+        `Assoc
+          [
+            ( "securitySchemes",
+              `Assoc
+                [
+                  ( "TokenAuth",
+                    `Assoc
+                      [
+                        ("type", `String "apiKey");
+                        ("in", `String "header");
+                        ("name", `String "Authorization");
+                        ( "description",
+                          `String "Use the complete value: Token <jwt>" );
+                      ] );
+                ] );
+          ] );
+    ]
