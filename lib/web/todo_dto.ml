@@ -5,33 +5,36 @@ type response =
     url : string }
 [@@deriving to_yojson, openapi_schema]
 
+let non_blank value =
+  if String.trim value = "" then
+    Error (Validate.BaseError { code = "blank"; params = [] })
+  else Ok ()
+
 type create_request =
-  { title : string;
+  { title : string [@custom non_blank];
     completed : bool [@default false];
     order : int32 [@default 0l] }
-[@@deriving of_yojson, openapi_schema]
+[@@deriving of_yojson, openapi_schema, validate]
 
 type patch_request =
-  { title : string option [@default None];
+  { title : (string[@custom non_blank]) option [@default None];
     completed : bool option [@default None];
     order : int32 option [@default None] }
-[@@deriving of_yojson, openapi_schema]
-
-let title value =
-  Validation.string ~field:"title"
-    [ (fun title -> title <> ""), "can't be blank" ] value
+[@@deriving of_yojson, openapi_schema, validate]
 
 let validate_create (request : create_request) =
-  Validation.map
-    (fun title : Todo.create ->
-      { title; completed = request.completed; order = request.order })
-    (title request.title)
+  validate_create_request request |> Validate_adapter.result
+  |> Result.map (fun request : Todo.create ->
+         { title = String.trim request.title;
+           completed = request.completed;
+           order = request.order })
 
 let validate_patch (request : patch_request) =
-  Validation.map
-    (fun title : Todo.patch ->
-      { title; completed = request.completed; order = request.order })
-    (Validation.optional title request.title)
+  validate_patch_request request |> Validate_adapter.result
+  |> Result.map (fun request : Todo.patch ->
+         { title = Option.map String.trim request.title;
+           completed = request.completed;
+           order = request.order })
 
 let response_json ~public_todos_url (todo : Todo.t) =
   response_to_yojson

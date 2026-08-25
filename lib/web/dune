@@ -2,11 +2,12 @@
  (name todo_backend_web)
  (wrapped false)
  (preprocess
-  (pps ppx_deriving_yojson ppx_openapi_schema))
+  (pps ppx_deriving_yojson ppx_openapi_schema ppx_derive_validate))
  (libraries
   todo_backend_domain
   todo_backend_application
   dream
   lwt.unix
   ptime
+  validate
   yojson))
