@@ -7,7 +7,7 @@ COPY --chown=opam:opam dune-project ./
 COPY --chown=opam:opam todo_backend.opam ./
 COPY --chown=opam:opam db/migrations ./db/migrations
 COPY --chown=opam:opam lib ./lib
-COPY --chown=opam:opam ppx ./ppx
+COPY --chown=opam:opam support ./support
 COPY --chown=opam:opam bin ./bin
 RUN opam exec -- dune build ./bin/main.exe
 

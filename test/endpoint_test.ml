@@ -13,9 +13,16 @@ let validate_name name =
   else Validation.valid name
 
 let run body =
-  Dream.request ~headers:[ "Content-Type", "application/json" ] body
-  |> Realworld_handler.decode_and_validate_body name_of_yojson validate_name
-  |> Lwt_main.run
+  let open Lwt_result.Syntax in
+  let operation =
+    let* decoded =
+      Dream.request ~headers:[ "Content-Type", "application/json" ] body
+      |> Http.decode_body name_of_yojson
+    in
+    validate_name decoded
+    |> Result.map_error App_error.invalid_input |> Lwt.return
+  in
+  Lwt_main.run operation
 
 let test_malformed_json _ =
   match run "{" with

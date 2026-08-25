@@ -288,5 +288,7 @@ If successful, receive credentials and request.
 Call the login service and encode its result.
 ```
 
-This continuation-based style keeps the success path visible while centralizing
-the repeated error handling in `Realworld_handler`.
+The current implementation expresses this flow through a typed
+`Endpoint.json_body` descriptor and `Endpoint.post_json`. This keeps decoding,
+validation, schemas, response encoding, and repeated error handling consistent,
+while controllers contain authentication, path parsing, and service calls.

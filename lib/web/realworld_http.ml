@@ -37,3 +37,16 @@ let required_user authenticate request =
   match token request with
   | None -> Lwt.return (Error App_error.Missing_token)
   | Some token -> authenticate token
+
+let validation result =
+  result |> Result.map_error App_error.invalid_input |> Lwt.return
+
+let path name parse request =
+  Dream.param request name |> parse
+  |> Result.map_error (App_error.invalid name)
+  |> Lwt.return
+
+let int64_path name request =
+  match Int64.of_string_opt (Dream.param request name) with
+  | Some value -> Lwt_result.return value
+  | None -> Lwt_result.fail (App_error.invalid name "is invalid")

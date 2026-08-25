@@ -4,20 +4,20 @@ let endpoints ~authenticate (service : Realworld_comment_service.t) =
   let list request =
     let open Lwt_result.Syntax in
     let* viewer = Realworld_http.optional_user authenticate request in
-    let* slug = Realworld_handler.param_result "slug" Slug.parse request in
+    let* slug = Realworld_http.path "slug" Slug.parse request in
     service.list ~viewer_id:(Option.map user_id viewer) ~slug
   in
   let create body request =
     let open Lwt_result.Syntax in
     let* user = Realworld_http.required_user authenticate request in
-    let* slug = Realworld_handler.param_result "slug" Slug.parse request in
+    let* slug = Realworld_http.path "slug" Slug.parse request in
     service.create ~user_id:user.id ~slug body
   in
   let delete request =
     let open Lwt_result.Syntax in
     let* user = Realworld_http.required_user authenticate request in
-    let* slug = Realworld_handler.param_result "slug" Slug.parse request in
-    let* id = Realworld_handler.int64_param_result "id" request in
+    let* slug = Realworld_http.path "slug" Slug.parse request in
+    let* id = Realworld_http.int64_path "id" request in
     service.delete ~user_id:user.id ~slug ~id:(Comment_id.of_int64 id)
   in
   let slug =

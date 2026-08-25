@@ -5,7 +5,7 @@ let endpoints ~authenticate (service : Realworld_profile_service.t) =
     let open Lwt_result.Syntax in
     let* viewer = Realworld_http.optional_user authenticate request in
     let* username =
-      Realworld_handler.param_result "username" Username.parse request
+      Realworld_http.path "username" Username.parse request
     in
     service.get ~viewer_id:(Option.map user_id viewer) username
   in
@@ -13,7 +13,7 @@ let endpoints ~authenticate (service : Realworld_profile_service.t) =
     let open Lwt_result.Syntax in
     let* user = Realworld_http.required_user authenticate request in
     let* username =
-      Realworld_handler.param_result "username" Username.parse request
+      Realworld_http.path "username" Username.parse request
     in
     let operation = if follow then service.follow else service.unfollow in
     operation ~follower_id:user.id username

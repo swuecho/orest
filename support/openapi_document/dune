@@ -1,0 +1,5 @@
+(library
+ (name openapi_document)
+ (wrapped false)
+ (modules openapi_document)
+ (libraries api_contract yojson))

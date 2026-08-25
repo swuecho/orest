@@ -40,45 +40,31 @@ next body request
 On failure it returns a response without calling `next`. This is the
 short-circuiting behavior of the pattern.
 
-## Combinator shape
+## Endpoint shape
 
-Most combinators follow this conceptual type:
-
-```ocaml
-type 'value next =
-  'value -> Dream.request -> Dream.response Lwt.t
-
-type 'value stage =
-  'value next -> Dream.request -> Dream.response Lwt.t
-```
-
-The project provides the following stages in `Realworld_handler`:
+The current endpoint layer uses typed descriptors rather than
+continuation-style handler combinators. A JSON body descriptor couples the
+wire decoder, validation conversion, and generated schema:
 
 ```ocaml
-required_user  (* authenticate and pass Realworld.user *)
-optional_user  (* pass Realworld.user option *)
-decode         (* decode JSON and pass a typed DTO *)
-validate       (* validate input and pass a private command *)
-int64_param    (* parse and pass an int64 path parameter *)
-respond        (* encode a service result *)
-no_content     (* return 204 for a successful unit result *)
+type ('raw, 'validated) json_body =
+  { decode : Yojson.Safe.t -> ('raw, string) result;
+    validate : 'raw -> 'validated Validation.t;
+    body_schema : Yojson.Safe.t }
 ```
+
+`Endpoint.post_json` performs bounded body reading, decoding, validation,
+service-result handling, and response encoding. `Realworld_http` contains the
+small path/query conversion helpers needed inside RealWorld controllers.
 
 ## Example
 
 ```ocaml
-let create_comment =
-  Endpoint.required_user service
-  @@ fun user ->
-  Endpoint.decode Realworld_comment_dto.create_request_of_yojson
-  @@ fun body ->
-  Endpoint.validate
-    (Realworld_comment_validation.create body.comment.body)
-  @@ fun comment request ->
-  Endpoint.respond request ~status:`Created
-    Realworld_comment_dto.response
-    (service.create_comment ~user_id:user.id
-       ~slug:(Dream.param request "slug") comment)
+let create_body =
+  Endpoint.validated_json_body
+    ~schema:Realworld_comment_dto.create_request_openapi_schema
+    ~validate:Realworld_comment_dto.validate_create
+    Realworld_comment_dto.create_request_of_yojson
 ```
 
 This reads as:

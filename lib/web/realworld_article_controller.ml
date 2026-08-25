@@ -10,7 +10,7 @@ let endpoints ~authenticate (service : Realworld_article_service.t) =
     let open Lwt_result.Syntax in
     let* viewer = Realworld_http.optional_user authenticate request in
     let* limit, offset =
-      Realworld_handler.validate_result (pagination request)
+      Realworld_http.validation (pagination request)
     in
     let filters : Realworld.article_filters =
       {
@@ -27,7 +27,7 @@ let endpoints ~authenticate (service : Realworld_article_service.t) =
     let open Lwt_result.Syntax in
     let* user = Realworld_http.required_user authenticate request in
     let* limit, offset =
-      Realworld_handler.validate_result (pagination request)
+      Realworld_http.validation (pagination request)
     in
     service.feed ~viewer_id:user.id ~limit ~offset
   in
@@ -39,25 +39,25 @@ let endpoints ~authenticate (service : Realworld_article_service.t) =
   let get request =
     let open Lwt_result.Syntax in
     let* viewer = Realworld_http.optional_user authenticate request in
-    let* slug = Realworld_handler.param_result "slug" Slug.parse request in
+    let* slug = Realworld_http.path "slug" Slug.parse request in
     service.get ~viewer_id:(Option.map user_id viewer) slug
   in
   let update command request =
     let open Lwt_result.Syntax in
     let* user = Realworld_http.required_user authenticate request in
-    let* slug = Realworld_handler.param_result "slug" Slug.parse request in
+    let* slug = Realworld_http.path "slug" Slug.parse request in
     service.update ~user_id:user.id ~slug command
   in
   let delete request =
     let open Lwt_result.Syntax in
     let* user = Realworld_http.required_user authenticate request in
-    let* slug = Realworld_handler.param_result "slug" Slug.parse request in
+    let* slug = Realworld_http.path "slug" Slug.parse request in
     service.delete ~user_id:user.id ~slug
   in
   let change_favorite favorite request =
     let open Lwt_result.Syntax in
     let* user = Realworld_http.required_user authenticate request in
-    let* slug = Realworld_handler.param_result "slug" Slug.parse request in
+    let* slug = Realworld_http.path "slug" Slug.parse request in
     let operation = if favorite then service.favorite else service.unfavorite in
     operation ~user_id:user.id ~slug
   in

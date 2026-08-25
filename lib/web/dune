@@ -6,6 +6,8 @@
  (libraries
   todo_backend_domain
   todo_backend_application
+  api_contract
+  openapi_document
   openapi_schema_runtime
   dream
   lwt.unix

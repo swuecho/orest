@@ -12,7 +12,8 @@ let assoc name = function
 
 let test_path_and_method _ =
   let document =
-    [ endpoint ~meth:`GET "/todos/:id" ] |> Openapi_document.json
+    [ endpoint ~meth:`GET "/todos/:id" ] |> Endpoint.contracts
+    |> Openapi_document.json
   in
   let paths = assoc "paths" document in
   let item = assoc "/todos/{id}" paths in
@@ -46,7 +47,7 @@ let test_request_body _ =
   let document =
     [ endpoint ~meth:`POST "/todos"
         ~request_schema:Todo_dto.create_request_openapi_schema ]
-    |> Openapi_document.json
+    |> Endpoint.contracts |> Openapi_document.json
   in
   let operation = document |> assoc "paths" |> assoc "/todos" |> assoc "post" in
   ignore (assoc "requestBody" operation)
@@ -78,7 +79,7 @@ let test_typed_json_endpoint _ =
   assert_equal `Created (Dream.status http_response);
   assert_equal {|{"doubled":6}|} (Lwt_main.run (Dream.body http_response));
   let operation =
-    Openapi_document.json [ endpoint ]
+    Openapi_document.json [ Endpoint.contract endpoint ]
     |> assoc "paths" |> assoc "/double" |> assoc "post"
   in
   ignore (assoc "requestBody" operation);
@@ -173,7 +174,9 @@ let realworld_endpoints () =
     ~articles:article_service ~comments:comment_service ~tags:tag_service
 
 let test_realworld_documentation _ =
-  let document = realworld_endpoints () |> Openapi_document.json in
+  let document =
+    realworld_endpoints () |> Endpoint.contracts |> Openapi_document.json
+  in
   let paths = assoc "paths" document in
   let expected =
     [ "/api/users/login"; "/api/users"; "/api/user";
@@ -192,7 +195,9 @@ let test_realworld_documentation _ =
                   |> List.length)
 
 let test_realworld_components _ =
-  let document = realworld_endpoints () |> Openapi_document.json in
+  let document =
+    realworld_endpoints () |> Endpoint.contracts |> Openapi_document.json
+  in
   let schemas = document |> assoc "components" |> assoc "schemas" in
   ignore (assoc "Article" schemas);
   ignore (assoc "Profile" schemas);

@@ -1,21 +1,11 @@
-type http_method = [ `GET | `POST | `PUT | `PATCH | `DELETE ]
-type parameter_location = [ `Path | `Query | `Header ]
-
-type parameter = {
-  name : string;
-  location : parameter_location;
-  required : bool;
-  description : string option;
-  schema : Yojson.Safe.t;
-}
-
-type response = {
-  status : string;
-  description : string;
-  schema : Yojson.Safe.t option;
-}
-
-type security = No_security | Required_token | Optional_token
+type http_method = Api_contract.http_method
+type parameter_location = Api_contract.parameter_location
+type parameter = Api_contract.parameter
+type response = Api_contract.response
+type security = Api_contract.security =
+  | No_security
+  | Required_token
+  | Optional_token
 
 type ('raw, 'validated) json_body = {
   decode : Yojson.Safe.t -> ('raw, string) result;
@@ -31,15 +21,7 @@ type 'a json_response = {
 }
 
 type t = {
-  meth : http_method;
-  path : string;
-  tags : string list;
-  summary : string;
-  operation_id : string;
-  parameters : parameter list;
-  request_schema : Yojson.Safe.t option;
-  responses : response list;
-  security : security;
+  contract : Api_contract.operation;
   handler : Dream.handler;
 }
 
@@ -47,9 +29,10 @@ let string_schema = `Assoc [ ("type", `String "string") ]
 let integer_schema = `Assoc [ ("type", `String "integer") ]
 
 let parameter ?description ?(required = false) ~location ~name schema =
-  { name; location; required; description; schema }
+  ({ name; location; required; description; schema } : parameter)
 
-let response ?schema ~status ~description () = { status; description; schema }
+let response ?schema ~status ~description () =
+  ({ status; description; schema } : response)
 
 let standard_error_responses =
   [
@@ -96,18 +79,11 @@ let make ?(tags = []) ?(parameters = []) ?request_schema
     ?(responses =
       [ response ~status:"200" ~description:"Successful response" () ])
     ?(security = No_security) ~meth ~operation_id ~summary path handler =
-  {
-    meth;
-    path;
-    tags;
-    summary;
-    operation_id;
-    parameters;
-    request_schema;
-    responses;
-    security;
-    handler;
-  }
+  let contract : Api_contract.operation =
+    { meth; path; tags; summary; operation_id; parameters; request_schema;
+      responses; security }
+  in
+  { contract; handler }
 
 let get = make ~meth:`GET
 let post = make ~meth:`POST
@@ -227,11 +203,13 @@ let delete_no_content ?tags ?parameters ?security ?(error_responses = [])
     (no_content_handler ?respond_error operation)
 
 let dream_route endpoint =
-  match endpoint.meth with
-  | `GET -> Dream.get endpoint.path endpoint.handler
-  | `POST -> Dream.post endpoint.path endpoint.handler
-  | `PUT -> Dream.put endpoint.path endpoint.handler
-  | `PATCH -> Dream.patch endpoint.path endpoint.handler
-  | `DELETE -> Dream.delete endpoint.path endpoint.handler
+  match endpoint.contract.meth with
+  | `GET -> Dream.get endpoint.contract.path endpoint.handler
+  | `POST -> Dream.post endpoint.contract.path endpoint.handler
+  | `PUT -> Dream.put endpoint.contract.path endpoint.handler
+  | `PATCH -> Dream.patch endpoint.contract.path endpoint.handler
+  | `DELETE -> Dream.delete endpoint.contract.path endpoint.handler
 
 let dream_routes endpoints = List.map dream_route endpoints
+let contract endpoint = endpoint.contract
+let contracts endpoints = List.map contract endpoints

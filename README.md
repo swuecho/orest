@@ -44,6 +44,10 @@ lib/config/                  Environment-backed configuration
 lib/domain/                  Framework-independent domain types
 lib/application/             Services, errors, and repository contracts
 lib/infrastructure/          PostgreSQL adapter and sqlc-generated queries
+support/api_contract/        Framework-neutral HTTP operation metadata
+support/openapi_schema/      Runtime support for generated JSON Schemas
+support/openapi_document/    OpenAPI renderer for API contracts
+support/ppx_openapi_schema/  Compile-time JSON Schema derivation
 db/migrations/               Ordered, transactional SQL migrations
 lib/web/                     Dream controllers, DTOs, HTTP helpers, middleware
 db/                          PostgreSQL schema and source SQL queries

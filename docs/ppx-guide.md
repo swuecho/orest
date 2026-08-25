@@ -4,7 +4,8 @@ This guide explains what an OCaml PPX does, how PPX derivers work, and how to
 write, register, inspect, and test a PPX extension. It uses the two derivers in
 this repository as concrete examples:
 
-- `ppx_openapi_schema`, implemented in `ppx/ppx_openapi_schema.ml`.
+- `ppx_openapi_schema`, implemented in
+  `support/ppx_openapi_schema/ppx_openapi_schema.ml`.
 - `validate`, vendored under `vendor/validate` with an OCaml 5.4 compatibility
   patch.
 

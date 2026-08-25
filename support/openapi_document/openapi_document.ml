@@ -6,14 +6,14 @@ let openapi_path path =
       else segment)
   |> String.concat "/"
 
-let method_name : Endpoint.http_method -> string = function
+let method_name : Api_contract.http_method -> string = function
   | `GET -> "get" | `POST -> "post" | `PUT -> "put"
   | `PATCH -> "patch" | `DELETE -> "delete"
 
-let location_name : Endpoint.parameter_location -> string = function
+let location_name : Api_contract.parameter_location -> string = function
   | `Path -> "path" | `Query -> "query" | `Header -> "header"
 
-let parameter_json (parameter : Endpoint.parameter) =
+let parameter_json (parameter : Api_contract.parameter) =
   `Assoc
     ([ ("name", `String parameter.name);
        ("in", `String (location_name parameter.location));
@@ -23,7 +23,7 @@ let parameter_json (parameter : Endpoint.parameter) =
        | None -> []
        | Some value -> [ ("description", `String value) ])
 
-let response_json (response : Endpoint.response) =
+let response_json (response : Api_contract.response) =
   let content =
     match response.schema with
     | None -> []
@@ -34,14 +34,14 @@ let response_json (response : Endpoint.response) =
   response.status,
   `Assoc (("description", `String response.description) :: content)
 
-let security_json : Endpoint.security -> (string * Yojson.Safe.t) list = function
+let security_json : Api_contract.security -> (string * Yojson.Safe.t) list = function
   | No_security -> []
   | Required_token ->
       [ ("security", `List [ `Assoc [ ("TokenAuth", `List []) ] ]) ]
   | Optional_token ->
       [ ("security", `List [ `Assoc [ ("TokenAuth", `List []) ]; `Assoc [] ]) ]
 
-let operation_json (endpoint : Endpoint.t) =
+let operation_json (endpoint : Api_contract.operation) =
   let request_body =
     match endpoint.request_schema with
     | None -> []
@@ -61,7 +61,7 @@ let operation_json (endpoint : Endpoint.t) =
      @ request_body @ security_json endpoint.security)
 
 let paths_json endpoints =
-  let add (endpoint : Endpoint.t) paths =
+  let add (endpoint : Api_contract.operation) paths =
     let path = openapi_path endpoint.path in
     let operation = method_name endpoint.meth, operation_json endpoint in
     let existing = Option.value ~default:[] (List.assoc_opt path paths) in
@@ -95,17 +95,17 @@ let componentize endpoints =
     | `List values -> `List (List.map schema values)
     | value -> value
   in
-  let endpoint (endpoint : Endpoint.t) =
+  let endpoint (endpoint : Api_contract.operation) =
     { endpoint with
       parameters =
         List.map
-          (fun (parameter : Endpoint.parameter) ->
+          (fun (parameter : Api_contract.parameter) ->
             { parameter with schema = schema parameter.schema })
           endpoint.parameters;
       request_schema = Option.map schema endpoint.request_schema;
       responses =
         List.map
-          (fun (response : Endpoint.response) ->
+          (fun (response : Api_contract.response) ->
             { response with schema = Option.map schema response.schema })
           endpoint.responses }
   in
