@@ -29,6 +29,9 @@ See [docs/opaque-domain-types.md](docs/opaque-domain-types.md) for the opaque
 identifier and validated-value pattern used across HTTP, application, domain,
 and PostgreSQL boundaries.
 
+See [docs/dto-convention.md](docs/dto-convention.md) for the canonical DTO,
+endpoint-descriptor, validation, JSON codec, and OpenAPI component conventions.
+
 See [docs/first-class-modules.md](docs/first-class-modules.md) for a
 beginner-oriented explanation of the first-class connection modules used by
 Caqti and the database pool.
