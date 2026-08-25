@@ -3,19 +3,19 @@ type response =
     completed : bool;
     order : int32;
     url : string }
-[@@deriving to_yojson]
+[@@deriving to_yojson, openapi_schema]
 
 type create_request =
   { title : string;
     completed : bool [@default false];
     order : int32 [@default 0l] }
-[@@deriving of_yojson]
+[@@deriving of_yojson, openapi_schema]
 
 type patch_request =
   { title : string option [@default None];
     completed : bool option [@default None];
     order : int32 option [@default None] }
-[@@deriving of_yojson]
+[@@deriving of_yojson, openapi_schema]
 
 let create_command (request : create_request) : Todo.create =
   { title = request.title; completed = request.completed; order = request.order }

@@ -2,7 +2,7 @@
  (name todo_backend_web)
  (wrapped false)
  (preprocess
-  (pps ppx_deriving_yojson))
+  (pps ppx_deriving_yojson ppx_openapi_schema))
  (libraries
   todo_backend_domain
   todo_backend_application
