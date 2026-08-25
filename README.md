@@ -35,6 +35,10 @@ endpoint-descriptor, validation, JSON codec, and OpenAPI component conventions.
 See [docs/dependency-and-directory-guide.md](docs/dependency-and-directory-guide.md)
 for package ownership, allowed dependencies, and where new code should live.
 
+See [docs/ports-and-adapters.md](docs/ports-and-adapters.md) for how application
+services consume port contracts, infrastructure implements them, and the
+composition root connects the two.
+
 See [docs/first-class-modules.md](docs/first-class-modules.md) for a
 beginner-oriented explanation of the first-class connection modules used by
 Caqti and the database pool.
@@ -45,7 +49,8 @@ Caqti and the database pool.
 bin/                         Application entry point and dependency wiring
 lib/config/                  Environment-backed configuration
 lib/domain/                  Framework-independent domain types
-lib/application/             Services, errors, and repository contracts
+lib/application/             Use-case services, security, and input structures
+lib/ports/                   Outbound interfaces required by application services
 lib/infrastructure/          PostgreSQL adapter and sqlc-generated queries
 support/api_contract/        Framework-neutral HTTP operation metadata
 support/openapi_schema/      Runtime support for generated JSON Schemas

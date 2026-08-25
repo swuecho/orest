@@ -11,10 +11,13 @@ while executable HTTP and PostgreSQL adapters remain at the outside.
                        v          v
                  lib/web      lib/infrastructure
                     |               |
-                    v               v
-               lib/application ← lib/ports
+                    v               |
+               lib/application     |
                     |               |
-                    +-------> lib/domain
+                    +-----> lib/ports
+                              |
+                              v
+                         lib/domain
 
 lib/web/endpoint ──> support/api_contract
 lib/web/api_docs ──> support/openapi_document ──> support/api_contract
@@ -43,8 +46,9 @@ support packages concerned with HTTP/OpenAPI.
 
 ### `lib/application`
 
-Use cases, validation, security policy, and service interfaces. Application
-code coordinates domain values through ports and returns `App_error` values.
+Use cases, security policy, input structures, and service interfaces.
+Application code coordinates domain values through ports and returns
+`App_error` values.
 
 Allowed dependencies: `lib/domain`, `lib/ports`, and general-purpose runtime
 libraries such as Lwt.
@@ -93,6 +97,7 @@ First-party, business-neutral packages that could be reused by another API:
 - `openapi_schema`: runtime constructors used by generated schemas.
 - `openapi_document`: renders API contracts as OpenAPI documents.
 - `ppx_openapi_schema`: compile-time schema derivation.
+- `validation`: framework- and domain-neutral validation composition.
 
 Support packages must not depend on `lib/web`, Dream, repositories, or business
 domain modules. Runtime rendering does not belong in the PPX.
