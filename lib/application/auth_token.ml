@@ -15,35 +15,10 @@ let secure_equal left right =
     done;
     !difference = 0
 
-let password_time_cost = 3
-let password_memory_cost = 65_536
-let password_parallelism = 1
-
-let password_params : Passe.Argon2.params =
-  {
-    t_cost = password_time_cost;
-    m_cost = password_memory_cost;
-    parallelism = password_parallelism;
-  }
-
-let hash_password password =
-  match Passe.Argon2.hash ~params:password_params password with
-  | Ok hash -> Passe.hash_to_string hash
-  | Error error ->
-      failwith
-        (Format.asprintf "Argon2id password hashing failed: %a" Passe.Argon2.pp_error
-           error)
-
-let verify_password ~password encoded =
-  let hash = Passe.hash_of_string encoded in
-  match Passe.Argon2.verify ~hash password with
-  | Ok matches -> matches
-  | Error _ -> false
-
 let sign ~secret value =
   Sha256.hmac_string ~key:secret value |> Sha256.to_raw_string |> base64url
 
-let issue_token ~now ~secret user_id =
+let issue ~now ~secret user_id =
   let header = base64url {|{"alg":"HS256","typ":"JWT"}|} in
   let expires = Int64.of_float (now +. (7. *. 24. *. 60. *. 60.)) in
   let payload =
@@ -57,7 +32,7 @@ let issue_token ~now ~secret user_id =
   let unsigned = header ^ "." ^ payload in
   unsigned ^ "." ^ sign ~secret unsigned
 
-let verify_token ~now ~secret token =
+let verify ~now ~secret token =
   match String.split_on_char '.' token with
   | [ header; payload; signature ] -> (
       let unsigned = header ^ "." ^ payload in
@@ -88,18 +63,3 @@ let verify_token ~now ~secret token =
               | _ -> None
             with Yojson.Json_error _ -> None))
   | _ -> None
-
-let slugify title =
-  let buffer = Buffer.create (String.length title) in
-  let pending_dash = ref false in
-  String.lowercase_ascii title
-  |> String.iter (fun character ->
-      if (character >= 'a' && character <= 'z') || (character >= '0' && character <= '9')
-      then begin
-        if !pending_dash && Buffer.length buffer > 0 then Buffer.add_char buffer '-';
-        pending_dash := false;
-        Buffer.add_char buffer character
-      end
-      else pending_dash := true);
-  let slug = Buffer.contents buffer in
-  if slug = "" then "article" else slug

@@ -17,10 +17,10 @@ type t = {
 let create ~now ~secret ~(users : Realworld_user_port.t)
     ~(profiles : Realworld_profile_port.t) =
   let token (user : Realworld.user) =
-    Security.issue_token ~now:(now ()) ~secret (User_id.to_int64 user.id)
+    Auth_token.issue ~now:(now ()) ~secret (User_id.to_int64 user.id)
   in
   let authenticate encoded =
-    match Security.verify_token ~now:(now ()) ~secret encoded with
+    match Auth_token.verify ~now:(now ()) ~secret encoded with
     | None -> Lwt.return (Error App_error.Unauthorized)
     | Some id ->
         users.by_id (User_id.of_int64 id)
@@ -36,7 +36,7 @@ let create ~now ~secret ~(users : Realworld_user_port.t)
         | Some _ -> Lwt_result.fail (App_error.Conflict "username")
         | None ->
             let password_hash =
-              Security.hash_password (New_password.to_string registration.password)
+              Password_hasher.hash (New_password.to_string registration.password)
               |> Password_hash.of_string
             in
             let* created =
@@ -49,7 +49,7 @@ let create ~now ~secret ~(users : Realworld_user_port.t)
     let* found = users.by_email credentials.email in
     match found with
     | Some record
-      when Security.verify_password
+      when Password_hasher.verify
              ~password:(Password.to_string credentials.password)
              (Password_hash.to_string record.password_hash) ->
         Lwt_result.return (record.user, token record.user)
@@ -81,7 +81,7 @@ let create ~now ~secret ~(users : Realworld_user_port.t)
                 password_hash =
                   Option.map
                     (fun password ->
-                      Security.hash_password (New_password.to_string password)
+                      Password_hasher.hash (New_password.to_string password)
                       |> Password_hash.of_string)
                     command.password;
                 bio = command.bio;
