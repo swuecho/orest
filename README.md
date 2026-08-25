@@ -1,7 +1,8 @@
 # OCaml Todo and RealWorld APIs
 
 This example implements the [Todo-Backend specification](https://www.todobackend.com/)
-with OCaml 5, Dream, Lwt, PostgreSQL, sqlc-ocaml, Caqti 2.x, Yojson, and Dune.
+with OCaml 5, Dream, Lwt, PostgreSQL, sqlc-ocaml, Caqti 2.x, Argon2id,
+Yojson, and Dune.
 
 The API root is `http://localhost:8080/todos`; PostgreSQL is exposed on host
 port 5439.
@@ -61,6 +62,9 @@ The application recognizes these environment variables:
 
 ## Local development
 
+Install the native Argon2 development library first (`brew install argon2` on
+macOS or `apt-get install libargon2-dev` on Debian/Ubuntu).
+
 The `sqlc-ocaml` repository is expected to be a sibling directory containing
 `bin/sqlc-gen-ocaml`:
 
@@ -115,8 +119,9 @@ schemas used in the generated document.
 - `GET /openapi.json` returns the generated OpenAPI document.
 - `GET /docs` serves the interactive Scalar API reference.
 
-Todo and health endpoints use the generated endpoint pipeline. RealWorld
-endpoints will be added incrementally as their controllers are migrated.
+Todo, health, and RealWorld endpoints use the generated endpoint pipeline, so
+the OpenAPI document describes every public API route, including request and
+response schemas, parameters, authentication requirements, and error responses.
 
 ## Tests
 

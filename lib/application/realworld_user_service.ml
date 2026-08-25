@@ -44,7 +44,22 @@ let create ~secret ~(users : Realworld_user_port.t)
       | Some record when
           Security.verify_password ~password:credentials.password
             (Password_hash.to_string record.password_hash) ->
-          Lwt_result.return (record.user, token record.user)
+          let encoded = Password_hash.to_string record.password_hash in
+          let* user =
+            if Security.password_needs_rehash encoded then
+              let update : Realworld.user_update =
+                { email = None; username = None;
+                  password_hash =
+                    Some
+                      (Security.hash_password credentials.password
+                       |> Password_hash.of_string);
+                  bio = None; image = None }
+              in
+              users.update record.user.id update
+              |> Application_result.required ~resource:"user"
+            else Lwt_result.return record.user
+          in
+          Lwt_result.return (user, token user)
       | _ -> Lwt_result.fail App_error.Invalid_credentials)
   in
   let update id (command : Realworld_user_validation.update) =

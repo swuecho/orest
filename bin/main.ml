@@ -53,11 +53,13 @@ let () =
     Todo_controller.endpoints ~service ~public_todos_url:config.public_todos_url
   in
 
-  let realworld_routes = Realworld_controller.routes realworld_service in
-  let documented_endpoints = health_endpoints database @ todo_routes in
+  let realworld_endpoints = Realworld_controller.endpoints realworld_service in
+  let documented_endpoints =
+    health_endpoints database @ todo_routes @ realworld_endpoints
+  in
   Dream.run ~interface:config.interface ~port:config.port
   @@ Dream.logger
   @@ Middleware.cors ~allow_origin:config.cors_allow_origin
   @@ Dream.router
        (Dream.options "/**" options :: Api_docs.routes documented_endpoints
-      @ realworld_routes @ Endpoint.dream_routes documented_endpoints)
+      @ Endpoint.dream_routes documented_endpoints)

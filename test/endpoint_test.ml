@@ -14,7 +14,7 @@ let validate_name name =
 
 let run body =
   Dream.request body
-  |> Realworld_endpoint.decode_and_validate_body name_of_yojson validate_name
+  |> Realworld_handler.decode_and_validate_body name_of_yojson validate_name
   |> Lwt_main.run
 
 let test_malformed_json _ =

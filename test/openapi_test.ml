@@ -67,11 +67,66 @@ let test_typed_json_endpoint _ =
   ignore (assoc "requestBody" operation);
   ignore (assoc "201" (assoc "responses" operation))
 
+let unavailable () = Lwt.return (Error (App_error.Repository_failure "unused"))
+
+let realworld_endpoints () =
+  let users : Realworld_user_port.t =
+    { create = (fun ~email:_ ~username:_ ~password_hash:_ -> unavailable ());
+      by_email = (fun _ -> unavailable ());
+      by_id = (fun _ -> unavailable ());
+      update = (fun _ _ -> unavailable ()) }
+  in
+  let profiles : Realworld_profile_port.t =
+    { get = (fun ~viewer_id:_ _ -> unavailable ());
+      follow = (fun ~follower_id:_ _ -> unavailable ());
+      unfollow = (fun ~follower_id:_ _ -> unavailable ()) }
+  in
+  let articles : Realworld_article_port.t =
+    { create = (fun ~author_id:_ ~slug:_ _ -> unavailable ());
+      get = (fun ~viewer_id:_ _ -> unavailable ());
+      list = (fun ~viewer_id:_ _ -> unavailable ());
+      feed = (fun ~viewer_id:_ ~limit:_ ~offset:_ -> unavailable ());
+      update = (fun ~author_id:_ ~slug:_ ~new_slug:_ _ -> unavailable ());
+      delete = (fun ~author_id:_ ~slug:_ -> unavailable ());
+      favorite = (fun ~user_id:_ ~slug:_ -> unavailable ());
+      unfavorite = (fun ~user_id:_ ~slug:_ -> unavailable ()) }
+  in
+  let comments : Realworld_comment_port.t =
+    { create = (fun ~author_id:_ ~slug:_ ~body:_ -> unavailable ());
+      get = (fun ~viewer_id:_ _ -> unavailable ());
+      list = (fun ~viewer_id:_ ~slug:_ -> unavailable ());
+      delete = (fun ~author_id:_ ~id:_ -> unavailable ()) }
+  in
+  let tags : Realworld_tag_port.t = { list = unavailable } in
+  Realworld_service.create ~secret:"openapi-test" ~users ~profiles ~articles
+    ~comments ~tags
+  |> Realworld_controller.endpoints
+
+let test_realworld_documentation _ =
+  let document = realworld_endpoints () |> Endpoint.openapi_json in
+  let paths = assoc "paths" document in
+  let expected =
+    [ "/api/users/login"; "/api/users"; "/api/user";
+      "/api/profiles/{username}"; "/api/profiles/{username}/follow";
+      "/api/articles"; "/api/articles/feed"; "/api/articles/{slug}";
+      "/api/articles/{slug}/favorite"; "/api/articles/{slug}/comments";
+      "/api/articles/{slug}/comments/{id}"; "/api/tags" ]
+  in
+  List.iter (fun path -> ignore (assoc path paths)) expected;
+  let create_article = paths |> assoc "/api/articles" |> assoc "post" in
+  ignore (assoc "requestBody" create_article);
+  ignore (assoc "security" create_article);
+  ignore (create_article |> assoc "responses" |> assoc "422");
+  let list_articles = paths |> assoc "/api/articles" |> assoc "get" in
+  assert_equal 5 (list_articles |> assoc "parameters" |> Yojson.Safe.Util.to_list
+                  |> List.length)
+
 let suite =
   "openapi"
   >::: [ "path and method" >:: test_path_and_method;
          "derived schema" >:: test_schema_derivation;
          "request body" >:: test_request_body;
-         "typed JSON endpoint" >:: test_typed_json_endpoint ]
+         "typed JSON endpoint" >:: test_typed_json_endpoint;
+         "RealWorld API documentation" >:: test_realworld_documentation ]
 
 let () = run_test_tt_main suite

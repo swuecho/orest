@@ -1,38 +1,60 @@
-module Endpoint = Realworld_endpoint
+module Handler = Realworld_handler
 
 let user_id (user : Realworld.user) = user.id
 
-let routes ~authenticate (service : Realworld_comment_service.t) =
+let endpoints ~authenticate (service : Realworld_comment_service.t) =
   let list =
-    Endpoint.optional_user authenticate
+    Handler.optional_user authenticate
     @@ fun viewer ->
-    Endpoint.param "slug" Slug.parse
+    Handler.param "slug" Slug.parse
     @@ fun slug request ->
-    Endpoint.respond request Realworld_comment_dto.list_response
+    Handler.respond request Realworld_comment_dto.list_response
       (service.list ~viewer_id:(Option.map user_id viewer) ~slug)
   in
   let create =
-    Endpoint.required_user authenticate
+    Handler.required_user authenticate
     @@ fun user ->
-    Endpoint.param "slug" Slug.parse
+    Handler.param "slug" Slug.parse
     @@ fun slug ->
-    Endpoint.decode Realworld_comment_dto.create_request_of_yojson
+    Handler.decode Realworld_comment_dto.create_request_of_yojson
     @@ fun body ->
-    Endpoint.validate (Realworld_comment_validation.create body.comment.body)
+    Handler.validate (Realworld_comment_validation.create body.comment.body)
     @@ fun comment request ->
-    Endpoint.respond request ~status:`Created Realworld_comment_dto.response
+    Handler.respond request ~status:`Created Realworld_comment_dto.response
       (service.create ~user_id:user.id ~slug comment)
   in
   let delete =
-    Endpoint.required_user authenticate
+    Handler.required_user authenticate
     @@ fun user ->
-    Endpoint.param "slug" Slug.parse
+    Handler.param "slug" Slug.parse
     @@ fun slug ->
-    Endpoint.int64_param "id"
+    Handler.int64_param "id"
     @@ fun id request ->
-    Endpoint.no_content request
+    Handler.no_content request
       (service.delete ~user_id:user.id ~slug ~id:(Comment_id.of_int64 id))
   in
-  [ Dream.get "/api/articles/:slug/comments" list;
-    Dream.post "/api/articles/:slug/comments" create;
-    Dream.delete "/api/articles/:slug/comments/:id" delete ]
+  let slug =
+    Endpoint.parameter ~location:`Path ~name:"slug" ~required:true
+      Endpoint.string_schema
+  in
+  let id =
+    Endpoint.parameter ~location:`Path ~name:"id" ~required:true
+      Endpoint.integer_schema
+  in
+  let response status description schema =
+    Endpoint.response ~status ~description ~schema ()
+  in
+  let errors = Endpoint.standard_error_responses in
+  [ Endpoint.get "/api/articles/:slug/comments" list ~tags:[ "Comments" ]
+      ~summary:"List article comments" ~operation_id:"listComments"
+      ~security:Endpoint.Optional_token ~parameters:[ slug ]
+      ~responses:(response "200" "Comments" Realworld_schema.comment_list_response :: errors);
+    Endpoint.post "/api/articles/:slug/comments" create ~tags:[ "Comments" ]
+      ~summary:"Create a comment" ~operation_id:"createComment"
+      ~security:Endpoint.Required_token ~parameters:[ slug ]
+      ~request_schema:Realworld_schema.create_comment_request
+      ~responses:(response "201" "Created comment" Realworld_schema.comment_response :: errors);
+    Endpoint.delete "/api/articles/:slug/comments/:id" delete ~tags:[ "Comments" ]
+      ~summary:"Delete a comment" ~operation_id:"deleteComment"
+      ~security:Endpoint.Required_token ~parameters:[ slug; id ]
+      ~responses:(Endpoint.response ~status:"204" ~description:"Comment deleted" () :: errors) ]

@@ -2,10 +2,22 @@ open OUnit2
 
 let test_password_hashing _ =
   let password_hash = Security.hash_password "correct horse battery staple" in
+  assert_bool "the password hash should use Argon2id"
+    (String.starts_with ~prefix:"$argon2id$" password_hash);
+  assert_bool "a current Argon2id hash should not need rehashing"
+    (not (Security.password_needs_rehash password_hash));
   assert_bool "the correct password should verify"
     (Security.verify_password ~password:"correct horse battery staple" password_hash);
   assert_bool "an incorrect password should not verify"
     (not (Security.verify_password ~password:"wrong" password_hash))
+
+let test_malformed_password_hash _ =
+  assert_bool "a malformed hash should not verify"
+    (not (Security.verify_password ~password:"password" "not-a-password-hash"))
+
+let test_legacy_hash_is_marked_for_upgrade _ =
+  assert_bool "legacy hashes should be upgraded after login"
+    (Security.password_needs_rehash "salt$legacy-hash")
 
 let test_tokens _ =
   let token = Security.issue_token ~secret:"test-secret" 42L in
@@ -18,6 +30,8 @@ let test_slugify _ =
 let suite =
   "security"
   >::: [ "password hashing" >:: test_password_hashing;
+         "malformed password hash" >:: test_malformed_password_hash;
+         "legacy hash upgrade" >:: test_legacy_hash_is_marked_for_upgrade;
          "tokens" >:: test_tokens;
          "slugify" >:: test_slugify
        ]

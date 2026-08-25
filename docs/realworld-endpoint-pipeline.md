@@ -289,4 +289,4 @@ Call the login service and encode its result.
 ```
 
 This continuation-based style keeps the success path visible while centralizing
-the repeated error handling in `Realworld_endpoint`.
+the repeated error handling in `Realworld_handler`.

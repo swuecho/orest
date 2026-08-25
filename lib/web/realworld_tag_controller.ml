@@ -1,7 +1,11 @@
-module Endpoint = Realworld_endpoint
+module Handler = Realworld_handler
 
-let routes (service : Realworld_tag_service.t) =
+let endpoints (service : Realworld_tag_service.t) =
   let list request =
-    Endpoint.respond request Realworld_tag_dto.response (service.list ())
+    Handler.respond request Realworld_tag_dto.response (service.list ())
   in
-  [ Dream.get "/api/tags" list ]
+  [ Endpoint.get "/api/tags" list ~tags:[ "Tags" ]
+      ~summary:"List tags" ~operation_id:"listTags"
+      ~responses:
+        [ Endpoint.response ~status:"200" ~description:"Available tags"
+            ~schema:Realworld_schema.tag_list_response () ] ]

@@ -1,6 +1,6 @@
-module Endpoint = Realworld_endpoint
+module Handler = Realworld_handler
 
-let routes (service : Realworld_user_service.t) =
+let endpoints (service : Realworld_user_service.t) =
   (* Step 1: expand all helper behavior into ordinary control flow. *)
   let _login_step_1_control_flow request =
     let open Lwt.Syntax in
@@ -39,18 +39,18 @@ let routes (service : Realworld_user_service.t) =
      | Error errors ->
          errors |> App_error.invalid_input |> Lwt_result.fail
      | Ok credentials -> service.login credentials)
-    |> Endpoint.respond request Realworld_user_dto.response_with_token
+    |> Handler.respond request Realworld_user_dto.response_with_token
   in
   (* Step 2: introduce the endpoint helpers. Every request parameter and
      application remains explicit. *)
   let _login_step_2_helpers request =
-    Endpoint.decode Realworld_user_dto.login_request_of_yojson
+    Handler.decode Realworld_user_dto.login_request_of_yojson
       (fun body request ->
-        Endpoint.validate
+        Handler.validate
           (Realworld_user_validation.credentials
              ~email:body.user.email ~password:body.user.password)
           (fun credentials request ->
-            Endpoint.respond request
+            Handler.respond request
               (fun (user, token) -> Realworld_user_dto.response user token)
               (service.login credentials))
           request)
@@ -59,14 +59,14 @@ let routes (service : Realworld_user_service.t) =
   (* Step 3: make the returned validation handler visible. Decode passes its
      request to this handler after the body continuation returns it. *)
   let _login_step_3_return_validation_handler request =
-    Endpoint.decode Realworld_user_dto.login_request_of_yojson
+    Handler.decode Realworld_user_dto.login_request_of_yojson
       (fun body ->
         let validation_handler request =
-          Endpoint.validate
+          Handler.validate
             (Realworld_user_validation.credentials
                ~email:body.user.email ~password:body.user.password)
             (fun credentials request ->
-              Endpoint.respond request
+              Handler.respond request
                 (fun (user, token) -> Realworld_user_dto.response user token)
                 (service.login credentials))
             request
@@ -74,58 +74,58 @@ let routes (service : Realworld_user_service.t) =
         validation_handler)
       request
   in
-  (* Step 4: inline [validation_handler], leaving Endpoint.validate partially
+  (* Step 4: inline [validation_handler], leaving Handler.validate partially
      applied and waiting for the request that decode will pass to it. *)
   let _login_step_4_partial_inner_request request =
-    Endpoint.decode Realworld_user_dto.login_request_of_yojson
+    Handler.decode Realworld_user_dto.login_request_of_yojson
       (fun body ->
-        Endpoint.validate
+        Handler.validate
           (Realworld_user_validation.credentials
              ~email:body.user.email ~password:body.user.password)
           (fun credentials request ->
-            Endpoint.respond request
+            Handler.respond request
               (fun (user, token) -> Realworld_user_dto.response user token)
               (service.login credentials)))
       request
   in
-  (* Step 5: omit the outer request too. Endpoint.decode now returns the final
+  (* Step 5: omit the outer request too. Handler.decode now returns the final
      Dream request handler. *)
   let _login_step_5_partial_outer_request =
-    Endpoint.decode Realworld_user_dto.login_request_of_yojson (fun body ->
-        Endpoint.validate
+    Handler.decode Realworld_user_dto.login_request_of_yojson (fun body ->
+        Handler.validate
           (Realworld_user_validation.credentials
              ~email:body.user.email ~password:body.user.password)
           (fun credentials request ->
-            Endpoint.respond request
+            Handler.respond request
               (fun (user, token) -> Realworld_user_dto.response user token)
               (service.login credentials)))
   in
   (* Step 6: replace the nested parentheses with low-precedence [@@]. This is
      the concise production form registered with Dream below. *)
   let login =
-    Endpoint.decode Realworld_user_dto.login_request_of_yojson
+    Handler.decode Realworld_user_dto.login_request_of_yojson
     @@ fun body ->
-    Endpoint.validate
+    Handler.validate
       (Realworld_user_validation.credentials
          ~email:body.user.email ~password:body.user.password)
     @@ fun credentials request ->
-    Endpoint.respond request
+    Handler.respond request
       (fun (user, token) -> Realworld_user_dto.response user token)
       (service.login credentials)
   in
   let register =
-    Endpoint.decode Realworld_user_dto.registration_request_of_yojson
+    Handler.decode Realworld_user_dto.registration_request_of_yojson
     @@ fun body ->
-    Endpoint.validate
+    Handler.validate
       (Realworld_user_validation.registration ~email:body.user.email
          ~username:body.user.username ~password:body.user.password)
     @@ fun registration request ->
-    Endpoint.respond request ~status:`Created
+    Handler.respond request ~status:`Created
       (fun (user, token) -> Realworld_user_dto.response user token)
       (service.register registration)
   in
   let current =
-    Endpoint.required_user service.authenticate
+    Handler.required_user service.authenticate
     @@ fun user request ->
     let token = Option.value ~default:"" (Realworld_http.token request) in
     Http.json (Realworld_user_dto.response user token)
@@ -136,14 +136,31 @@ let routes (service : Realworld_user_service.t) =
        Realworld_http.required_user service.authenticate request
      in
      let* validated_update =
-       Endpoint.decode_and_validate_body
+       Handler.decode_and_validate_body
          Realworld_user_dto.update_request_of_yojson
          Realworld_user_dto.to_validated_update request
      in
      service.update user.id validated_update)
-    |> Endpoint.respond request Realworld_user_dto.response_with_token
+    |> Handler.respond request Realworld_user_dto.response_with_token
   in
-  [ Dream.post "/api/users/login" login;
-    Dream.post "/api/users" register;
-    Dream.get "/api/user" current;
-    Dream.put "/api/user" update ]
+  let errors = Endpoint.standard_error_responses in
+  let ok status description schema =
+    Endpoint.response ~status ~description ~schema ()
+  in
+  [ Endpoint.post "/api/users/login" login ~tags:[ "Users" ]
+      ~summary:"Log in" ~operation_id:"loginUser"
+      ~request_schema:Realworld_schema.login_request
+      ~responses:(ok "200" "Authenticated user" Realworld_schema.user_response :: errors);
+    Endpoint.post "/api/users" register ~tags:[ "Users" ]
+      ~summary:"Register a user" ~operation_id:"registerUser"
+      ~request_schema:Realworld_schema.registration_request
+      ~responses:(ok "201" "Registered user" Realworld_schema.user_response :: errors);
+    Endpoint.get "/api/user" current ~tags:[ "Users" ]
+      ~summary:"Get the current user" ~operation_id:"getCurrentUser"
+      ~security:Endpoint.Required_token
+      ~responses:(ok "200" "Current user" Realworld_schema.user_response :: errors);
+    Endpoint.make ~meth:`PUT "/api/user" update ~tags:[ "Users" ]
+      ~summary:"Update the current user" ~operation_id:"updateCurrentUser"
+      ~security:Endpoint.Required_token
+      ~request_schema:Realworld_schema.update_user_request
+      ~responses:(ok "200" "Updated user" Realworld_schema.user_response :: errors) ]

@@ -52,7 +52,7 @@ type 'value stage =
   'value next -> Dream.request -> Dream.response Lwt.t
 ```
 
-The project provides the following stages in `Realworld_endpoint`:
+The project provides the following stages in `Realworld_handler`:
 
 ```ocaml
 required_user  (* authenticate and pass Realworld.user *)

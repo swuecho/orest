@@ -1,4 +1,4 @@
-module Endpoint = Realworld_endpoint
+module Handler = Realworld_handler
 
 let user_id (user : Realworld.user) = user.id
 
@@ -6,11 +6,11 @@ let pagination request =
   Realworld_article_validation.pagination
     ~limit:(Dream.query request "limit") ~offset:(Dream.query request "offset")
 
-let routes ~authenticate (service : Realworld_article_service.t) =
+let endpoints ~authenticate (service : Realworld_article_service.t) =
   let list =
-    Endpoint.optional_user authenticate
+    Handler.optional_user authenticate
     @@ fun viewer request ->
-    Endpoint.validate (pagination request)
+    Handler.validate (pagination request)
       (fun (limit, offset) request ->
         let filters : Realworld.article_filters =
           { tag = Dream.query request "tag";
@@ -19,49 +19,49 @@ let routes ~authenticate (service : Realworld_article_service.t) =
             limit;
             offset }
         in
-        Endpoint.respond request
+        Handler.respond request
           (fun (articles, count) -> Realworld_article_dto.list_response articles count)
           (service.list ~viewer_id:(Option.map user_id viewer) filters))
       request
   in
   let feed =
-    Endpoint.required_user authenticate
+    Handler.required_user authenticate
     @@ fun user request ->
-    Endpoint.validate (pagination request)
+    Handler.validate (pagination request)
       (fun (limit, offset) request ->
-        Endpoint.respond request
+        Handler.respond request
           (fun (articles, count) -> Realworld_article_dto.list_response articles count)
           (service.feed ~viewer_id:user.id ~limit ~offset))
       request
   in
   let create =
-    Endpoint.required_user authenticate
+    Handler.required_user authenticate
     @@ fun user ->
-    Endpoint.decode Realworld_article_dto.create_request_of_yojson
+    Handler.decode Realworld_article_dto.create_request_of_yojson
     @@ fun body ->
     let article = body.article in
-    Endpoint.validate
+    Handler.validate
       (Realworld_article_validation.create ~title:article.title
          ~description:article.description ~body:article.body
          ~tag_list:article.tagList)
     @@ fun command request ->
-    Endpoint.respond request ~status:`Created Realworld_article_dto.response
+    Handler.respond request ~status:`Created Realworld_article_dto.response
       (service.create ~author_id:user.id command)
   in
   let get =
-    Endpoint.optional_user authenticate
+    Handler.optional_user authenticate
     @@ fun viewer ->
-    Endpoint.param "slug" Slug.parse
+    Handler.param "slug" Slug.parse
     @@ fun slug request ->
-    Endpoint.respond request Realworld_article_dto.response
+    Handler.respond request Realworld_article_dto.response
       (service.get ~viewer_id:(Option.map user_id viewer) slug)
   in
   let update =
-    Endpoint.required_user authenticate
+    Handler.required_user authenticate
     @@ fun user ->
-    Endpoint.param "slug" Slug.parse
+    Handler.param "slug" Slug.parse
     @@ fun slug ->
-    Endpoint.decode Realworld_article_dto.update_request_of_yojson
+    Handler.decode Realworld_article_dto.update_request_of_yojson
     @@ fun body ->
     let article = body.article in
     let tag_list =
@@ -69,35 +69,83 @@ let routes ~authenticate (service : Realworld_article_service.t) =
       | Realworld_article_dto.Tags_absent -> None
       | Realworld_article_dto.Tags_present tags -> Some tags
     in
-    Endpoint.validate
+    Handler.validate
       (Realworld_article_validation.update ~title:article.title
          ~description:article.description ~body:article.body ~tag_list)
     @@ fun command request ->
-    Endpoint.respond request Realworld_article_dto.response
+    Handler.respond request Realworld_article_dto.response
       (service.update ~user_id:user.id ~slug command)
   in
   let delete =
-    Endpoint.required_user authenticate
+    Handler.required_user authenticate
     @@ fun user ->
-    Endpoint.param "slug" Slug.parse
+    Handler.param "slug" Slug.parse
     @@ fun slug request ->
-    Endpoint.no_content request
+    Handler.no_content request
       (service.delete ~user_id:user.id ~slug)
   in
   let change_favorite favorite =
-    Endpoint.required_user authenticate
+    Handler.required_user authenticate
     @@ fun user ->
-    Endpoint.param "slug" Slug.parse
+    Handler.param "slug" Slug.parse
     @@ fun slug request ->
     let operation = if favorite then service.favorite else service.unfavorite in
-    Endpoint.respond request Realworld_article_dto.response
+    Handler.respond request Realworld_article_dto.response
       (operation ~user_id:user.id ~slug)
   in
-  [ Dream.get "/api/articles/feed" feed;
-    Dream.get "/api/articles" list;
-    Dream.post "/api/articles" create;
-    Dream.get "/api/articles/:slug" get;
-    Dream.put "/api/articles/:slug" update;
-    Dream.delete "/api/articles/:slug" delete;
-    Dream.post "/api/articles/:slug/favorite" (change_favorite true);
-    Dream.delete "/api/articles/:slug/favorite" (change_favorite false) ]
+  let query name description =
+    Endpoint.parameter ~location:`Query ~name ~description Endpoint.string_schema
+  in
+  let pagination_parameters =
+    [ query "limit" "Maximum number of articles (1-100)";
+      query "offset" "Number of articles to skip" ]
+  in
+  let list_parameters =
+    [ query "tag" "Filter by tag"; query "author" "Filter by author username";
+      query "favorited" "Filter by favoriting username" ]
+    @ pagination_parameters
+  in
+  let slug =
+    Endpoint.parameter ~location:`Path ~name:"slug" ~required:true
+      Endpoint.string_schema
+  in
+  let response status description schema =
+    Endpoint.response ~status ~description ~schema ()
+  in
+  let errors = Endpoint.standard_error_responses in
+  [ Endpoint.get "/api/articles/feed" feed ~tags:[ "Articles" ]
+      ~summary:"Get the current user's feed" ~operation_id:"getArticleFeed"
+      ~security:Endpoint.Required_token ~parameters:pagination_parameters
+      ~responses:(response "200" "Article feed" Realworld_schema.article_list_response :: errors);
+    Endpoint.get "/api/articles" list ~tags:[ "Articles" ]
+      ~summary:"List articles" ~operation_id:"listArticles"
+      ~security:Endpoint.Optional_token ~parameters:list_parameters
+      ~responses:(response "200" "Articles" Realworld_schema.article_list_response :: errors);
+    Endpoint.post "/api/articles" create ~tags:[ "Articles" ]
+      ~summary:"Create an article" ~operation_id:"createArticle"
+      ~security:Endpoint.Required_token
+      ~request_schema:Realworld_schema.create_article_request
+      ~responses:(response "201" "Created article" Realworld_schema.article_response :: errors);
+    Endpoint.get "/api/articles/:slug" get ~tags:[ "Articles" ]
+      ~summary:"Get an article" ~operation_id:"getArticle"
+      ~security:Endpoint.Optional_token ~parameters:[ slug ]
+      ~responses:(response "200" "Article" Realworld_schema.article_response :: errors);
+    Endpoint.make ~meth:`PUT "/api/articles/:slug" update ~tags:[ "Articles" ]
+      ~summary:"Update an article" ~operation_id:"updateArticle"
+      ~security:Endpoint.Required_token ~parameters:[ slug ]
+      ~request_schema:Realworld_schema.update_article_request
+      ~responses:(response "200" "Updated article" Realworld_schema.article_response :: errors);
+    Endpoint.delete "/api/articles/:slug" delete ~tags:[ "Articles" ]
+      ~summary:"Delete an article" ~operation_id:"deleteArticle"
+      ~security:Endpoint.Required_token ~parameters:[ slug ]
+      ~responses:(Endpoint.response ~status:"204" ~description:"Article deleted" () :: errors);
+    Endpoint.post "/api/articles/:slug/favorite" (change_favorite true)
+      ~tags:[ "Favorites" ] ~summary:"Favorite an article"
+      ~operation_id:"favoriteArticle" ~security:Endpoint.Required_token
+      ~parameters:[ slug ]
+      ~responses:(response "200" "Favorited article" Realworld_schema.article_response :: errors);
+    Endpoint.delete "/api/articles/:slug/favorite" (change_favorite false)
+      ~tags:[ "Favorites" ] ~summary:"Unfavorite an article"
+      ~operation_id:"unfavoriteArticle" ~security:Endpoint.Required_token
+      ~parameters:[ slug ]
+      ~responses:(response "200" "Unfavorited article" Realworld_schema.article_response :: errors) ]

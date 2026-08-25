@@ -4,6 +4,7 @@
  (libraries
   todo_backend_domain
   todo_backend_ports
+  argon2
   base64
   digestif
   mirage-crypto-rng.unix

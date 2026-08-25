@@ -50,6 +50,20 @@ let parameter ?description ?(required = false) ~location ~name schema =
 
 let response ?schema ~status ~description () = { status; description; schema }
 
+let standard_error_responses =
+  [ response ~status:"401" ~description:"Authentication failed"
+      ~schema:Realworld_schema.error ();
+    response ~status:"403" ~description:"Operation is forbidden"
+      ~schema:Realworld_schema.error ();
+    response ~status:"404" ~description:"Resource was not found"
+      ~schema:Realworld_schema.error ();
+    response ~status:"409" ~description:"Resource already exists"
+      ~schema:Realworld_schema.error ();
+    response ~status:"422" ~description:"Request validation failed"
+      ~schema:Realworld_schema.error ();
+    response ~status:"500" ~description:"Internal server error"
+      ~schema:Realworld_schema.error () ]
+
 let json_body ~schema decode = { decode; body_schema = schema }
 
 let json_response ?(status = `OK) ~description ~schema encode =
@@ -212,7 +226,8 @@ let paths_json endpoints =
   List.fold_right add endpoints []
   |> List.map (fun (path, operations) -> (path, `Assoc operations))
 
-let openapi_json ?(title = "Todo Backend API") ?(version = "1.0.0") endpoints =
+let openapi_json ?(title = "OCaml Todo and RealWorld APIs")
+    ?(version = "1.0.0") endpoints =
   `Assoc
     [ ("openapi", `String "3.1.1");
       ("info",
