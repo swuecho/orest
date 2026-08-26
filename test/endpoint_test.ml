@@ -68,6 +68,88 @@ let test_missing_token _ =
     (`Assoc [ ("errors", `Assoc [ ("token", `List [ `String "is missing" ]) ]) ])
     (Dream.body response |> Lwt_main.run |> Yojson.Safe.from_string)
 
+let authenticated_user =
+  Realworld_user.
+    {
+      id = User_id.of_int64 42L;
+      email = Email.parse "alice@example.com" |> Result.get_ok;
+      username = Username.parse "alice" |> Result.get_ok;
+      bio = None;
+      image = None;
+    }
+
+let authenticate encoded =
+  if String.equal encoded "valid-token" then Lwt_result.return authenticated_user
+  else Lwt_result.fail App_error.Unauthorized
+
+let authenticated_request encoded =
+  Dream.request ~headers:[ ("Authorization", "Token " ^ encoded) ] ""
+
+let test_typed_authentication_contexts _ =
+  let resolve policy request = Realworld_auth.resolve policy request |> Lwt_main.run in
+  assert_equal (Ok ()) (resolve Realworld_auth.public (Dream.request ""));
+  assert_equal (Ok None)
+    (resolve (Realworld_auth.optional authenticate) (Dream.request ""));
+  (match
+     resolve
+       (Realworld_auth.optional authenticate)
+       (authenticated_request "valid-token")
+   with
+  | Ok (Some context) ->
+      assert_equal (User_id.of_int64 42L) (Realworld_auth.user_id context);
+      assert_equal "valid-token" (Realworld_auth.encoded_token context)
+  | _ -> assert_failure "expected a valid optional authentication context");
+  assert_equal (Error App_error.Unauthorized)
+    (resolve
+       (Realworld_auth.optional authenticate)
+       (authenticated_request "invalid-token"));
+  assert_equal (Error App_error.Missing_token)
+    (resolve (Realworld_auth.required authenticate) (Dream.request ""));
+  match
+    resolve (Realworld_auth.required authenticate) (authenticated_request "valid-token")
+  with
+  | Ok context ->
+      assert_equal authenticated_user (Realworld_auth.user context);
+      assert_equal "valid-token" (Realworld_auth.encoded_token context)
+  | Error _ -> assert_failure "expected a required authentication context"
+
+let test_typed_endpoint_derives_security _ =
+  let response =
+    Endpoint.json_response ~description:"test" ~schema:(`Assoc []) (fun () -> `Null)
+  in
+  let endpoint =
+    Endpoint.get_json_with_auth ~auth:(Realworld_auth.required authenticate)
+      ~summary:"test" ~operation_id:"typedAuthTest" ~response "/test"
+      (fun _authenticated _request -> Lwt_result.return ())
+  in
+  assert_equal Api_contract.Required_token (Endpoint.contract endpoint).security
+
+let test_body_error_precedes_typed_authentication _ =
+  let authentication_called = ref false in
+  let authenticate _encoded =
+    authentication_called := true;
+    Lwt_result.return authenticated_user
+  in
+  let body =
+    Endpoint.validated_json_body ~schema:(`Assoc []) ~validate:validate_name
+      name_of_yojson
+  in
+  let response =
+    Endpoint.json_response ~description:"test" ~schema:(`Assoc []) (fun _ -> `Null)
+  in
+  let request = Dream.request ~headers:[ ("Content-Type", "application/json") ] "{" in
+  let rendered =
+    Endpoint.with_json_body_and_auth
+      (Realworld_auth.required authenticate)
+      body response
+      (fun _authenticated _name _request -> Lwt_result.return ())
+      request
+    |> Lwt_main.run
+  in
+  assert_equal 400 (Dream.status rendered |> Dream.status_to_int);
+  assert_bool "authentication must not run before malformed body rejection"
+    (not !authentication_called)
+
 let suite =
   "endpoint"
   >::: [
@@ -77,6 +159,10 @@ let suite =
          "unsupported media type" >:: test_unsupported_media_type;
          "payload too large" >:: test_payload_too_large;
          "missing token" >:: test_missing_token;
+         "typed authentication contexts" >:: test_typed_authentication_contexts;
+         "typed endpoint derives security" >:: test_typed_endpoint_derives_security;
+         "body error precedes typed authentication"
+         >:: test_body_error_precedes_typed_authentication;
        ]
 
 let () = run_test_tt_main suite

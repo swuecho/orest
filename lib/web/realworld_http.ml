@@ -41,21 +41,15 @@ let respond_request_error _request = function
       Http.json ~status:`Unsupported_Media_Type
         (error_json "contentType" "must be application/json")
 
-let token request =
-  match Dream.header request "Authorization" with
-  | Some value when String.length value > 6 && String.sub value 0 6 = "Token " ->
-      Some (String.sub value 6 (String.length value - 6))
-  | _ -> None
+let token = Realworld_auth.request_token
 
 let optional_user authenticate request =
-  match token request with
-  | None -> Lwt.return (Ok None)
-  | Some token -> authenticate token |> Lwt_result.map Option.some
+  Realworld_auth.resolve (Realworld_auth.optional authenticate) request
+  |> Lwt_result.map (Option.map Realworld_auth.user)
 
 let required_user authenticate request =
-  match token request with
-  | None -> Lwt.return (Error App_error.Missing_token)
-  | Some token -> authenticate token
+  Realworld_auth.resolve (Realworld_auth.required authenticate) request
+  |> Lwt_result.map Realworld_auth.user
 
 let validation result = result |> Result.map_error App_error.invalid_input |> Lwt.return
 

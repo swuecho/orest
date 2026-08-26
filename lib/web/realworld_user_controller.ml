@@ -6,11 +6,9 @@ let endpoints (service : Realworld_user_service.t) =
   in
   let login credentials _request = service.login credentials in
   let register registration _request = service.register registration in
-  let current request =
-    let open Lwt_result.Syntax in
-    let* user = Realworld_http.required_user service.authenticate request in
-    let token = Option.value ~default:"" (Realworld_http.token request) in
-    Lwt_result.return (user, token)
+  let current authenticated _request =
+    Lwt_result.return
+      (Realworld_auth.user authenticated, Realworld_auth.encoded_token authenticated)
   in
   let update command request =
     let open Lwt_result.Syntax in
@@ -30,9 +28,9 @@ let endpoints (service : Realworld_user_service.t) =
       ~body:Realworld_user_endpoint.registration_body
       ~response:(user_response ~status:`Created "Registered user")
       ~error_responses:errors ~respond_error ~respond_request_error;
-    Endpoint.get_json "/api/user" current ~tags:[ "Users" ]
+    Endpoint.get_json_with_auth "/api/user" current ~tags:[ "Users" ]
       ~summary:"Get the current user" ~operation_id:"getCurrentUser"
-      ~security:Endpoint.Required_token
+      ~auth:(Realworld_auth.required service.authenticate)
       ~response:(user_response "Current user")
       ~error_responses:errors ~respond_error;
     Endpoint.put_json "/api/user" update ~tags:[ "Users" ]

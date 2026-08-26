@@ -5,9 +5,8 @@ let pagination request =
     ~offset:(Dream.query request "offset")
 
 let endpoints ~authenticate (service : Realworld_article_service.t) =
-  let list request =
+  let list viewer request =
     let open Lwt_result.Syntax in
-    let* viewer = Realworld_http.optional_user authenticate request in
     let* limit, offset = Realworld_http.validation (pagination request) in
     let filters : Realworld.article_filters =
       {
@@ -18,18 +17,15 @@ let endpoints ~authenticate (service : Realworld_article_service.t) =
         offset;
       }
     in
-    service.list ~viewer_id:(Option.map user_id viewer) filters
+    service.list ~viewer_id:(Realworld_auth.optional_user_id viewer) filters
   in
-  let feed request =
+  let feed authenticated request =
     let open Lwt_result.Syntax in
-    let* user = Realworld_http.required_user authenticate request in
     let* limit, offset = Realworld_http.validation (pagination request) in
-    service.feed ~viewer_id:user.id ~limit ~offset
+    service.feed ~viewer_id:(Realworld_auth.user_id authenticated) ~limit ~offset
   in
-  let create command request =
-    let open Lwt_result.Syntax in
-    let* user = Realworld_http.required_user authenticate request in
-    service.create ~author_id:user.id command
+  let create authenticated command _request =
+    service.create ~author_id:(Realworld_auth.user_id authenticated) command
   in
   let get request =
     let open Lwt_result.Syntax in
@@ -91,19 +87,22 @@ let endpoints ~authenticate (service : Realworld_article_service.t) =
   let respond_error = Realworld_http.respond_error in
   let respond_request_error = Realworld_http.respond_request_error in
   [
-    Endpoint.get_json "/api/articles/feed" feed ~tags:[ "Articles" ]
+    Endpoint.get_json_with_auth "/api/articles/feed" feed ~tags:[ "Articles" ]
       ~summary:"Get the current user's feed" ~operation_id:"getArticleFeed"
-      ~security:Endpoint.Required_token ~parameters:pagination_parameters
+      ~auth:(Realworld_auth.required authenticate)
+      ~parameters:pagination_parameters
       ~response:(article_list_response "Article feed")
       ~error_responses:errors ~respond_error;
-    Endpoint.get_json "/api/articles" list ~tags:[ "Articles" ] ~summary:"List articles"
-      ~operation_id:"listArticles" ~security:Endpoint.Optional_token
+    Endpoint.get_json_with_auth "/api/articles" list ~tags:[ "Articles" ]
+      ~summary:"List articles" ~operation_id:"listArticles"
+      ~auth:(Realworld_auth.optional authenticate)
       ~parameters:list_parameters
       ~response:(article_list_response "Articles")
       ~error_responses:errors ~respond_error;
-    Endpoint.post_json "/api/articles" create ~tags:[ "Articles" ]
+    Endpoint.post_json_with_auth "/api/articles" create ~tags:[ "Articles" ]
       ~summary:"Create an article" ~operation_id:"createArticle"
-      ~security:Endpoint.Required_token ~body:Realworld_article_endpoint.create_body
+      ~auth:(Realworld_auth.required authenticate)
+      ~body:Realworld_article_endpoint.create_body
       ~response:(article_response ~status:`Created "Created article")
       ~error_responses:errors ~respond_error ~respond_request_error;
     Endpoint.get_json "/api/articles/:slug" get ~tags:[ "Articles" ]
