@@ -1,5 +1,7 @@
 (test
  (name security_test)
+ (flags
+  (:standard -open Todo_backend_domain -open Todo_backend_application))
  (libraries todo_backend_domain todo_backend_application ounit2))
 
 (test
@@ -8,11 +10,25 @@
 
 (test
  (name server_shutdown_test)
+ (flags
+  (:standard -open Todo_backend_web))
  (libraries todo_backend_web lwt.unix dream ounit2))
 
 (test
  (name error_model_test)
+ (flags
+  (:standard
+   -open
+   Todo_backend_domain
+   -open
+   Todo_backend_ports
+   -open
+   Todo_backend_infrastructure
+   -open
+   Todo_backend_web))
  (libraries
+  todo_backend_domain
+  todo_backend_ports
   todo_backend_infrastructure
   todo_backend_web
   caqti
@@ -24,6 +40,14 @@
 
 (test
  (name validation_test)
+ (flags
+  (:standard
+   -open
+   Todo_backend_domain
+   -open
+   Todo_backend_application
+   -open
+   Todo_backend_web))
  (libraries
   todo_backend_domain
   todo_backend_application
@@ -32,8 +56,19 @@
 
 (test
  (name endpoint_test)
+ (flags
+  (:standard
+   -open
+   Todo_backend_domain
+   -open
+   Todo_backend_ports
+   -open
+   Todo_backend_application
+   -open
+   Todo_backend_web))
  (libraries
   todo_backend_domain
+  todo_backend_ports
   todo_backend_application
   todo_backend_web
   ounit2
@@ -42,8 +77,19 @@
 
 (test
  (name openapi_test)
+ (flags
+  (:standard
+   -open
+   Todo_backend_domain
+   -open
+   Todo_backend_ports
+   -open
+   Todo_backend_application
+   -open
+   Todo_backend_web))
  (libraries
   todo_backend_domain
+  todo_backend_ports
   todo_backend_application
   todo_backend_web
   ounit2
@@ -62,6 +108,14 @@
 
 (test
  (name realworld_dto_test)
+ (flags
+  (:standard
+   -open
+   Todo_backend_domain
+   -open
+   Todo_backend_application
+   -open
+   Todo_backend_web))
  (libraries
   todo_backend_domain
   todo_backend_application

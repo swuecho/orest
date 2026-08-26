@@ -1,10 +1,19 @@
 (library
  (name todo_backend_web)
- (wrapped false)
+ (wrapped true)
+ (flags
+  (:standard
+   -open
+   Todo_backend_domain
+   -open
+   Todo_backend_ports
+   -open
+   Todo_backend_application))
  (preprocess
   (pps ppx_deriving_yojson ppx_openapi_schema ppx_derive_validate))
  (libraries
   todo_backend_domain
+  todo_backend_ports
   todo_backend_application
   validation_support
   api_contract

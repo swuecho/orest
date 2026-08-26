@@ -1,5 +1,19 @@
 (executable
  (name main)
+ (flags
+  (:standard
+   -open
+   Todo_backend_config
+   -open
+   Todo_backend_domain
+   -open
+   Todo_backend_ports
+   -open
+   Todo_backend_application
+   -open
+   Todo_backend_infrastructure
+   -open
+   Todo_backend_web))
  (libraries
   todo_backend_config
   todo_backend_domain

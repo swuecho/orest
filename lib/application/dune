@@ -1,6 +1,8 @@
 (library
  (name todo_backend_application)
- (wrapped false)
+ (wrapped true)
+ (flags
+  (:standard -open Todo_backend_domain -open Todo_backend_ports))
  (libraries
   todo_backend_domain
   todo_backend_ports

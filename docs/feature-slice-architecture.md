@@ -65,7 +65,7 @@ instead of repeating an error adapter at every call site.
 
 ## Enforced build boundaries
 
-Each architectural layer is a separate unwrapped Dune library:
+Each architectural layer is a separate wrapped Dune library:
 
 ```text
 todo_backend_domain
@@ -75,6 +75,11 @@ todo_backend_infrastructure
 todo_backend_web
 todo_backend_config
 ```
+
+Wrapping keeps each layer's modules under its generated namespace
+(`Todo_backend_domain`, `Todo_backend_ports`, and so on), preventing unrelated
+libraries from contributing ambiguous global module names. Dependent build
+targets explicitly open only the layer namespaces they consume.
 
 Their declared dependencies enforce this graph during compilation:
 
