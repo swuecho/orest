@@ -55,6 +55,14 @@ See [docs/first-class-modules.md](docs/first-class-modules.md) for a
 beginner-oriented explanation of the first-class connection modules used by
 Caqti and the database pool.
 
+See [docs/typed-query-cardinality.md](docs/typed-query-cardinality.md) for how
+sqlc `:one`, `:many`, and execution annotations become generated GADT tags that
+database helpers enforce at compile time.
+
+See [docs/typed-authentication-contexts.md](docs/typed-authentication-contexts.md)
+for how endpoint authentication policy, handler context types, token handling,
+and OpenAPI security metadata are kept in sync.
+
 ## Project layout
 
 ```text

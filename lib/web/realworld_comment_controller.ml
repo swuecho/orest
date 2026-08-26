@@ -1,24 +1,21 @@
-let user_id (user : Realworld.user) = user.id
-
 let endpoints ~authenticate (service : Realworld_comment_service.t) =
-  let list request =
+  let list viewer request =
     let open Lwt_result.Syntax in
-    let* viewer = Realworld_http.optional_user authenticate request in
     let* slug = Realworld_http.path "slug" Slug.parse request in
-    service.list ~viewer_id:(Option.map user_id viewer) ~slug
+    service.list ~viewer_id:(Realworld_auth.optional_user_id viewer) ~slug
   in
-  let create body request =
+  let create authenticated body request =
     let open Lwt_result.Syntax in
-    let* user = Realworld_http.required_user authenticate request in
     let* slug = Realworld_http.path "slug" Slug.parse request in
-    service.create ~user_id:user.id ~slug body
+    service.create ~user_id:(Realworld_auth.user_id authenticated) ~slug body
   in
-  let delete request =
+  let delete authenticated request =
     let open Lwt_result.Syntax in
-    let* user = Realworld_http.required_user authenticate request in
     let* slug = Realworld_http.path "slug" Slug.parse request in
     let* id = Realworld_http.int64_path "id" request in
-    service.delete ~user_id:user.id ~slug ~id:(Comment_id.of_int64 id)
+    service.delete
+      ~user_id:(Realworld_auth.user_id authenticated)
+      ~slug ~id:(Comment_id.of_int64 id)
   in
   let slug =
     Endpoint.parameter ~location:`Path ~name:"slug" ~required:true
@@ -34,23 +31,24 @@ let endpoints ~authenticate (service : Realworld_comment_service.t) =
   let respond_error = Realworld_http.respond_error in
   let respond_request_error = Realworld_http.respond_request_error in
   [
-    Endpoint.get_json "/api/articles/:slug/comments" list ~tags:[ "Comments" ]
+    Endpoint.get_json_with_auth "/api/articles/:slug/comments" list ~tags:[ "Comments" ]
       ~summary:"List article comments" ~operation_id:"listComments"
-      ~security:Endpoint.Optional_token ~parameters:[ slug ]
+      ~auth:(Realworld_auth.optional authenticate)
+      ~parameters:[ slug ]
       ~response:
         (response "Comments" Realworld_comment_dto.list_response_openapi_schema
            Realworld_comment_dto.list_response)
       ~error_responses:errors ~respond_error;
-    Endpoint.post_json "/api/articles/:slug/comments" create ~tags:[ "Comments" ]
-      ~summary:"Create a comment" ~operation_id:"createComment"
-      ~security:Endpoint.Required_token ~parameters:[ slug ]
-      ~body:Realworld_comment_endpoint.create_body
+    Endpoint.post_json_with_auth "/api/articles/:slug/comments" create
+      ~tags:[ "Comments" ] ~summary:"Create a comment" ~operation_id:"createComment"
+      ~auth:(Realworld_auth.required authenticate)
+      ~parameters:[ slug ] ~body:Realworld_comment_endpoint.create_body
       ~response:
         (response ~status:`Created "Created comment"
            Realworld_comment_dto.response_openapi_schema Realworld_comment_dto.response)
       ~error_responses:errors ~respond_error ~respond_request_error;
-    Endpoint.delete_no_content "/api/articles/:slug/comments/:id" delete
+    Endpoint.delete_no_content_with_auth "/api/articles/:slug/comments/:id" delete
       ~tags:[ "Comments" ] ~summary:"Delete a comment" ~operation_id:"deleteComment"
-      ~security:Endpoint.Required_token ~parameters:[ slug; id ] ~error_responses:errors
-      ~respond_error;
+      ~auth:(Realworld_auth.required authenticate)
+      ~parameters:[ slug; id ] ~error_responses:errors ~respond_error;
   ]
