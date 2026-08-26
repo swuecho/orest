@@ -1,8 +1,8 @@
 let decode_profile_row (row : Queries.GetProfile.row) =
   let open Result.Syntax in
+  let stored = Stored_value.decoder ~operation:Queries.GetProfile.operation in
   let+ username =
-    Stored_value.parse ~operation:Queries.GetProfile.operation ~field:"username"
-      Username.parse row.username
+    Stored_value.parse stored ~field:"username" Username.parse row.username
   in
   Realworld_profile.
     {
@@ -15,15 +15,12 @@ let decode_profile_row (row : Queries.GetProfile.row) =
 
 let create (database : Database.t) : Realworld_profile_port.t =
   let get ~viewer_id username =
-    let open Lwt_result.Syntax in
-    let* rows =
-      Database.execute database Queries.GetProfile.query
-        {
-          viewer_id = Option.map User_id.to_int64 viewer_id;
-          username = Username.to_string username;
-        }
-    in
-    Stored_value.map_first decode_profile_row rows |> Lwt.return
+    Database.execute_first database Queries.GetProfile.query
+      {
+        viewer_id = Option.map User_id.to_int64 viewer_id;
+        username = Username.to_string username;
+      }
+      ~decode:decode_profile_row
   in
   let follow ~follower_id username =
     Database.execute database Queries.FollowUser.query

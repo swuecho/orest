@@ -22,6 +22,21 @@ let with_connection ~operation database execute =
 let execute database (operation, execute) params =
   with_connection ~operation database (fun connection -> execute connection params)
 
+let execute_one database query params ~decode =
+  let open Lwt_result.Syntax in
+  let* row = execute database query params in
+  decode row |> Lwt.return
+
+let execute_first database query params ~decode =
+  let open Lwt_result.Syntax in
+  let* rows = execute database query params in
+  Stored_value.map_first decode rows |> Lwt.return
+
+let execute_list database query params ~decode =
+  let open Lwt_result.Syntax in
+  let* rows = execute database query params in
+  Stored_value.map_list decode rows |> Lwt.return
+
 let with_transaction ~operation database execute =
   with_connection ~operation database (fun connection ->
       let module Connection = (val connection : Caqti_lwt.CONNECTION) in

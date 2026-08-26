@@ -1,10 +1,11 @@
 let decode_comment_row ~operation (row : Queries.get_comment_row) =
   let open Result.Syntax in
+  let stored = Stored_value.decoder ~operation in
   let* body =
-    Stored_value.parse ~operation ~field:"comment.body" Comment_body.parse row.body
+    Stored_value.parse stored ~field:"comment.body" Comment_body.parse row.body
   in
   let* username =
-    Stored_value.parse ~operation ~field:"author.username" Username.parse
+    Stored_value.parse stored ~field:"author.username" Username.parse
       row.author_username
   in
   Ok
@@ -38,32 +39,14 @@ let create (database : Database.t) : Realworld_comment_port.t =
         Comment_id.of_int64 row.id)
   in
   let get ~viewer_id id =
-    let open Lwt_result.Syntax in
-    let* rows =
-      Database.execute database Queries.GetComment.query
-        {
-          viewer_id = Option.map User_id.to_int64 viewer_id;
-          id = Comment_id.to_int64 id;
-        }
-    in
-    Stored_value.map_first
-      (decode_comment_row ~operation:Queries.GetComment.operation)
-      rows
-    |> Lwt.return
+    Database.execute_first database Queries.GetComment.query
+      { viewer_id = Option.map User_id.to_int64 viewer_id; id = Comment_id.to_int64 id }
+      ~decode:(decode_comment_row ~operation:Queries.GetComment.operation)
   in
   let list ~viewer_id ~slug =
-    let open Lwt_result.Syntax in
-    let* rows =
-      Database.execute database Queries.ListComments.query
-        {
-          viewer_id = Option.map User_id.to_int64 viewer_id;
-          slug = Slug.to_string slug;
-        }
-    in
-    Stored_value.map_list
-      (decode_comment_row ~operation:Queries.ListComments.operation)
-      rows
-    |> Lwt.return
+    Database.execute_list database Queries.ListComments.query
+      { viewer_id = Option.map User_id.to_int64 viewer_id; slug = Slug.to_string slug }
+      ~decode:(decode_comment_row ~operation:Queries.ListComments.operation)
   in
   let delete ~author_id ~id =
     Database.execute database Queries.DeleteComment.query

@@ -1,8 +1,9 @@
 let decode_user_row ~operation (row : Queries.app_user_row) =
   let open Result.Syntax in
-  let* email = Stored_value.parse ~operation ~field:"email" Email.parse row.email in
+  let stored = Stored_value.decoder ~operation in
+  let* email = Stored_value.parse stored ~field:"email" Email.parse row.email in
   let* username =
-    Stored_value.parse ~operation ~field:"username" Username.parse row.username
+    Stored_value.parse stored ~field:"username" Username.parse row.username
   in
   Ok
     Realworld_user.
@@ -16,12 +17,10 @@ let decode_user_row ~operation (row : Queries.app_user_row) =
 
 let decode_updated_user_row (row : Queries.UpdateAppUser.row) =
   let open Result.Syntax in
-  let+ email =
-    Stored_value.parse ~operation:Queries.UpdateAppUser.operation ~field:"email"
-      Email.parse row.user_email
+  let stored = Stored_value.decoder ~operation:Queries.UpdateAppUser.operation in
+  let+ email = Stored_value.parse stored ~field:"email" Email.parse row.user_email
   and+ username =
-    Stored_value.parse ~operation:Queries.UpdateAppUser.operation ~field:"username"
-      Username.parse row.user_username
+    Stored_value.parse stored ~field:"username" Username.parse row.user_username
   in
   Realworld_user.
     {
@@ -44,36 +43,24 @@ let create (database : Database.t) : Realworld_user_port.t =
         [ ("app_users_email_key", "email"); ("app_users_username_key", "username") ]
   in
   let create ~email ~username ~password_hash =
-    let open Lwt_result.Syntax in
-    let* row =
-      Database.execute database Queries.CreateAppUser.query
-        {
-          email = Email.to_string email;
-          username = Username.to_string username;
-          password_hash = Password_hash.to_string password_hash;
-        }
-      |> Lwt_result.map_error known_user_conflict
-    in
-    decode_user_row ~operation:Queries.CreateAppUser.operation row |> Lwt.return
+    Database.execute_one database Queries.CreateAppUser.query
+      {
+        email = Email.to_string email;
+        username = Username.to_string username;
+        password_hash = Password_hash.to_string password_hash;
+      }
+      ~decode:(decode_user_row ~operation:Queries.CreateAppUser.operation)
+    |> Lwt_result.map_error known_user_conflict
   in
   let by_email email =
-    let open Lwt_result.Syntax in
-    let* rows =
-      Database.execute database Queries.FindAppUserByEmail.query
-        { email = Email.to_string email }
-    in
-    Stored_value.map_first decode_user_with_password_row rows |> Lwt.return
+    Database.execute_first database Queries.FindAppUserByEmail.query
+      { email = Email.to_string email }
+      ~decode:decode_user_with_password_row
   in
   let by_id id =
-    let open Lwt_result.Syntax in
-    let* rows =
-      Database.execute database Queries.FindAppUserById.query
-        { id = User_id.to_int64 id }
-    in
-    Stored_value.map_first
-      (decode_user_row ~operation:Queries.FindAppUserById.operation)
-      rows
-    |> Lwt.return
+    Database.execute_first database Queries.FindAppUserById.query
+      { id = User_id.to_int64 id }
+      ~decode:(decode_user_row ~operation:Queries.FindAppUserById.operation)
   in
   let update id (update : Realworld.user_update) =
     let params : Queries.UpdateAppUser.params =
@@ -88,11 +75,8 @@ let create (database : Database.t) : Realworld_user_port.t =
         image = Option.join update.image;
       }
     in
-    let open Lwt_result.Syntax in
-    let* rows =
-      Database.execute database Queries.UpdateAppUser.query params
-      |> Lwt_result.map_error known_user_conflict
-    in
-    Stored_value.map_first decode_updated_user_row rows |> Lwt.return
+    Database.execute_first database Queries.UpdateAppUser.query params
+      ~decode:decode_updated_user_row
+    |> Lwt_result.map_error known_user_conflict
   in
   { create; by_email; by_id; update }

@@ -1,5 +1,9 @@
 # Ports and infrastructure adapters
 
+For the infrastructure helpers that combine generated queries with safe
+stored-row decoding, see
+[Database query and row-decoding combinators](database-decoding-combinators.md).
+
 This project uses an outbound ports-and-adapters pattern to keep application
 services independent from PostgreSQL, Caqti, generated SQL modules, and other
 infrastructure details.

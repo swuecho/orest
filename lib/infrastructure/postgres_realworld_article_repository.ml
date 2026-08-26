@@ -1,15 +1,18 @@
 let decode_article_row ~operation (row : Queries.get_article_row) =
   let open Result.Syntax in
-  let parse field parser value = Stored_value.parse ~operation ~field parser value in
-  let parse_list field parser values =
-    Stored_value.parse_list ~operation ~field parser values
+  let stored = Stored_value.decoder ~operation in
+  let+ slug = Stored_value.parse stored ~field:"slug" Slug.parse row.slug
+  and+ title = Stored_value.parse stored ~field:"title" Article_title.parse row.title
+  and+ description =
+    Stored_value.parse stored ~field:"description" Article_description.parse
+      row.description
+  and+ body = Stored_value.parse stored ~field:"body" Article_body.parse row.body
+  and+ tag_list =
+    Stored_value.parse_list stored ~field:"tag" Article_tag.parse row.tag_list
+  and+ username =
+    Stored_value.parse stored ~field:"author.username" Username.parse
+      row.author_username
   in
-  let+ slug = parse "slug" Slug.parse row.slug
-  and+ title = parse "title" Article_title.parse row.title
-  and+ description = parse "description" Article_description.parse row.description
-  and+ body = parse "body" Article_body.parse row.body
-  and+ tag_list = parse_list "tag" Article_tag.parse row.tag_list
-  and+ username = parse "author.username" Username.parse row.author_username in
   Realworld_article.
     {
       id = Article_id.of_int64 row.id;
@@ -31,6 +34,11 @@ let decode_article_row ~operation (row : Queries.get_article_row) =
           following = row.following;
         };
     }
+
+let decode_article_page ~operation rows count =
+  let open Result.Syntax in
+  let+ articles = Stored_value.map_list (decode_article_row ~operation) rows in
+  (articles, count)
 
 let rec add_tags database ~article_id = function
   | [] -> Lwt.return (Ok ())
@@ -65,18 +73,9 @@ let create (database : Database.t) : Realworld_article_port.t =
     |> Lwt_result.map_error known_article_conflict
   in
   let get ~viewer_id slug =
-    let open Lwt_result.Syntax in
-    let* rows =
-      Database.execute database Queries.GetArticle.query
-        {
-          viewer_id = Option.map User_id.to_int64 viewer_id;
-          slug = Slug.to_string slug;
-        }
-    in
-    Stored_value.map_first
-      (decode_article_row ~operation:Queries.GetArticle.operation)
-      rows
-    |> Lwt.return
+    Database.execute_first database Queries.GetArticle.query
+      { viewer_id = Option.map User_id.to_int64 viewer_id; slug = Slug.to_string slug }
+      ~decode:(decode_article_row ~operation:Queries.GetArticle.operation)
   in
   let list ~viewer_id (filters : Realworld.article_filters) =
     let params : Queries.ListArticles.params =
@@ -105,13 +104,8 @@ let create (database : Database.t) : Realworld_article_port.t =
           let+ count = Queries.CountArticles.execute db count_params in
           (rows, count))
     in
-    let+ articles =
-      Stored_value.map_list
-        (decode_article_row ~operation:Queries.ListArticles.operation)
-        rows
-      |> Lwt.return
-    in
-    (articles, count.count)
+    decode_article_page ~operation:Queries.ListArticles.operation rows count.count
+    |> Lwt.return
   in
   let feed ~viewer_id ~limit ~offset =
     let open Lwt_result.Syntax in
@@ -133,13 +127,8 @@ let create (database : Database.t) : Realworld_article_port.t =
           in
           (rows, count))
     in
-    let+ articles =
-      Stored_value.map_list
-        (decode_article_row ~operation:Queries.FeedArticles.operation)
-        rows
-      |> Lwt.return
-    in
-    (articles, count.count)
+    decode_article_page ~operation:Queries.FeedArticles.operation rows count.count
+    |> Lwt.return
   in
   let update ~author_id ~slug ~new_slug (update : Realworld.article_update) =
     let params : Queries.UpdateArticle.params =
@@ -173,9 +162,8 @@ let create (database : Database.t) : Realworld_article_port.t =
               Lwt_result.return (Some row.slug))
       |> Lwt_result.map_error known_article_conflict
     in
-    Stored_value.parse_option ~operation:Queries.UpdateArticle.operation ~field:"slug"
-      Slug.parse slug
-    |> Lwt.return
+    let stored = Stored_value.decoder ~operation:Queries.UpdateArticle.operation in
+    Stored_value.parse_option stored ~field:"slug" Slug.parse slug |> Lwt.return
   in
   let delete ~author_id ~slug =
     Database.execute database Queries.DeleteArticle.query
