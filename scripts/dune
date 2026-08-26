@@ -1,0 +1,2 @@
+(executable
+ (name result_syntax_demo))

@@ -15,17 +15,8 @@ let log_infrastructure_failure request
         failure.diagnostic)
 
 let respond_error request = function
-  | App_error.Invalid_request message ->
-      Http.json ~status:unprocessable_entity (error_json "body" message)
   | App_error.Invalid_input errors ->
       Http.json ~status:unprocessable_entity (Realworld_error_dto.validation errors)
-  | App_error.Payload_too_large ->
-      Http.json ~status:`Payload_Too_Large (error_json "body" "is too large")
-  | App_error.Unsupported_media_type ->
-      Http.json ~status:`Unsupported_Media_Type
-        (error_json "contentType" "must be application/json")
-  | App_error.Missing_token ->
-      Http.json ~status:`Unauthorized (error_json "token" "is missing")
   | App_error.Unauthorized ->
       Http.json ~status:`Unauthorized (error_json "token" "is invalid or missing")
   | App_error.Invalid_credentials ->
@@ -41,6 +32,15 @@ let respond_error request = function
       Http.json ~status:(infrastructure_status failure.kind)
         (error_json "server" "internal server error")
 
+let respond_request_error _request = function
+  | Request_error.Malformed_body message ->
+      Http.json ~status:unprocessable_entity (error_json "body" message)
+  | Request_error.Payload_too_large ->
+      Http.json ~status:`Payload_Too_Large (error_json "body" "is too large")
+  | Request_error.Unsupported_media_type ->
+      Http.json ~status:`Unsupported_Media_Type
+        (error_json "contentType" "must be application/json")
+
 let token request =
   match Dream.header request "Authorization" with
   | Some value when String.length value > 6 && String.sub value 0 6 = "Token " ->
@@ -54,7 +54,7 @@ let optional_user authenticate request =
 
 let required_user authenticate request =
   match token request with
-  | None -> Lwt.return (Error App_error.Missing_token)
+  | None -> Lwt.return (Error App_error.Unauthorized)
   | Some token -> authenticate token
 
 let validation result = result |> Result.map_error App_error.invalid_input |> Lwt.return

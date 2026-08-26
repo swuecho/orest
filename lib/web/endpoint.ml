@@ -139,12 +139,13 @@ let delete_json ?tags ?parameters ?security ?(error_responses = []) ?respond_err
     ~responses:(documented_json_response response :: error_responses)
     path handler
 
-let with_json_body ?(respond_error = Http.respond_error) body response operation request
-    =
+let with_json_body ?(respond_error = Http.respond_error)
+    ?(respond_request_error = Http.respond_request_error) body response operation
+    request =
   let open Lwt.Syntax in
   let* decoded = Http.decode_body body.decode request in
   match decoded with
-  | Error error -> respond_error request error
+  | Error error -> respond_request_error request error
   | Ok raw -> (
       match body.validate raw with
       | Error errors -> respond_error request (App_error.Invalid_input errors)
@@ -152,8 +153,10 @@ let with_json_body ?(respond_error = Http.respond_error) body response operation
           respond_json ~respond_error response request (operation validated))
 
 let post_json ?tags ?parameters ?security ?(error_responses = []) ?respond_error
-    ~summary ~operation_id ~body ~response path operation =
-  let handler request = with_json_body ?respond_error body response operation request in
+    ?respond_request_error ~summary ~operation_id ~body ~response path operation =
+  let handler request =
+    with_json_body ?respond_error ?respond_request_error body response operation request
+  in
   post ?tags ?parameters ?security ~summary ~operation_id
     ~request_schema:body.body_schema
     ~responses:
@@ -161,9 +164,11 @@ let post_json ?tags ?parameters ?security ?(error_responses = []) ?respond_error
       @ json_request_error_responses)
     path handler
 
-let put_json ?tags ?parameters ?security ?(error_responses = []) ?respond_error ~summary
-    ~operation_id ~body ~response path operation =
-  let handler request = with_json_body ?respond_error body response operation request in
+let put_json ?tags ?parameters ?security ?(error_responses = []) ?respond_error
+    ?respond_request_error ~summary ~operation_id ~body ~response path operation =
+  let handler request =
+    with_json_body ?respond_error ?respond_request_error body response operation request
+  in
   put ?tags ?parameters ?security ~summary ~operation_id
     ~request_schema:body.body_schema
     ~responses:
@@ -172,8 +177,10 @@ let put_json ?tags ?parameters ?security ?(error_responses = []) ?respond_error 
     path handler
 
 let patch_json ?tags ?parameters ?security ?(error_responses = []) ?respond_error
-    ~summary ~operation_id ~body ~response path operation =
-  let handler request = with_json_body ?respond_error body response operation request in
+    ?respond_request_error ~summary ~operation_id ~body ~response path operation =
+  let handler request =
+    with_json_body ?respond_error ?respond_request_error body response operation request
+  in
   patch ?tags ?parameters ?security ~summary ~operation_id
     ~request_schema:body.body_schema
     ~responses:

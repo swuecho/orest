@@ -19,16 +19,17 @@ let endpoints (service : Realworld_user_service.t) =
   in
   let errors = Endpoint.standard_error_responses in
   let respond_error = Realworld_http.respond_error in
+  let respond_request_error = Realworld_http.respond_request_error in
   [
     Endpoint.post_json "/api/users/login" login ~tags:[ "Users" ] ~summary:"Log in"
       ~operation_id:"loginUser" ~body:Realworld_user_endpoint.login_body
       ~response:(user_response "Authenticated user")
-      ~error_responses:errors ~respond_error;
+      ~error_responses:errors ~respond_error ~respond_request_error;
     Endpoint.post_json "/api/users" register ~tags:[ "Users" ]
       ~summary:"Register a user" ~operation_id:"registerUser"
       ~body:Realworld_user_endpoint.registration_body
       ~response:(user_response ~status:`Created "Registered user")
-      ~error_responses:errors ~respond_error;
+      ~error_responses:errors ~respond_error ~respond_request_error;
     Endpoint.get_json "/api/user" current ~tags:[ "Users" ]
       ~summary:"Get the current user" ~operation_id:"getCurrentUser"
       ~security:Endpoint.Required_token
@@ -38,5 +39,5 @@ let endpoints (service : Realworld_user_service.t) =
       ~summary:"Update the current user" ~operation_id:"updateCurrentUser"
       ~security:Endpoint.Required_token ~body:Realworld_user_endpoint.update_body
       ~response:(user_response "Updated user")
-      ~error_responses:errors ~respond_error;
+      ~error_responses:errors ~respond_error ~respond_request_error;
   ]

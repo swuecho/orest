@@ -89,6 +89,7 @@ let endpoints ~authenticate (service : Realworld_article_service.t) =
   in
   let errors = Endpoint.standard_error_responses in
   let respond_error = Realworld_http.respond_error in
+  let respond_request_error = Realworld_http.respond_request_error in
   [
     Endpoint.get_json "/api/articles/feed" feed ~tags:[ "Articles" ]
       ~summary:"Get the current user's feed" ~operation_id:"getArticleFeed"
@@ -104,7 +105,7 @@ let endpoints ~authenticate (service : Realworld_article_service.t) =
       ~summary:"Create an article" ~operation_id:"createArticle"
       ~security:Endpoint.Required_token ~body:Realworld_article_endpoint.create_body
       ~response:(article_response ~status:`Created "Created article")
-      ~error_responses:errors ~respond_error;
+      ~error_responses:errors ~respond_error ~respond_request_error;
     Endpoint.get_json "/api/articles/:slug" get ~tags:[ "Articles" ]
       ~summary:"Get an article" ~operation_id:"getArticle"
       ~security:Endpoint.Optional_token ~parameters:[ slug ]
@@ -114,7 +115,7 @@ let endpoints ~authenticate (service : Realworld_article_service.t) =
       ~security:Endpoint.Required_token ~parameters:[ slug ]
       ~body:Realworld_article_endpoint.update_body
       ~response:(article_response "Updated article")
-      ~error_responses:errors ~respond_error;
+      ~error_responses:errors ~respond_error ~respond_request_error;
     Endpoint.delete_no_content "/api/articles/:slug" delete ~tags:[ "Articles" ]
       ~summary:"Delete an article" ~operation_id:"deleteArticle"
       ~security:Endpoint.Required_token ~parameters:[ slug ] ~error_responses:errors

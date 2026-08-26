@@ -12,25 +12,30 @@ let validate_name name =
   if name = "" then Validation.invalid "name" "can't be blank"
   else Validation.valid name
 
+type test_error = Request of Request_error.t | Application of App_error.t
+
 let run body =
   let open Lwt_result.Syntax in
   let operation =
     let* decoded =
       Dream.request ~headers:[ ("Content-Type", "application/json") ] body
       |> Http.decode_body name_of_yojson
+      |> Lwt.map (Result.map_error (fun error -> Request error))
     in
-    validate_name decoded |> Result.map_error App_error.invalid_input |> Lwt.return
+    validate_name decoded
+    |> Result.map_error (fun errors -> Application (App_error.invalid_input errors))
+    |> Lwt.return
   in
   Lwt_main.run operation
 
 let test_malformed_json _ =
   match run "{" with
-  | Error (App_error.Invalid_request _) -> ()
-  | _ -> assert_failure "expected malformed JSON to produce Invalid_request"
+  | Error (Request (Request_error.Malformed_body _)) -> ()
+  | _ -> assert_failure "expected malformed JSON to produce Malformed_body"
 
 let test_invalid_input _ =
   match run {|{"name":"   "}|} with
-  | Error (App_error.Invalid_input errors) ->
+  | Error (Application (App_error.Invalid_input errors)) ->
       assert_equal [ { Validation.field = "name"; message = "can't be blank" } ] errors
   | _ -> assert_failure "expected a blank name to produce Invalid_input"
 
@@ -39,7 +44,7 @@ let test_valid_input _ = assert_equal (Ok "Alice") (run {|{"name":" Alice "}|})
 let test_unsupported_media_type _ =
   let request = Dream.request ~headers:[ ("Content-Type", "text/plain") ] "{}" in
   match Http.decode_body name_of_yojson request |> Lwt_main.run with
-  | Error App_error.Unsupported_media_type -> ()
+  | Error Request_error.Unsupported_media_type -> ()
   | _ -> assert_failure "expected Unsupported_media_type"
 
 let test_payload_too_large _ =
@@ -47,7 +52,7 @@ let test_payload_too_large _ =
     Dream.request ~headers:[ ("Content-Type", "application/json") ] {|{"name":"x"}|}
   in
   match Http.decode_body ~max_bytes:4 name_of_yojson request |> Lwt_main.run with
-  | Error App_error.Payload_too_large -> ()
+  | Error Request_error.Payload_too_large -> ()
   | _ -> assert_failure "expected Payload_too_large"
 
 let suite =

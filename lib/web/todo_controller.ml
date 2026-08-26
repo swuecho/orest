@@ -1,7 +1,7 @@
 let id_param request =
   match Int64.of_string_opt (Dream.param request "id") with
   | Some id -> Ok id
-  | None -> Error (App_error.Invalid_request "invalid todo id")
+  | None -> Error (App_error.invalid "id" "is invalid")
 
 let endpoints ~(service : Todo_service.t) ~public_todos_url =
   let response_json = Todo_dto.response_json ~public_todos_url in

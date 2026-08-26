@@ -29,7 +29,6 @@ let max_json_body_bytes =
       | _ -> invalid_arg "MAX_JSON_BODY_BYTES must be a positive integer")
 
 let respond_error request = function
-  | App_error.Invalid_request message -> error message
   | App_error.Invalid_input errors ->
       let message =
         errors
@@ -38,11 +37,6 @@ let respond_error request = function
         |> String.concat ", "
       in
       error ~status:unprocessable_entity message
-  | App_error.Payload_too_large ->
-      error ~status:`Payload_Too_Large "request body is too large"
-  | App_error.Unsupported_media_type ->
-      error ~status:`Unsupported_Media_Type "content type must be application/json"
-  | App_error.Missing_token -> error ~status:`Unauthorized "token is missing"
   | App_error.Unauthorized -> error ~status:`Unauthorized "unauthorized"
   | App_error.Invalid_credentials -> error ~status:`Unauthorized "invalid credentials"
   | App_error.Forbidden resource -> error ~status:`Forbidden (resource ^ " forbidden")
@@ -51,6 +45,13 @@ let respond_error request = function
   | App_error.Infrastructure_failure failure ->
       log_infrastructure_failure request failure;
       error ~status:(infrastructure_status failure.kind) "internal server error"
+
+let respond_request_error _request = function
+  | Request_error.Malformed_body message -> error message
+  | Request_error.Payload_too_large ->
+      error ~status:`Payload_Too_Large "request body is too large"
+  | Request_error.Unsupported_media_type ->
+      error ~status:`Unsupported_Media_Type "content type must be application/json"
 
 let is_json_content_type request =
   match Dream.header request "Content-Type" with
@@ -79,7 +80,7 @@ let read_body ~max_bytes request =
         let size = size + String.length chunk in
         if size > max_bytes then
           let* () = Dream.close stream in
-          Lwt.return (Error App_error.Payload_too_large)
+          Lwt.return (Error Request_error.Payload_too_large)
         else begin
           Buffer.add_string buffer chunk;
           read size
@@ -89,9 +90,9 @@ let read_body ~max_bytes request =
 
 let decode_body ?(max_bytes = max_json_body_bytes) decoder request =
   if not (is_json_content_type request) then
-    Lwt.return (Error App_error.Unsupported_media_type)
+    Lwt.return (Error Request_error.Unsupported_media_type)
   else if content_length_exceeds ~max_bytes request then
-    Lwt.return (Error App_error.Payload_too_large)
+    Lwt.return (Error Request_error.Payload_too_large)
   else
     let* body = read_body ~max_bytes request in
     match body with
@@ -99,7 +100,7 @@ let decode_body ?(max_bytes = max_json_body_bytes) decoder request =
     | Ok body -> (
         try
           Yojson.Safe.from_string body |> decoder
-          |> Result.map_error (fun message -> App_error.Invalid_request message)
+          |> Result.map_error (fun message -> Request_error.Malformed_body message)
           |> Lwt.return
         with Yojson.Json_error message ->
-          Lwt.return (Error (App_error.Invalid_request message)))
+          Lwt.return (Error (Request_error.Malformed_body message)))
