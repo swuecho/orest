@@ -209,21 +209,22 @@ The handler cannot observe `None`; that state is excluded by its type.
 
 ## Request flow with a JSON body
 
-The typed POST builder deliberately preserves the project's established error
-ordering:
+The typed POST and PUT builders authenticate before reading or validating the
+request body:
 
 ```text
 HTTP request
+  -> resolve authentication policy
   -> decode JSON body
   -> validate decoded input
-  -> resolve authentication policy
   -> invoke handler with typed context, validated input, and request
   -> encode response
 ```
 
-Malformed or invalid input is therefore reported before a missing token, just
-as it was before the typed-authentication pilot. This is an explicit API
-compatibility decision, not a consequence of the type design.
+For required routes, a missing or invalid token is therefore reported before a
+malformed or invalid body. Unauthorized requests are rejected without reading
+and parsing their payload. Public policies resolve immediately to `unit`, so
+public login and registration routes proceed directly to body decoding.
 
 The resulting handler shape is:
 

@@ -125,11 +125,11 @@ let test_typed_endpoint_derives_security _ =
   in
   assert_equal Api_contract.Required_token (Endpoint.contract endpoint).security
 
-let test_body_error_precedes_typed_authentication _ =
+let test_typed_authentication_precedes_body_error _ =
   let authentication_called = ref false in
   let authenticate _encoded =
     authentication_called := true;
-    Lwt_result.return authenticated_user
+    Lwt_result.fail App_error.Unauthorized
   in
   let body =
     Endpoint.validated_json_body ~schema:(`Assoc []) ~validate:validate_name
@@ -138,7 +138,14 @@ let test_body_error_precedes_typed_authentication _ =
   let response =
     Endpoint.json_response ~description:"test" ~schema:(`Assoc []) (fun _ -> `Null)
   in
-  let request = Dream.request ~headers:[ ("Content-Type", "application/json") ] "{" in
+  let request =
+    Dream.request
+      ~headers:
+        [
+          ("Authorization", "Token invalid-token"); ("Content-Type", "application/json");
+        ]
+      "{"
+  in
   let rendered =
     Endpoint.with_json_body_and_auth
       (Realworld_auth.required authenticate)
@@ -147,9 +154,8 @@ let test_body_error_precedes_typed_authentication _ =
       request
     |> Lwt_main.run
   in
-  assert_equal 400 (Dream.status rendered |> Dream.status_to_int);
-  assert_bool "authentication must not run before malformed body rejection"
-    (not !authentication_called)
+  assert_equal 401 (Dream.status rendered |> Dream.status_to_int);
+  assert_bool "authentication must run before body decoding" !authentication_called
 
 let suite =
   "endpoint"
@@ -162,8 +168,8 @@ let suite =
          "missing token" >:: test_missing_token;
          "typed authentication contexts" >:: test_typed_authentication_contexts;
          "typed endpoint derives security" >:: test_typed_endpoint_derives_security;
-         "body error precedes typed authentication"
-         >:: test_body_error_precedes_typed_authentication;
+         "typed authentication precedes body error"
+         >:: test_typed_authentication_precedes_body_error;
        ]
 
 let () = run_test_tt_main suite

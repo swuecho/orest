@@ -197,17 +197,17 @@ let with_json_body_and_auth ?(respond_error = Http.respond_error)
     ?(respond_request_error = Http.respond_request_error) auth body response operation
     request =
   let open Lwt.Syntax in
-  let* decoded = Http.decode_body body.decode request in
-  match decoded with
-  | Error error -> respond_request_error request error
-  | Ok raw -> (
-      match body.validate raw with
-      | Error errors -> respond_error request (App_error.Invalid_input errors)
-      | Ok validated -> (
-          let* context = Realworld_auth.resolve auth request in
-          match context with
-          | Error error -> respond_error request error
-          | Ok context ->
+  let* context = Realworld_auth.resolve auth request in
+  match context with
+  | Error error -> respond_error request error
+  | Ok context -> (
+      let* decoded = Http.decode_body body.decode request in
+      match decoded with
+      | Error error -> respond_request_error request error
+      | Ok raw -> (
+          match body.validate raw with
+          | Error errors -> respond_error request (App_error.Invalid_input errors)
+          | Ok validated ->
               respond_json ~respond_error response request (operation context validated)
           ))
 
