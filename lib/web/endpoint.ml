@@ -151,10 +151,32 @@ let post_result_json ?tags ?parameters ?security ?(error_responses = []) ?respon
     ~responses:(documented_json_response response :: error_responses)
     path handler
 
+let post_result_json_with_auth ?tags ?parameters ?(error_responses = []) ?respond_error
+    ~auth ~summary ~operation_id ~response path operation =
+  let handler request =
+    respond_json_with_auth ?respond_error auth response request operation
+  in
+  post ?tags ?parameters
+    ~security:(Realworld_auth.security auth)
+    ~summary ~operation_id
+    ~responses:(documented_json_response response :: error_responses)
+    path handler
+
 let delete_json ?tags ?parameters ?security ?(error_responses = []) ?respond_error
     ~summary ~operation_id ~response path operation =
   let handler request = respond_json ?respond_error response request operation in
   delete ?tags ?parameters ?security ~summary ~operation_id
+    ~responses:(documented_json_response response :: error_responses)
+    path handler
+
+let delete_json_with_auth ?tags ?parameters ?(error_responses = []) ?respond_error ~auth
+    ~summary ~operation_id ~response path operation =
+  let handler request =
+    respond_json_with_auth ?respond_error auth response request operation
+  in
+  delete ?tags ?parameters
+    ~security:(Realworld_auth.security auth)
+    ~summary ~operation_id
     ~responses:(documented_json_response response :: error_responses)
     path handler
 
@@ -227,6 +249,20 @@ let put_json ?tags ?parameters ?security ?(error_responses = []) ?respond_error
       @ json_request_error_responses)
     path handler
 
+let put_json_with_auth ?tags ?parameters ?(error_responses = []) ?respond_error
+    ?respond_request_error ~auth ~summary ~operation_id ~body ~response path operation =
+  let handler request =
+    with_json_body_and_auth ?respond_error ?respond_request_error auth body response
+      operation request
+  in
+  put ?tags ?parameters
+    ~security:(Realworld_auth.security auth)
+    ~summary ~operation_id ~request_schema:body.body_schema
+    ~responses:
+      ((documented_json_response response :: error_responses)
+      @ json_request_error_responses)
+    path handler
+
 let patch_json ?tags ?parameters ?security ?(error_responses = []) ?respond_error
     ?respond_request_error ~summary ~operation_id ~body ~response path operation =
   let handler request =
@@ -246,12 +282,29 @@ let no_content_handler ?(respond_error = Http.respond_error) operation request =
   | Ok () -> Dream.empty `No_Content
   | Error error -> respond_error request error
 
+let no_content_handler_with_auth ?(respond_error = Http.respond_error) auth operation
+    request =
+  let open Lwt.Syntax in
+  let* context = Realworld_auth.resolve auth request in
+  match context with
+  | Error error -> respond_error request error
+  | Ok context -> no_content_handler ~respond_error (operation context) request
+
 let delete_no_content ?tags ?parameters ?security ?(error_responses = []) ?respond_error
     ~summary ~operation_id path operation =
   delete ?tags ?parameters ?security ~summary ~operation_id
     ~responses:(response ~status:"204" ~description:"No content" () :: error_responses)
     path
     (no_content_handler ?respond_error operation)
+
+let delete_no_content_with_auth ?tags ?parameters ?(error_responses = []) ?respond_error
+    ~auth ~summary ~operation_id path operation =
+  delete ?tags ?parameters
+    ~security:(Realworld_auth.security auth)
+    ~summary ~operation_id
+    ~responses:(response ~status:"204" ~description:"No content" () :: error_responses)
+    path
+    (no_content_handler_with_auth ?respond_error auth operation)
 
 let dream_route endpoint =
   match endpoint.contract.meth with

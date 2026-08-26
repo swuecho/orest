@@ -41,16 +41,6 @@ let respond_request_error _request = function
       Http.json ~status:`Unsupported_Media_Type
         (error_json "contentType" "must be application/json")
 
-let token = Realworld_auth.request_token
-
-let optional_user authenticate request =
-  Realworld_auth.resolve (Realworld_auth.optional authenticate) request
-  |> Lwt_result.map (Option.map Realworld_auth.user)
-
-let required_user authenticate request =
-  Realworld_auth.resolve (Realworld_auth.required authenticate) request
-  |> Lwt_result.map Realworld_auth.user
-
 let validation result = result |> Result.map_error App_error.invalid_input |> Lwt.return
 
 let path name parse request =

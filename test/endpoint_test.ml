@@ -59,7 +59,8 @@ let test_missing_token _ =
   let request = Dream.request "" in
   let authenticate _ = assert_failure "authentication should not run" in
   assert_equal (Error App_error.Missing_token)
-    (Realworld_http.required_user authenticate request |> Lwt_main.run);
+    (Realworld_auth.resolve (Realworld_auth.required authenticate) request
+    |> Lwt_main.run);
   let response =
     Realworld_http.respond_error request App_error.Missing_token |> Lwt_main.run
   in
