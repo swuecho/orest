@@ -1,6 +1,4 @@
-open Lwt.Syntax
-
-let article_of_row ~operation (row : Queries.get_article_row) =
+let decode_article_row ~operation (row : Queries.get_article_row) =
   let open Result.Syntax in
   let parse field parser value = Stored_value.parse ~operation ~field parser value in
   let parse_list field parser values =
@@ -36,14 +34,13 @@ let article_of_row ~operation (row : Queries.get_article_row) =
 
 let rec add_tags database ~article_id = function
   | [] -> Lwt.return (Ok ())
-  | tag :: rest -> (
-      let* added =
+  | tag :: rest ->
+      let open Lwt_result.Syntax in
+      let* () =
         Queries.AddArticleTag.execute database
           { article_id; tag = Article_tag.to_string tag }
       in
-      match added with
-      | Error _ as error -> Lwt.return error
-      | Ok () -> add_tags database ~article_id rest)
+      add_tags database ~article_id rest
 
 let create (database : Database.t) : Realworld_article_port.t =
   let known_article_conflict =
@@ -52,7 +49,8 @@ let create (database : Database.t) : Realworld_article_port.t =
   let create ~author_id ~slug (article : Realworld.new_article) =
     Database.with_transaction ~operation:Queries.CreateArticle.operation database
       (fun db ->
-        let* created =
+        let open Lwt_result.Syntax in
+        let* row =
           Queries.CreateArticle.execute db
             {
               slug = Slug.to_string slug;
@@ -62,20 +60,23 @@ let create (database : Database.t) : Realworld_article_port.t =
               author_id = User_id.to_int64 author_id;
             }
         in
-        match created with
-        | Error _ as error -> Lwt.return error
-        | Ok row ->
-            let* tags = add_tags db ~article_id:row.id article.tag_list in
-            Lwt.return (Result.map (fun () -> Article_id.of_int64 row.id) tags))
+        let+ () = add_tags db ~article_id:row.id article.tag_list in
+        Article_id.of_int64 row.id)
     |> Lwt_result.map_error known_article_conflict
   in
   let get ~viewer_id slug =
-    Database.execute database Queries.GetArticle.query
-      { viewer_id = Option.map User_id.to_int64 viewer_id; slug = Slug.to_string slug }
-    |> Lwt.map (fun result ->
-        Result.bind result
-          (Stored_value.map_first
-             (article_of_row ~operation:Queries.GetArticle.operation)))
+    let open Lwt_result.Syntax in
+    let* rows =
+      Database.execute database Queries.GetArticle.query
+        {
+          viewer_id = Option.map User_id.to_int64 viewer_id;
+          slug = Slug.to_string slug;
+        }
+    in
+    Stored_value.map_first
+      (decode_article_row ~operation:Queries.GetArticle.operation)
+      rows
+    |> Lwt.return
   in
   let list ~viewer_id (filters : Realworld.article_filters) =
     let params : Queries.ListArticles.params =
@@ -95,46 +96,50 @@ let create (database : Database.t) : Realworld_article_port.t =
         favorited_by = filters.favorited_by;
       }
     in
-    Database.with_connection ~operation:Queries.ListArticles.operation database
-      (fun db ->
-        let* rows = Queries.ListArticles.execute db params in
-        match rows with
-        | Error _ as error -> Lwt.return error
-        | Ok rows ->
-            let* count = Queries.CountArticles.execute db count_params in
-            Lwt.return (Result.map (fun count -> (rows, count)) count))
-    |> Lwt.map (fun result ->
-        Result.bind result (fun (rows, (count : Queries.CountArticles.row)) ->
-            Stored_value.map_list
-              (article_of_row ~operation:Queries.ListArticles.operation)
-              rows
-            |> Result.map (fun articles -> (articles, count.count))))
+    let open Lwt_result.Syntax in
+    let* rows, (count : Queries.CountArticles.row) =
+      Database.with_connection ~operation:Queries.ListArticles.operation database
+        (fun db ->
+          let open Lwt_result.Syntax in
+          let* rows = Queries.ListArticles.execute db params in
+          let+ count = Queries.CountArticles.execute db count_params in
+          (rows, count))
+    in
+    let+ articles =
+      Stored_value.map_list
+        (decode_article_row ~operation:Queries.ListArticles.operation)
+        rows
+      |> Lwt.return
+    in
+    (articles, count.count)
   in
   let feed ~viewer_id ~limit ~offset =
-    Database.with_connection ~operation:Queries.FeedArticles.operation database
-      (fun db ->
-        let* rows =
-          Queries.FeedArticles.execute db
-            {
-              viewer_id = User_id.to_int64 viewer_id;
-              article_offset = offset;
-              article_limit = limit;
-            }
-        in
-        match rows with
-        | Error _ as error -> Lwt.return error
-        | Ok rows ->
-            let* count =
-              Queries.CountFeedArticles.execute db
-                { viewer_id = User_id.to_int64 viewer_id }
-            in
-            Lwt.return (Result.map (fun count -> (rows, count)) count))
-    |> Lwt.map (fun result ->
-        Result.bind result (fun (rows, (count : Queries.CountFeedArticles.row)) ->
-            Stored_value.map_list
-              (article_of_row ~operation:Queries.FeedArticles.operation)
-              rows
-            |> Result.map (fun articles -> (articles, count.count))))
+    let open Lwt_result.Syntax in
+    let* rows, (count : Queries.CountFeedArticles.row) =
+      Database.with_connection ~operation:Queries.FeedArticles.operation database
+        (fun db ->
+          let open Lwt_result.Syntax in
+          let* rows =
+            Queries.FeedArticles.execute db
+              {
+                viewer_id = User_id.to_int64 viewer_id;
+                article_offset = offset;
+                article_limit = limit;
+              }
+          in
+          let+ count =
+            Queries.CountFeedArticles.execute db
+              { viewer_id = User_id.to_int64 viewer_id }
+          in
+          (rows, count))
+    in
+    let+ articles =
+      Stored_value.map_list
+        (decode_article_row ~operation:Queries.FeedArticles.operation)
+        rows
+      |> Lwt.return
+    in
+    (articles, count.count)
   in
   let update ~author_id ~slug ~new_slug (update : Realworld.article_update) =
     let params : Queries.UpdateArticle.params =
@@ -147,30 +152,30 @@ let create (database : Database.t) : Realworld_article_port.t =
         body = Option.map Article_body.to_string update.body;
       }
     in
-    Database.with_transaction ~operation:Queries.UpdateArticle.operation database
-      (fun db ->
-        let* updated = Queries.UpdateArticle.execute db params in
-        match updated with
-        | Error _ as error -> Lwt.return error
-        | Ok [] -> Lwt.return (Ok None)
-        | Ok ((row : Queries.UpdateArticle.row) :: _) ->
-            let* tags =
-              match update.tag_list with
-              | None -> Lwt.return (Ok ())
-              | Some tags -> (
-                  let* deleted =
-                    Queries.DeleteArticleTags.execute db { article_id = row.id }
-                  in
-                  match deleted with
-                  | Error _ as error -> Lwt.return error
-                  | Ok () -> add_tags db ~article_id:row.id tags)
-            in
-            Lwt.return (Result.map (fun () -> Some row.slug) tags))
-    |> Lwt.map (fun result ->
-        let result = Result.map_error known_article_conflict result in
-        Result.bind result
-          (Stored_value.parse_option ~operation:Queries.UpdateArticle.operation
-             ~field:"slug" Slug.parse))
+    let open Lwt_result.Syntax in
+    let* slug =
+      Database.with_transaction ~operation:Queries.UpdateArticle.operation database
+        (fun db ->
+          let open Lwt_result.Syntax in
+          let* updated = Queries.UpdateArticle.execute db params in
+          match updated with
+          | [] -> Lwt_result.return None
+          | (row : Queries.UpdateArticle.row) :: _ ->
+              let* () =
+                match update.tag_list with
+                | None -> Lwt_result.return ()
+                | Some tags ->
+                    let* () =
+                      Queries.DeleteArticleTags.execute db { article_id = row.id }
+                    in
+                    add_tags db ~article_id:row.id tags
+              in
+              Lwt_result.return (Some row.slug))
+      |> Lwt_result.map_error known_article_conflict
+    in
+    Stored_value.parse_option ~operation:Queries.UpdateArticle.operation ~field:"slug"
+      Slug.parse slug
+    |> Lwt.return
   in
   let delete ~author_id ~slug =
     Database.execute database Queries.DeleteArticle.query

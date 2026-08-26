@@ -1,4 +1,4 @@
-let comment_of_row ~operation (row : Queries.get_comment_row) =
+let decode_comment_row ~operation (row : Queries.get_comment_row) =
   let open Result.Syntax in
   let* body =
     Stored_value.parse ~operation ~field:"comment.body" Comment_body.parse row.body
@@ -38,20 +38,32 @@ let create (database : Database.t) : Realworld_comment_port.t =
         Comment_id.of_int64 row.id)
   in
   let get ~viewer_id id =
-    Database.execute database Queries.GetComment.query
-      { viewer_id = Option.map User_id.to_int64 viewer_id; id = Comment_id.to_int64 id }
-    |> Lwt.map (fun result ->
-        Result.bind result
-          (Stored_value.map_first
-             (comment_of_row ~operation:Queries.GetComment.operation)))
+    let open Lwt_result.Syntax in
+    let* rows =
+      Database.execute database Queries.GetComment.query
+        {
+          viewer_id = Option.map User_id.to_int64 viewer_id;
+          id = Comment_id.to_int64 id;
+        }
+    in
+    Stored_value.map_first
+      (decode_comment_row ~operation:Queries.GetComment.operation)
+      rows
+    |> Lwt.return
   in
   let list ~viewer_id ~slug =
-    Database.execute database Queries.ListComments.query
-      { viewer_id = Option.map User_id.to_int64 viewer_id; slug = Slug.to_string slug }
-    |> Lwt.map (fun result ->
-        Result.bind result
-          (Stored_value.map_list
-             (comment_of_row ~operation:Queries.ListComments.operation)))
+    let open Lwt_result.Syntax in
+    let* rows =
+      Database.execute database Queries.ListComments.query
+        {
+          viewer_id = Option.map User_id.to_int64 viewer_id;
+          slug = Slug.to_string slug;
+        }
+    in
+    Stored_value.map_list
+      (decode_comment_row ~operation:Queries.ListComments.operation)
+      rows
+    |> Lwt.return
   in
   let delete ~author_id ~id =
     Database.execute database Queries.DeleteComment.query
