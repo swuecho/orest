@@ -31,7 +31,7 @@ let of_domain (comment : Realworld.comment) =
     id = Comment_id.to_int64 comment.id;
     created_at = timestamp comment.created_at;
     updated_at = timestamp comment.updated_at;
-    body = comment.body;
+    body = Comment_body.to_string comment.body;
     author = Realworld_profile_dto.of_domain comment.author;
   }
 

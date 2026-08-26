@@ -151,10 +151,10 @@ let timestamp value = Ptime.to_rfc3339 ~frac_s:6 value
 let of_domain (article : Realworld.article) : article =
   {
     slug = Slug.to_string article.slug;
-    title = article.title;
-    description = article.description;
-    body = article.body;
-    tag_list = article.tag_list;
+    title = Article_title.to_string article.title;
+    description = Article_description.to_string article.description;
+    body = Article_body.to_string article.body;
+    tag_list = List.map Article_tag.to_string article.tag_list;
     created_at = timestamp article.created_at;
     updated_at = timestamp article.updated_at;
     favorited = article.favorited;
@@ -165,9 +165,9 @@ let of_domain (article : Realworld.article) : article =
 let summary_of_domain (article : Realworld.article) : article_summary =
   {
     slug = Slug.to_string article.slug;
-    title = article.title;
-    description = article.description;
-    tag_list = article.tag_list;
+    title = Article_title.to_string article.title;
+    description = Article_description.to_string article.description;
+    tag_list = List.map Article_tag.to_string article.tag_list;
     created_at = timestamp article.created_at;
     updated_at = timestamp article.updated_at;
     favorited = article.favorited;

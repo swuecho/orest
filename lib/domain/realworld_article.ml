@@ -1,10 +1,10 @@
 type t = {
   id : Article_id.t;
   slug : Slug.t;
-  title : string;
-  description : string;
-  body : string;
-  tag_list : string list;
+  title : Article_title.t;
+  description : Article_description.t;
+  body : Article_body.t;
+  tag_list : Article_tag.t list;
   created_at : Ptime.t;
   updated_at : Ptime.t;
   favorited : bool;

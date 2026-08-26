@@ -1,7 +1,11 @@
 type 'a result_lwt = ('a, App_error.t) result Lwt.t
 
 type t = {
-  create : author_id:User_id.t -> slug:Slug.t -> body:string -> Comment_id.t result_lwt;
+  create :
+    author_id:User_id.t ->
+    slug:Slug.t ->
+    body:Comment_body.t ->
+    Comment_id.t result_lwt;
   get :
     viewer_id:User_id.t option -> Comment_id.t -> Realworld.comment option result_lwt;
   list : viewer_id:User_id.t option -> slug:Slug.t -> Realworld.comment list result_lwt;

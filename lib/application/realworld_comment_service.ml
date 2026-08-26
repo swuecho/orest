@@ -23,9 +23,7 @@ let create ~find_article ~(comments : Realworld_comment_port.t) =
   in
   let create ~user_id ~slug body =
     let* _ = article ~viewer_id:(Some user_id) slug in
-    let* id =
-      comments.create ~author_id:user_id ~slug ~body:(Comment_body.to_string body)
-    in
+    let* id = comments.create ~author_id:user_id ~slug ~body in
     comments.get ~viewer_id:(Some user_id) id
     |> Application_result.required ~resource:"comment"
   in

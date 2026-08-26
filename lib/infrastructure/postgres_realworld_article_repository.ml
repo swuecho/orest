@@ -7,10 +7,10 @@ let article_of_row (row : Queries.get_article_row) : Realworld.article =
   {
     id = Article_id.of_int64 row.id;
     slug = stored Slug.parse row.slug;
-    title = row.title;
-    description = row.description;
-    body = row.body;
-    tag_list = row.tag_list;
+    title = stored Article_title.parse row.title;
+    description = stored Article_description.parse row.description;
+    body = stored Article_body.parse row.body;
+    tag_list = List.map (stored Article_tag.parse) row.tag_list;
     created_at = row.created_at;
     updated_at = row.updated_at;
     favorited = row.favorited;
