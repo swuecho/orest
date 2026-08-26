@@ -55,6 +55,10 @@ See [docs/first-class-modules.md](docs/first-class-modules.md) for a
 beginner-oriented explanation of the first-class connection modules used by
 Caqti and the database pool.
 
+See [docs/typed-query-cardinality.md](docs/typed-query-cardinality.md) for how
+sqlc `:one`, `:many`, and execution annotations become generated GADT tags that
+database helpers enforce at compile time.
+
 ## Project layout
 
 ```text

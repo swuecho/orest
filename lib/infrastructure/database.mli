@@ -15,13 +15,13 @@ val with_connection :
 
 val execute :
   t ->
-  string * (connection -> 'params -> ('result, Caqti_error.t) result Lwt.t) ->
+  ('params, 'result, 'cardinality) Queries.query ->
   'params ->
   ('result, App_error.t) result Lwt.t
 
 val execute_one :
   t ->
-  string * (connection -> 'params -> ('row, Caqti_error.t) result Lwt.t) ->
+  ('params, 'row, Queries.one) Queries.query ->
   'params ->
   decode:('row -> ('value, App_error.t) result) ->
   ('value, App_error.t) result Lwt.t
@@ -35,7 +35,7 @@ val execute_one :
 
 val execute_first :
   t ->
-  string * (connection -> 'params -> ('row list, Caqti_error.t) result Lwt.t) ->
+  ('params, 'row list, Queries.many) Queries.query ->
   'params ->
   decode:('row -> ('value, App_error.t) result) ->
   ('value option, App_error.t) result Lwt.t
@@ -54,7 +54,7 @@ val execute_first :
 
 val execute_list :
   t ->
-  string * (connection -> 'params -> ('row list, Caqti_error.t) result Lwt.t) ->
+  ('params, 'row list, Queries.many) Queries.query ->
   'params ->
   decode:('row -> ('value, App_error.t) result) ->
   ('value list, App_error.t) result Lwt.t

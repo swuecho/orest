@@ -19,8 +19,18 @@ let pool_size = Caqti_lwt_unix.Pool.size
 let with_connection ~operation database execute =
   Runtime.Database.use database execute |> Lwt.map (map_result ~operation)
 
-let execute database (operation, execute) params =
-  with_connection ~operation database (fun connection -> execute connection params)
+let execute : type params output cardinality.
+    t ->
+    (params, output, cardinality) Queries.query ->
+    params ->
+    (output, App_error.t) result Lwt.t =
+ fun database query params ->
+  match query with
+  | Queries.One (operation, execute)
+  | Queries.Many (operation, execute)
+  | Queries.Exec (operation, execute)
+  | Queries.Exec_rows (operation, execute) ->
+      with_connection ~operation database (fun connection -> execute connection params)
 
 let execute_one database query params ~decode =
   let open Lwt_result.Syntax in

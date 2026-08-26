@@ -13,6 +13,15 @@ or application bug. A repository must therefore:
 combine those routine steps without moving domain-specific decoding into the
 database module.
 
+The generated descriptor preserves the sqlc annotation as a phantom
+cardinality. `:one`, `:many`, and `:exec` produce `Queries.one`,
+`Queries.many`, and `Queries.exec` descriptors respectively. Their GADT
+constructors connect each tag to the generated execution function and result
+type. Database helpers can therefore restrict the query shapes they accept;
+using `execute_one` with a `:many` query, for example, is a compile-time error.
+See [Typed sqlc query cardinality](typed-query-cardinality.md) for the complete
+generator-to-repository type flow and GADT explanation.
+
 ## Responsibilities and type flow
 
 ```text
@@ -48,7 +57,8 @@ Database.execute_one database Queries.CreateAppUser.query params
 ```
 
 There is no `option` in its result because empty-result behavior belongs to the
-generated query contract. Query errors are mapped before decoding, and decoder
+generated `:one` query contract. Its type accepts only a `Queries.one`
+descriptor. Query errors are mapped before decoding, and decoder
 errors are returned unchanged. If conversion is infallible, prefer
 `Database.execute |> Lwt_result.map` rather than wrapping a total mapping in
 `Ok` solely to use this helper.
@@ -80,7 +90,9 @@ query returns extra rows    -> extra rows are ignored
 Ignoring extra rows is intentional, but creates a precondition: use this helper
 only when SQL uniqueness, a primary key, or the query contract ensures at most
 one row is meaningful. It is not a substitute for cardinality checking where
-duplicates would themselves indicate corruption.
+duplicates would themselves indicate corruption. The helper accepts only a
+generated `:many` descriptor; choosing only the first row remains an explicit
+repository policy layered on that exact sqlc cardinality.
 
 ## `execute_list`
 
