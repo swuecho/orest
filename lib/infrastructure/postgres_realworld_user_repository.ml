@@ -1,10 +1,8 @@
 let decode_user_row ~operation (row : Queries.app_user_row) =
   let open Result.Syntax in
-  let stored = Stored_value.decoder ~operation in
-  let* email = Stored_value.parse stored ~field:"email" Email.parse row.email in
-  let* username =
-    Stored_value.parse stored ~field:"username" Username.parse row.username
-  in
+  let parse field = Stored_value.parse ~operation ~field in
+  let* email = parse "email" Email.parse row.email in
+  let* username = parse "username" Username.parse row.username in
   Ok
     Realworld_user.
       {
@@ -17,11 +15,11 @@ let decode_user_row ~operation (row : Queries.app_user_row) =
 
 let decode_updated_user_row (row : Queries.UpdateAppUser.row) =
   let open Result.Syntax in
-  let stored = Stored_value.decoder ~operation:Queries.UpdateAppUser.operation in
-  let+ email = Stored_value.parse stored ~field:"email" Email.parse row.user_email
-  and+ username =
-    Stored_value.parse stored ~field:"username" Username.parse row.user_username
+  let parse field =
+    Stored_value.parse ~operation:Queries.UpdateAppUser.operation ~field
   in
+  let+ email = parse "email" Email.parse row.user_email
+  and+ username = parse "username" Username.parse row.user_username in
   Realworld_user.
     {
       id = User_id.of_int64 row.user_id;

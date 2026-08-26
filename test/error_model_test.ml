@@ -66,9 +66,9 @@ let test_unknown_database_failure_is_unexpected _ =
 
 let test_invalid_stored_value_is_structured_and_redacted _ =
   let raw_value = "private-invalid-email" in
-  let stored = Stored_value.decoder ~operation:"users.by_id" in
   let failure =
-    Stored_value.parse stored ~field:"email" Email.parse raw_value |> function
+    Stored_value.parse ~operation:"users.by_id" ~field:"email" Email.parse raw_value
+    |> function
     | Error error -> infrastructure_failure error
     | Ok _ -> assert_failure "expected stored-value decoding to fail"
   in

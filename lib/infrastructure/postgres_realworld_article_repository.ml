@@ -1,18 +1,13 @@
 let decode_article_row ~operation (row : Queries.get_article_row) =
   let open Result.Syntax in
-  let stored = Stored_value.decoder ~operation in
-  let+ slug = Stored_value.parse stored ~field:"slug" Slug.parse row.slug
-  and+ title = Stored_value.parse stored ~field:"title" Article_title.parse row.title
-  and+ description =
-    Stored_value.parse stored ~field:"description" Article_description.parse
-      row.description
-  and+ body = Stored_value.parse stored ~field:"body" Article_body.parse row.body
-  and+ tag_list =
-    Stored_value.parse_list stored ~field:"tag" Article_tag.parse row.tag_list
-  and+ username =
-    Stored_value.parse stored ~field:"author.username" Username.parse
-      row.author_username
-  in
+  let parse field = Stored_value.parse ~operation ~field in
+  let parse_list field = Stored_value.parse_list ~operation ~field in
+  let+ slug = parse "slug" Slug.parse row.slug
+  and+ title = parse "title" Article_title.parse row.title
+  and+ description = parse "description" Article_description.parse row.description
+  and+ body = parse "body" Article_body.parse row.body
+  and+ tag_list = parse_list "tag" Article_tag.parse row.tag_list
+  and+ username = parse "author.username" Username.parse row.author_username in
   Realworld_article.
     {
       id = Article_id.of_int64 row.id;
@@ -162,8 +157,9 @@ let create (database : Database.t) : Realworld_article_port.t =
               Lwt_result.return (Some row.slug))
       |> Lwt_result.map_error known_article_conflict
     in
-    let stored = Stored_value.decoder ~operation:Queries.UpdateArticle.operation in
-    Stored_value.parse_option stored ~field:"slug" Slug.parse slug |> Lwt.return
+    Stored_value.parse_option ~operation:Queries.UpdateArticle.operation ~field:"slug"
+      Slug.parse slug
+    |> Lwt.return
   in
   let delete ~author_id ~slug =
     Database.execute database Queries.DeleteArticle.query

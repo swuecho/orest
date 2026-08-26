@@ -1,8 +1,8 @@
 let decode_profile_row (row : Queries.GetProfile.row) =
   let open Result.Syntax in
-  let stored = Stored_value.decoder ~operation:Queries.GetProfile.operation in
   let+ username =
-    Stored_value.parse stored ~field:"username" Username.parse row.username
+    Stored_value.parse ~operation:Queries.GetProfile.operation ~field:"username"
+      Username.parse row.username
   in
   Realworld_profile.
     {

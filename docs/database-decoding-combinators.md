@@ -121,13 +121,10 @@ diagnostics identify the active query:
 ```ocaml
 let decode_article_row ~operation (row : Queries.get_article_row) =
   let open Result.Syntax in
-  let stored = Stored_value.decoder ~operation in
-  let+ slug = Stored_value.parse stored ~field:"slug" Slug.parse row.slug
-  and+ title =
-    Stored_value.parse stored ~field:"title" Article_title.parse row.title
-  and+ body =
-    Stored_value.parse stored ~field:"body" Article_body.parse row.body
-  in
+  let parse field = Stored_value.parse ~operation ~field in
+  let+ slug = parse "slug" Slug.parse row.slug
+  and+ title = parse "title" Article_title.parse row.title
+  and+ body = parse "body" Article_body.parse row.body in
   Realworld_article.{ (* map raw and decoded fields here *) }
 ```
 
@@ -148,9 +145,10 @@ query execution fails.
 
 ### Invalid stored values
 
-The decoder creates one `Stored_value.decoder ~operation` scope and uses it for
-all fields in the row. A domain parser's string error becomes
-`App_error.Infrastructure_failure` with:
+For a decoder with several stored fields, partially apply the operation once
+with `let parse field = Stored_value.parse ~operation ~field`. This is ordinary
+function application rather than a stateful decoder object. A domain parser's
+string error becomes `App_error.Infrastructure_failure` with:
 
 - component `postgresql`;
 - the query operation;

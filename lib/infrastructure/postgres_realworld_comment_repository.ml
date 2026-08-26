@@ -1,13 +1,8 @@
 let decode_comment_row ~operation (row : Queries.get_comment_row) =
   let open Result.Syntax in
-  let stored = Stored_value.decoder ~operation in
-  let* body =
-    Stored_value.parse stored ~field:"comment.body" Comment_body.parse row.body
-  in
-  let* username =
-    Stored_value.parse stored ~field:"author.username" Username.parse
-      row.author_username
-  in
+  let parse field = Stored_value.parse ~operation ~field in
+  let* body = parse "comment.body" Comment_body.parse row.body in
+  let* username = parse "author.username" Username.parse row.author_username in
   Ok
     Realworld_comment.
       {
