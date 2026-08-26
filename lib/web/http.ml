@@ -92,13 +92,11 @@ let decode_body ?(max_bytes = max_json_body_bytes) decoder request =
   else if content_length_exceeds ~max_bytes request then
     Lwt.return (Error Request_error.Payload_too_large)
   else
+    let open Lwt_result.Syntax in
     let* body = read_body ~max_bytes request in
-    match body with
-    | Error _ as error -> Lwt.return error
-    | Ok body -> (
-        try
-          Yojson.Safe.from_string body |> decoder
-          |> Result.map_error (fun message -> Request_error.Malformed_body message)
-          |> Lwt.return
-        with Yojson.Json_error message ->
-          Lwt.return (Error (Request_error.Malformed_body message)))
+    try
+      Yojson.Safe.from_string body |> decoder
+      |> Result.map_error (fun message -> Request_error.Malformed_body message)
+      |> Lwt.return
+    with Yojson.Json_error message ->
+      Lwt_result.fail (Request_error.Malformed_body message)

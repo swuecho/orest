@@ -6,20 +6,20 @@ let id_param request =
 let endpoints ~(service : Todo_service.t) ~public_todos_url =
   let response_json = Todo_dto.response_json ~public_todos_url in
   let get_one request =
-    match id_param request with
-    | Error error -> Lwt.return (Error error)
-    | Ok id -> service.get id
+    let open Lwt_result.Syntax in
+    let* id = id_param request |> Lwt.return in
+    service.get id
   in
   let create command _request = service.create command in
   let patch command request =
-    match id_param request with
-    | Error error -> Lwt.return (Error error)
-    | Ok id -> service.patch id command
+    let open Lwt_result.Syntax in
+    let* id = id_param request |> Lwt.return in
+    service.patch id command
   in
   let delete_one request =
-    match id_param request with
-    | Error error -> Lwt.return (Error error)
-    | Ok id -> service.delete id
+    let open Lwt_result.Syntax in
+    let* id = id_param request |> Lwt.return in
+    service.delete id
   in
 
   let response_schema = Todo_dto.response_openapi_schema in
