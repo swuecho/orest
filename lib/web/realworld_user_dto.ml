@@ -61,24 +61,30 @@ let validate_update (request : update_request) =
   let open Result.Syntax in
   let update = request.user in
   let nullable = function Absent -> None | Present value -> Some value in
-  match update with
-  | { email = None; username = None; password = None; bio = Absent; image = Absent } ->
-      Validation.invalid "user" "must contain at least one field"
-  | update ->
-      let+ email = Validation.optional_parsed ~field:"email" Email.parse update.email
-      and+ username =
-        Validation.optional_parsed ~field:"username" Username.parse update.username
-      and+ password =
-        Validation.optional_parsed ~field:"password" New_password.parse update.password
-      in
-      ({
-         email;
-         username;
-         password;
-         bio = nullable update.bio;
-         image = nullable update.image;
-       }
-        : Realworld_user_input.update)
+  let* () =
+    Validation.require_any ~field:"user"
+      [
+        Option.is_some update.email;
+        Option.is_some update.username;
+        Option.is_some update.password;
+        update.bio <> Absent;
+        update.image <> Absent;
+      ]
+  in
+  let+ email = Validation.optional_parsed ~field:"email" Email.parse update.email
+  and+ username =
+    Validation.optional_parsed ~field:"username" Username.parse update.username
+  and+ password =
+    Validation.optional_parsed ~field:"password" New_password.parse update.password
+  in
+  ({
+     email;
+     username;
+     password;
+     bio = nullable update.bio;
+     image = nullable update.image;
+   }
+    : Realworld_user_input.update)
 
 type user = {
   email : string;

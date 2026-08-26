@@ -61,39 +61,35 @@ let validate_create (request : create_request) =
 let validate_update (request : update_request) =
   let open Result.Syntax in
   let article = request.article in
-  match article with
-  | { title = None; description = None; body = None; tag_list = Tags_absent } ->
-      Validation.invalid "article" "must contain at least one field"
-  | article ->
-      let tag_list =
-        match article.tag_list with
-        | Tags_absent -> None
-        | Tags_present tags -> Some tags
-      in
-      let+ title =
-        Validation.optional_parsed ~field:"title" Article_title.parse article.title
-      and+ description =
-        Validation.optional_parsed ~field:"description" Article_description.parse
-          article.description
-      and+ body =
-        Validation.optional_parsed ~field:"body" Article_body.parse article.body
-      and+ tag_list = Validation.optional tags tag_list in
-      ({ title; description; body; tag_list } : Realworld.article_update)
+  let tag_list =
+    match article.tag_list with Tags_absent -> None | Tags_present tags -> Some tags
+  in
+  let* () =
+    Validation.require_any ~field:"article"
+      [
+        Option.is_some article.title;
+        Option.is_some article.description;
+        Option.is_some article.body;
+        Option.is_some tag_list;
+      ]
+  in
+  let+ title =
+    Validation.optional_parsed ~field:"title" Article_title.parse article.title
+  and+ description =
+    Validation.optional_parsed ~field:"description" Article_description.parse
+      article.description
+  and+ body = Validation.optional_parsed ~field:"body" Article_body.parse article.body
+  and+ tag_list = Validation.optional tags tag_list in
+  ({ title; description; body; tag_list } : Realworld.article_update)
 
 let validate_pagination ~limit ~offset =
   let open Result.Syntax in
-  let integer ~field ~default ~minimum ~maximum = function
-    | None -> Ok default
-    | Some raw -> (
-        match Int32.of_string_opt raw with
-        | Some value
-          when Int32.compare value minimum >= 0 && Int32.compare value maximum <= 0 ->
-            Ok value
-        | _ -> Validation.invalid field "is invalid")
-  in
-  let+ limit = integer ~field:"limit" ~default:20l ~minimum:1l ~maximum:100l limit
+  let+ limit =
+    Validation.optional_int32 ~field:"limit" ~default:20l ~minimum:1l ~maximum:100l
+      limit
   and+ offset =
-    integer ~field:"offset" ~default:0l ~minimum:0l ~maximum:Int32.max_int offset
+    Validation.optional_int32 ~field:"offset" ~default:0l ~minimum:0l
+      ~maximum:Int32.max_int offset
   in
   (limit, offset)
 
