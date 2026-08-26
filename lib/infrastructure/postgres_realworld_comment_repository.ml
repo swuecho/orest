@@ -1,23 +1,30 @@
-let stored parse value =
-  match parse value with Ok value -> value | Error message -> failwith message
-
-let comment_of_row (row : Queries.get_comment_row) : Realworld.comment =
-  {
-    id = Comment_id.of_int64 row.id;
-    article_id = Article_id.of_int64 row.article_id;
-    author_id = User_id.of_int64 row.author_id;
-    body = stored Comment_body.parse row.body;
-    created_at = row.created_at;
-    updated_at = row.updated_at;
-    author =
+let comment_of_row ~operation (row : Queries.get_comment_row) =
+  let open Result.Syntax in
+  let* body =
+    Stored_value.parse ~operation ~field:"comment.body" Comment_body.parse row.body
+  in
+  let* username =
+    Stored_value.parse ~operation ~field:"author.username" Username.parse
+      row.author_username
+  in
+  Ok
+    Realworld_comment.
       {
-        id = User_id.of_int64 row.author_id;
-        username = stored Username.parse row.author_username;
-        bio = row.author_bio;
-        image = row.author_image;
-        following = row.following;
-      };
-  }
+        id = Comment_id.of_int64 row.id;
+        article_id = Article_id.of_int64 row.article_id;
+        author_id = User_id.of_int64 row.author_id;
+        body;
+        created_at = row.created_at;
+        updated_at = row.updated_at;
+        author =
+          {
+            id = User_id.of_int64 row.author_id;
+            username;
+            bio = row.author_bio;
+            image = row.author_image;
+            following = row.following;
+          };
+      }
 
 let create (database : Database.t) : Realworld_comment_port.t =
   let create ~author_id ~slug ~body =
@@ -39,8 +46,11 @@ let create (database : Database.t) : Realworld_comment_port.t =
             viewer_id = Option.map User_id.to_int64 viewer_id;
             id = Comment_id.to_int64 id;
           })
-    |> Lwt.map
-         (Result.map (function [] -> None | row :: _ -> Some (comment_of_row row)))
+    |> Lwt.map (fun result ->
+         Result.bind result (function
+           | [] -> Ok None
+           | row :: _ ->
+               comment_of_row ~operation:"comments.get" row |> Result.map Option.some))
   in
   let list ~viewer_id ~slug =
     Database.with_connection ~operation:"comments.list" database (fun db ->
@@ -49,7 +59,9 @@ let create (database : Database.t) : Realworld_comment_port.t =
             viewer_id = Option.map User_id.to_int64 viewer_id;
             slug = Slug.to_string slug;
           })
-    |> Lwt.map (Result.map (List.map comment_of_row))
+    |> Lwt.map (fun result ->
+           Result.bind result
+             (Stored_value.map_list (comment_of_row ~operation:"comments.list")))
   in
   let delete ~author_id ~id =
     Database.with_connection ~operation:"comments.delete" database (fun db ->

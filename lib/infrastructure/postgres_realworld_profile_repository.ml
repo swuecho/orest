@@ -1,6 +1,3 @@
-let stored parse value =
-  match parse value with Ok value -> value | Error message -> failwith message
-
 let create (database : Database.t) : Realworld_profile_port.t =
   let get ~viewer_id username =
     Database.with_connection ~operation:"profiles.get" database (fun db ->
@@ -9,19 +6,22 @@ let create (database : Database.t) : Realworld_profile_port.t =
             viewer_id = Option.map User_id.to_int64 viewer_id;
             username = Username.to_string username;
           })
-    |> Lwt.map
-         (Result.map (function
-           | [] -> None
+    |> Lwt.map (fun result ->
+         Result.bind result (function
+           | [] -> Ok None
            | (row : Queries.GetProfile.row) :: _ ->
-               Some
-                 Realworld_profile.
-                   {
-                     id = User_id.of_int64 row.id;
-                     username = stored Username.parse row.username;
-                     bio = row.bio;
-                     image = row.image;
-                     following = row.following;
-                   }))
+               Stored_value.parse ~operation:"profiles.get" ~field:"username"
+                 Username.parse row.username
+               |> Result.map (fun username ->
+                      Some
+                        Realworld_profile.
+                          {
+                            id = User_id.of_int64 row.id;
+                            username;
+                            bio = row.bio;
+                            image = row.image;
+                            following = row.following;
+                          })))
   in
   let follow ~follower_id username =
     Database.with_connection ~operation:"profiles.follow" database (fun db ->

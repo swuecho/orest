@@ -1,14 +1,18 @@
-let stored parse value =
-  match parse value with Ok value -> value | Error message -> failwith message
-
-let user_of_row (row : Queries.app_user_row) : Realworld.user =
-  {
-    id = User_id.of_int64 row.id;
-    email = stored Email.parse row.email;
-    username = stored Username.parse row.username;
-    bio = row.bio;
-    image = row.image;
-  }
+let user_of_row ~operation (row : Queries.app_user_row) =
+  let open Result.Syntax in
+  let* email = Stored_value.parse ~operation ~field:"email" Email.parse row.email in
+  let* username =
+    Stored_value.parse ~operation ~field:"username" Username.parse row.username
+  in
+  Ok
+    Realworld_user.
+      {
+        id = User_id.of_int64 row.id;
+        email;
+        username;
+        bio = row.bio;
+        image = row.image;
+      }
 
 let create (database : Database.t) : Realworld_user_port.t =
   let known_user_conflict =
@@ -28,26 +32,33 @@ let create (database : Database.t) : Realworld_user_port.t =
             password_hash = Password_hash.to_string password_hash;
           })
     |> Lwt.map (fun result ->
-           result |> Result.map_error known_user_conflict |> Result.map user_of_row)
+           let result = Result.map_error known_user_conflict result in
+           Result.bind result (user_of_row ~operation:"users.create"))
   in
   let by_email email =
     Database.with_connection ~operation:"users.by_email" database (fun db ->
         Queries.FindAppUserByEmail.execute db { email = Email.to_string email })
-    |> Lwt.map
-         (Result.map (function
-           | [] -> None
-           | row :: _ ->
-               Some
-                 Realworld_user.
-                   {
-                     user = user_of_row row;
-                     password_hash = Password_hash.of_string row.password_hash;
-                   }))
+    |> Lwt.map (fun result ->
+         Result.bind result (function
+           | [] -> Ok None
+           | (row : Queries.app_user_row) :: _ ->
+               user_of_row ~operation:"users.by_email" row
+               |> Result.map (fun user ->
+                      Some
+                        Realworld_user.
+                          {
+                            user;
+                            password_hash = Password_hash.of_string row.password_hash;
+                          })))
   in
   let by_id id =
     Database.with_connection ~operation:"users.by_id" database (fun db ->
         Queries.FindAppUserById.execute db { id = User_id.to_int64 id })
-    |> Lwt.map (Result.map (function [] -> None | row :: _ -> Some (user_of_row row)))
+    |> Lwt.map (fun result ->
+         Result.bind result (function
+           | [] -> Ok None
+           | (row : Queries.app_user_row) :: _ ->
+               user_of_row ~operation:"users.by_id" row |> Result.map Option.some))
   in
   let update id (update : Realworld.user_update) =
     let params : Queries.UpdateAppUser.params =
@@ -66,18 +77,28 @@ let create (database : Database.t) : Realworld_user_port.t =
         Queries.UpdateAppUser.execute db params)
     |> Lwt.map
          (fun result ->
-           result |> Result.map_error known_user_conflict
-           |> Result.map (function
-                | [] -> None
+           let result = Result.map_error known_user_conflict result in
+           Result.bind result (function
+                | [] -> Ok None
                 | (row : Queries.UpdateAppUser.row) :: _ ->
-                    Some
-                      Realworld_user.
-                        {
-                          id = User_id.of_int64 row.user_id;
-                          email = stored Email.parse row.user_email;
-                          username = stored Username.parse row.user_username;
-                          bio = row.user_bio;
-                          image = row.user_image;
-                        }))
+                    let open Result.Syntax in
+                    let* email =
+                      Stored_value.parse ~operation:"users.update" ~field:"email"
+                        Email.parse row.user_email
+                    in
+                    let* username =
+                      Stored_value.parse ~operation:"users.update" ~field:"username"
+                        Username.parse row.user_username
+                    in
+                    Ok
+                      (Some
+                         Realworld_user.
+                           {
+                             id = User_id.of_int64 row.user_id;
+                             email;
+                             username;
+                             bio = row.user_bio;
+                             image = row.user_image;
+                           })))
   in
   { create; by_email; by_id; update }

@@ -69,6 +69,22 @@ let test_unknown_database_failure_is_unexpected _ =
   in
   assert_equal App_error.Unexpected error.kind
 
+let test_invalid_stored_value_is_structured_and_redacted _ =
+  let raw_value = "private-invalid-email" in
+  let failure =
+    Stored_value.parse ~operation:"users.by_id" ~field:"email" Email.parse raw_value
+    |> function
+    | Error error -> infrastructure_failure error
+    | Ok _ -> assert_failure "expected stored-value decoding to fail"
+  in
+  assert_equal "postgresql" failure.component;
+  assert_equal "users.by_id" failure.operation;
+  assert_equal App_error.Unexpected failure.kind;
+  assert_bool "diagnostic should identify the invalid field"
+    (contains ~substring:"email" failure.diagnostic);
+  assert_bool "diagnostic must not expose the invalid stored value"
+    (not (contains ~substring:raw_value failure.diagnostic))
+
 let response renderer kind =
   let diagnostic = "private database diagnostic" in
   let error =
@@ -108,6 +124,8 @@ let suite =
          >:: test_unique_violation_preserves_constraint;
          "unknown failure is unexpected"
          >:: test_unknown_database_failure_is_unexpected;
+         "invalid stored value is structured and redacted"
+         >:: test_invalid_stored_value_is_structured_and_redacted;
          "generic HTTP status and redaction"
          >:: test_generic_http_status_and_redaction;
          "RealWorld HTTP status and redaction"

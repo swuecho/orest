@@ -1,29 +1,47 @@
 open Lwt.Syntax
 
-let stored parse value =
-  match parse value with Ok value -> value | Error message -> failwith message
-
-let article_of_row (row : Queries.get_article_row) : Realworld.article =
-  {
-    id = Article_id.of_int64 row.id;
-    slug = stored Slug.parse row.slug;
-    title = stored Article_title.parse row.title;
-    description = stored Article_description.parse row.description;
-    body = stored Article_body.parse row.body;
-    tag_list = List.map (stored Article_tag.parse) row.tag_list;
-    created_at = row.created_at;
-    updated_at = row.updated_at;
-    favorited = row.favorited;
-    favorites_count = row.favorites_count;
-    author =
+let article_of_row ~operation (row : Queries.get_article_row) =
+  let open Result.Syntax in
+  let* slug = Stored_value.parse ~operation ~field:"slug" Slug.parse row.slug in
+  let* title =
+    Stored_value.parse ~operation ~field:"title" Article_title.parse row.title
+  in
+  let* description =
+    Stored_value.parse ~operation ~field:"description" Article_description.parse
+      row.description
+  in
+  let* body =
+    Stored_value.parse ~operation ~field:"body" Article_body.parse row.body
+  in
+  let* tag_list =
+    Stored_value.parse_list ~operation ~field:"tag" Article_tag.parse row.tag_list
+  in
+  let* username =
+    Stored_value.parse ~operation ~field:"author.username" Username.parse
+      row.author_username
+  in
+  Ok
+    Realworld_article.
       {
-        id = User_id.of_int64 row.author_id;
-        username = stored Username.parse row.author_username;
-        bio = row.author_bio;
-        image = row.author_image;
-        following = row.following;
-      };
-  }
+        id = Article_id.of_int64 row.id;
+        slug;
+        title;
+        description;
+        body;
+        tag_list;
+        created_at = row.created_at;
+        updated_at = row.updated_at;
+        favorited = row.favorited;
+        favorites_count = row.favorites_count;
+        author =
+          {
+            id = User_id.of_int64 row.author_id;
+            username;
+            bio = row.author_bio;
+            image = row.author_image;
+            following = row.following;
+          };
+      }
 
 let rec add_tags database ~article_id = function
   | [] -> Lwt.return (Ok ())
@@ -67,8 +85,11 @@ let create (database : Database.t) : Realworld_article_port.t =
             viewer_id = Option.map User_id.to_int64 viewer_id;
             slug = Slug.to_string slug;
           })
-    |> Lwt.map
-         (Result.map (function [] -> None | row :: _ -> Some (article_of_row row)))
+    |> Lwt.map (fun result ->
+         Result.bind result (function
+           | [] -> Ok None
+           | row :: _ ->
+               article_of_row ~operation:"articles.get" row |> Result.map Option.some))
   in
   let list ~viewer_id (filters : Realworld.article_filters) =
     let params : Queries.ListArticles.params =
@@ -94,11 +115,11 @@ let create (database : Database.t) : Realworld_article_port.t =
         | Error _ as error -> Lwt.return error
         | Ok rows ->
             let* count = Queries.CountArticles.execute db count_params in
-            Lwt.return
-              (Result.map
-                 (fun (count : Queries.CountArticles.row) ->
-                   (List.map article_of_row rows, count.count))
-                 count))
+            Lwt.return (Result.map (fun count -> (rows, count)) count))
+    |> Lwt.map (fun result ->
+         Result.bind result (fun (rows, (count : Queries.CountArticles.row)) ->
+              Stored_value.map_list (article_of_row ~operation:"articles.list") rows
+              |> Result.map (fun articles -> (articles, count.count))))
   in
   let feed ~viewer_id ~limit ~offset =
     Database.with_connection ~operation:"articles.feed" database (fun db ->
@@ -117,11 +138,11 @@ let create (database : Database.t) : Realworld_article_port.t =
               Queries.CountFeedArticles.execute db
                 { viewer_id = User_id.to_int64 viewer_id }
             in
-            Lwt.return
-              (Result.map
-                 (fun (count : Queries.CountFeedArticles.row) ->
-                   (List.map article_of_row rows, count.count))
-                 count))
+            Lwt.return (Result.map (fun count -> (rows, count)) count))
+    |> Lwt.map (fun result ->
+         Result.bind result (fun (rows, (count : Queries.CountFeedArticles.row)) ->
+              Stored_value.map_list (article_of_row ~operation:"articles.feed") rows
+              |> Result.map (fun articles -> (articles, count.count))))
   in
   let update ~author_id ~slug ~new_slug (update : Realworld.article_update) =
     let params : Queries.UpdateArticle.params =
@@ -151,8 +172,15 @@ let create (database : Database.t) : Realworld_article_port.t =
                   | Error _ as error -> Lwt.return error
                   | Ok () -> add_tags db ~article_id:row.id tags)
             in
-            Lwt.return (Result.map (fun () -> Some (stored Slug.parse row.slug)) tags))
-    |> Lwt.map (Result.map_error known_article_conflict)
+            Lwt.return (Result.map (fun () -> Some row.slug) tags))
+    |> Lwt.map (fun result ->
+           let result = Result.map_error known_article_conflict result in
+           Result.bind result (function
+                | None -> Ok None
+                | Some slug ->
+                    Stored_value.parse ~operation:"articles.update" ~field:"slug"
+                      Slug.parse slug
+                    |> Result.map Option.some))
   in
   let delete ~author_id ~slug =
     Database.with_connection ~operation:"articles.delete" database (fun db ->
