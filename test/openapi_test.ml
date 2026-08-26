@@ -131,9 +131,8 @@ let test_validated_json_endpoint _ =
 let unavailable () =
   Lwt.return
     (Error
-       (App_error.infrastructure_failure ~component:"test"
-          ~operation:"unused" ~kind:App_error.Unavailable
-          ~diagnostic:"unused"))
+       (App_error.infrastructure_failure ~component:"test" ~operation:"unused"
+          ~kind:App_error.Unavailable ~diagnostic:"unused"))
 
 let realworld_endpoints () =
   let users : Realworld_user_port.t =
@@ -172,18 +171,21 @@ let realworld_endpoints () =
     }
   in
   let tags : Realworld_tag_port.t = { list = unavailable } in
+  let tokens = Token_service.create ~issue:(fun _ -> "token") ~verify:(fun _ -> None) in
+  let password_hasher =
+    Password_hasher.create
+      ~hash:(fun password -> New_password.to_string password |> Password_hash.of_string)
+      ~verify:(fun ~password encoded ->
+        String.equal (Password.to_string password) (Password_hash.to_string encoded))
+  in
   let user_service =
-    Realworld_user_service.create
-      ~clock:(Runtime.Clock.create ~now:(fun () -> 0.))
-      ~password_hashing:
-        (Runtime.Password_hashing.create ~hash:(fun password -> password)
-           ~verify:(fun ~password encoded -> String.equal password encoded))
-      ~secret:"openapi-test" ~users ~profiles
+    Realworld_user_service.create ~tokens ~password_hasher ~users ~profiles
   in
   let profile_service = Realworld_profile_service.create profiles in
   let article_service =
     Realworld_article_service.create
-      ~randomness:(Runtime.Randomness.create ~bytes:(fun count -> String.make count '\000'))
+      ~randomness:
+        (Runtime.Randomness.create ~bytes:(fun count -> String.make count '\000'))
       articles
   in
   let comment_service =

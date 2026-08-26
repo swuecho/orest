@@ -14,19 +14,13 @@ type t = {
     (Realworld.user * string, App_error.t) result Lwt.t;
 }
 
-let create ~(clock : Runtime.Clock.t)
-    ~(password_hashing : Runtime.Password_hashing.t) ~secret
-    ~(users : Realworld_user_port.t)
-    ~(profiles : Realworld_profile_port.t) =
-  let token (user : Realworld.user) =
-    Auth_token.issue ~now:(Runtime.Clock.now clock) ~secret (User_id.to_int64 user.id)
-  in
+let create ~(tokens : Token_service.t) ~(password_hasher : Password_hasher.t)
+    ~(users : Realworld_user_port.t) ~(profiles : Realworld_profile_port.t) =
+  let token (user : Realworld.user) = tokens.issue user.id in
   let authenticate encoded =
-    match Auth_token.verify ~now:(Runtime.Clock.now clock) ~secret encoded with
+    match tokens.verify encoded with
     | None -> Lwt.return (Error App_error.Unauthorized)
-    | Some id ->
-        users.by_id (User_id.of_int64 id)
-        |> Application_result.required ~resource:"user"
+    | Some id -> users.by_id id |> Application_result.required ~resource:"user"
   in
   let register (registration : Realworld_user_input.registration) =
     let* email_owner = users.by_email registration.email in
@@ -37,11 +31,7 @@ let create ~(clock : Runtime.Clock.t)
         match username_owner with
         | Some _ -> Lwt_result.fail (App_error.Conflict "username")
         | None ->
-            let password_hash =
-              Runtime.Password_hashing.hash password_hashing
-                (New_password.to_string registration.password)
-              |> Password_hash.of_string
-            in
+            let password_hash = password_hasher.hash registration.password in
             let* created =
               users.create ~email:registration.email ~username:registration.username
                 ~password_hash
@@ -52,9 +42,7 @@ let create ~(clock : Runtime.Clock.t)
     let* found = users.by_email credentials.email in
     match found with
     | Some record
-      when Runtime.Password_hashing.verify password_hashing
-             ~password:(Password.to_string credentials.password)
-             (Password_hash.to_string record.password_hash) ->
+      when password_hasher.verify ~password:credentials.password record.password_hash ->
         Lwt_result.return (record.user, token record.user)
     | _ -> Lwt_result.fail App_error.Invalid_credentials
   in
@@ -81,13 +69,7 @@ let create ~(clock : Runtime.Clock.t)
               {
                 email = command.email;
                 username = command.username;
-                password_hash =
-                  Option.map
-                    (fun password ->
-                      Runtime.Password_hashing.hash password_hashing
-                        (New_password.to_string password)
-                      |> Password_hash.of_string)
-                    command.password;
+                password_hash = Option.map password_hasher.hash command.password;
                 bio = command.bio;
                 image = command.image;
               }

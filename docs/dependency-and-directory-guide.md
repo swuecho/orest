@@ -67,9 +67,11 @@ Must not expose Caqti connections, SQL rows, Dream requests, or DTOs.
 
 ### `lib/infrastructure`
 
-Concrete adapters for PostgreSQL, connection management, transactions, and
-sqlc-generated queries. Translate database rows into domain values and driver
-failures into application errors at this boundary.
+Concrete adapters for PostgreSQL, connection management, transactions,
+sqlc-generated queries, token signing, and password hashing. Translate database
+rows into domain values and driver failures into application errors at this
+boundary. Cryptographic libraries and secrets also remain here, behind narrow
+ports consumed by application services.
 
 Allowed dependencies: domain, ports, application errors, Caqti, and generated
 query/runtime packages.

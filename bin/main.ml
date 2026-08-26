@@ -22,10 +22,7 @@ let stop_on_signals serve =
       Lwt.return_unit)
 
 let serve (config : Config.t) database stop =
-  let clock = Runtime.Clock.create ~now:Unix.time in
-  let randomness =
-    Runtime.Randomness.create ~bytes:Mirage_crypto_rng_unix.getrandom
-  in
+  let randomness = Runtime.Randomness.create ~bytes:Mirage_crypto_rng_unix.getrandom in
 
   let repository = Postgres_todo_repository.create database in
   let service = Todo_service.create repository in
@@ -35,9 +32,11 @@ let serve (config : Config.t) database stop =
   let article_repository = Postgres_realworld_article_repository.create database in
   let comment_repository = Postgres_realworld_comment_repository.create database in
   let tag_repository = Postgres_realworld_tag_repository.create database in
+  let tokens = Jwt_token_service.create ~now:Unix.time ~secret:config.jwt_secret in
   let users =
-    Realworld_user_service.create ~clock ~password_hashing:Password_hasher.runtime
-      ~secret:config.jwt_secret ~users:user_repository ~profiles:profile_repository
+    Realworld_user_service.create ~tokens
+      ~password_hasher:Argon2_password_hasher.service ~users:user_repository
+      ~profiles:profile_repository
   in
   let profiles = Realworld_profile_service.create profile_repository in
   let articles = Realworld_article_service.create ~randomness article_repository in
@@ -67,8 +66,7 @@ let serve (config : Config.t) database stop =
          @ Endpoint.dream_routes documented_endpoints)
   in
   Lwt.finalize
-    (fun () ->
-      Dream.serve ~interface:config.interface ~port:config.port ~stop handler)
+    (fun () -> Dream.serve ~interface:config.interface ~port:config.port ~stop handler)
     (fun () ->
       Server_shutdown.begin_shutdown shutdown;
       Server_shutdown.await_drained shutdown)
@@ -89,8 +87,7 @@ let () =
   match Lwt_main.run application with
   | Ok () -> ()
   | Error
-      (App_error.Infrastructure_failure
-        (failure : App_error.infrastructure_failure)) ->
+      (App_error.Infrastructure_failure (failure : App_error.infrastructure_failure)) ->
       failwith
         (Printf.sprintf "%s operation %s failed (%s): %s" failure.component
            failure.operation

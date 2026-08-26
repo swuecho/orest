@@ -1,8 +1,18 @@
 (test
  (name security_test)
  (flags
-  (:standard -open Todo_backend_domain -open Todo_backend_application))
- (libraries todo_backend_domain todo_backend_application ounit2))
+  (:standard
+   -open
+   Todo_backend_domain
+   -open
+   Todo_backend_ports
+   -open
+   Todo_backend_infrastructure))
+ (libraries
+  todo_backend_domain
+  todo_backend_ports
+  todo_backend_infrastructure
+  ounit2))
 
 (test
  (name scoped_resource_test)

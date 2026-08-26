@@ -13,6 +13,9 @@ type create_request = { article : create }
 
 type tag_list_update = Tags_absent | Tags_present of string list
 
+(* This adapter is intentionally custom: [@default] identifies a missing field,
+   while an explicit null must remain a decoding error. A derived [option]
+   decoder would collapse those two wire states. *)
 let tag_list_update_of_yojson = function
   | `List values ->
       let rec strings accumulated = function

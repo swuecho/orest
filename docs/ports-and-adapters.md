@@ -213,3 +213,6 @@ needs.
 - Web controllers call services; they do not call repositories directly.
 - Cross-feature use cases receive explicit narrow capabilities rather than a
   globally accessible service or database handle.
+- Security mechanisms such as JWT signing and Argon2 hashing implement ports;
+  application services depend on token and password concepts, not crypto
+  libraries, encoded formats, or secrets.

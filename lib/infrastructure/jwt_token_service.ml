@@ -1,5 +1,8 @@
 module Sha256 = Digestif.SHA256
 
+type header = { alg : string; typ : string } [@@deriving to_yojson]
+type payload = { sub : string; exp : int64 } [@@deriving yojson]
+
 let base64url value =
   Base64.encode_exn ~pad:false ~alphabet:Base64.uri_safe_alphabet value
 
@@ -19,14 +22,14 @@ let sign ~secret value =
   Sha256.hmac_string ~key:secret value |> Sha256.to_raw_string |> base64url
 
 let issue ~now ~secret user_id =
-  let header = base64url {|{"alg":"HS256","typ":"JWT"}|} in
-  let expires = Int64.of_float (now +. (7. *. 24. *. 60. *. 60.)) in
+  let header =
+    header_to_yojson { alg = "HS256"; typ = "JWT" }
+    |> Yojson.Safe.to_string |> base64url
+  in
+  let expires = Int64.of_float (now () +. (7. *. 24. *. 60. *. 60.)) in
   let payload =
-    `Assoc
-      [
-        ("sub", `String (Int64.to_string user_id));
-        ("exp", `Intlit (Int64.to_string expires));
-      ]
+    payload_to_yojson
+      { sub = User_id.to_int64 user_id |> Int64.to_string; exp = expires }
     |> Yojson.Safe.to_string |> base64url
   in
   let unsigned = header ^ "." ^ payload in
@@ -42,24 +45,12 @@ let verify ~now ~secret token =
         | Error _ -> None
         | Ok raw -> (
             try
-              match Yojson.Safe.from_string raw with
-              | `Assoc fields -> (
-                  let subject = List.assoc_opt "sub" fields in
-                  let expiration = List.assoc_opt "exp" fields in
-                  let id =
-                    match subject with
-                    | Some (`String value) -> Int64.of_string_opt value
-                    | _ -> None
-                  in
-                  let exp =
-                    match expiration with
-                    | Some (`Int value) -> Some (Int64.of_int value)
-                    | Some (`Intlit value) -> Int64.of_string_opt value
-                    | _ -> None
-                  in
-                  match (id, exp) with
-                  | Some id, Some exp when Int64.to_float exp > now -> Some id
-                  | _ -> None)
-              | _ -> None
+              match Yojson.Safe.from_string raw |> payload_of_yojson with
+              | Ok payload when Int64.to_float payload.exp > now () ->
+                  Int64.of_string_opt payload.sub |> Option.map User_id.of_int64
+              | Ok _ | Error _ -> None
             with Yojson.Json_error _ -> None))
   | _ -> None
+
+let create ~now ~secret =
+  Token_service.create ~issue:(issue ~now ~secret) ~verify:(verify ~now ~secret)

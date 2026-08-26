@@ -1,5 +1,7 @@
 type t = { errors : (string * string list) list }
 
+(* Field names are values and must become object keys. Deriving an association
+   list would emit an array of pairs, which is a different wire contract. *)
 let to_yojson response =
   `Assoc
     [

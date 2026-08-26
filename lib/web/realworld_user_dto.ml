@@ -37,6 +37,8 @@ let validate_registration (request : registration_request) =
 
 type nullable_string = Absent | Present of string option
 
+(* This adapter preserves three API states: missing, null/empty, and a value.
+   The ordinary derived option codec cannot distinguish all three. *)
 let nullable_string_of_yojson = function
   | `Null -> Ok (Present None)
   | `String "" -> Ok (Present None)
