@@ -168,12 +168,9 @@ let create (database : Database.t) : Realworld_article_port.t =
             Lwt.return (Result.map (fun () -> Some row.slug) tags))
     |> Lwt.map (fun result ->
         let result = Result.map_error known_article_conflict result in
-        Result.bind result (function
-          | None -> Ok None
-          | Some slug ->
-              Stored_value.parse ~operation:Queries.UpdateArticle.operation
-                ~field:"slug" Slug.parse slug
-              |> Result.map Option.some))
+        Result.bind result
+          (Stored_value.parse_option ~operation:Queries.UpdateArticle.operation
+             ~field:"slug" Slug.parse))
   in
   let delete ~author_id ~slug =
     Database.execute database Queries.DeleteArticle.query

@@ -14,6 +14,13 @@ val parse_list :
   string list ->
   ('a list, App_error.t) result
 
+val parse_option :
+  operation:string ->
+  field:string ->
+  (string -> ('a, string) result) ->
+  string option ->
+  ('a option, App_error.t) result
+
 val map_list :
   ('a -> ('b, App_error.t) result) -> 'a list -> ('b list, App_error.t) result
 

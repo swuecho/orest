@@ -14,6 +14,24 @@ let user_of_row ~operation (row : Queries.app_user_row) =
         image = row.image;
       }
 
+let updated_user_of_row (row : Queries.UpdateAppUser.row) =
+  let open Result.Syntax in
+  let+ email =
+    Stored_value.parse ~operation:Queries.UpdateAppUser.operation ~field:"email"
+      Email.parse row.user_email
+  and+ username =
+    Stored_value.parse ~operation:Queries.UpdateAppUser.operation ~field:"username"
+      Username.parse row.user_username
+  in
+  Realworld_user.
+    {
+      id = User_id.of_int64 row.user_id;
+      email;
+      username;
+      bio = row.user_bio;
+      image = row.user_image;
+    }
+
 let create (database : Database.t) : Realworld_user_port.t =
   let known_user_conflict =
     Postgres_error.known_conflict
@@ -35,17 +53,14 @@ let create (database : Database.t) : Realworld_user_port.t =
     Database.execute database Queries.FindAppUserByEmail.query
       { email = Email.to_string email }
     |> Lwt.map (fun result ->
-        Result.bind result (function
-          | [] -> Ok None
-          | (row : Queries.app_user_row) :: _ ->
-              user_of_row ~operation:Queries.FindAppUserByEmail.operation row
-              |> Result.map (fun user ->
-                  Some
-                    Realworld_user.
-                      {
-                        user;
-                        password_hash = Password_hash.of_string row.password_hash;
-                      })))
+        Result.bind result
+          (Stored_value.map_first (fun (row : Queries.app_user_row) ->
+               let open Result.Syntax in
+               let+ user =
+                 user_of_row ~operation:Queries.FindAppUserByEmail.operation row
+               in
+               Realworld_user.
+                 { user; password_hash = Password_hash.of_string row.password_hash })))
   in
   let by_id id =
     Database.execute database Queries.FindAppUserById.query { id = User_id.to_int64 id }
@@ -70,27 +85,6 @@ let create (database : Database.t) : Realworld_user_port.t =
     Database.execute database Queries.UpdateAppUser.query params
     |> Lwt.map (fun result ->
         let result = Result.map_error known_user_conflict result in
-        Result.bind result (function
-          | [] -> Ok None
-          | (row : Queries.UpdateAppUser.row) :: _ ->
-              let open Result.Syntax in
-              let* email =
-                Stored_value.parse ~operation:Queries.UpdateAppUser.operation
-                  ~field:"email" Email.parse row.user_email
-              in
-              let* username =
-                Stored_value.parse ~operation:Queries.UpdateAppUser.operation
-                  ~field:"username" Username.parse row.user_username
-              in
-              Ok
-                (Some
-                   Realworld_user.
-                     {
-                       id = User_id.of_int64 row.user_id;
-                       email;
-                       username;
-                       bio = row.user_bio;
-                       image = row.user_image;
-                     })))
+        Result.bind result (Stored_value.map_first updated_user_of_row))
   in
   { create; by_email; by_id; update }

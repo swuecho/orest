@@ -15,6 +15,7 @@ type infrastructure_failure = private {
 
 type t =
   | Invalid_input of validation_error list
+  | Missing_token
   | Unauthorized
   | Invalid_credentials
   | Forbidden of string

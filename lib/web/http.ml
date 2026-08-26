@@ -9,14 +9,11 @@ let unprocessable_entity = Dream.int_to_status 422
 
 let infrastructure_status = function
   | App_error.Unavailable | App_error.Timeout -> `Service_Unavailable
-  | App_error.Constraint_violation _ | App_error.Unexpected ->
-      `Internal_Server_Error
+  | App_error.Constraint_violation _ | App_error.Unexpected -> `Internal_Server_Error
 
-let log_infrastructure_failure request
-    (failure : App_error.infrastructure_failure) =
+let log_infrastructure_failure request (failure : App_error.infrastructure_failure) =
   Dream.error (fun log ->
-      log ~request "%s operation %s failed (%s): %s" failure.component
-        failure.operation
+      log ~request "%s operation %s failed (%s): %s" failure.component failure.operation
         (App_error.infrastructure_kind_name failure.kind)
         failure.diagnostic)
 
@@ -37,7 +34,8 @@ let respond_error request = function
         |> String.concat ", "
       in
       error ~status:unprocessable_entity message
-  | App_error.Unauthorized -> error ~status:`Unauthorized "unauthorized"
+  | App_error.Missing_token | App_error.Unauthorized ->
+      error ~status:`Unauthorized "unauthorized"
   | App_error.Invalid_credentials -> error ~status:`Unauthorized "invalid credentials"
   | App_error.Forbidden resource -> error ~status:`Forbidden (resource ^ " forbidden")
   | App_error.Conflict resource -> error ~status:`Conflict (resource ^ " conflict")

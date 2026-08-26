@@ -6,21 +6,21 @@ let create (database : Database.t) : Realworld_profile_port.t =
         username = Username.to_string username;
       }
     |> Lwt.map (fun result ->
-        Result.bind result (function
-          | [] -> Ok None
-          | (row : Queries.GetProfile.row) :: _ ->
-              Stored_value.parse ~operation:Queries.GetProfile.operation
-                ~field:"username" Username.parse row.username
-              |> Result.map (fun username ->
-                  Some
-                    Realworld_profile.
-                      {
-                        id = User_id.of_int64 row.id;
-                        username;
-                        bio = row.bio;
-                        image = row.image;
-                        following = row.following;
-                      })))
+        Result.bind result
+          (Stored_value.map_first (fun (row : Queries.GetProfile.row) ->
+               let open Result.Syntax in
+               let+ username =
+                 Stored_value.parse ~operation:Queries.GetProfile.operation
+                   ~field:"username" Username.parse row.username
+               in
+               Realworld_profile.
+                 {
+                   id = User_id.of_int64 row.id;
+                   username;
+                   bio = row.bio;
+                   image = row.image;
+                   following = row.following;
+                 })))
   in
   let follow ~follower_id username =
     Database.execute database Queries.FollowUser.query

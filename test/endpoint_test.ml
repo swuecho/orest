@@ -55,6 +55,19 @@ let test_payload_too_large _ =
   | Error Request_error.Payload_too_large -> ()
   | _ -> assert_failure "expected Payload_too_large"
 
+let test_missing_token _ =
+  let request = Dream.request "" in
+  let authenticate _ = assert_failure "authentication should not run" in
+  assert_equal (Error App_error.Missing_token)
+    (Realworld_http.required_user authenticate request |> Lwt_main.run);
+  let response =
+    Realworld_http.respond_error request App_error.Missing_token |> Lwt_main.run
+  in
+  assert_equal 401 (Dream.status response |> Dream.status_to_int);
+  assert_equal
+    (`Assoc [ ("errors", `Assoc [ ("token", `List [ `String "is missing" ]) ]) ])
+    (Dream.body response |> Lwt_main.run |> Yojson.Safe.from_string)
+
 let suite =
   "endpoint"
   >::: [
@@ -63,6 +76,7 @@ let suite =
          "valid input" >:: test_valid_input;
          "unsupported media type" >:: test_unsupported_media_type;
          "payload too large" >:: test_payload_too_large;
+         "missing token" >:: test_missing_token;
        ]
 
 let () = run_test_tt_main suite

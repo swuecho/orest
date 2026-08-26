@@ -3,20 +3,19 @@ let error_json = Realworld_error_dto.one
 
 let infrastructure_status = function
   | App_error.Unavailable | App_error.Timeout -> `Service_Unavailable
-  | App_error.Constraint_violation _ | App_error.Unexpected ->
-      `Internal_Server_Error
+  | App_error.Constraint_violation _ | App_error.Unexpected -> `Internal_Server_Error
 
-let log_infrastructure_failure request
-    (failure : App_error.infrastructure_failure) =
+let log_infrastructure_failure request (failure : App_error.infrastructure_failure) =
   Dream.error (fun log ->
-      log ~request "%s operation %s failed (%s): %s" failure.component
-        failure.operation
+      log ~request "%s operation %s failed (%s): %s" failure.component failure.operation
         (App_error.infrastructure_kind_name failure.kind)
         failure.diagnostic)
 
 let respond_error request = function
   | App_error.Invalid_input errors ->
       Http.json ~status:unprocessable_entity (Realworld_error_dto.validation errors)
+  | App_error.Missing_token ->
+      Http.json ~status:`Unauthorized (error_json "token" "is missing")
   | App_error.Unauthorized ->
       Http.json ~status:`Unauthorized (error_json "token" "is invalid or missing")
   | App_error.Invalid_credentials ->
@@ -29,7 +28,8 @@ let respond_error request = function
       Http.json ~status:`Not_Found (error_json resource "not found")
   | App_error.Infrastructure_failure failure ->
       log_infrastructure_failure request failure;
-      Http.json ~status:(infrastructure_status failure.kind)
+      Http.json
+        ~status:(infrastructure_status failure.kind)
         (error_json "server" "internal server error")
 
 let respond_request_error _request = function
@@ -50,11 +50,11 @@ let token request =
 let optional_user authenticate request =
   match token request with
   | None -> Lwt.return (Ok None)
-  | Some token -> authenticate token |> Lwt.map (Result.map Option.some)
+  | Some token -> authenticate token |> Lwt_result.map Option.some
 
 let required_user authenticate request =
   match token request with
-  | None -> Lwt.return (Error App_error.Unauthorized)
+  | None -> Lwt.return (Error App_error.Missing_token)
   | Some token -> authenticate token
 
 let validation result = result |> Result.map_error App_error.invalid_input |> Lwt.return
