@@ -44,9 +44,9 @@ type update_request = { article : update }
 [@@openapi.component "UpdateArticleRequest"]
 
 let tags values =
-  values
-  |> Validation.parsed_list ~field:"tagList" Article_tag.parse
-  |> Result.map (List.sort_uniq Article_tag.compare)
+  let open Result.Syntax in
+  let+ tags = Validation.parsed_list ~field:"tagList" Article_tag.parse values in
+  List.sort_uniq Article_tag.compare tags
 
 let validate_create (request : create_request) =
   let open Result.Syntax in

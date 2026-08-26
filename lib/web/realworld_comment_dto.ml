@@ -7,7 +7,9 @@ type create_request = { comment : create }
 [@@openapi.component "CreateCommentRequest"]
 
 let validate_create (request : create_request) =
-  Validation.parsed ~field:"body" Comment_body.parse request.comment.body
+  let open Result.Syntax in
+  let+ body = Validation.parsed ~field:"body" Comment_body.parse request.comment.body in
+  body
 
 type comment = {
   id : int64; [@openapi.format "int64"]

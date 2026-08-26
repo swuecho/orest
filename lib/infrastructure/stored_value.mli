@@ -16,3 +16,6 @@ val parse_list :
 
 val map_list :
   ('a -> ('b, App_error.t) result) -> 'a list -> ('b list, App_error.t) result
+
+val map_first :
+  ('a -> ('b, App_error.t) result) -> 'a list -> ('b option, App_error.t) result

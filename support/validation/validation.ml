@@ -5,6 +5,10 @@ type 'a t = ('a, errors) result
 let valid value = Ok value
 let invalid field message = Error [ { field; message } ]
 
+let require_any ~field values =
+  if List.exists Fun.id values then Ok ()
+  else invalid field "must contain at least one field"
+
 let string ?(trim = true) ~field checks value =
   let value = if trim then String.trim value else value in
   let errors =
@@ -17,23 +21,39 @@ let string ?(trim = true) ~field checks value =
 
 let optional validator = function
   | None -> Ok None
-  | Some value -> Result.map Option.some (validator value)
+  | Some value ->
+      let open Result.Syntax in
+      let+ value = validator value in
+      Some value
 
 let nonempty value = value <> ""
 let minimum_length length value = String.length value >= length
 let maximum_length length value = String.length value <= length
 
 let parsed ~field parse value =
-  match parse value with Ok value -> Ok value | Error message -> invalid field message
+  let open Result.Syntax in
+  let+ value =
+    parse value |> Result.map_error (fun message -> [ { field; message } ])
+  in
+  value
 
 let optional_parsed ~field parse = optional (parsed ~field parse)
 
 let parsed_list ~field parse values =
+  let open Result.Syntax in
   let rec loop index parsed_values = function
     | [] -> Ok (List.rev parsed_values)
-    | value :: rest -> (
-        match parsed ~field:(Printf.sprintf "%s[%d]" field index) parse value with
-        | Ok value -> loop (index + 1) (value :: parsed_values) rest
-        | Error _ as error -> error)
+    | value :: rest ->
+        let* value = parsed ~field:(Printf.sprintf "%s[%d]" field index) parse value in
+        loop (index + 1) (value :: parsed_values) rest
   in
   loop 0 [] values
+
+let optional_int32 ~field ~default ~minimum ~maximum = function
+  | None -> Ok default
+  | Some raw -> (
+      match Int32.of_string_opt raw with
+      | Some value
+        when Int32.compare value minimum >= 0 && Int32.compare value maximum <= 0 ->
+          Ok value
+      | _ -> invalid field "is invalid")

@@ -16,5 +16,9 @@ let map_list decode values =
   in
   loop [] values
 
+let map_first decode = function
+  | [] -> Ok None
+  | value :: _ -> Result.map Option.some (decode value)
+
 let parse_list ~operation ~field parser values =
   map_list (parse ~operation ~field parser) values

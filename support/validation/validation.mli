@@ -4,6 +4,7 @@ type 'a t = ('a, errors) result
 
 val valid : 'a -> 'a t
 val invalid : string -> string -> 'a t
+val require_any : field:string -> bool list -> unit t
 
 val string :
   ?trim:bool -> field:string -> ((string -> bool) * string) list -> string -> string t
@@ -25,3 +26,11 @@ val optional_parsed :
   field:string -> ('a -> ('b, string) result) -> 'a option -> 'b option t
 
 val parsed_list : field:string -> ('a -> ('b, string) result) -> 'a list -> 'b list t
+
+val optional_int32 :
+  field:string ->
+  default:int32 ->
+  minimum:int32 ->
+  maximum:int32 ->
+  string option ->
+  int32 t

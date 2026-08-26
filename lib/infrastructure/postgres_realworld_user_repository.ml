@@ -50,11 +50,9 @@ let create (database : Database.t) : Realworld_user_port.t =
   let by_id id =
     Database.execute database Queries.FindAppUserById.query { id = User_id.to_int64 id }
     |> Lwt.map (fun result ->
-        Result.bind result (function
-          | [] -> Ok None
-          | (row : Queries.app_user_row) :: _ ->
-              user_of_row ~operation:Queries.FindAppUserById.operation row
-              |> Result.map Option.some))
+        Result.bind result
+          (Stored_value.map_first
+             (user_of_row ~operation:Queries.FindAppUserById.operation)))
   in
   let update id (update : Realworld.user_update) =
     let params : Queries.UpdateAppUser.params =

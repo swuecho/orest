@@ -34,19 +34,16 @@ let create (database : Database.t) : Realworld_comment_port.t =
         slug = Slug.to_string slug;
         body = Comment_body.to_string body;
       }
-    |> Lwt.map
-         (Result.map (fun (row : Queries.CreateComment.row) ->
-              Comment_id.of_int64 row.id))
+    |> Lwt_result.map (fun (row : Queries.CreateComment.row) ->
+        Comment_id.of_int64 row.id)
   in
   let get ~viewer_id id =
     Database.execute database Queries.GetComment.query
       { viewer_id = Option.map User_id.to_int64 viewer_id; id = Comment_id.to_int64 id }
     |> Lwt.map (fun result ->
-        Result.bind result (function
-          | [] -> Ok None
-          | row :: _ ->
-              comment_of_row ~operation:Queries.GetComment.operation row
-              |> Result.map Option.some))
+        Result.bind result
+          (Stored_value.map_first
+             (comment_of_row ~operation:Queries.GetComment.operation)))
   in
   let list ~viewer_id ~slug =
     Database.execute database Queries.ListComments.query

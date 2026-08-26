@@ -67,17 +67,15 @@ let create (database : Database.t) : Realworld_article_port.t =
         | Ok row ->
             let* tags = add_tags db ~article_id:row.id article.tag_list in
             Lwt.return (Result.map (fun () -> Article_id.of_int64 row.id) tags))
-    |> Lwt.map (Result.map_error known_article_conflict)
+    |> Lwt_result.map_error known_article_conflict
   in
   let get ~viewer_id slug =
     Database.execute database Queries.GetArticle.query
       { viewer_id = Option.map User_id.to_int64 viewer_id; slug = Slug.to_string slug }
     |> Lwt.map (fun result ->
-        Result.bind result (function
-          | [] -> Ok None
-          | row :: _ ->
-              article_of_row ~operation:Queries.GetArticle.operation row
-              |> Result.map Option.some))
+        Result.bind result
+          (Stored_value.map_first
+             (article_of_row ~operation:Queries.GetArticle.operation)))
   in
   let list ~viewer_id (filters : Realworld.article_filters) =
     let params : Queries.ListArticles.params =
