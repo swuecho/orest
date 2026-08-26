@@ -2,44 +2,37 @@ open Lwt.Syntax
 
 let article_of_row ~operation (row : Queries.get_article_row) =
   let open Result.Syntax in
-  let* slug = Stored_value.parse ~operation ~field:"slug" Slug.parse row.slug in
-  let* title =
-    Stored_value.parse ~operation ~field:"title" Article_title.parse row.title
+  let parse field parser value = Stored_value.parse ~operation ~field parser value in
+  let parse_list field parser values =
+    Stored_value.parse_list ~operation ~field parser values
   in
-  let* description =
-    Stored_value.parse ~operation ~field:"description" Article_description.parse
-      row.description
-  in
-  let* body = Stored_value.parse ~operation ~field:"body" Article_body.parse row.body in
-  let* tag_list =
-    Stored_value.parse_list ~operation ~field:"tag" Article_tag.parse row.tag_list
-  in
-  let* username =
-    Stored_value.parse ~operation ~field:"author.username" Username.parse
-      row.author_username
-  in
-  Ok
-    Realworld_article.
-      {
-        id = Article_id.of_int64 row.id;
-        slug;
-        title;
-        description;
-        body;
-        tag_list;
-        created_at = row.created_at;
-        updated_at = row.updated_at;
-        favorited = row.favorited;
-        favorites_count = row.favorites_count;
-        author =
-          {
-            id = User_id.of_int64 row.author_id;
-            username;
-            bio = row.author_bio;
-            image = row.author_image;
-            following = row.following;
-          };
-      }
+  let+ slug = parse "slug" Slug.parse row.slug
+  and+ title = parse "title" Article_title.parse row.title
+  and+ description = parse "description" Article_description.parse row.description
+  and+ body = parse "body" Article_body.parse row.body
+  and+ tag_list = parse_list "tag" Article_tag.parse row.tag_list
+  and+ username = parse "author.username" Username.parse row.author_username in
+  Realworld_article.
+    {
+      id = Article_id.of_int64 row.id;
+      slug;
+      title;
+      description;
+      body;
+      tag_list;
+      created_at = row.created_at;
+      updated_at = row.updated_at;
+      favorited = row.favorited;
+      favorites_count = row.favorites_count;
+      author =
+        {
+          id = User_id.of_int64 row.author_id;
+          username;
+          bio = row.author_bio;
+          image = row.author_image;
+          following = row.following;
+        };
+    }
 
 let rec add_tags database ~article_id = function
   | [] -> Lwt.return (Ok ())
