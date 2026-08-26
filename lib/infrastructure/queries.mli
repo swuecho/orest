@@ -108,6 +108,9 @@ type get_comment_row = {
 
 (** Query [CreateTodo] (returns exactly one row). *)
 module CreateTodo : sig
+  (** Stable operation name declared in the SQL source. *)
+  val operation : string
+
   type params = {
     title : string;
     completed : bool;
@@ -124,6 +127,9 @@ end
 
 (** Query [ListTodos] (returns zero or more rows). *)
 module ListTodos : sig
+  (** Stable operation name declared in the SQL source. *)
+  val operation : string
+
   type params = unit
   type row = todo_row
 
@@ -144,6 +150,9 @@ end
 
 (** Query [GetTodo] (returns zero or more rows). *)
 module GetTodo : sig
+  (** Stable operation name declared in the SQL source. *)
+  val operation : string
+
   type params = {
     id : int64;
   }
@@ -166,6 +175,9 @@ end
 
 (** Query [PatchTodo] (returns zero or more rows). *)
 module PatchTodo : sig
+  (** Stable operation name declared in the SQL source. *)
+  val operation : string
+
   type params = {
     title : string option;
     completed : bool option;
@@ -191,6 +203,9 @@ end
 
 (** Query [DeleteTodo] (executes without returning rows). *)
 module DeleteTodo : sig
+  (** Stable operation name declared in the SQL source. *)
+  val operation : string
+
   type params = {
     id : int64;
   }
@@ -204,6 +219,9 @@ end
 
 (** Query [DeleteAllTodos] (executes without returning rows). *)
 module DeleteAllTodos : sig
+  (** Stable operation name declared in the SQL source. *)
+  val operation : string
+
   type params = unit
 
   (** Execute [DeleteAllTodos]. *)
@@ -215,6 +233,9 @@ end
 
 (** Query [CreateAppUser] (returns exactly one row). *)
 module CreateAppUser : sig
+  (** Stable operation name declared in the SQL source. *)
+  val operation : string
+
   type params = {
     email : string;
     username : string;
@@ -231,6 +252,9 @@ end
 
 (** Query [FindAppUserByEmail] (returns zero or more rows). *)
 module FindAppUserByEmail : sig
+  (** Stable operation name declared in the SQL source. *)
+  val operation : string
+
   type params = {
     email : string;
   }
@@ -253,6 +277,9 @@ end
 
 (** Query [FindAppUserById] (returns zero or more rows). *)
 module FindAppUserById : sig
+  (** Stable operation name declared in the SQL source. *)
+  val operation : string
+
   type params = {
     id : int64;
   }
@@ -275,6 +302,9 @@ end
 
 (** Query [UpdateAppUser] (returns zero or more rows). *)
 module UpdateAppUser : sig
+  (** Stable operation name declared in the SQL source. *)
+  val operation : string
+
   type params = {
     email : string option;
     username : string option;
@@ -311,6 +341,9 @@ end
 
 (** Query [GetProfile] (returns zero or more rows). *)
 module GetProfile : sig
+  (** Stable operation name declared in the SQL source. *)
+  val operation : string
+
   type params = {
     viewer_id : int64 option;
     username : string;
@@ -340,6 +373,9 @@ end
 
 (** Query [FollowUser] (executes without returning rows). *)
 module FollowUser : sig
+  (** Stable operation name declared in the SQL source. *)
+  val operation : string
+
   type params = {
     follower_id : int64;
     username : string;
@@ -354,6 +390,9 @@ end
 
 (** Query [UnfollowUser] (executes without returning rows). *)
 module UnfollowUser : sig
+  (** Stable operation name declared in the SQL source. *)
+  val operation : string
+
   type params = {
     follower_id : int64;
     username : string;
@@ -368,6 +407,9 @@ end
 
 (** Query [CreateArticle] (returns exactly one row). *)
 module CreateArticle : sig
+  (** Stable operation name declared in the SQL source. *)
+  val operation : string
+
   type params = {
     slug : string;
     title : string;
@@ -386,6 +428,9 @@ end
 
 (** Query [AddArticleTag] (executes without returning rows). *)
 module AddArticleTag : sig
+  (** Stable operation name declared in the SQL source. *)
+  val operation : string
+
   type params = {
     article_id : int64;
     tag : string;
@@ -400,6 +445,9 @@ end
 
 (** Query [DeleteArticleTags] (executes without returning rows). *)
 module DeleteArticleTags : sig
+  (** Stable operation name declared in the SQL source. *)
+  val operation : string
+
   type params = {
     article_id : int64;
   }
@@ -413,6 +461,9 @@ end
 
 (** Query [GetArticle] (returns zero or more rows). *)
 module GetArticle : sig
+  (** Stable operation name declared in the SQL source. *)
+  val operation : string
+
   type params = {
     viewer_id : int64 option;
     slug : string;
@@ -436,6 +487,9 @@ end
 
 (** Query [ListArticles] (returns zero or more rows). *)
 module ListArticles : sig
+  (** Stable operation name declared in the SQL source. *)
+  val operation : string
+
   type params = {
     viewer_id : int64 option;
     tag : string option;
@@ -463,6 +517,9 @@ end
 
 (** Query [CountArticles] (returns exactly one row). *)
 module CountArticles : sig
+  (** Stable operation name declared in the SQL source. *)
+  val operation : string
+
   type params = {
     tag : string option;
     author : string option;
@@ -479,6 +536,9 @@ end
 
 (** Query [FeedArticles] (returns zero or more rows). *)
 module FeedArticles : sig
+  (** Stable operation name declared in the SQL source. *)
+  val operation : string
+
   type params = {
     viewer_id : int64;
     article_offset : int32;
@@ -503,6 +563,9 @@ end
 
 (** Query [CountFeedArticles] (returns exactly one row). *)
 module CountFeedArticles : sig
+  (** Stable operation name declared in the SQL source. *)
+  val operation : string
+
   type params = {
     viewer_id : int64;
   }
@@ -517,6 +580,9 @@ end
 
 (** Query [UpdateArticle] (returns zero or more rows). *)
 module UpdateArticle : sig
+  (** Stable operation name declared in the SQL source. *)
+  val operation : string
+
   type params = {
     new_slug : string option;
     title : string option;
@@ -547,6 +613,9 @@ end
 
 (** Query [DeleteArticle] (executes without returning rows). *)
 module DeleteArticle : sig
+  (** Stable operation name declared in the SQL source. *)
+  val operation : string
+
   type params = {
     slug : string;
     author_id : int64;
@@ -561,6 +630,9 @@ end
 
 (** Query [FavoriteArticle] (executes without returning rows). *)
 module FavoriteArticle : sig
+  (** Stable operation name declared in the SQL source. *)
+  val operation : string
+
   type params = {
     user_id : int64;
     slug : string;
@@ -575,6 +647,9 @@ end
 
 (** Query [UnfavoriteArticle] (executes without returning rows). *)
 module UnfavoriteArticle : sig
+  (** Stable operation name declared in the SQL source. *)
+  val operation : string
+
   type params = {
     user_id : int64;
     slug : string;
@@ -589,6 +664,9 @@ end
 
 (** Query [CreateComment] (returns exactly one row). *)
 module CreateComment : sig
+  (** Stable operation name declared in the SQL source. *)
+  val operation : string
+
   type params = {
     author_id : int64;
     body : string;
@@ -605,6 +683,9 @@ end
 
 (** Query [GetComment] (returns zero or more rows). *)
 module GetComment : sig
+  (** Stable operation name declared in the SQL source. *)
+  val operation : string
+
   type params = {
     viewer_id : int64 option;
     id : int64;
@@ -628,6 +709,9 @@ end
 
 (** Query [ListComments] (returns zero or more rows). *)
 module ListComments : sig
+  (** Stable operation name declared in the SQL source. *)
+  val operation : string
+
   type params = {
     viewer_id : int64 option;
     slug : string;
@@ -651,6 +735,9 @@ end
 
 (** Query [DeleteComment] (executes without returning rows). *)
 module DeleteComment : sig
+  (** Stable operation name declared in the SQL source. *)
+  val operation : string
+
   type params = {
     id : int64;
     author_id : int64;
@@ -665,6 +752,9 @@ end
 
 (** Query [ListTags] (returns zero or more rows). *)
 module ListTags : sig
+  (** Stable operation name declared in the SQL source. *)
+  val operation : string
+
   type params = unit
   type row = {
     tag : string;

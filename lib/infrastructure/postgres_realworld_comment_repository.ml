@@ -28,7 +28,8 @@ let comment_of_row ~operation (row : Queries.get_comment_row) =
 
 let create (database : Database.t) : Realworld_comment_port.t =
   let create ~author_id ~slug ~body =
-    Database.with_connection ~operation:"comments.create" database (fun db ->
+    Database.with_connection ~operation:Queries.CreateComment.operation database
+      (fun db ->
         Queries.CreateComment.execute db
           {
             author_id = User_id.to_int64 author_id;
@@ -40,31 +41,35 @@ let create (database : Database.t) : Realworld_comment_port.t =
               Comment_id.of_int64 row.id))
   in
   let get ~viewer_id id =
-    Database.with_connection ~operation:"comments.get" database (fun db ->
+    Database.with_connection ~operation:Queries.GetComment.operation database (fun db ->
         Queries.GetComment.execute db
           {
             viewer_id = Option.map User_id.to_int64 viewer_id;
             id = Comment_id.to_int64 id;
           })
     |> Lwt.map (fun result ->
-         Result.bind result (function
-           | [] -> Ok None
-           | row :: _ ->
-               comment_of_row ~operation:"comments.get" row |> Result.map Option.some))
+        Result.bind result (function
+          | [] -> Ok None
+          | row :: _ ->
+              comment_of_row ~operation:Queries.GetComment.operation row
+              |> Result.map Option.some))
   in
   let list ~viewer_id ~slug =
-    Database.with_connection ~operation:"comments.list" database (fun db ->
+    Database.with_connection ~operation:Queries.ListComments.operation database
+      (fun db ->
         Queries.ListComments.execute db
           {
             viewer_id = Option.map User_id.to_int64 viewer_id;
             slug = Slug.to_string slug;
           })
     |> Lwt.map (fun result ->
-           Result.bind result
-             (Stored_value.map_list (comment_of_row ~operation:"comments.list")))
+        Result.bind result
+          (Stored_value.map_list
+             (comment_of_row ~operation:Queries.ListComments.operation)))
   in
   let delete ~author_id ~id =
-    Database.with_connection ~operation:"comments.delete" database (fun db ->
+    Database.with_connection ~operation:Queries.DeleteComment.operation database
+      (fun db ->
         Queries.DeleteComment.execute db
           { id = Comment_id.to_int64 id; author_id = User_id.to_int64 author_id })
   in

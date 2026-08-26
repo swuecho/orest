@@ -10,9 +10,7 @@ let article_of_row ~operation (row : Queries.get_article_row) =
     Stored_value.parse ~operation ~field:"description" Article_description.parse
       row.description
   in
-  let* body =
-    Stored_value.parse ~operation ~field:"body" Article_body.parse row.body
-  in
+  let* body = Stored_value.parse ~operation ~field:"body" Article_body.parse row.body in
   let* tag_list =
     Stored_value.parse_list ~operation ~field:"tag" Article_tag.parse row.tag_list
   in
@@ -56,11 +54,11 @@ let rec add_tags database ~article_id = function
 
 let create (database : Database.t) : Realworld_article_port.t =
   let known_article_conflict =
-    Postgres_error.known_conflict
-      ~constraints:[ ("articles_slug_key", "slug") ]
+    Postgres_error.known_conflict ~constraints:[ ("articles_slug_key", "slug") ]
   in
   let create ~author_id ~slug (article : Realworld.new_article) =
-    Database.with_transaction ~operation:"articles.create" database (fun db ->
+    Database.with_transaction ~operation:Queries.CreateArticle.operation database
+      (fun db ->
         let* created =
           Queries.CreateArticle.execute db
             {
@@ -79,17 +77,18 @@ let create (database : Database.t) : Realworld_article_port.t =
     |> Lwt.map (Result.map_error known_article_conflict)
   in
   let get ~viewer_id slug =
-    Database.with_connection ~operation:"articles.get" database (fun db ->
+    Database.with_connection ~operation:Queries.GetArticle.operation database (fun db ->
         Queries.GetArticle.execute db
           {
             viewer_id = Option.map User_id.to_int64 viewer_id;
             slug = Slug.to_string slug;
           })
     |> Lwt.map (fun result ->
-         Result.bind result (function
-           | [] -> Ok None
-           | row :: _ ->
-               article_of_row ~operation:"articles.get" row |> Result.map Option.some))
+        Result.bind result (function
+          | [] -> Ok None
+          | row :: _ ->
+              article_of_row ~operation:Queries.GetArticle.operation row
+              |> Result.map Option.some))
   in
   let list ~viewer_id (filters : Realworld.article_filters) =
     let params : Queries.ListArticles.params =
@@ -109,7 +108,8 @@ let create (database : Database.t) : Realworld_article_port.t =
         favorited_by = filters.favorited_by;
       }
     in
-    Database.with_connection ~operation:"articles.list" database (fun db ->
+    Database.with_connection ~operation:Queries.ListArticles.operation database
+      (fun db ->
         let* rows = Queries.ListArticles.execute db params in
         match rows with
         | Error _ as error -> Lwt.return error
@@ -117,12 +117,15 @@ let create (database : Database.t) : Realworld_article_port.t =
             let* count = Queries.CountArticles.execute db count_params in
             Lwt.return (Result.map (fun count -> (rows, count)) count))
     |> Lwt.map (fun result ->
-         Result.bind result (fun (rows, (count : Queries.CountArticles.row)) ->
-              Stored_value.map_list (article_of_row ~operation:"articles.list") rows
-              |> Result.map (fun articles -> (articles, count.count))))
+        Result.bind result (fun (rows, (count : Queries.CountArticles.row)) ->
+            Stored_value.map_list
+              (article_of_row ~operation:Queries.ListArticles.operation)
+              rows
+            |> Result.map (fun articles -> (articles, count.count))))
   in
   let feed ~viewer_id ~limit ~offset =
-    Database.with_connection ~operation:"articles.feed" database (fun db ->
+    Database.with_connection ~operation:Queries.FeedArticles.operation database
+      (fun db ->
         let* rows =
           Queries.FeedArticles.execute db
             {
@@ -140,9 +143,11 @@ let create (database : Database.t) : Realworld_article_port.t =
             in
             Lwt.return (Result.map (fun count -> (rows, count)) count))
     |> Lwt.map (fun result ->
-         Result.bind result (fun (rows, (count : Queries.CountFeedArticles.row)) ->
-              Stored_value.map_list (article_of_row ~operation:"articles.feed") rows
-              |> Result.map (fun articles -> (articles, count.count))))
+        Result.bind result (fun (rows, (count : Queries.CountFeedArticles.row)) ->
+            Stored_value.map_list
+              (article_of_row ~operation:Queries.FeedArticles.operation)
+              rows
+            |> Result.map (fun articles -> (articles, count.count))))
   in
   let update ~author_id ~slug ~new_slug (update : Realworld.article_update) =
     let params : Queries.UpdateArticle.params =
@@ -155,7 +160,8 @@ let create (database : Database.t) : Realworld_article_port.t =
         body = Option.map Article_body.to_string update.body;
       }
     in
-    Database.with_transaction ~operation:"articles.update" database (fun db ->
+    Database.with_transaction ~operation:Queries.UpdateArticle.operation database
+      (fun db ->
         let* updated = Queries.UpdateArticle.execute db params in
         match updated with
         | Error _ as error -> Lwt.return error
@@ -174,26 +180,29 @@ let create (database : Database.t) : Realworld_article_port.t =
             in
             Lwt.return (Result.map (fun () -> Some row.slug) tags))
     |> Lwt.map (fun result ->
-           let result = Result.map_error known_article_conflict result in
-           Result.bind result (function
-                | None -> Ok None
-                | Some slug ->
-                    Stored_value.parse ~operation:"articles.update" ~field:"slug"
-                      Slug.parse slug
-                    |> Result.map Option.some))
+        let result = Result.map_error known_article_conflict result in
+        Result.bind result (function
+          | None -> Ok None
+          | Some slug ->
+              Stored_value.parse ~operation:Queries.UpdateArticle.operation
+                ~field:"slug" Slug.parse slug
+              |> Result.map Option.some))
   in
   let delete ~author_id ~slug =
-    Database.with_connection ~operation:"articles.delete" database (fun db ->
+    Database.with_connection ~operation:Queries.DeleteArticle.operation database
+      (fun db ->
         Queries.DeleteArticle.execute db
           { slug = Slug.to_string slug; author_id = User_id.to_int64 author_id })
   in
   let favorite ~user_id ~slug =
-    Database.with_connection ~operation:"articles.favorite" database (fun db ->
+    Database.with_connection ~operation:Queries.FavoriteArticle.operation database
+      (fun db ->
         Queries.FavoriteArticle.execute db
           { user_id = User_id.to_int64 user_id; slug = Slug.to_string slug })
   in
   let unfavorite ~user_id ~slug =
-    Database.with_connection ~operation:"articles.unfavorite" database (fun db ->
+    Database.with_connection ~operation:Queries.UnfavoriteArticle.operation database
+      (fun db ->
         Queries.UnfavoriteArticle.execute db
           { user_id = User_id.to_int64 user_id; slug = Slug.to_string slug })
   in

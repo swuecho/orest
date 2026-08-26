@@ -107,6 +107,8 @@ type get_comment_row = {
 }
 
 module CreateTodo = struct
+  let operation = "CreateTodo"
+
   type params = {
     title : string;
     completed : bool;
@@ -141,6 +143,8 @@ RETURNING todos.id, todos.title, todos.completed, todos.todo_order AS "order"|sq
 end
 
 module ListTodos = struct
+  let operation = "ListTodos"
+
   type params = unit
   type row = todo_row
 
@@ -174,6 +178,8 @@ ORDER BY id|sql}
 end
 
 module GetTodo = struct
+  let operation = "GetTodo"
+
   type params = {
     id : int64;
   }
@@ -209,6 +215,8 @@ WHERE id = ?|sql}
 end
 
 module PatchTodo = struct
+  let operation = "PatchTodo"
+
   type params = {
     title : string option;
     completed : bool option;
@@ -250,6 +258,8 @@ RETURNING todos.id, todos.title, todos.completed, todos.todo_order AS "order"|sq
 end
 
 module DeleteTodo = struct
+  let operation = "DeleteTodo"
+
   type params = {
     id : int64;
   }
@@ -272,6 +282,8 @@ module DeleteTodo = struct
 end
 
 module DeleteAllTodos = struct
+  let operation = "DeleteAllTodos"
+
   type params = unit
 
   let sql =
@@ -292,6 +304,8 @@ module DeleteAllTodos = struct
 end
 
 module CreateAppUser = struct
+  let operation = "CreateAppUser"
+
   type params = {
     email : string;
     username : string;
@@ -326,6 +340,8 @@ RETURNING id, email, username, password_hash, bio, image|sql}
 end
 
 module FindAppUserByEmail = struct
+  let operation = "FindAppUserByEmail"
+
   type params = {
     email : string;
   }
@@ -360,6 +376,8 @@ FROM app_users WHERE email = ?|sql}
 end
 
 module FindAppUserById = struct
+  let operation = "FindAppUserById"
+
   type params = {
     id : int64;
   }
@@ -394,6 +412,8 @@ FROM app_users WHERE id = ?|sql}
 end
 
 module UpdateAppUser = struct
+  let operation = "UpdateAppUser"
+
   type params = {
     email : string option;
     username : string option;
@@ -449,6 +469,8 @@ RETURNING id AS user_id, email AS user_email, username AS user_username,
 end
 
 module GetProfile = struct
+  let operation = "GetProfile"
+
   type params = {
     viewer_id : int64 option;
     username : string;
@@ -494,6 +516,8 @@ FROM app_users u WHERE u.username = ?|sql}
 end
 
 module FollowUser = struct
+  let operation = "FollowUser"
+
   type params = {
     follower_id : int64;
     username : string;
@@ -519,6 +543,8 @@ ON CONFLICT DO NOTHING|sql}
 end
 
 module UnfollowUser = struct
+  let operation = "UnfollowUser"
+
   type params = {
     follower_id : int64;
     username : string;
@@ -544,6 +570,8 @@ WHERE follower_id = ?
 end
 
 module CreateArticle = struct
+  let operation = "CreateArticle"
+
   type params = {
     slug : string;
     title : string;
@@ -580,6 +608,8 @@ RETURNING id|sql}
 end
 
 module AddArticleTag = struct
+  let operation = "AddArticleTag"
+
   type params = {
     article_id : int64;
     tag : string;
@@ -604,6 +634,8 @@ ON CONFLICT DO NOTHING|sql}
 end
 
 module DeleteArticleTags = struct
+  let operation = "DeleteArticleTags"
+
   type params = {
     article_id : int64;
   }
@@ -626,6 +658,8 @@ module DeleteArticleTags = struct
 end
 
 module GetArticle = struct
+  let operation = "GetArticle"
+
   type params = {
     viewer_id : int64 option;
     slug : string;
@@ -668,6 +702,8 @@ WHERE a.slug = ?|sql}
 end
 
 module ListArticles = struct
+  let operation = "ListArticles"
+
   type params = {
     viewer_id : int64 option;
     tag : string option;
@@ -720,6 +756,8 @@ LIMIT ? OFFSET ?|sql}
 end
 
 module CountArticles = struct
+  let operation = "CountArticles"
+
   type params = {
     tag : string option;
     author : string option;
@@ -758,6 +796,8 @@ WHERE (?::text IS NULL OR EXISTS (SELECT 1 FROM article_tags t WHERE t.article_i
 end
 
 module FeedArticles = struct
+  let operation = "FeedArticles"
+
   type params = {
     viewer_id : int64;
     article_offset : int32;
@@ -803,6 +843,8 @@ LIMIT ? OFFSET ?|sql}
 end
 
 module CountFeedArticles = struct
+  let operation = "CountFeedArticles"
+
   type params = {
     viewer_id : int64;
   }
@@ -834,6 +876,8 @@ JOIN follows f ON f.followed_id = a.author_id AND f.follower_id = ?|sql}
 end
 
 module UpdateArticle = struct
+  let operation = "UpdateArticle"
+
   type params = {
     new_slug : string option;
     title : string option;
@@ -882,6 +926,8 @@ RETURNING id, slug|sql}
 end
 
 module DeleteArticle = struct
+  let operation = "DeleteArticle"
+
   type params = {
     slug : string;
     author_id : int64;
@@ -905,6 +951,8 @@ module DeleteArticle = struct
 end
 
 module FavoriteArticle = struct
+  let operation = "FavoriteArticle"
+
   type params = {
     user_id : int64;
     slug : string;
@@ -930,6 +978,8 @@ ON CONFLICT DO NOTHING|sql}
 end
 
 module UnfavoriteArticle = struct
+  let operation = "UnfavoriteArticle"
+
   type params = {
     user_id : int64;
     slug : string;
@@ -955,6 +1005,8 @@ WHERE user_id = ?
 end
 
 module CreateComment = struct
+  let operation = "CreateComment"
+
   type params = {
     author_id : int64;
     body : string;
@@ -989,6 +1041,8 @@ RETURNING id|sql}
 end
 
 module GetComment = struct
+  let operation = "GetComment"
+
   type params = {
     viewer_id : int64 option;
     id : int64;
@@ -1027,6 +1081,8 @@ WHERE c.id = ?|sql}
 end
 
 module ListComments = struct
+  let operation = "ListComments"
+
   type params = {
     viewer_id : int64 option;
     slug : string;
@@ -1068,6 +1124,8 @@ ORDER BY c.created_at ASC|sql}
 end
 
 module DeleteComment = struct
+  let operation = "DeleteComment"
+
   type params = {
     id : int64;
     author_id : int64;
@@ -1091,6 +1149,8 @@ module DeleteComment = struct
 end
 
 module ListTags = struct
+  let operation = "ListTags"
+
   type params = unit
   type row = {
     tag : string;
