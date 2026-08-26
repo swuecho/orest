@@ -39,6 +39,18 @@ See [docs/ports-and-adapters.md](docs/ports-and-adapters.md) for how application
 services consume port contracts, infrastructure implements them, and the
 composition root connects the two.
 
+See [docs/application-effect-plan.md](docs/application-effect-plan.md) for the
+proposed incremental `Reader + Result + Lwt` application effect, its semantics,
+pilot migrations, tests, and adoption criteria.
+
+See [docs/scoped-resource-lifecycle.md](docs/scoped-resource-lifecycle.md) for
+the acquire-use-release resource model, graceful server shutdown sequence, and
+guidance for adding future process-lifetime resources.
+
+See [docs/structured-error-model.md](docs/structured-error-model.md) for typed
+infrastructure failure classification, database operation labels, constraint
+mapping, diagnostic redaction, and HTTP status policy.
+
 See [docs/first-class-modules.md](docs/first-class-modules.md) for a
 beginner-oriented explanation of the first-class connection modules used by
 Caqti and the database pool.
@@ -122,6 +134,15 @@ pool creation and draining, connection checkout, transaction execution,
 driver-error translation, and readiness validation. Repository modules should
 use `Database.with_connection` or `Database.with_transaction` rather than
 calling Caqti or the sqlc runtime's pool API directly.
+
+Every database call carries a stable operation name. Caqti and PostgreSQL
+failures are classified as unavailable, timeout, constraint violation, or
+unexpected; detailed diagnostics are logged but never returned to API clients.
+
+The composition root owns the database through `Scoped_resource`. SIGINT and
+SIGTERM stop the Dream listener, wait for in-flight requests to finish, and
+then drain the database pool. The same acquire-use-release convention should
+be used for future process-lifetime resources.
 
 The server exposes two operational endpoints:
 

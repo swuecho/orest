@@ -1,0 +1,431 @@
+# Scoped application resource lifecycle
+
+## Summary
+
+The application owns process-lifetime resources through an explicit
+acquire-use-release scope. The first scoped resource is the PostgreSQL
+connection pool.
+
+When the process receives `SIGINT` or `SIGTERM`, it now:
+
+1. asks Dream to stop accepting new connections;
+2. waits for requests already inside the application to finish;
+3. drains the PostgreSQL connection pool;
+4. exits normally.
+
+The same cleanup runs when server startup fails, the server raises an
+unexpected exception, or its Lwt operation is cancelled.
+
+This follows the central idea of ZIO's `Scope`: successful acquisition creates
+a cleanup obligation, and the resource cannot leave its scope without that
+cleanup being attempted.
+
+## Motivation
+
+Previously, the composition root created the database pool and passed it to
+the repositories:
+
+```ocaml
+let database = Database.connect_uri_exn config.database_url
+```
+
+Although `Database.close` existed, the composition root did not call it.
+Cleanup therefore depended on operating-system process termination. That is
+usually enough to close sockets eventually, but it does not provide an orderly
+application shutdown and does not establish a reusable ownership convention
+for future resources.
+
+This becomes more important as the process acquires additional resources such
+as:
+
+- outbound HTTP connection pools;
+- telemetry exporters;
+- message consumers and producers;
+- background workers;
+- caches with persistence or flush requirements;
+- temporary files and operating-system handles.
+
+Every such resource needs a clear owner and a reliable finalizer.
+
+## Lifecycle
+
+The current lifecycle is:
+
+```text
+Config.load
+    |
+    v
+Acquire database pool
+    |
+    v
+Construct repositories, services, and routes
+    |
+    v
+Install SIGINT and SIGTERM handlers
+    |
+    v
+Run Dream server
+    |
+    | shutdown signal or server termination
+    v
+Stop accepting new connections
+    |
+    v
+Wait for in-flight requests
+    |
+    v
+Drain database pool
+    |
+    v
+Exit
+```
+
+The ordering is deliberate. Draining the pool before active requests complete
+could close or reject database work that those requests still need.
+
+## Scoped resource abstraction
+
+The reusable abstraction lives in
+`support/lifecycle/scoped_resource.{ml,mli}`:
+
+```ocaml
+type ('resource, 'error) t
+
+val make :
+  acquire:(unit -> ('resource, 'error) result Lwt.t) ->
+  release:('resource -> unit Lwt.t) ->
+  ('resource, 'error) t
+
+val use :
+  ('resource, 'error) t ->
+  ('resource -> ('value, 'error) result Lwt.t) ->
+  ('value, 'error) result Lwt.t
+```
+
+`make` pairs acquisition and release. `use` acquires the resource, supplies it
+to an operation, and guarantees that the release action runs afterward.
+
+Conceptually:
+
+```ocaml
+let use resource operation =
+  let* acquired = resource.acquire () in
+  match acquired with
+  | Error error ->
+      Lwt.return (Error error)
+  | Ok value ->
+      Lwt.finalize
+        (fun () -> operation value)
+        (fun () -> resource.release value)
+```
+
+The acquisition function returns a typed result. If acquisition fails, there
+is no resource to release, so the error is returned directly. Once acquisition
+succeeds, `Lwt.finalize` associates the value with its finalizer.
+
+## Cleanup guarantees
+
+After successful acquisition, release is attempted when the use operation:
+
+- succeeds with `Ok value`;
+- finishes with `Error error`;
+- raises an exception through Lwt;
+- is cancelled.
+
+Release is not called when acquisition returns an error because no complete
+resource was produced.
+
+The abstraction intentionally does not convert exceptions or cancellation
+into its typed error channel:
+
+```text
+Expected acquisition/use failure   Error error
+Unexpected defect                  Failed Lwt promise
+Cancellation                       Cancelled Lwt promise
+```
+
+This keeps operational failures, programming defects, and cancellation
+semantically distinct.
+
+If a release action itself raises, standard `Lwt.finalize` behavior applies:
+the finalizer failure becomes the failure observed by the caller. Release
+functions should therefore be safe to call once and should report failures
+with enough context for operational diagnosis.
+
+## Database resource
+
+The composition root describes the database pool as a scoped resource:
+
+```ocaml
+let database_resource database_url =
+  Scoped_resource.make
+    ~acquire:(fun () ->
+      Database.connect_uri database_url |> Lwt.return)
+    ~release:Database.close
+```
+
+The whole running application is the use phase:
+
+```ocaml
+Scoped_resource.use
+  (database_resource config.database_url)
+  (fun database ->
+    let+ () = stop_on_signals (serve config database) in
+    Ok ())
+```
+
+Repository and service construction happens within the database scope. Their
+lifetime therefore cannot extend beyond the pool that implements their
+persistence operations.
+
+The previous `Database.connect_uri_exn` helper was removed. Startup now keeps
+database acquisition failure in the typed `App_error.t` channel until the
+outermost executable boundary decides how to terminate the process.
+
+## Dream server lifecycle
+
+The application now uses `Dream.serve` instead of `Dream.run`.
+
+`Dream.run` owns the Lwt main loop internally. `Dream.serve` returns an Lwt
+promise, which allows the server to participate in the same resource scope as
+the database and lets the composition root control cleanup ordering.
+
+The server receives an explicit stop promise:
+
+```ocaml
+Dream.serve
+  ~interface:config.interface
+  ~port:config.port
+  ~stop
+  handler
+```
+
+`stop_on_signals` installs Lwt handlers for:
+
+- `SIGINT`, normally produced by Ctrl+C;
+- `SIGTERM`, normally used by service managers and container orchestrators.
+
+The first signal resolves the stop promise. Duplicate signals do not attempt
+to resolve it a second time. Signal handlers are removed when the server scope
+finishes.
+
+## In-flight request draining
+
+Dream's stop promise stops the listener, but requests that already entered the
+application may still be running. `Server_shutdown` tracks those requests.
+
+The tracking middleware wraps the complete application handler:
+
+```ocaml
+Server_shutdown.middleware shutdown
+@@ Dream.logger
+@@ Middleware.cors ~allow_origin
+@@ Dream.router routes
+```
+
+For every request, it:
+
+1. increments the active request count before calling the handler;
+2. runs the handler;
+3. decrements the count in `Lwt.finalize`, including after exceptions or
+   cancellation;
+4. resolves the drained promise when shutdown has begun and the count reaches
+   zero.
+
+The server use phase is finalized as follows:
+
+```ocaml
+Lwt.finalize
+  (fun () -> Dream.serve ~stop handler)
+  (fun () ->
+    Server_shutdown.begin_shutdown shutdown;
+    Server_shutdown.await_drained shutdown)
+```
+
+Consequently, the database resource is released only after `Dream.serve` has
+stopped listening and `Server_shutdown` has observed no active application
+requests.
+
+## Failure paths
+
+### Database acquisition failure
+
+```text
+Database.connect_uri -> Error
+    |
+    v
+Skip server construction and use
+    |
+    v
+Skip Database.close because acquisition did not succeed
+    |
+    v
+Report startup failure at the executable boundary
+```
+
+### Server startup failure
+
+For example, if the configured port cannot be bound:
+
+```text
+Database acquired
+    |
+    v
+Dream.serve raises
+    |
+    v
+Begin request draining
+    |
+    v
+Database.close runs
+    |
+    v
+Original server exception propagates
+```
+
+### Request failure
+
+A request exception does not prevent the request counter from being
+decremented because the tracking middleware uses `Lwt.finalize`.
+
+### Cancellation
+
+Cancellation of the scoped application triggers the same nested finalizers:
+
+```text
+Cancel application
+    |
+    v
+Stop/drain server finalizer
+    |
+    v
+Database finalizer
+    |
+    v
+Cancellation continues to caller
+```
+
+## Adding another process-lifetime resource
+
+Describe the resource by pairing acquisition with release:
+
+```ocaml
+let telemetry_resource config =
+  Scoped_resource.make
+    ~acquire:(fun () -> Telemetry.start config)
+    ~release:Telemetry.stop
+```
+
+Then nest it according to its dependency and desired release order:
+
+```ocaml
+Scoped_resource.use database_resource (fun database ->
+  Scoped_resource.use telemetry_resource (fun telemetry ->
+    run_application ~database ~telemetry))
+```
+
+Finalizers run from the inside out:
+
+```text
+Acquire database
+Acquire telemetry
+Run application
+Release telemetry
+Release database
+```
+
+If telemetry needs the database during its own shutdown, reverse the nesting
+so the database outlives it. Resource nesting should express real lifetime
+dependencies rather than arbitrary construction order.
+
+## Adding a request-scoped resource
+
+`Scoped_resource` can also bracket a resource used by one request or one use
+case:
+
+```ocaml
+Scoped_resource.use temporary_file_resource (fun file ->
+  render_export file)
+```
+
+Do not put request-specific resources in the process composition root. Use the
+narrowest scope that covers every operation needing the resource.
+
+Database connections remain managed by `Database.with_connection` and
+transactions by `Database.with_transaction`; the process-level scope owns the
+pool, not each checked-out connection.
+
+## Testing
+
+`test/scoped_resource_test.ml` verifies:
+
+- acquire, use, and release ordering after success;
+- release after a typed error;
+- release after an exception;
+- release after cancellation;
+- no release after failed acquisition.
+
+`test/server_shutdown_test.ml` verifies:
+
+- shutdown waits while a tracked request is active;
+- shutdown finishes after that request completes;
+- shutdown finishes immediately when there are no active requests.
+
+These are semantic tests. They protect the lifecycle guarantees even if the
+implementation is later generalized or moved.
+
+The regular verification commands remain:
+
+```sh
+dune build @all
+dune runtest
+```
+
+## Operational considerations
+
+### Long-running requests
+
+Graceful shutdown currently waits without a deadline for active requests. This
+protects in-progress work, but one request that never finishes can prevent the
+process from exiting.
+
+If deployment requirements call for a bounded shutdown period, add an explicit
+grace timeout around `Server_shutdown.await_drained`. After that timeout, the
+application should log the number of unfinished requests and cancel or abandon
+them according to a documented policy.
+
+Do not introduce a timeout silently: forced termination changes the guarantee
+from "active requests finish" to "active requests have an opportunity to
+finish."
+
+### Readiness during shutdown
+
+The listener currently stops as soon as the stop promise resolves. In an
+orchestrated deployment, traffic should normally be removed before sending
+`SIGTERM`. If a future platform requires a readiness-drain delay, add an
+explicit lifecycle state so readiness fails before the listener is stopped.
+
+### Finalizer observability
+
+Future process resources should log acquisition and release failures with
+resource names and structured context. A finalizer failure is operationally
+important because it can indicate lost buffered data or incomplete shutdown.
+
+## Design rules
+
+- Every acquired process resource has one clear owner.
+- Pair acquisition and release in the same resource definition.
+- Enter the scope before constructing consumers of the resource.
+- Do not allow consumers to outlive the resource they use.
+- Release dependent resources before their dependencies.
+- Keep expected failures, exceptions, and cancellation distinct.
+- Use `Lwt.finalize` for cleanup across every completion path.
+- Wait for active request use before releasing shared infrastructure.
+- Add shutdown deadlines only as explicit operational policy.
+- Test lifecycle semantics independently from concrete infrastructure.
+
+## Related documentation
+
+- [Ports and infrastructure adapters](ports-and-adapters.md)
+- [Reader + Result + Lwt application effect plan](application-effect-plan.md)
+- [Setup and local development](setup.md)

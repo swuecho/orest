@@ -42,6 +42,8 @@ let standard_error_responses =
       ~schema:Realworld_error_dto.response_openapi_schema ();
     response ~status:"500" ~description:"Internal server error"
       ~schema:Realworld_error_dto.response_openapi_schema ();
+    response ~status:"503" ~description:"Infrastructure is unavailable"
+      ~schema:Realworld_error_dto.response_openapi_schema ();
   ]
 
 let json_request_error_responses =

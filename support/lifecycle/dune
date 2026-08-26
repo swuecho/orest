@@ -1,0 +1,4 @@
+(library
+ (name lifecycle_support)
+ (wrapped false)
+ (libraries lwt))

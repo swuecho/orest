@@ -7,6 +7,19 @@ let error ?(status = `Bad_Request) message =
 
 let unprocessable_entity = Dream.int_to_status 422
 
+let infrastructure_status = function
+  | App_error.Unavailable | App_error.Timeout -> `Service_Unavailable
+  | App_error.Constraint_violation _ | App_error.Unexpected ->
+      `Internal_Server_Error
+
+let log_infrastructure_failure request
+    (failure : App_error.infrastructure_failure) =
+  Dream.error (fun log ->
+      log ~request "%s operation %s failed (%s): %s" failure.component
+        failure.operation
+        (App_error.infrastructure_kind_name failure.kind)
+        failure.diagnostic)
+
 let max_json_body_bytes =
   match Sys.getenv_opt "MAX_JSON_BODY_BYTES" with
   | None -> 1_048_576
@@ -35,9 +48,9 @@ let respond_error request = function
   | App_error.Forbidden resource -> error ~status:`Forbidden (resource ^ " forbidden")
   | App_error.Conflict resource -> error ~status:`Conflict (resource ^ " conflict")
   | App_error.Not_found message -> error ~status:`Not_Found message
-  | App_error.Repository_failure details ->
-      Dream.error (fun log -> log ~request "Database operation failed: %s" details);
-      error ~status:`Internal_Server_Error "internal server error"
+  | App_error.Infrastructure_failure failure ->
+      log_infrastructure_failure request failure;
+      error ~status:(infrastructure_status failure.kind) "internal server error"
 
 let is_json_content_type request =
   match Dream.header request "Content-Type" with

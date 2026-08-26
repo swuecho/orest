@@ -128,7 +128,12 @@ let test_validated_json_endpoint _ =
   assert_equal `OK (Dream.status valid);
   assert_equal {|"Alice"|} (Lwt_main.run (Dream.body valid))
 
-let unavailable () = Lwt.return (Error (App_error.Repository_failure "unused"))
+let unavailable () =
+  Lwt.return
+    (Error
+       (App_error.infrastructure_failure ~component:"test"
+          ~operation:"unused" ~kind:App_error.Unavailable
+          ~diagnostic:"unused"))
 
 let realworld_endpoints () =
   let users : Realworld_user_port.t =

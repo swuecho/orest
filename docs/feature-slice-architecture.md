@@ -58,9 +58,10 @@ implementations.
 
 Repository ports return `App_error.t`, which is part of their application-facing
 contract. PostgreSQL adapters translate driver failures into
-`App_error.Repository_failure` at the infrastructure boundary. Application
-services can therefore compose repository operations directly instead of
-repeating an error adapter at every call site.
+`App_error.Infrastructure_failure` at the infrastructure boundary. Each
+failure retains its component, operation, stable kind, and private diagnostic.
+Application services can therefore compose repository operations directly
+instead of repeating an error adapter at every call site.
 
 ## Enforced build boundaries
 

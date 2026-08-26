@@ -6,9 +6,14 @@ let endpoints ~readiness =
     let* readiness = readiness () in
     match readiness with
     | Ok () -> Http.json (Health_dto.json "up")
-    | Error (App_error.Repository_failure details) ->
+    | Error
+        (App_error.Infrastructure_failure
+          (failure : App_error.infrastructure_failure)) ->
         Dream.error (fun log ->
-            log ~request "Database readiness check failed: %s" details);
+            log ~request "Database readiness operation %s failed (%s): %s"
+              failure.operation
+              (App_error.infrastructure_kind_name failure.kind)
+              failure.diagnostic);
         Http.json ~status:`Service_Unavailable (Health_dto.json "down")
     | Error _ ->
         Dream.error (fun log ->

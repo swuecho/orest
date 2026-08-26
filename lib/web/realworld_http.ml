@@ -1,6 +1,19 @@
 let unprocessable_entity = Dream.int_to_status 422
 let error_json = Realworld_error_dto.one
 
+let infrastructure_status = function
+  | App_error.Unavailable | App_error.Timeout -> `Service_Unavailable
+  | App_error.Constraint_violation _ | App_error.Unexpected ->
+      `Internal_Server_Error
+
+let log_infrastructure_failure request
+    (failure : App_error.infrastructure_failure) =
+  Dream.error (fun log ->
+      log ~request "%s operation %s failed (%s): %s" failure.component
+        failure.operation
+        (App_error.infrastructure_kind_name failure.kind)
+        failure.diagnostic)
+
 let respond_error request = function
   | App_error.Invalid_request message ->
       Http.json ~status:unprocessable_entity (error_json "body" message)
@@ -23,10 +36,9 @@ let respond_error request = function
       Http.json ~status:`Conflict (error_json resource "has already been taken")
   | App_error.Not_found resource ->
       Http.json ~status:`Not_Found (error_json resource "not found")
-  | App_error.Repository_failure details ->
-      Dream.error (fun log ->
-          log ~request "RealWorld database operation failed: %s" details);
-      Http.json ~status:`Internal_Server_Error
+  | App_error.Infrastructure_failure failure ->
+      log_infrastructure_failure request failure;
+      Http.json ~status:(infrastructure_status failure.kind)
         (error_json "server" "internal server error")
 
 let token request =

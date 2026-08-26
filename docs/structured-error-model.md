@@ -1,0 +1,306 @@
+# Structured application error model
+
+## Summary
+
+The application distinguishes four outcome classes:
+
+```text
+Expected domain failure       App_error variants such as Conflict or Not_found
+Infrastructure failure        App_error.Infrastructure_failure
+Unexpected defect             Failed Lwt promise with its exception/backtrace
+Cancellation                  Lwt.Canceled
+```
+
+This follows ZIO's separation of typed failures, defects, and interruption
+without implementing ZIO's complete `Cause` data structure.
+
+The structured infrastructure channel replaces the previous
+`Repository_failure of string`. Database failures now retain a stable kind,
+component, operation name, and private diagnostic. HTTP renderers select a
+status from the stable kind and never include the diagnostic in the response.
+
+## Error types
+
+The infrastructure classification is defined in `App_error`:
+
+```ocaml
+type infrastructure_failure_kind =
+  | Unavailable
+  | Timeout
+  | Constraint_violation of string option
+  | Unexpected
+
+type infrastructure_failure = private {
+  component : string;
+  operation : string;
+  kind : infrastructure_failure_kind;
+  diagnostic : string;
+}
+```
+
+The fields have separate purposes:
+
+- `component` identifies the external system, currently `postgresql`.
+- `operation` is a stable application-owned name such as `articles.list`.
+- `kind` is safe for program decisions, HTTP statuses, metrics, and policies.
+- `diagnostic` contains the detailed driver explanation for server-side logs.
+
+The failure record is private outside `App_error`. Callers create one through:
+
+```ocaml
+App_error.infrastructure_failure
+  ~component:"postgresql"
+  ~operation:"articles.list"
+  ~kind:App_error.Unavailable
+  ~diagnostic
+```
+
+## PostgreSQL classification
+
+`Postgres_error.to_app_error` translates a `Caqti_error.t` at the database
+boundary. It uses Caqti's portable causes and PostgreSQL SQLSTATE metadata.
+
+The current rules include:
+
+```text
+Connection establishment failure            Unavailable
+SQLSTATE class 08 (connection exception)     Unavailable
+PostgreSQL shutdown SQLSTATEs                 Unavailable
+Insufficient database resources              Unavailable
+SQLSTATE 57014 (statement cancellation)       Timeout
+Integrity constraint violation               Constraint_violation
+Encoding, decoding, configuration, or
+unclassified database failure                Unexpected
+```
+
+The classifier retains the database diagnostic but does not use diagnostic
+text to select an HTTP status. Constraint-name extraction is limited to
+identifying a specific declared database constraint after Caqti has already
+classified the error as an integrity violation.
+
+## Operation names
+
+Database access requires an explicit operation label:
+
+```ocaml
+Database.with_connection
+  ~operation:"articles.list"
+  database
+  execute
+```
+
+Transactions follow the same convention:
+
+```ocaml
+Database.with_transaction
+  ~operation:"articles.create"
+  database
+  execute
+```
+
+Operation names are stable identifiers, not human-readable log messages. Use
+the convention:
+
+```text
+<feature>.<operation>
+```
+
+Examples include:
+
+- `database.connect`
+- `database.readiness`
+- `users.create`
+- `profiles.follow`
+- `articles.update`
+- `comments.delete`
+- `tags.list`
+- `todos.delete_all`
+
+Do not include user values, identifiers, SQL, or secrets in an operation name.
+
+## Constraint violations and domain conflicts
+
+Database constraints are authoritative under concurrency. Application
+pre-checks can improve normal feedback, but two concurrent requests may both
+pass a pre-check before one insert violates a unique constraint.
+
+Repositories translate known constraint names into domain conflicts:
+
+```text
+app_users_email_key       Conflict "email"
+app_users_username_key    Conflict "username"
+articles_slug_key         Conflict "slug"
+```
+
+The translation is explicit at the repository boundary:
+
+```ocaml
+Postgres_error.known_conflict
+  ~constraints:[
+    ("app_users_email_key", "email");
+    ("app_users_username_key", "username");
+  ]
+  error
+```
+
+An unknown constraint is not guessed. It remains a structured infrastructure
+failure and produces an internal-server response until deliberately mapped.
+
+When adding a database constraint that represents a public domain conflict:
+
+1. give the constraint a stable explicit name in the migration;
+2. add its mapping to the owning PostgreSQL repository;
+3. add a classification or integration test;
+4. keep the mapping out of application services and HTTP controllers.
+
+## HTTP mapping
+
+Both the Todo and RealWorld response boundaries apply the same status policy:
+
+```text
+Unavailable             503 Service Unavailable
+Timeout                 503 Service Unavailable
+Constraint_violation    500 Internal Server Error when not mapped by repository
+Unexpected              500 Internal Server Error
+Conflict                409 Conflict
+```
+
+The OpenAPI standard error responses include both 500 and 503.
+
+Client responses contain only a generic server message. For example:
+
+```json
+{
+  "error": "internal server error"
+}
+```
+
+The RealWorld renderer uses its specification-compatible error envelope. It
+also contains only the generic message.
+
+The following values must never be copied into a client response:
+
+- `diagnostic`;
+- SQL or query parameters;
+- connection URIs;
+- database constraint details that are not explicitly mapped;
+- exception messages or backtraces.
+
+## Logging
+
+Infrastructure failures are logged at the HTTP or executable boundary with:
+
+- component;
+- operation;
+- stable failure-kind name;
+- diagnostic.
+
+The log shape is conceptually:
+
+```text
+postgresql operation articles.list failed (unavailable): <diagnostic>
+```
+
+Caqti redacts passwords when formatting connection URIs. Tests verify that a
+database password does not survive into the captured diagnostic.
+
+Diagnostics are logged once at the outer boundary. Application services should
+normally propagate `App_error.t` without logging it again.
+
+## Defects and cancellation
+
+The database classifier translates values returned through Caqti's typed error
+channel. It does not install a broad exception handler around application code.
+
+Therefore:
+
+- an unexpected OCaml exception remains a failed Lwt promise;
+- its backtrace remains available to Dream's outer error handling;
+- `Lwt.Canceled` remains cancellation;
+- neither is rewritten as `Infrastructure_failure`.
+
+This distinction is important for correctness. Retrying an unavailable
+database operation may be reasonable; retrying an arbitrary defect or ignoring
+cancellation is not.
+
+## Startup and readiness
+
+Database connection acquisition uses the same structured model with operation
+`database.connect`. The executable renders the complete diagnostic because it
+is an operator-facing process failure rather than an HTTP response.
+
+Readiness uses operation `database.readiness`. Any readiness error returns 503
+and an opaque `down` response while logging the structured failure.
+
+## Testing
+
+`test/error_model_test.ml` verifies:
+
+- connection failures classify as `Unavailable`;
+- SQLSTATE 57014 classifies as `Timeout`;
+- unique violations retain their constraint name;
+- known constraints map to domain conflicts;
+- unknown PostgreSQL failures classify as `Unexpected`;
+- generic HTTP responses use 503 or 500 according to the stable kind;
+- RealWorld responses use the same policy;
+- diagnostics are absent from response bodies;
+- Caqti-formatted connection diagnostics redact passwords.
+
+The full RealWorld integration workflow continues to validate the public API
+contract and repository behavior against PostgreSQL.
+
+## Extension rules
+
+### Adding another infrastructure component
+
+Use the same `Infrastructure_failure` type with a different stable component:
+
+```ocaml
+App_error.infrastructure_failure
+  ~component:"email"
+  ~operation:"email.send_verification"
+  ~kind:App_error.Unavailable
+  ~diagnostic
+```
+
+Keep component-specific exception and protocol classification in that
+component's adapter, next to the external dependency.
+
+### Adding a new failure kind
+
+Add a kind only when callers need a distinct policy. A new log label alone is
+not sufficient justification. A new kind requires updates to:
+
+1. `App_error.infrastructure_failure_kind`;
+2. `App_error.infrastructure_kind_name`;
+3. both HTTP renderers;
+4. readiness handling if relevant;
+5. classification and redaction tests;
+6. OpenAPI responses if it changes public status codes.
+
+### Adding retry
+
+Future retry logic should inspect only stable kinds. An initial safe policy
+could consider `Unavailable` and `Timeout`, but only for operations known to be
+idempotent. It must not parse `diagnostic` and must not retry `Unexpected`,
+constraint failures, defects, or cancellation.
+
+## Design rules
+
+- Classify external failures at the adapter boundary.
+- Use stable operation names for every external call.
+- Keep driver diagnostics for logs, never client decisions.
+- Never parse arbitrary diagnostic text to choose HTTP status.
+- Translate only known database constraints into domain conflicts.
+- Let unknown constraints fail safely as internal errors.
+- Preserve exceptions and cancellation outside the typed error channel.
+- Log infrastructure failures once at an outer boundary.
+- Base metrics, retry, and alerting on component, operation, and kind.
+- Test diagnostic redaction as part of the public API contract.
+
+## Related documentation
+
+- [Ports and infrastructure adapters](ports-and-adapters.md)
+- [Scoped application resource lifecycle](scoped-resource-lifecycle.md)
+- [Feature-slice architecture](feature-slice-architecture.md)
+- [Reader + Result + Lwt application effect plan](application-effect-plan.md)

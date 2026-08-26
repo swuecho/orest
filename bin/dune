@@ -7,6 +7,7 @@
   todo_backend_application
   todo_backend_infrastructure
   todo_backend_web
+  lifecycle_support
   hex
   mirage-crypto-rng.unix
   dream))

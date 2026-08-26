@@ -37,8 +37,12 @@ let rec add_tags database ~article_id = function
       | Ok () -> add_tags database ~article_id rest)
 
 let create (database : Database.t) : Realworld_article_port.t =
+  let known_article_conflict =
+    Postgres_error.known_conflict
+      ~constraints:[ ("articles_slug_key", "slug") ]
+  in
   let create ~author_id ~slug (article : Realworld.new_article) =
-    Database.with_transaction database (fun db ->
+    Database.with_transaction ~operation:"articles.create" database (fun db ->
         let* created =
           Queries.CreateArticle.execute db
             {
@@ -54,9 +58,10 @@ let create (database : Database.t) : Realworld_article_port.t =
         | Ok row ->
             let* tags = add_tags db ~article_id:row.id article.tag_list in
             Lwt.return (Result.map (fun () -> Article_id.of_int64 row.id) tags))
+    |> Lwt.map (Result.map_error known_article_conflict)
   in
   let get ~viewer_id slug =
-    Database.with_connection database (fun db ->
+    Database.with_connection ~operation:"articles.get" database (fun db ->
         Queries.GetArticle.execute db
           {
             viewer_id = Option.map User_id.to_int64 viewer_id;
@@ -83,7 +88,7 @@ let create (database : Database.t) : Realworld_article_port.t =
         favorited_by = filters.favorited_by;
       }
     in
-    Database.with_connection database (fun db ->
+    Database.with_connection ~operation:"articles.list" database (fun db ->
         let* rows = Queries.ListArticles.execute db params in
         match rows with
         | Error _ as error -> Lwt.return error
@@ -96,7 +101,7 @@ let create (database : Database.t) : Realworld_article_port.t =
                  count))
   in
   let feed ~viewer_id ~limit ~offset =
-    Database.with_connection database (fun db ->
+    Database.with_connection ~operation:"articles.feed" database (fun db ->
         let* rows =
           Queries.FeedArticles.execute db
             {
@@ -129,7 +134,7 @@ let create (database : Database.t) : Realworld_article_port.t =
         body = Option.map Article_body.to_string update.body;
       }
     in
-    Database.with_transaction database (fun db ->
+    Database.with_transaction ~operation:"articles.update" database (fun db ->
         let* updated = Queries.UpdateArticle.execute db params in
         match updated with
         | Error _ as error -> Lwt.return error
@@ -147,19 +152,20 @@ let create (database : Database.t) : Realworld_article_port.t =
                   | Ok () -> add_tags db ~article_id:row.id tags)
             in
             Lwt.return (Result.map (fun () -> Some (stored Slug.parse row.slug)) tags))
+    |> Lwt.map (Result.map_error known_article_conflict)
   in
   let delete ~author_id ~slug =
-    Database.with_connection database (fun db ->
+    Database.with_connection ~operation:"articles.delete" database (fun db ->
         Queries.DeleteArticle.execute db
           { slug = Slug.to_string slug; author_id = User_id.to_int64 author_id })
   in
   let favorite ~user_id ~slug =
-    Database.with_connection database (fun db ->
+    Database.with_connection ~operation:"articles.favorite" database (fun db ->
         Queries.FavoriteArticle.execute db
           { user_id = User_id.to_int64 user_id; slug = Slug.to_string slug })
   in
   let unfavorite ~user_id ~slug =
-    Database.with_connection database (fun db ->
+    Database.with_connection ~operation:"articles.unfavorite" database (fun db ->
         Queries.UnfavoriteArticle.execute db
           { user_id = User_id.to_int64 user_id; slug = Slug.to_string slug })
   in

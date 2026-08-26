@@ -188,14 +188,16 @@ The important part is the pool's successful value type:
 packaged module to a callback:
 
 ```ocaml
-let with_connection database operation =
-  Runtime.Database.use database operation |> Lwt.map map_result
+let with_connection ~operation database execute =
+  Runtime.Database.use database execute
+  |> Lwt.map (map_result ~operation)
 ```
 
 Its public type makes that flow explicit:
 
 ```ocaml
 val with_connection :
+  operation:string ->
   t ->
   (connection -> ('a, Caqti_error.t) result Lwt.t) ->
   ('a, App_error.t) result Lwt.t
@@ -203,15 +205,16 @@ val with_connection :
 
 Read the arguments in order:
 
-1. Accept a connection pool, `t`.
-2. Accept an operation that can use one packaged `connection`.
-3. Check out a connection and run that operation asynchronously.
-4. Translate Caqti errors into application errors.
+1. Accept a stable operation name for diagnostics and classification.
+2. Accept a connection pool, `t`.
+3. Accept a callback that can use one packaged `connection`.
+4. Check out a connection and run that callback asynchronously.
+5. Translate Caqti errors into application errors.
 
 A repository supplies the callback:
 
 ```ocaml
-Database.with_connection database (fun db ->
+Database.with_connection ~operation:"tags.list" database (fun db ->
   Queries.ListTags.execute db ())
 ```
 
@@ -232,12 +235,12 @@ The transaction helper needs to call a member of the packaged connection
 directly, so it unpacks the value:
 
 ```ocaml
-let with_transaction database operation =
-  with_connection database (fun connection ->
+let with_transaction ~operation database execute =
+  with_connection ~operation database (fun connection ->
       let module Connection =
         (val connection : Caqti_lwt.CONNECTION)
       in
-      Connection.with_transaction (fun () -> operation connection))
+      Connection.with_transaction (fun () -> execute connection))
 ```
 
 Follow the names carefully:

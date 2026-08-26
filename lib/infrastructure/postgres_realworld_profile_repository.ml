@@ -3,7 +3,7 @@ let stored parse value =
 
 let create (database : Database.t) : Realworld_profile_port.t =
   let get ~viewer_id username =
-    Database.with_connection database (fun db ->
+    Database.with_connection ~operation:"profiles.get" database (fun db ->
         Queries.GetProfile.execute db
           {
             viewer_id = Option.map User_id.to_int64 viewer_id;
@@ -24,7 +24,7 @@ let create (database : Database.t) : Realworld_profile_port.t =
                    }))
   in
   let follow ~follower_id username =
-    Database.with_connection database (fun db ->
+    Database.with_connection ~operation:"profiles.follow" database (fun db ->
         Queries.FollowUser.execute db
           {
             follower_id = User_id.to_int64 follower_id;
@@ -32,7 +32,7 @@ let create (database : Database.t) : Realworld_profile_port.t =
           })
   in
   let unfollow ~follower_id username =
-    Database.with_connection database (fun db ->
+    Database.with_connection ~operation:"profiles.unfollow" database (fun db ->
         Queries.UnfollowUser.execute db
           {
             follower_id = User_id.to_int64 follower_id;

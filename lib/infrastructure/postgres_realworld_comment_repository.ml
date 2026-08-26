@@ -21,7 +21,7 @@ let comment_of_row (row : Queries.get_comment_row) : Realworld.comment =
 
 let create (database : Database.t) : Realworld_comment_port.t =
   let create ~author_id ~slug ~body =
-    Database.with_connection database (fun db ->
+    Database.with_connection ~operation:"comments.create" database (fun db ->
         Queries.CreateComment.execute db
           { author_id = User_id.to_int64 author_id; slug = Slug.to_string slug; body })
     |> Lwt.map
@@ -29,7 +29,7 @@ let create (database : Database.t) : Realworld_comment_port.t =
               Comment_id.of_int64 row.id))
   in
   let get ~viewer_id id =
-    Database.with_connection database (fun db ->
+    Database.with_connection ~operation:"comments.get" database (fun db ->
         Queries.GetComment.execute db
           {
             viewer_id = Option.map User_id.to_int64 viewer_id;
@@ -39,7 +39,7 @@ let create (database : Database.t) : Realworld_comment_port.t =
          (Result.map (function [] -> None | row :: _ -> Some (comment_of_row row)))
   in
   let list ~viewer_id ~slug =
-    Database.with_connection database (fun db ->
+    Database.with_connection ~operation:"comments.list" database (fun db ->
         Queries.ListComments.execute db
           {
             viewer_id = Option.map User_id.to_int64 viewer_id;
@@ -48,7 +48,7 @@ let create (database : Database.t) : Realworld_comment_port.t =
     |> Lwt.map (Result.map (List.map comment_of_row))
   in
   let delete ~author_id ~id =
-    Database.with_connection database (fun db ->
+    Database.with_connection ~operation:"comments.delete" database (fun db ->
         Queries.DeleteComment.execute db
           { id = Comment_id.to_int64 id; author_id = User_id.to_int64 author_id })
   in

@@ -11,18 +11,27 @@ let user_of_row (row : Queries.app_user_row) : Realworld.user =
   }
 
 let create (database : Database.t) : Realworld_user_port.t =
+  let known_user_conflict =
+    Postgres_error.known_conflict
+      ~constraints:
+        [
+          ("app_users_email_key", "email");
+          ("app_users_username_key", "username");
+        ]
+  in
   let create ~email ~username ~password_hash =
-    Database.with_connection database (fun db ->
+    Database.with_connection ~operation:"users.create" database (fun db ->
         Queries.CreateAppUser.execute db
           {
             email = Email.to_string email;
             username = Username.to_string username;
             password_hash = Password_hash.to_string password_hash;
           })
-    |> Lwt.map (Result.map user_of_row)
+    |> Lwt.map (fun result ->
+           result |> Result.map_error known_user_conflict |> Result.map user_of_row)
   in
   let by_email email =
-    Database.with_connection database (fun db ->
+    Database.with_connection ~operation:"users.by_email" database (fun db ->
         Queries.FindAppUserByEmail.execute db { email = Email.to_string email })
     |> Lwt.map
          (Result.map (function
@@ -36,7 +45,7 @@ let create (database : Database.t) : Realworld_user_port.t =
                    }))
   in
   let by_id id =
-    Database.with_connection database (fun db ->
+    Database.with_connection ~operation:"users.by_id" database (fun db ->
         Queries.FindAppUserById.execute db { id = User_id.to_int64 id })
     |> Lwt.map (Result.map (function [] -> None | row :: _ -> Some (user_of_row row)))
   in
@@ -53,20 +62,22 @@ let create (database : Database.t) : Realworld_user_port.t =
         image = Option.join update.image;
       }
     in
-    Database.with_connection database (fun db ->
+    Database.with_connection ~operation:"users.update" database (fun db ->
         Queries.UpdateAppUser.execute db params)
     |> Lwt.map
-         (Result.map (function
-           | [] -> None
-           | (row : Queries.UpdateAppUser.row) :: _ ->
-               Some
-                 Realworld_user.
-                   {
-                     id = User_id.of_int64 row.user_id;
-                     email = stored Email.parse row.user_email;
-                     username = stored Username.parse row.user_username;
-                     bio = row.user_bio;
-                     image = row.user_image;
-                   }))
+         (fun result ->
+           result |> Result.map_error known_user_conflict
+           |> Result.map (function
+                | [] -> None
+                | (row : Queries.UpdateAppUser.row) :: _ ->
+                    Some
+                      Realworld_user.
+                        {
+                          id = User_id.of_int64 row.user_id;
+                          email = stored Email.parse row.user_email;
+                          username = stored Username.parse row.user_username;
+                          bio = row.user_bio;
+                          image = row.user_image;
+                        }))
   in
   { create; by_email; by_id; update }

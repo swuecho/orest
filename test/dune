@@ -3,6 +3,26 @@
  (libraries todo_backend_domain todo_backend_application ounit2))
 
 (test
+ (name scoped_resource_test)
+ (libraries lifecycle_support lwt.unix ounit2))
+
+(test
+ (name server_shutdown_test)
+ (libraries todo_backend_web lwt.unix dream ounit2))
+
+(test
+ (name error_model_test)
+ (libraries
+  todo_backend_infrastructure
+  todo_backend_web
+  caqti
+  caqti-driver-postgresql
+  uri
+  lwt.unix
+  dream
+  ounit2))
+
+(test
  (name validation_test)
  (libraries
   todo_backend_domain
