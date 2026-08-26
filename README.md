@@ -132,12 +132,15 @@ Compose runs migrations to completion before starting the API.
 `Database` is the shared PostgreSQL runtime used by every adapter. It owns
 pool creation and draining, connection checkout, transaction execution,
 driver-error translation, and readiness validation. Repository modules should
-use `Database.with_connection` or `Database.with_transaction` rather than
-calling Caqti or the sqlc runtime's pool API directly.
+use `Database.execute` for individual generated queries and
+`Database.with_transaction` for workflows that share a connection, rather than
+calling the sqlc runtime's pool API directly.
 
-Every database call carries a stable operation name. Caqti and PostgreSQL
-failures are classified as unavailable, timeout, constraint violation, or
-unexpected; detailed diagnostics are logged but never returned to API clients.
+Each generated query descriptor carries the stable name declared in the SQL
+source. `Database.execute database Queries.ListArticles.query params` uses that
+name automatically. Caqti and PostgreSQL failures are classified as unavailable,
+timeout, constraint violation, or unexpected; detailed diagnostics are logged
+but never returned to API clients.
 
 The composition root owns the database through `Scoped_resource`. SIGINT and
 SIGTERM stop the Dream listener, wait for in-flight requests to finish, and

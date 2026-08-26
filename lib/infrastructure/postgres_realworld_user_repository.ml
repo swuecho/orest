@@ -21,22 +21,19 @@ let create (database : Database.t) : Realworld_user_port.t =
         [ ("app_users_email_key", "email"); ("app_users_username_key", "username") ]
   in
   let create ~email ~username ~password_hash =
-    Database.with_connection ~operation:Queries.CreateAppUser.operation database
-      (fun db ->
-        Queries.CreateAppUser.execute db
-          {
-            email = Email.to_string email;
-            username = Username.to_string username;
-            password_hash = Password_hash.to_string password_hash;
-          })
+    Database.execute database Queries.CreateAppUser.query
+      {
+        email = Email.to_string email;
+        username = Username.to_string username;
+        password_hash = Password_hash.to_string password_hash;
+      }
     |> Lwt.map (fun result ->
         let result = Result.map_error known_user_conflict result in
         Result.bind result (user_of_row ~operation:Queries.CreateAppUser.operation))
   in
   let by_email email =
-    Database.with_connection ~operation:Queries.FindAppUserByEmail.operation database
-      (fun db ->
-        Queries.FindAppUserByEmail.execute db { email = Email.to_string email })
+    Database.execute database Queries.FindAppUserByEmail.query
+      { email = Email.to_string email }
     |> Lwt.map (fun result ->
         Result.bind result (function
           | [] -> Ok None
@@ -51,8 +48,7 @@ let create (database : Database.t) : Realworld_user_port.t =
                       })))
   in
   let by_id id =
-    Database.with_connection ~operation:Queries.FindAppUserById.operation database
-      (fun db -> Queries.FindAppUserById.execute db { id = User_id.to_int64 id })
+    Database.execute database Queries.FindAppUserById.query { id = User_id.to_int64 id }
     |> Lwt.map (fun result ->
         Result.bind result (function
           | [] -> Ok None
@@ -73,8 +69,7 @@ let create (database : Database.t) : Realworld_user_port.t =
         image = Option.join update.image;
       }
     in
-    Database.with_connection ~operation:Queries.UpdateAppUser.operation database
-      (fun db -> Queries.UpdateAppUser.execute db params)
+    Database.execute database Queries.UpdateAppUser.query params
     |> Lwt.map (fun result ->
         let result = Result.map_error known_user_conflict result in
         Result.bind result (function

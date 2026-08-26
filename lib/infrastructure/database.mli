@@ -13,6 +13,12 @@ val with_connection :
   (connection -> ('a, Caqti_error.t) result Lwt.t) ->
   ('a, App_error.t) result Lwt.t
 
+val execute :
+  t ->
+  string * (connection -> 'params -> ('result, Caqti_error.t) result Lwt.t) ->
+  'params ->
+  ('result, App_error.t) result Lwt.t
+
 val with_transaction :
   operation:string ->
   t ->

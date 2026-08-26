@@ -80,41 +80,29 @@ classified the error as an integrity violation.
 
 ## Operation names
 
-Database access requires an explicit operation label:
+Generated query descriptors carry their SQL-declared operation name:
 
 ```ocaml
-Database.with_connection
-  ~operation:"articles.list"
-  database
-  execute
+Database.execute database Queries.ListArticles.query params
 ```
 
-Transactions follow the same convention:
+Transactions name the primary generated query because they run a callback that
+may execute several queries on the same connection:
 
 ```ocaml
 Database.with_transaction
-  ~operation:"articles.create"
+  ~operation:Queries.CreateArticle.operation
   database
   execute
 ```
 
-Operation names are stable identifiers, not human-readable log messages. Use
-the convention:
-
-```text
-<feature>.<operation>
-```
-
-Examples include:
+Operation names are stable identifiers, not human-readable log messages.
+Query operations come from declarations such as `-- name: ListArticles :many`.
+Infrastructure operations that have no SQL declaration remain explicit; for
+example:
 
 - `database.connect`
 - `database.readiness`
-- `users.create`
-- `profiles.follow`
-- `articles.update`
-- `comments.delete`
-- `tags.list`
-- `todos.delete_all`
 
 Do not include user values, identifiers, SQL, or secrets in an operation name.
 

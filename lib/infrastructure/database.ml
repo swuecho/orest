@@ -5,21 +5,22 @@ type t = ((module Caqti_lwt.CONNECTION), Caqti_error.t) Caqti_lwt_unix.Pool.t
 
 let map_result ~operation result =
   Result.map_error
-    (fun error ->
-      Postgres_error.to_app_error ~operation (error :> Caqti_error.t))
+    (fun error -> Postgres_error.to_app_error ~operation (error :> Caqti_error.t))
     result
 
 let connect_uri database_url =
   Runtime.Pool.connect_uri database_url
   |> Result.map_error (fun error ->
-         Postgres_error.to_app_error ~operation:"database.connect"
-           (error :> Caqti_error.t))
+      Postgres_error.to_app_error ~operation:"database.connect" (error :> Caqti_error.t))
 
 let close = Caqti_lwt_unix.Pool.drain
 let pool_size = Caqti_lwt_unix.Pool.size
 
 let with_connection ~operation database execute =
   Runtime.Database.use database execute |> Lwt.map (map_result ~operation)
+
+let execute database (operation, execute) params =
+  with_connection ~operation database (fun connection -> execute connection params)
 
 let with_transaction ~operation database execute =
   with_connection ~operation database (fun connection ->

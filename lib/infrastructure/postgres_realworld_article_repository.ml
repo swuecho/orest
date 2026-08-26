@@ -77,12 +77,8 @@ let create (database : Database.t) : Realworld_article_port.t =
     |> Lwt.map (Result.map_error known_article_conflict)
   in
   let get ~viewer_id slug =
-    Database.with_connection ~operation:Queries.GetArticle.operation database (fun db ->
-        Queries.GetArticle.execute db
-          {
-            viewer_id = Option.map User_id.to_int64 viewer_id;
-            slug = Slug.to_string slug;
-          })
+    Database.execute database Queries.GetArticle.query
+      { viewer_id = Option.map User_id.to_int64 viewer_id; slug = Slug.to_string slug }
     |> Lwt.map (fun result ->
         Result.bind result (function
           | [] -> Ok None
@@ -189,21 +185,15 @@ let create (database : Database.t) : Realworld_article_port.t =
               |> Result.map Option.some))
   in
   let delete ~author_id ~slug =
-    Database.with_connection ~operation:Queries.DeleteArticle.operation database
-      (fun db ->
-        Queries.DeleteArticle.execute db
-          { slug = Slug.to_string slug; author_id = User_id.to_int64 author_id })
+    Database.execute database Queries.DeleteArticle.query
+      { slug = Slug.to_string slug; author_id = User_id.to_int64 author_id }
   in
   let favorite ~user_id ~slug =
-    Database.with_connection ~operation:Queries.FavoriteArticle.operation database
-      (fun db ->
-        Queries.FavoriteArticle.execute db
-          { user_id = User_id.to_int64 user_id; slug = Slug.to_string slug })
+    Database.execute database Queries.FavoriteArticle.query
+      { user_id = User_id.to_int64 user_id; slug = Slug.to_string slug }
   in
   let unfavorite ~user_id ~slug =
-    Database.with_connection ~operation:Queries.UnfavoriteArticle.operation database
-      (fun db ->
-        Queries.UnfavoriteArticle.execute db
-          { user_id = User_id.to_int64 user_id; slug = Slug.to_string slug })
+    Database.execute database Queries.UnfavoriteArticle.query
+      { user_id = User_id.to_int64 user_id; slug = Slug.to_string slug }
   in
   { create; get; list; feed; update; delete; favorite; unfavorite }

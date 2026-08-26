@@ -140,6 +140,8 @@ RETURNING todos.id, todos.title, todos.completed, todos.todo_order AS "order"|sq
   let execute (module Db : Caqti_lwt.CONNECTION) (params : params) =
     Db.find request (encode_params params)
     |> Lwt.map (Result.map decode_row)
+
+  let query = (operation, execute)
 end
 
 module ListTodos = struct
@@ -175,6 +177,8 @@ ORDER BY id|sql}
 
   let fold (module Db : Caqti_lwt.CONNECTION) (params : params) ~init ~f =
     Db.fold request (fun raw acc -> f (decode_row raw) acc) (encode_params params) init
+
+  let query = (operation, execute)
 end
 
 module GetTodo = struct
@@ -212,6 +216,8 @@ WHERE id = ?|sql}
 
   let fold (module Db : Caqti_lwt.CONNECTION) (params : params) ~init ~f =
     Db.fold request (fun raw acc -> f (decode_row raw) acc) (encode_params params) init
+
+  let query = (operation, execute)
 end
 
 module PatchTodo = struct
@@ -255,6 +261,8 @@ RETURNING todos.id, todos.title, todos.completed, todos.todo_order AS "order"|sq
 
   let fold (module Db : Caqti_lwt.CONNECTION) (params : params) ~init ~f =
     Db.fold request (fun raw acc -> f (decode_row raw) acc) (encode_params params) init
+
+  let query = (operation, execute)
 end
 
 module DeleteTodo = struct
@@ -279,6 +287,8 @@ module DeleteTodo = struct
 
   let execute (module Db : Caqti_lwt.CONNECTION) (params : params) =
     Db.exec request (encode_params params)
+
+  let query = (operation, execute)
 end
 
 module DeleteAllTodos = struct
@@ -301,6 +311,8 @@ module DeleteAllTodos = struct
 
   let execute (module Db : Caqti_lwt.CONNECTION) (params : params) =
     Db.exec request (encode_params params)
+
+  let query = (operation, execute)
 end
 
 module CreateAppUser = struct
@@ -337,6 +349,8 @@ RETURNING id, email, username, password_hash, bio, image|sql}
   let execute (module Db : Caqti_lwt.CONNECTION) (params : params) =
     Db.find request (encode_params params)
     |> Lwt.map (Result.map decode_row)
+
+  let query = (operation, execute)
 end
 
 module FindAppUserByEmail = struct
@@ -373,6 +387,8 @@ FROM app_users WHERE email = ?|sql}
 
   let fold (module Db : Caqti_lwt.CONNECTION) (params : params) ~init ~f =
     Db.fold request (fun raw acc -> f (decode_row raw) acc) (encode_params params) init
+
+  let query = (operation, execute)
 end
 
 module FindAppUserById = struct
@@ -409,6 +425,8 @@ FROM app_users WHERE id = ?|sql}
 
   let fold (module Db : Caqti_lwt.CONNECTION) (params : params) ~init ~f =
     Db.fold request (fun raw acc -> f (decode_row raw) acc) (encode_params params) init
+
+  let query = (operation, execute)
 end
 
 module UpdateAppUser = struct
@@ -466,6 +484,8 @@ RETURNING id AS user_id, email AS user_email, username AS user_username,
 
   let fold (module Db : Caqti_lwt.CONNECTION) (params : params) ~init ~f =
     Db.fold request (fun raw acc -> f (decode_row raw) acc) (encode_params params) init
+
+  let query = (operation, execute)
 end
 
 module GetProfile = struct
@@ -513,6 +533,8 @@ FROM app_users u WHERE u.username = ?|sql}
 
   let fold (module Db : Caqti_lwt.CONNECTION) (params : params) ~init ~f =
     Db.fold request (fun raw acc -> f (decode_row raw) acc) (encode_params params) init
+
+  let query = (operation, execute)
 end
 
 module FollowUser = struct
@@ -540,6 +562,8 @@ ON CONFLICT DO NOTHING|sql}
 
   let execute (module Db : Caqti_lwt.CONNECTION) (params : params) =
     Db.exec request (encode_params params)
+
+  let query = (operation, execute)
 end
 
 module UnfollowUser = struct
@@ -567,6 +591,8 @@ WHERE follower_id = ?
 
   let execute (module Db : Caqti_lwt.CONNECTION) (params : params) =
     Db.exec request (encode_params params)
+
+  let query = (operation, execute)
 end
 
 module CreateArticle = struct
@@ -605,6 +631,8 @@ RETURNING id|sql}
   let execute (module Db : Caqti_lwt.CONNECTION) (params : params) =
     Db.find request (encode_params params)
     |> Lwt.map (Result.map decode_row)
+
+  let query = (operation, execute)
 end
 
 module AddArticleTag = struct
@@ -631,6 +659,8 @@ ON CONFLICT DO NOTHING|sql}
 
   let execute (module Db : Caqti_lwt.CONNECTION) (params : params) =
     Db.exec request (encode_params params)
+
+  let query = (operation, execute)
 end
 
 module DeleteArticleTags = struct
@@ -655,6 +685,8 @@ module DeleteArticleTags = struct
 
   let execute (module Db : Caqti_lwt.CONNECTION) (params : params) =
     Db.exec request (encode_params params)
+
+  let query = (operation, execute)
 end
 
 module GetArticle = struct
@@ -699,6 +731,8 @@ WHERE a.slug = ?|sql}
 
   let fold (module Db : Caqti_lwt.CONNECTION) (params : params) ~init ~f =
     Db.fold request (fun raw acc -> f (decode_row raw) acc) (encode_params params) init
+
+  let query = (operation, execute)
 end
 
 module ListArticles = struct
@@ -753,6 +787,8 @@ LIMIT ? OFFSET ?|sql}
 
   let fold (module Db : Caqti_lwt.CONNECTION) (params : params) ~init ~f =
     Db.fold request (fun raw acc -> f (decode_row raw) acc) (encode_params params) init
+
+  let query = (operation, execute)
 end
 
 module CountArticles = struct
@@ -793,6 +829,8 @@ WHERE (?::text IS NULL OR EXISTS (SELECT 1 FROM article_tags t WHERE t.article_i
   let execute (module Db : Caqti_lwt.CONNECTION) (params : params) =
     Db.find request (encode_params params)
     |> Lwt.map (Result.map decode_row)
+
+  let query = (operation, execute)
 end
 
 module FeedArticles = struct
@@ -840,6 +878,8 @@ LIMIT ? OFFSET ?|sql}
 
   let fold (module Db : Caqti_lwt.CONNECTION) (params : params) ~init ~f =
     Db.fold request (fun raw acc -> f (decode_row raw) acc) (encode_params params) init
+
+  let query = (operation, execute)
 end
 
 module CountFeedArticles = struct
@@ -873,6 +913,8 @@ JOIN follows f ON f.followed_id = a.author_id AND f.follower_id = ?|sql}
   let execute (module Db : Caqti_lwt.CONNECTION) (params : params) =
     Db.find request (encode_params params)
     |> Lwt.map (Result.map decode_row)
+
+  let query = (operation, execute)
 end
 
 module UpdateArticle = struct
@@ -923,6 +965,8 @@ RETURNING id, slug|sql}
 
   let fold (module Db : Caqti_lwt.CONNECTION) (params : params) ~init ~f =
     Db.fold request (fun raw acc -> f (decode_row raw) acc) (encode_params params) init
+
+  let query = (operation, execute)
 end
 
 module DeleteArticle = struct
@@ -948,6 +992,8 @@ module DeleteArticle = struct
 
   let execute (module Db : Caqti_lwt.CONNECTION) (params : params) =
     Db.exec request (encode_params params)
+
+  let query = (operation, execute)
 end
 
 module FavoriteArticle = struct
@@ -975,6 +1021,8 @@ ON CONFLICT DO NOTHING|sql}
 
   let execute (module Db : Caqti_lwt.CONNECTION) (params : params) =
     Db.exec request (encode_params params)
+
+  let query = (operation, execute)
 end
 
 module UnfavoriteArticle = struct
@@ -1002,6 +1050,8 @@ WHERE user_id = ?
 
   let execute (module Db : Caqti_lwt.CONNECTION) (params : params) =
     Db.exec request (encode_params params)
+
+  let query = (operation, execute)
 end
 
 module CreateComment = struct
@@ -1038,6 +1088,8 @@ RETURNING id|sql}
   let execute (module Db : Caqti_lwt.CONNECTION) (params : params) =
     Db.find request (encode_params params)
     |> Lwt.map (Result.map decode_row)
+
+  let query = (operation, execute)
 end
 
 module GetComment = struct
@@ -1078,6 +1130,8 @@ WHERE c.id = ?|sql}
 
   let fold (module Db : Caqti_lwt.CONNECTION) (params : params) ~init ~f =
     Db.fold request (fun raw acc -> f (decode_row raw) acc) (encode_params params) init
+
+  let query = (operation, execute)
 end
 
 module ListComments = struct
@@ -1121,6 +1175,8 @@ ORDER BY c.created_at ASC|sql}
 
   let fold (module Db : Caqti_lwt.CONNECTION) (params : params) ~init ~f =
     Db.fold request (fun raw acc -> f (decode_row raw) acc) (encode_params params) init
+
+  let query = (operation, execute)
 end
 
 module DeleteComment = struct
@@ -1146,6 +1202,8 @@ module DeleteComment = struct
 
   let execute (module Db : Caqti_lwt.CONNECTION) (params : params) =
     Db.exec request (encode_params params)
+
+  let query = (operation, execute)
 end
 
 module ListTags = struct
@@ -1181,5 +1239,7 @@ module ListTags = struct
 
   let fold (module Db : Caqti_lwt.CONNECTION) (params : params) ~init ~f =
     Db.fold request (fun raw acc -> f (decode_row raw) acc) (encode_params params) init
+
+  let query = (operation, execute)
 end
 

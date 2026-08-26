@@ -123,6 +123,13 @@ module CreateTodo : sig
     (module Caqti_lwt.CONNECTION) ->
     params ->
     (row, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+
+  (** Named query descriptor for database helpers. *)
+  val query :
+    string *
+    ((module Caqti_lwt.CONNECTION) ->
+     params ->
+     (row, [> Caqti_error.call_or_retrieve ]) result Lwt.t)
 end
 
 (** Query [ListTodos] (returns zero or more rows). *)
@@ -138,6 +145,13 @@ module ListTodos : sig
     (module Caqti_lwt.CONNECTION) ->
     params ->
     (row list, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+
+  (** Named query descriptor for database helpers. *)
+  val query :
+    string *
+    ((module Caqti_lwt.CONNECTION) ->
+     params ->
+     (row list, [> Caqti_error.call_or_retrieve ]) result Lwt.t)
 
   (** Fold rows without materializing the complete result list. *)
   val fold :
@@ -163,6 +177,13 @@ module GetTodo : sig
     (module Caqti_lwt.CONNECTION) ->
     params ->
     (row list, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+
+  (** Named query descriptor for database helpers. *)
+  val query :
+    string *
+    ((module Caqti_lwt.CONNECTION) ->
+     params ->
+     (row list, [> Caqti_error.call_or_retrieve ]) result Lwt.t)
 
   (** Fold rows without materializing the complete result list. *)
   val fold :
@@ -192,6 +213,13 @@ module PatchTodo : sig
     params ->
     (row list, [> Caqti_error.call_or_retrieve ]) result Lwt.t
 
+  (** Named query descriptor for database helpers. *)
+  val query :
+    string *
+    ((module Caqti_lwt.CONNECTION) ->
+     params ->
+     (row list, [> Caqti_error.call_or_retrieve ]) result Lwt.t)
+
   (** Fold rows without materializing the complete result list. *)
   val fold :
     (module Caqti_lwt.CONNECTION) ->
@@ -215,6 +243,13 @@ module DeleteTodo : sig
     (module Caqti_lwt.CONNECTION) ->
     params ->
     (unit, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+
+  (** Named query descriptor for database helpers. *)
+  val query :
+    string *
+    ((module Caqti_lwt.CONNECTION) ->
+     params ->
+     (unit, [> Caqti_error.call_or_retrieve ]) result Lwt.t)
 end
 
 (** Query [DeleteAllTodos] (executes without returning rows). *)
@@ -229,6 +264,13 @@ module DeleteAllTodos : sig
     (module Caqti_lwt.CONNECTION) ->
     params ->
     (unit, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+
+  (** Named query descriptor for database helpers. *)
+  val query :
+    string *
+    ((module Caqti_lwt.CONNECTION) ->
+     params ->
+     (unit, [> Caqti_error.call_or_retrieve ]) result Lwt.t)
 end
 
 (** Query [CreateAppUser] (returns exactly one row). *)
@@ -248,6 +290,13 @@ module CreateAppUser : sig
     (module Caqti_lwt.CONNECTION) ->
     params ->
     (row, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+
+  (** Named query descriptor for database helpers. *)
+  val query :
+    string *
+    ((module Caqti_lwt.CONNECTION) ->
+     params ->
+     (row, [> Caqti_error.call_or_retrieve ]) result Lwt.t)
 end
 
 (** Query [FindAppUserByEmail] (returns zero or more rows). *)
@@ -265,6 +314,13 @@ module FindAppUserByEmail : sig
     (module Caqti_lwt.CONNECTION) ->
     params ->
     (row list, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+
+  (** Named query descriptor for database helpers. *)
+  val query :
+    string *
+    ((module Caqti_lwt.CONNECTION) ->
+     params ->
+     (row list, [> Caqti_error.call_or_retrieve ]) result Lwt.t)
 
   (** Fold rows without materializing the complete result list. *)
   val fold :
@@ -290,6 +346,13 @@ module FindAppUserById : sig
     (module Caqti_lwt.CONNECTION) ->
     params ->
     (row list, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+
+  (** Named query descriptor for database helpers. *)
+  val query :
+    string *
+    ((module Caqti_lwt.CONNECTION) ->
+     params ->
+     (row list, [> Caqti_error.call_or_retrieve ]) result Lwt.t)
 
   (** Fold rows without materializing the complete result list. *)
   val fold :
@@ -330,6 +393,13 @@ module UpdateAppUser : sig
     params ->
     (row list, [> Caqti_error.call_or_retrieve ]) result Lwt.t
 
+  (** Named query descriptor for database helpers. *)
+  val query :
+    string *
+    ((module Caqti_lwt.CONNECTION) ->
+     params ->
+     (row list, [> Caqti_error.call_or_retrieve ]) result Lwt.t)
+
   (** Fold rows without materializing the complete result list. *)
   val fold :
     (module Caqti_lwt.CONNECTION) ->
@@ -362,6 +432,13 @@ module GetProfile : sig
     params ->
     (row list, [> Caqti_error.call_or_retrieve ]) result Lwt.t
 
+  (** Named query descriptor for database helpers. *)
+  val query :
+    string *
+    ((module Caqti_lwt.CONNECTION) ->
+     params ->
+     (row list, [> Caqti_error.call_or_retrieve ]) result Lwt.t)
+
   (** Fold rows without materializing the complete result list. *)
   val fold :
     (module Caqti_lwt.CONNECTION) ->
@@ -386,6 +463,13 @@ module FollowUser : sig
     (module Caqti_lwt.CONNECTION) ->
     params ->
     (unit, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+
+  (** Named query descriptor for database helpers. *)
+  val query :
+    string *
+    ((module Caqti_lwt.CONNECTION) ->
+     params ->
+     (unit, [> Caqti_error.call_or_retrieve ]) result Lwt.t)
 end
 
 (** Query [UnfollowUser] (executes without returning rows). *)
@@ -403,6 +487,13 @@ module UnfollowUser : sig
     (module Caqti_lwt.CONNECTION) ->
     params ->
     (unit, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+
+  (** Named query descriptor for database helpers. *)
+  val query :
+    string *
+    ((module Caqti_lwt.CONNECTION) ->
+     params ->
+     (unit, [> Caqti_error.call_or_retrieve ]) result Lwt.t)
 end
 
 (** Query [CreateArticle] (returns exactly one row). *)
@@ -424,6 +515,13 @@ module CreateArticle : sig
     (module Caqti_lwt.CONNECTION) ->
     params ->
     (row, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+
+  (** Named query descriptor for database helpers. *)
+  val query :
+    string *
+    ((module Caqti_lwt.CONNECTION) ->
+     params ->
+     (row, [> Caqti_error.call_or_retrieve ]) result Lwt.t)
 end
 
 (** Query [AddArticleTag] (executes without returning rows). *)
@@ -441,6 +539,13 @@ module AddArticleTag : sig
     (module Caqti_lwt.CONNECTION) ->
     params ->
     (unit, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+
+  (** Named query descriptor for database helpers. *)
+  val query :
+    string *
+    ((module Caqti_lwt.CONNECTION) ->
+     params ->
+     (unit, [> Caqti_error.call_or_retrieve ]) result Lwt.t)
 end
 
 (** Query [DeleteArticleTags] (executes without returning rows). *)
@@ -457,6 +562,13 @@ module DeleteArticleTags : sig
     (module Caqti_lwt.CONNECTION) ->
     params ->
     (unit, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+
+  (** Named query descriptor for database helpers. *)
+  val query :
+    string *
+    ((module Caqti_lwt.CONNECTION) ->
+     params ->
+     (unit, [> Caqti_error.call_or_retrieve ]) result Lwt.t)
 end
 
 (** Query [GetArticle] (returns zero or more rows). *)
@@ -475,6 +587,13 @@ module GetArticle : sig
     (module Caqti_lwt.CONNECTION) ->
     params ->
     (row list, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+
+  (** Named query descriptor for database helpers. *)
+  val query :
+    string *
+    ((module Caqti_lwt.CONNECTION) ->
+     params ->
+     (row list, [> Caqti_error.call_or_retrieve ]) result Lwt.t)
 
   (** Fold rows without materializing the complete result list. *)
   val fold :
@@ -506,6 +625,13 @@ module ListArticles : sig
     params ->
     (row list, [> Caqti_error.call_or_retrieve ]) result Lwt.t
 
+  (** Named query descriptor for database helpers. *)
+  val query :
+    string *
+    ((module Caqti_lwt.CONNECTION) ->
+     params ->
+     (row list, [> Caqti_error.call_or_retrieve ]) result Lwt.t)
+
   (** Fold rows without materializing the complete result list. *)
   val fold :
     (module Caqti_lwt.CONNECTION) ->
@@ -532,6 +658,13 @@ module CountArticles : sig
     (module Caqti_lwt.CONNECTION) ->
     params ->
     (row, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+
+  (** Named query descriptor for database helpers. *)
+  val query :
+    string *
+    ((module Caqti_lwt.CONNECTION) ->
+     params ->
+     (row, [> Caqti_error.call_or_retrieve ]) result Lwt.t)
 end
 
 (** Query [FeedArticles] (returns zero or more rows). *)
@@ -551,6 +684,13 @@ module FeedArticles : sig
     (module Caqti_lwt.CONNECTION) ->
     params ->
     (row list, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+
+  (** Named query descriptor for database helpers. *)
+  val query :
+    string *
+    ((module Caqti_lwt.CONNECTION) ->
+     params ->
+     (row list, [> Caqti_error.call_or_retrieve ]) result Lwt.t)
 
   (** Fold rows without materializing the complete result list. *)
   val fold :
@@ -576,6 +716,13 @@ module CountFeedArticles : sig
     (module Caqti_lwt.CONNECTION) ->
     params ->
     (row, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+
+  (** Named query descriptor for database helpers. *)
+  val query :
+    string *
+    ((module Caqti_lwt.CONNECTION) ->
+     params ->
+     (row, [> Caqti_error.call_or_retrieve ]) result Lwt.t)
 end
 
 (** Query [UpdateArticle] (returns zero or more rows). *)
@@ -602,6 +749,13 @@ module UpdateArticle : sig
     params ->
     (row list, [> Caqti_error.call_or_retrieve ]) result Lwt.t
 
+  (** Named query descriptor for database helpers. *)
+  val query :
+    string *
+    ((module Caqti_lwt.CONNECTION) ->
+     params ->
+     (row list, [> Caqti_error.call_or_retrieve ]) result Lwt.t)
+
   (** Fold rows without materializing the complete result list. *)
   val fold :
     (module Caqti_lwt.CONNECTION) ->
@@ -626,6 +780,13 @@ module DeleteArticle : sig
     (module Caqti_lwt.CONNECTION) ->
     params ->
     (unit, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+
+  (** Named query descriptor for database helpers. *)
+  val query :
+    string *
+    ((module Caqti_lwt.CONNECTION) ->
+     params ->
+     (unit, [> Caqti_error.call_or_retrieve ]) result Lwt.t)
 end
 
 (** Query [FavoriteArticle] (executes without returning rows). *)
@@ -643,6 +804,13 @@ module FavoriteArticle : sig
     (module Caqti_lwt.CONNECTION) ->
     params ->
     (unit, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+
+  (** Named query descriptor for database helpers. *)
+  val query :
+    string *
+    ((module Caqti_lwt.CONNECTION) ->
+     params ->
+     (unit, [> Caqti_error.call_or_retrieve ]) result Lwt.t)
 end
 
 (** Query [UnfavoriteArticle] (executes without returning rows). *)
@@ -660,6 +828,13 @@ module UnfavoriteArticle : sig
     (module Caqti_lwt.CONNECTION) ->
     params ->
     (unit, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+
+  (** Named query descriptor for database helpers. *)
+  val query :
+    string *
+    ((module Caqti_lwt.CONNECTION) ->
+     params ->
+     (unit, [> Caqti_error.call_or_retrieve ]) result Lwt.t)
 end
 
 (** Query [CreateComment] (returns exactly one row). *)
@@ -679,6 +854,13 @@ module CreateComment : sig
     (module Caqti_lwt.CONNECTION) ->
     params ->
     (row, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+
+  (** Named query descriptor for database helpers. *)
+  val query :
+    string *
+    ((module Caqti_lwt.CONNECTION) ->
+     params ->
+     (row, [> Caqti_error.call_or_retrieve ]) result Lwt.t)
 end
 
 (** Query [GetComment] (returns zero or more rows). *)
@@ -697,6 +879,13 @@ module GetComment : sig
     (module Caqti_lwt.CONNECTION) ->
     params ->
     (row list, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+
+  (** Named query descriptor for database helpers. *)
+  val query :
+    string *
+    ((module Caqti_lwt.CONNECTION) ->
+     params ->
+     (row list, [> Caqti_error.call_or_retrieve ]) result Lwt.t)
 
   (** Fold rows without materializing the complete result list. *)
   val fold :
@@ -724,6 +913,13 @@ module ListComments : sig
     params ->
     (row list, [> Caqti_error.call_or_retrieve ]) result Lwt.t
 
+  (** Named query descriptor for database helpers. *)
+  val query :
+    string *
+    ((module Caqti_lwt.CONNECTION) ->
+     params ->
+     (row list, [> Caqti_error.call_or_retrieve ]) result Lwt.t)
+
   (** Fold rows without materializing the complete result list. *)
   val fold :
     (module Caqti_lwt.CONNECTION) ->
@@ -748,6 +944,13 @@ module DeleteComment : sig
     (module Caqti_lwt.CONNECTION) ->
     params ->
     (unit, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+
+  (** Named query descriptor for database helpers. *)
+  val query :
+    string *
+    ((module Caqti_lwt.CONNECTION) ->
+     params ->
+     (unit, [> Caqti_error.call_or_retrieve ]) result Lwt.t)
 end
 
 (** Query [ListTags] (returns zero or more rows). *)
@@ -765,6 +968,13 @@ module ListTags : sig
     (module Caqti_lwt.CONNECTION) ->
     params ->
     (row list, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+
+  (** Named query descriptor for database helpers. *)
+  val query :
+    string *
+    ((module Caqti_lwt.CONNECTION) ->
+     params ->
+     (row list, [> Caqti_error.call_or_retrieve ]) result Lwt.t)
 
   (** Fold rows without materializing the complete result list. *)
   val fold :

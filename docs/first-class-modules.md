@@ -214,13 +214,13 @@ Read the arguments in order:
 A repository supplies the callback:
 
 ```ocaml
-Database.with_connection ~operation:"tags.list" database (fun db ->
-  Queries.ListTags.execute db ())
+Database.execute database Queries.ListTags.query ()
 ```
 
-Here `db` is not a record or raw socket. It is a first-class module value. The
-generated query function accepts that value and usually unpacks it in a
-parameter pattern:
+The generated descriptor pairs the SQL-declared operation name with its typed
+execution function. `Database.execute` checks out `db`, which is not a record or
+raw socket but a first-class module value. The generated execution function
+accepts that value and usually unpacks it in a parameter pattern:
 
 ```ocaml
 let execute (module Db : Caqti_lwt.CONNECTION) params =
