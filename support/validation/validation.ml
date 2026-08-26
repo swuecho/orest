@@ -5,24 +5,6 @@ type 'a t = ('a, errors) result
 let valid value = Ok value
 let invalid field message = Error [ { field; message } ]
 
-let map function_ = function
-  | Ok value -> Ok (function_ value)
-  | Error errors -> Error errors
-
-let apply function_result value_result =
-  match (function_result, value_result) with
-  | Ok function_, Ok value -> Ok (function_ value)
-  | Error left, Error right -> Error (left @ right)
-  | Error errors, _ | _, Error errors -> Error errors
-
-let map2 function_ left right = apply (map function_ left) right
-let map3 function_ first second third = apply (map2 function_ first second) third
-
-let all results =
-  List.fold_right
-    (fun result accumulated -> map2 List.cons result accumulated)
-    results (valid [])
-
 let string ?(trim = true) ~field checks value =
   let value = if trim then String.trim value else value in
   let errors =
@@ -35,7 +17,7 @@ let string ?(trim = true) ~field checks value =
 
 let optional validator = function
   | None -> Ok None
-  | Some value -> map Option.some (validator value)
+  | Some value -> Result.map Option.some (validator value)
 
 let nonempty value = value <> ""
 let minimum_length length value = String.length value >= length
@@ -43,3 +25,15 @@ let maximum_length length value = String.length value <= length
 
 let parsed ~field parse value =
   match parse value with Ok value -> Ok value | Error message -> invalid field message
+
+let optional_parsed ~field parse = optional (parsed ~field parse)
+
+let parsed_list ~field parse values =
+  let rec loop index parsed_values = function
+    | [] -> Ok (List.rev parsed_values)
+    | value :: rest -> (
+        match parsed ~field:(Printf.sprintf "%s[%d]" field index) parse value with
+        | Ok value -> loop (index + 1) (value :: parsed_values) rest
+        | Error _ as error -> error)
+  in
+  loop 0 [] values

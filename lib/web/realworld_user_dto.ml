@@ -7,13 +7,11 @@ type login_request = { user : login_user }
 [@@openapi.component "LoginRequest"]
 
 let validate_login (request : login_request) =
-  let email = Validation.parsed ~field:"email" Email.parse request.user.email in
-  let password =
-    Validation.parsed ~field:"password" Password.parse request.user.password
-  in
-  Validation.map2
-    (fun email password -> ({ email; password } : Realworld_user_input.credentials))
-    email password
+  let open Result.Syntax in
+  let user = request.user in
+  let+ email = Validation.parsed ~field:"email" Email.parse user.email
+  and+ password = Validation.parsed ~field:"password" Password.parse user.password in
+  ({ email; password } : Realworld_user_input.credentials)
 
 type new_user = { username : string; email : string; password : string }
 [@@deriving of_yojson { strict = true }, openapi_schema] [@@openapi.component "NewUser"]
@@ -23,17 +21,14 @@ type registration_request = { user : new_user }
 [@@openapi.component "RegistrationRequest"]
 
 let validate_registration (request : registration_request) =
-  let email = Validation.parsed ~field:"email" Email.parse request.user.email in
-  let username =
-    Validation.parsed ~field:"username" Username.parse request.user.username
+  let open Result.Syntax in
+  let user = request.user in
+  let+ email = Validation.parsed ~field:"email" Email.parse user.email
+  and+ username = Validation.parsed ~field:"username" Username.parse user.username
+  and+ password =
+    Validation.parsed ~field:"password" New_password.parse user.password
   in
-  let password =
-    Validation.parsed ~field:"password" New_password.parse request.user.password
-  in
-  Validation.map3
-    (fun email username password ->
-      ({ email; username; password } : Realworld_user_input.registration))
-    email username password
+  ({ email; username; password } : Realworld_user_input.registration)
 
 type nullable_string = Absent | Present of string option
 
@@ -63,39 +58,27 @@ type update_request = { user : update }
 [@@openapi.component "UpdateUserRequest"]
 
 let validate_update (request : update_request) =
+  let open Result.Syntax in
   let update = request.user in
   let nullable = function Absent -> None | Present value -> Some value in
-  if
-    Option.is_none update.email
-    && Option.is_none update.username
-    && Option.is_none update.password
-    && update.bio = Absent && update.image = Absent
-  then Validation.invalid "user" "must contain at least one field"
-  else
-    let email =
-      Validation.optional (Validation.parsed ~field:"email" Email.parse) update.email
-    in
-    let username =
-      Validation.optional
-        (Validation.parsed ~field:"username" Username.parse)
-        update.username
-    in
-    let password =
-      Validation.optional
-        (Validation.parsed ~field:"password" New_password.parse)
-        update.password
-    in
-    Validation.map3
-      (fun email username password ->
-        ({
-           email;
-           username;
-           password;
-           bio = nullable update.bio;
-           image = nullable update.image;
-         }
-          : Realworld_user_input.update))
-      email username password
+  match update with
+  | { email = None; username = None; password = None; bio = Absent; image = Absent } ->
+      Validation.invalid "user" "must contain at least one field"
+  | update ->
+      let+ email = Validation.optional_parsed ~field:"email" Email.parse update.email
+      and+ username =
+        Validation.optional_parsed ~field:"username" Username.parse update.username
+      and+ password =
+        Validation.optional_parsed ~field:"password" New_password.parse update.password
+      in
+      ({
+         email;
+         username;
+         password;
+         bio = nullable update.bio;
+         image = nullable update.image;
+       }
+        : Realworld_user_input.update)
 
 type user = {
   email : string;

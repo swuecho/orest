@@ -43,62 +43,45 @@ type update_request = { article : update }
 [@@deriving of_yojson { strict = true }, openapi_schema]
 [@@openapi.component "UpdateArticleRequest"]
 
+let tags values =
+  values
+  |> Validation.parsed_list ~field:"tagList" Article_tag.parse
+  |> Result.map (List.sort_uniq Article_tag.compare)
+
 let validate_create (request : create_request) =
+  let open Result.Syntax in
   let article = request.article in
-  let field name parse value = Validation.parsed ~field:name parse value in
-  let tags values =
-    values
-    |> List.mapi (fun index value ->
-        Validation.parsed
-          ~field:(Printf.sprintf "tagList[%d]" index)
-          Article_tag.parse value)
-    |> Validation.all
-    |> Validation.map (List.sort_uniq Article_tag.compare)
-  in
-  Validation.map2
-    (fun (title, description, body) tag_list ->
-      ({ title; description; body; tag_list } : Realworld.new_article))
-    (Validation.map3
-       (fun title description body -> (title, description, body))
-       (field "title" Article_title.parse article.title)
-       (field "description" Article_description.parse article.description)
-       (field "body" Article_body.parse article.body))
-    (tags article.tag_list)
+  let+ title = Validation.parsed ~field:"title" Article_title.parse article.title
+  and+ description =
+    Validation.parsed ~field:"description" Article_description.parse article.description
+  and+ body = Validation.parsed ~field:"body" Article_body.parse article.body
+  and+ tag_list = tags article.tag_list in
+  ({ title; description; body; tag_list } : Realworld.new_article)
 
 let validate_update (request : update_request) =
+  let open Result.Syntax in
   let article = request.article in
-  let tag_list =
-    match article.tag_list with Tags_absent -> None | Tags_present tags -> Some tags
-  in
-  if
-    Option.is_none article.title
-    && Option.is_none article.description
-    && Option.is_none article.body && Option.is_none tag_list
-  then Validation.invalid "article" "must contain at least one field"
-  else
-    let field name parse value = Validation.parsed ~field:name parse value in
-    let tags values =
-      values
-      |> List.mapi (fun index value ->
-          Validation.parsed
-            ~field:(Printf.sprintf "tagList[%d]" index)
-            Article_tag.parse value)
-      |> Validation.all
-      |> Validation.map (List.sort_uniq Article_tag.compare)
-    in
-    Validation.map2
-      (fun (title, description, body) tag_list ->
-        ({ title; description; body; tag_list } : Realworld.article_update))
-      (Validation.map3
-         (fun title description body -> (title, description, body))
-         (Validation.optional (field "title" Article_title.parse) article.title)
-         (Validation.optional
-            (field "description" Article_description.parse)
-            article.description)
-         (Validation.optional (field "body" Article_body.parse) article.body))
-      (Validation.optional tags tag_list)
+  match article with
+  | { title = None; description = None; body = None; tag_list = Tags_absent } ->
+      Validation.invalid "article" "must contain at least one field"
+  | article ->
+      let tag_list =
+        match article.tag_list with
+        | Tags_absent -> None
+        | Tags_present tags -> Some tags
+      in
+      let+ title =
+        Validation.optional_parsed ~field:"title" Article_title.parse article.title
+      and+ description =
+        Validation.optional_parsed ~field:"description" Article_description.parse
+          article.description
+      and+ body =
+        Validation.optional_parsed ~field:"body" Article_body.parse article.body
+      and+ tag_list = Validation.optional tags tag_list in
+      ({ title; description; body; tag_list } : Realworld.article_update)
 
 let validate_pagination ~limit ~offset =
+  let open Result.Syntax in
   let integer ~field ~default ~minimum ~maximum = function
     | None -> Ok default
     | Some raw -> (
@@ -108,10 +91,11 @@ let validate_pagination ~limit ~offset =
             Ok value
         | _ -> Validation.invalid field "is invalid")
   in
-  Validation.map2
-    (fun limit offset -> (limit, offset))
-    (integer ~field:"limit" ~default:20l ~minimum:1l ~maximum:100l limit)
-    (integer ~field:"offset" ~default:0l ~minimum:0l ~maximum:Int32.max_int offset)
+  let+ limit = integer ~field:"limit" ~default:20l ~minimum:1l ~maximum:100l limit
+  and+ offset =
+    integer ~field:"offset" ~default:0l ~minimum:0l ~maximum:Int32.max_int offset
+  in
+  (limit, offset)
 
 type article = {
   slug : string;

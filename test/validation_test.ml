@@ -25,13 +25,7 @@ let test_invalid_registration _ =
          ])
     |> Realworld_user_dto.validate_registration |> messages
   in
-  assert_equal 3 (List.length registration_errors);
-  assert_bool "username error is missing"
-    (List.mem ("username", "can't be blank") registration_errors);
-  assert_bool "password error is missing"
-    (List.mem
-       ("password", "is too short (minimum is 8 characters)")
-       registration_errors)
+  assert_equal [ ("email", "is invalid") ] registration_errors
 
 let test_valid_registration _ =
   let registration =
@@ -86,7 +80,7 @@ let test_valid_article _ =
 
 let test_invalid_pagination _ =
   assert_equal
-    [ ("limit", "is invalid"); ("offset", "is invalid") ]
+    [ ("limit", "is invalid") ]
     (messages
        (Realworld_article_dto.validate_pagination ~limit:(Some "101")
           ~offset:(Some "-1")))

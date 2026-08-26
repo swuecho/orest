@@ -21,26 +21,24 @@ type patch_request = {
 [@@deriving of_yojson { strict = true }, openapi_schema, validate]
 
 let validate_create (request : create_request) =
-  validate_create_request request
-  |> Validate_adapter.result
-  |> Result.map (fun (request : create_request) ->
-      ({
-         title = String.trim request.title;
-         completed = request.completed;
-         order = request.order;
-       }
-        : Todo.create))
+  let open Result.Syntax in
+  let+ request = validate_create_request request |> Validate_adapter.result in
+  ({
+     title = String.trim request.title;
+     completed = request.completed;
+     order = request.order;
+   }
+    : Todo.create)
 
 let validate_patch (request : patch_request) =
-  validate_patch_request request
-  |> Validate_adapter.result
-  |> Result.map (fun (request : patch_request) ->
-      ({
-         title = Option.map String.trim request.title;
-         completed = request.completed;
-         order = request.order;
-       }
-        : Todo.patch))
+  let open Result.Syntax in
+  let+ request = validate_patch_request request |> Validate_adapter.result in
+  ({
+     title = Option.map String.trim request.title;
+     completed = request.completed;
+     order = request.order;
+   }
+    : Todo.patch)
 
 let response_json ~public_todos_url (todo : Todo.t) =
   response_to_yojson
