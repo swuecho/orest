@@ -1,12 +1,12 @@
 let options _request = Dream.empty `No_Content
 
-let generate_slug ~title =
-  let suffix = Mirage_crypto_rng_unix.getrandom 4 |> Hex.of_string |> Hex.show in
-  Slug.with_suffix ~title ~suffix
-
 let () =
   let config = Config.load () in
   let database = Database.connect_uri_exn config.database_url in
+  let clock = Runtime.Clock.create ~now:Unix.time in
+  let randomness =
+    Runtime.Randomness.create ~bytes:Mirage_crypto_rng_unix.getrandom
+  in
 
   let repository = Postgres_todo_repository.create database in
   let service = Todo_service.create repository in
@@ -17,11 +17,11 @@ let () =
   let comment_repository = Postgres_realworld_comment_repository.create database in
   let tag_repository = Postgres_realworld_tag_repository.create database in
   let users =
-    Realworld_user_service.create ~now:Unix.time ~secret:config.jwt_secret
-      ~users:user_repository ~profiles:profile_repository
+    Realworld_user_service.create ~clock ~password_hashing:Password_hasher.runtime
+      ~secret:config.jwt_secret ~users:user_repository ~profiles:profile_repository
   in
   let profiles = Realworld_profile_service.create profile_repository in
-  let articles = Realworld_article_service.create ~generate_slug article_repository in
+  let articles = Realworld_article_service.create ~randomness article_repository in
   let comments =
     Realworld_comment_service.create ~find_article:article_repository.get
       ~comments:comment_repository

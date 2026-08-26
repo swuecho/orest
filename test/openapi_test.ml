@@ -169,13 +169,16 @@ let realworld_endpoints () =
   let tags : Realworld_tag_port.t = { list = unavailable } in
   let user_service =
     Realworld_user_service.create
-      ~now:(fun () -> 0.)
+      ~clock:(Runtime.Clock.create ~now:(fun () -> 0.))
+      ~password_hashing:
+        (Runtime.Password_hashing.create ~hash:(fun password -> password)
+           ~verify:(fun ~password encoded -> String.equal password encoded))
       ~secret:"openapi-test" ~users ~profiles
   in
   let profile_service = Realworld_profile_service.create profiles in
   let article_service =
     Realworld_article_service.create
-      ~generate_slug:(fun ~title -> Slug.with_suffix ~title ~suffix:"test")
+      ~randomness:(Runtime.Randomness.create ~bytes:(fun count -> String.make count '\000'))
       articles
   in
   let comment_service =

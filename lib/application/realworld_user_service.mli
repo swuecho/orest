@@ -13,7 +13,8 @@ type t = private {
 }
 
 val create :
-  now:(unit -> float) ->
+  clock:Runtime.Clock.t ->
+  password_hashing:Runtime.Password_hashing.t ->
   secret:string ->
   users:Realworld_user_port.t ->
   profiles:Realworld_profile_port.t ->

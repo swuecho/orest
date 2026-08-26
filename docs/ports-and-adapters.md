@@ -107,9 +107,15 @@ Infrastructure must not perform HTTP response selection or own business policy.
 An application service receives the port abstraction:
 
 ```ocaml
-let create ~generate_slug (articles : Realworld_article_port.t) =
+let create ~(randomness : Runtime.Randomness.t)
+    (articles : Realworld_article_port.t) =
   let create ~author_id article =
-    let slug = generate_slug ~title:(Article_title.to_string article.title) in
+    let suffix =
+      Runtime.Randomness.bytes randomness 4 |> Hex.of_string |> Hex.show
+    in
+    let slug =
+      Slug.with_suffix ~title:(Article_title.to_string article.title) ~suffix
+    in
     let* _ = articles.create ~author_id ~slug article in
     ...
   in
@@ -131,8 +137,11 @@ concrete infrastructure adapter and the application service:
 let article_repository =
   Postgres_realworld_article_repository.create database
 in
+let randomness =
+  Runtime.Randomness.create ~bytes:Mirage_crypto_rng_unix.getrandom
+in
 let articles =
-  Realworld_article_service.create ~generate_slug article_repository
+  Realworld_article_service.create ~randomness article_repository
 in
 ```
 
@@ -204,4 +213,3 @@ needs.
 - Web controllers call services; they do not call repositories directly.
 - Cross-feature use cases receive explicit narrow capabilities rather than a
   globally accessible service or database handle.
-

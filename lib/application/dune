@@ -7,5 +7,6 @@
   passe
   base64
   digestif
+  hex
   lwt.unix
   yojson))

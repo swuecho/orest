@@ -13,3 +13,5 @@ let verify ~password encoded =
   match Passe.Argon2.verify ~hash password with
   | Ok matches -> matches
   | Error _ -> false
+
+let runtime = Runtime.Password_hashing.create ~hash ~verify

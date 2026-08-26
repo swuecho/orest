@@ -64,6 +64,9 @@ db/                          PostgreSQL schema and source SQL queries
 
 Dependencies point inward: the web and infrastructure layers depend on the
 application and domain layers, while `bin/main.ml` assembles the application.
+Application services receive clock, cryptographic randomness, and password
+hashing through explicit runtime capabilities, so tests can replace them with
+deterministic implementations.
 
 ## Configuration
 

@@ -30,12 +30,18 @@ type t = {
     user_id:User_id.t -> slug:Slug.t -> (Realworld.article, App_error.t) result Lwt.t;
 }
 
-let create ~generate_slug (repository : Realworld_article_port.t) =
+let create ~(randomness : Runtime.Randomness.t)
+    (repository : Realworld_article_port.t) =
   let get ~viewer_id slug =
     repository.get ~viewer_id slug |> Application_result.required ~resource:"article"
   in
   let create ~author_id (article : Realworld.new_article) =
-    let slug = generate_slug ~title:(Article_title.to_string article.title) in
+    let suffix =
+      Runtime.Randomness.bytes randomness 4 |> Hex.of_string |> Hex.show
+    in
+    let slug =
+      Slug.with_suffix ~title:(Article_title.to_string article.title) ~suffix
+    in
     let* _ = repository.create ~author_id ~slug article in
     get ~viewer_id:(Some author_id) slug
   in

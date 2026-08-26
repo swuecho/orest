@@ -28,4 +28,4 @@ type t = private {
     user_id:User_id.t -> slug:Slug.t -> (Realworld.article, App_error.t) result Lwt.t;
 }
 
-val create : generate_slug:(title:string -> Slug.t) -> Realworld_article_port.t -> t
+val create : randomness:Runtime.Randomness.t -> Realworld_article_port.t -> t

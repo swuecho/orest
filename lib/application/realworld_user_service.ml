@@ -14,13 +14,15 @@ type t = {
     (Realworld.user * string, App_error.t) result Lwt.t;
 }
 
-let create ~now ~secret ~(users : Realworld_user_port.t)
+let create ~(clock : Runtime.Clock.t)
+    ~(password_hashing : Runtime.Password_hashing.t) ~secret
+    ~(users : Realworld_user_port.t)
     ~(profiles : Realworld_profile_port.t) =
   let token (user : Realworld.user) =
-    Auth_token.issue ~now:(now ()) ~secret (User_id.to_int64 user.id)
+    Auth_token.issue ~now:(Runtime.Clock.now clock) ~secret (User_id.to_int64 user.id)
   in
   let authenticate encoded =
-    match Auth_token.verify ~now:(now ()) ~secret encoded with
+    match Auth_token.verify ~now:(Runtime.Clock.now clock) ~secret encoded with
     | None -> Lwt.return (Error App_error.Unauthorized)
     | Some id ->
         users.by_id (User_id.of_int64 id)
@@ -36,7 +38,8 @@ let create ~now ~secret ~(users : Realworld_user_port.t)
         | Some _ -> Lwt_result.fail (App_error.Conflict "username")
         | None ->
             let password_hash =
-              Password_hasher.hash (New_password.to_string registration.password)
+              Runtime.Password_hashing.hash password_hashing
+                (New_password.to_string registration.password)
               |> Password_hash.of_string
             in
             let* created =
@@ -49,7 +52,7 @@ let create ~now ~secret ~(users : Realworld_user_port.t)
     let* found = users.by_email credentials.email in
     match found with
     | Some record
-      when Password_hasher.verify
+      when Runtime.Password_hashing.verify password_hashing
              ~password:(Password.to_string credentials.password)
              (Password_hash.to_string record.password_hash) ->
         Lwt_result.return (record.user, token record.user)
@@ -81,7 +84,8 @@ let create ~now ~secret ~(users : Realworld_user_port.t)
                 password_hash =
                   Option.map
                     (fun password ->
-                      Password_hasher.hash (New_password.to_string password)
+                      Runtime.Password_hashing.hash password_hashing
+                        (New_password.to_string password)
                       |> Password_hash.of_string)
                     command.password;
                 bio = command.bio;
