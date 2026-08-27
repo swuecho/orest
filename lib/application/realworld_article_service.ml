@@ -47,7 +47,7 @@ let create ~(randomness : Runtime.Randomness.t)
   in
   let update ~user_id ~slug (update : Realworld.article_update) =
     let* existing = get ~viewer_id:(Some user_id) slug in
-    if not (User_id.equal existing.author.id user_id) then
+    if not (Realworld_article.can_be_modified_by user_id existing) then
       Lwt_result.fail (App_error.Forbidden "article")
     else
       let new_slug =
@@ -63,7 +63,7 @@ let create ~(randomness : Runtime.Randomness.t)
   in
   let delete ~user_id ~slug =
     let* existing = get ~viewer_id:(Some user_id) slug in
-    if not (User_id.equal existing.author.id user_id) then
+    if not (Realworld_article.can_be_modified_by user_id existing) then
       Lwt_result.fail (App_error.Forbidden "article")
     else repository.delete ~author_id:user_id ~slug
   in

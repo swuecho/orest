@@ -33,3 +33,8 @@ type update = {
   body : Article_body.t option;
   tag_list : Article_tag.t list option;
 }
+
+(** [can_be_modified_by user_id article] is the domain ownership rule shared by
+    article update and deletion use cases. *)
+let can_be_modified_by user_id (article : t) =
+  User_id.equal article.author.id user_id

@@ -15,6 +15,10 @@
   ounit2))
 
 (test
+ (name domain_authorization_test)
+ (libraries todo_backend_domain ounit2 ptime))
+
+(test
  (name scoped_resource_test)
  (libraries lifecycle_support lwt.unix ounit2))
 
