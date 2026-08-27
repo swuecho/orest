@@ -88,7 +88,8 @@ Endpoint.Json.post_with_auth "/api/articles/:slug/comments" create
 The builder guarantees the processing order:
 
 ```text
-authenticate -> decode JSON -> validate -> run operation -> encode response
+authenticate -> decode path/query -> decode JSON -> validate -> run operation
+-> encode response
 ```
 
 It also derives the request schema, success response, JSON request errors, and
@@ -140,20 +141,21 @@ The grouped builders are the only public route-building vocabulary. The grouping
 communicates the successful response shape without exposing the GADT or maintaining
 a second set of legacy aliases.
 
-## What the four type indices mean
+## What the five type indices mean
 
-Internally, an endpoint specification has four indices:
+Internally, an endpoint specification has five indices:
 
 ```ocaml
-type ('body, 'context, 'output, 'representation) specification
+type ('body, 'context, 'request, 'output, 'representation) specification
 ```
 
 Read them from left to right:
 
 1. `'body` says whether the route has a JSON request body;
 2. `'context` is the value produced by authentication;
-3. `'output` is the successful application result;
-4. `'representation` says whether success is JSON or an empty 204 response.
+3. `'request` is the typed path/query value produced by `Request_decoder`;
+4. `'output` is the successful application result;
+5. `'representation` says whether success is JSON or an empty 204 response.
 
 The indices are compile-time labels. Values such as `no_body`, `has_body`,
 `json_output`, and `empty_output` do not add data to each request.
@@ -178,9 +180,10 @@ The result after `:` is the important part. `Get_method` produces only a
 The specification uses the same `'body` variable for its method and operation:
 
 ```ocaml
-type ('body, 'context, 'output, 'representation) specification = {
+type ('body, 'context, 'request, 'output, 'representation) specification = {
   meth : 'body endpoint_method;
-  operation : ('body, 'context, 'output, 'representation) operation;
+  operation :
+    ('body, 'context, 'request, 'output, 'representation) operation;
   (* ... *)
 }
 ```
@@ -216,26 +219,32 @@ on a typed route: both are extracted from the same policy.
 The operation GADT describes the legal handler shapes:
 
 ```ocaml
-type (_, _, _, _) operation =
+type (_, _, _, _, _) operation =
   | Without_body :
-      ('context -> Dream.request -> ('output, App_error.t) result Lwt.t)
-      -> (no_body, 'context, 'output, json_output) operation
+      'request Request_decoder.t
+      * ('context -> 'request -> Dream.request ->
+         ('output, App_error.t) result Lwt.t)
+      -> (no_body, 'context, 'request, 'output, json_output) operation
 
   | With_body :
-      ('raw, 'input) json_body
-      * ('context -> 'input -> Dream.request ->
+      'request Request_decoder.t
+      * ('raw, 'input) json_body
+      * ('context -> 'request -> 'input -> Dream.request ->
          ('output, App_error.t) result Lwt.t)
-      -> (has_body, 'context, 'output, json_output) operation
+      -> (has_body, 'context, 'request, 'output, json_output) operation
 
   | Without_body_no_content :
-      ('context -> Dream.request -> (unit, App_error.t) result Lwt.t)
-      -> (no_body, 'context, unit, empty_output) operation
+      'request Request_decoder.t
+      * ('context -> 'request -> Dream.request ->
+         (unit, App_error.t) result Lwt.t)
+      -> (no_body, 'context, 'request, unit, empty_output) operation
 ```
 
 Notice how each constructor has a different handler function:
 
-- `Without_body` receives context and request;
-- `With_body` additionally receives validated input;
+- every constructor carries the decoder for typed path/query inputs;
+- `Without_body` receives context, decoded input, and the Dream request;
+- `With_body` additionally receives the validated JSON body;
 - `Without_body_no_content` must succeed with `unit`.
 
 A no-content operation cannot accidentally return a JSON value. Its output is
@@ -263,23 +272,24 @@ The private endpoint compiler pattern matches on the operation and representatio
 
 ```ocaml
 match (specification.operation, specification.representation) with
-| Without_body operation, Json_output response -> ...
-| With_body (body, operation), Json_output response -> ...
-| Without_body_no_content operation, Empty_output -> ...
+| Without_body (decoder, operation), Json_output response -> ...
+| With_body (decoder, body, operation), Json_output response -> ...
+| Without_body_no_content (decoder, operation), Empty_output -> ...
 ```
 
 There is no fallback branch. The GADT indices prove that these are all legal
 combinations. Inside each branch, OCaml learns more precise types. In the
-`With_body` branch it knows there is a body descriptor and may safely decode
-and validate it. In the last branch it knows the successful value is `unit`.
+`With_body` branch it knows there is a request decoder and a body descriptor and may
+safely decode them in order. In the last branch it knows the successful value is
+`unit`.
 
 The locally abstract type declaration:
 
 ```ocaml
-type body context output representation.
+type body context request output representation.
 ```
 
-tells OCaml to keep all four indices distinct until pattern matching refines
+tells OCaml to keep all five indices distinct until pattern matching refines
 them. This syntax is commonly needed in functions that consume GADTs.
 
 ## Reading common compiler errors

@@ -70,6 +70,8 @@ open Endpoint.Internal
 let response =
   Endpoint.json_response ~description:"test" ~schema:(`Assoc [])
     (fun (_ : string) -> `String "test")
+
+let request = Request_decoder.succeed ()
 |}
 
 let test_get_with_body _ =
@@ -80,7 +82,7 @@ let bad body handler =
   {
     meth = Get_method;
     authentication = Unchecked Endpoint.No_security;
-    operation = With_body (body, handler);
+    operation = With_body (request, body, handler);
     representation = Json_output response;
   }
 |}
@@ -95,7 +97,7 @@ let bad handler =
   {
     meth = Post_method;
     authentication = Unchecked Endpoint.No_security;
-    operation = Without_body handler;
+    operation = Without_body (request, handler);
     representation = Empty_output;
   }
 |}
@@ -108,11 +110,15 @@ let test_required_auth_with_optional_handler _ =
    ^ {|
 let bad
     (auth : Realworld_auth.authenticated Realworld_auth.policy)
-    (handler : Realworld_auth.authenticated option -> Dream.request -> string Endpoint.result_lwt) =
+    (handler :
+      Realworld_auth.authenticated option ->
+      unit ->
+      Dream.request ->
+      string Endpoint.result_lwt) =
   {
     meth = Get_method;
     authentication = Authenticated auth;
-    operation = Without_body handler;
+    operation = Without_body (request, handler);
     representation = Json_output response;
   }
 |}
@@ -125,8 +131,8 @@ let test_no_content_returning_resource _ =
 open Endpoint.Internal
 
 let bad
-    (handler : unit -> Dream.request -> string Endpoint.result_lwt) =
-  Without_body_no_content handler
+    (handler : unit -> unit -> Dream.request -> string Endpoint.result_lwt) =
+  Without_body_no_content (Request_decoder.succeed (), handler)
 |}
     "string"
 

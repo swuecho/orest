@@ -233,6 +233,31 @@ let test_authentication_precedes_request_decoder _ =
   assert_equal 401 (Dream.status rendered |> Dream.status_to_int);
   assert_bool "request decoder must not run before authentication" (not !decoder_called)
 
+let test_request_decoder_precedes_body _ =
+  let operation_called = ref false in
+  let request_decoder =
+    Request_decoder.optional_query ~name:"value" ~schema:Endpoint.string_schema ()
+    |> Request_decoder.validate (fun _ -> Validation.invalid "value" "is invalid")
+  in
+  let body = Endpoint.json_body ~schema:(`Assoc []) name_of_yojson in
+  let response =
+    Endpoint.json_response ~description:"test" ~schema:(`Assoc []) (fun () -> `Null)
+  in
+  let endpoint =
+    Endpoint.Json.post_with_auth_request ~auth:Realworld_auth.public
+      ~request:request_decoder ~summary:"test" ~operation_id:"requestBeforeBody" ~body
+      ~response "/test" (fun () () _name _request ->
+        operation_called := true;
+        Lwt_result.return ())
+  in
+  let request =
+    Dream.request ~headers:[ ("Content-Type", "application/json") ] "{"
+  in
+  let rendered = Endpoint.handler endpoint request |> Lwt_main.run in
+  assert_equal 422 (Dream.status rendered |> Dream.status_to_int);
+  assert_bool "operation must not run after request decoding fails"
+    (not !operation_called)
+
 let suite =
   "endpoint"
   >::: [
@@ -251,6 +276,7 @@ let suite =
          "request decoder validation" >:: test_request_decoder_validation;
          "authentication precedes request decoder"
          >:: test_authentication_precedes_request_decoder;
+         "request decoder precedes body" >:: test_request_decoder_precedes_body;
        ]
 
 let () = run_test_tt_main suite

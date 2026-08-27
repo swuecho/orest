@@ -6,6 +6,9 @@ type 'a t = {
 let parameters decoder = decoder.parameters
 let decode decoder = decoder.decode
 
+let succeed value =
+  { parameters = []; decode = (fun _request -> Lwt_result.return value) }
+
 let parameter ?description ~required ~location ~name schema =
   ({ name; location; required; description; schema } : Api_contract.parameter)
 
