@@ -8,17 +8,17 @@ abstract types independently of the HTTP design.
 ## Start here: you normally do not write a GADT
 
 The endpoint module uses generalized algebraic data types (GADTs) internally,
-but controllers should normally use the familiar builder functions:
+but controllers should normally use the grouped public builders:
 
 ```ocaml
-Endpoint.get_json
-Endpoint.get_json_with_auth
-Endpoint.post_json
-Endpoint.post_json_with_auth
-Endpoint.put_json_with_auth
-Endpoint.patch_json
-Endpoint.delete_json_with_auth
-Endpoint.delete_no_content_with_auth
+Endpoint.Json.get
+Endpoint.Json.get_with_auth
+Endpoint.Json.post
+Endpoint.Json.post_with_auth
+Endpoint.Json.put_with_auth
+Endpoint.Json.patch_with_auth
+Endpoint.Json.delete_with_auth
+Endpoint.No_content.delete_with_auth
 ```
 
 These builders create the GADT values for you. To add an endpoint, choose a
@@ -75,7 +75,7 @@ let create authenticated command request =
 Finally assemble the endpoint:
 
 ```ocaml
-Endpoint.post_json_with_auth "/api/articles/:slug/comments" create
+Endpoint.Json.post_with_auth "/api/articles/:slug/comments" create
   ~auth:(Realworld_auth.required authenticate)
   ~body:create_body
   ~response:comment_response
@@ -98,14 +98,14 @@ OpenAPI security declaration from the same typed values used at runtime.
 
 | Route shape | Builder |
 | --- | --- |
-| Public GET returning JSON | `get_json` |
-| Authenticated or optionally authenticated GET | `get_json_with_auth` |
-| Public POST with JSON body | `post_json` |
-| Authenticated POST with JSON body | `post_json_with_auth` |
-| Authenticated PUT with JSON body | `put_json_with_auth` |
-| Public PATCH with JSON body | `patch_json` |
-| Authenticated DELETE returning JSON | `delete_json_with_auth` |
-| Authenticated DELETE returning 204 | `delete_no_content_with_auth` |
+| Public GET returning JSON | `Endpoint.Json.get` |
+| Authenticated or optionally authenticated GET | `Endpoint.Json.get_with_auth` |
+| Public POST with JSON body | `Endpoint.Json.post` |
+| Authenticated POST with JSON body | `Endpoint.Json.post_with_auth` |
+| Authenticated PUT with JSON body | `Endpoint.Json.put_with_auth` |
+| Authenticated PATCH with JSON body | `Endpoint.Json.patch_with_auth` |
+| Authenticated DELETE returning JSON | `Endpoint.Json.delete_with_auth` |
+| Authenticated DELETE returning 204 | `Endpoint.No_content.delete_with_auth` |
 
 Use a `*_with_auth` builder even for optional authentication. The policy
 controls the precise handler context:
@@ -124,6 +124,21 @@ Realworld_auth.required authenticate
 The public policy is useful when a family of routes consistently uses typed
 authentication builders. Builders without `_with_auth` remain available for
 Todo and framework endpoints.
+
+Add `_request` when a route has typed path or query inputs. For example,
+`Endpoint.Json.get_with_auth_request` accepts a `Request_decoder.t`, supplies its
+decoded value to the handler, and adds its parameter metadata to OpenAPI.
+
+## The public boundary
+
+`Endpoint.t`, JSON body descriptors, and JSON response descriptors are abstract in
+`endpoint.mli`. Normal controllers cannot construct inconsistent records directly.
+The indexed constructors are grouped under `Endpoint.Internal` for maintainers who
+extend the endpoint compiler and for compile-failure tests.
+
+The older top-level builder names remain available for compatibility, but new code
+should prefer `Endpoint.Json` and `Endpoint.No_content`. The grouping communicates
+the successful response shape without exposing the GADT.
 
 ## What the four type indices mean
 
@@ -244,7 +259,7 @@ successful 204 response.
 
 ## How the compiler opens the GADT
 
-`Endpoint.compile` pattern matches on the operation and representation:
+The private endpoint compiler pattern matches on the operation and representation:
 
 ```ocaml
 match (specification.operation, specification.representation) with
@@ -293,9 +308,9 @@ Use `delete_json*` if the endpoint should return a resource representation.
 
 ## When extending `Endpoint`
 
-Prefer adding a small wrapper around `compile` rather than duplicating the
-authentication/decode/validate/encode pipeline. A new wrapper should construct
-one legal specification and leave execution to the compiler.
+Prefer adding a small wrapper inside `Endpoint` rather than duplicating the
+authentication/decode/validate/encode pipeline. A new wrapper should construct one
+legal `Endpoint.Internal.specification` and leave execution to the private compiler.
 
 Only add a new GADT index or constructor when it rules out a meaningful invalid
 combination. Type-level distinctions have a learning cost; they should enforce

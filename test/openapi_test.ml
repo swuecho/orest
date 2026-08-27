@@ -75,7 +75,7 @@ let test_typed_json_endpoint _ =
   in
   let http_response =
     Dream.request ~headers:[ ("Content-Type", "application/json") ] {|{"value":3}|}
-    |> endpoint.handler |> Lwt_main.run
+    |> Endpoint.handler endpoint |> Lwt_main.run
   in
   assert_equal `Created (Dream.status http_response);
   assert_equal {|{"doubled":6}|} (Lwt_main.run (Dream.body http_response));
@@ -118,7 +118,7 @@ let test_validated_json_endpoint _ =
   in
   let run body =
     Dream.request ~headers:[ ("Content-Type", "application/json") ] body
-    |> endpoint.handler |> Lwt_main.run
+    |> Endpoint.handler endpoint |> Lwt_main.run
   in
   let malformed = run {|{"name":1}|} in
   assert_equal `Bad_Request (Dream.status malformed);

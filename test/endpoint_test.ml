@@ -125,6 +125,33 @@ let test_typed_endpoint_derives_security _ =
   in
   assert_equal Api_contract.Required_token (Endpoint.contract endpoint).security
 
+let test_authenticated_patch_builder _ =
+  let body = Endpoint.json_body ~schema:(`Assoc []) name_of_yojson in
+  let response =
+    Endpoint.json_response ~description:"test" ~schema:(`Assoc []) (fun name ->
+        `String name)
+  in
+  let endpoint =
+    Endpoint.Json.patch_with_auth ~auth:(Realworld_auth.required authenticate)
+      ~summary:"test" ~operation_id:"authenticatedPatch" ~body ~response "/test"
+      (fun authenticated name _request ->
+        assert_equal authenticated_user (Realworld_auth.user authenticated);
+        Lwt_result.return name)
+  in
+  let contract = Endpoint.contract endpoint in
+  assert_equal `PATCH contract.meth;
+  assert_equal Api_contract.Required_token contract.security;
+  let request =
+    Dream.request
+      ~headers:
+        [ ("Authorization", "Token valid-token"); ("Content-Type", "application/json") ]
+      {|{"name":"Alice"}|}
+  in
+  let rendered = Endpoint.handler endpoint request |> Lwt_main.run in
+  assert_equal 200 (Dream.status rendered |> Dream.status_to_int);
+  assert_equal (`String "Alice")
+    (Dream.body rendered |> Lwt_main.run |> Yojson.Safe.from_string)
+
 let test_typed_authentication_precedes_body_error _ =
   let authentication_called = ref false in
   let authenticate _encoded =
@@ -146,14 +173,12 @@ let test_typed_authentication_precedes_body_error _ =
         ]
       "{"
   in
-  let rendered =
-    Endpoint.with_json_body_and_auth
-      (Realworld_auth.required authenticate)
-      body response
+  let endpoint =
+    Endpoint.Json.post_with_auth ~auth:(Realworld_auth.required authenticate)
+      ~summary:"test" ~operation_id:"authBeforeBody" ~body ~response "/test"
       (fun _authenticated _name _request -> Lwt_result.return ())
-      request
-    |> Lwt_main.run
   in
+  let rendered = Endpoint.handler endpoint request |> Lwt_main.run in
   assert_equal 401 (Dream.status rendered |> Dream.status_to_int);
   assert_bool "authentication must run before body decoding" !authentication_called
 
@@ -203,7 +228,7 @@ let test_authentication_precedes_request_decoder _ =
       "/test" (fun _authenticated () _request -> Lwt_result.return ())
   in
   let rendered =
-    endpoint.handler (authenticated_request "invalid-token") |> Lwt_main.run
+    Endpoint.handler endpoint (authenticated_request "invalid-token") |> Lwt_main.run
   in
   assert_equal 401 (Dream.status rendered |> Dream.status_to_int);
   assert_bool "request decoder must not run before authentication" (not !decoder_called)
@@ -219,6 +244,7 @@ let suite =
          "missing token" >:: test_missing_token;
          "typed authentication contexts" >:: test_typed_authentication_contexts;
          "typed endpoint derives security" >:: test_typed_endpoint_derives_security;
+         "authenticated PATCH builder" >:: test_authenticated_patch_builder;
          "typed authentication precedes body error"
          >:: test_typed_authentication_precedes_body_error;
          "request decoder composition" >:: test_request_decoder_composition;

@@ -254,7 +254,7 @@ used together:
 
 ## Applying this to endpoint methods
 
-The endpoint module declares:
+The endpoint module declares the following under `Endpoint.Internal`:
 
 ```ocaml
 type _ endpoint_method =
@@ -286,7 +286,7 @@ By contrast, `Get_method` fixes the slot to `no_body`. It cannot be used where
 
 ## Understanding the four operation slots
 
-The endpoint operation begins with four unnamed parameters:
+The internal endpoint operation begins with four unnamed parameters:
 
 ```ocaml
 type (_, _, _, _) operation =

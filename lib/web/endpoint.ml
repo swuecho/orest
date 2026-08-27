@@ -3,6 +3,9 @@ type parameter_location = Api_contract.parameter_location
 type parameter = Api_contract.parameter
 type response = Api_contract.response
 type security = Api_contract.security = No_security | Required_token | Optional_token
+type 'a result_lwt = ('a, App_error.t) result Lwt.t
+type error_responder = Dream.request -> App_error.t -> Dream.response Lwt.t
+type request_error_responder = Dream.request -> Request_error.t -> Dream.response Lwt.t
 
 type ('raw, 'validated) json_body = {
   decode : Yojson.Safe.t -> ('raw, string) result;
@@ -19,48 +22,52 @@ type 'a json_response = {
 
 type t = { contract : Api_contract.operation; handler : Dream.handler }
 
-type no_body
-(** Type witnesses used by the endpoint compiler. The parameters preserve the request
-    value, authentication context, and successful response type until the final Dream
-    route is assembled. *)
+module Internal = struct
+  type no_body = [ `No_body ]
+  (** Type witnesses used by the endpoint compiler. The parameters preserve the request
+      value, authentication context, and successful response type until the final Dream
+      route is assembled. *)
 
-type has_body
-type json_output
-type empty_output
+  type has_body = [ `Has_body ]
+  type json_output = [ `Json_output ]
+  type empty_output = [ `Empty_output ]
 
-type _ endpoint_method =
-  | Get_method : no_body endpoint_method
-  | Post_method : 'body endpoint_method
-  | Put_method : 'body endpoint_method
-  | Patch_method : has_body endpoint_method
-  | Delete_method : no_body endpoint_method
+  type _ endpoint_method =
+    | Get_method : no_body endpoint_method
+    | Post_method : 'body endpoint_method
+    | Put_method : 'body endpoint_method
+    | Patch_method : has_body endpoint_method
+    | Delete_method : no_body endpoint_method
 
-type _ authentication =
-  | Unchecked : security -> unit authentication
-  | Authenticated : 'context Realworld_auth.policy -> 'context authentication
+  type _ authentication =
+    | Unchecked : security -> unit authentication
+    | Authenticated : 'context Realworld_auth.policy -> 'context authentication
 
-type (_, _, _, _) operation =
-  | Without_body :
-      ('context -> Dream.request -> ('output, App_error.t) result Lwt.t)
-      -> (no_body, 'context, 'output, json_output) operation
-  | With_body :
-      ('raw, 'input) json_body
-      * ('context -> 'input -> Dream.request -> ('output, App_error.t) result Lwt.t)
-      -> (has_body, 'context, 'output, json_output) operation
-  | Without_body_no_content :
-      ('context -> Dream.request -> (unit, App_error.t) result Lwt.t)
-      -> (no_body, 'context, unit, empty_output) operation
+  type (_, _, _, _) operation =
+    | Without_body :
+        ('context -> Dream.request -> ('output, App_error.t) result Lwt.t)
+        -> (no_body, 'context, 'output, json_output) operation
+    | With_body :
+        ('raw, 'input) json_body
+        * ('context -> 'input -> Dream.request -> ('output, App_error.t) result Lwt.t)
+        -> (has_body, 'context, 'output, json_output) operation
+    | Without_body_no_content :
+        ('context -> Dream.request -> (unit, App_error.t) result Lwt.t)
+        -> (no_body, 'context, unit, empty_output) operation
 
-type (_, _) representation =
-  | Json_output : 'output json_response -> ('output, json_output) representation
-  | Empty_output : (unit, empty_output) representation
+  type (_, _) representation =
+    | Json_output : 'output json_response -> ('output, json_output) representation
+    | Empty_output : (unit, empty_output) representation
 
-type ('body, 'context, 'output, 'representation) specification = {
-  meth : 'body endpoint_method;
-  authentication : 'context authentication;
-  operation : ('body, 'context, 'output, 'representation) operation;
-  representation : ('output, 'representation) representation;
-}
+  type ('body, 'context, 'output, 'representation) specification = {
+    meth : 'body endpoint_method;
+    authentication : 'context authentication;
+    operation : ('body, 'context, 'output, 'representation) operation;
+    representation : ('output, 'representation) representation;
+  }
+end
+
+open Internal
 
 let string_schema = `Assoc [ ("type", `String "string") ]
 let integer_schema = `Assoc [ ("type", `String "integer") ]
@@ -237,20 +244,6 @@ let compile ?tags ?parameters ?(error_responses = [])
   in
   compile_specification specification
 
-let post_with_body ?tags ?parameters ?security ~summary ~operation_id ~body ~responses
-    path handler =
-  post ?tags ?parameters ?security ~summary ~operation_id
-    ~request_schema:body.body_schema
-    ~responses:(responses @ json_request_error_responses)
-    path handler
-
-let put_with_body ?tags ?parameters ?security ~summary ~operation_id ~body ~responses
-    path handler =
-  put ?tags ?parameters ?security ~summary ~operation_id
-    ~request_schema:body.body_schema
-    ~responses:(responses @ json_request_error_responses)
-    path handler
-
 let respond_json ?(respond_error = Http.respond_error) response request operation =
   let open Lwt.Syntax in
   let* result = operation request in
@@ -284,14 +277,6 @@ let get_json_with_request ?tags ?(parameters = []) ?security ?(error_responses =
     ?security ~summary ~operation_id
     ~responses:(documented_json_response response :: error_responses)
     path handler
-
-let respond_json_with_auth ?(respond_error = Http.respond_error) auth response request
-    operation =
-  let open Lwt.Syntax in
-  let* context = Realworld_auth.resolve auth request in
-  match context with
-  | Error error -> respond_error request error
-  | Ok context -> respond_json ~respond_error response request (operation context)
 
 let get_json_with_auth ?tags ?parameters ?(error_responses = []) ?respond_error ~auth
     ~summary ~operation_id ~response path operation =
@@ -387,16 +372,6 @@ let post_result_json_with_auth ?tags ?parameters ?(error_responses = []) ?respon
       representation = Json_output response;
     }
 
-let delete_json ?tags ?parameters ?security ?(error_responses = []) ?respond_error
-    ~summary ~operation_id ~response path operation =
-  compile ?tags ?parameters ?respond_error ~error_responses ~summary ~operation_id path
-    {
-      meth = Delete_method;
-      authentication = Unchecked (Option.value security ~default:No_security);
-      operation = Without_body (fun () -> operation);
-      representation = Json_output response;
-    }
-
 let delete_json_with_auth ?tags ?parameters ?(error_responses = []) ?respond_error ~auth
     ~summary ~operation_id ~response path operation =
   compile ?tags ?parameters ?respond_error ~error_responses ~summary ~operation_id path
@@ -472,7 +447,7 @@ let json_with_auth_request meth ?tags ?(parameters = []) ?(error_responses = [])
     with_json_body_and_auth ?respond_error ?respond_request_error auth body response
       operation dream_request
   in
-  let make = match meth with `POST -> post | `PUT -> put in
+  let make = match meth with `POST -> post | `PUT -> put | `PATCH -> patch in
   make ?tags
     ~parameters:(parameters @ Request_decoder.parameters request)
     ~security:(Realworld_auth.security auth)
@@ -488,17 +463,6 @@ let post_json_with_auth_request ?tags ?parameters ?error_responses ?respond_erro
   json_with_auth_request `POST ?tags ?parameters ?error_responses ?respond_error
     ?respond_request_error ~auth ~request ~summary ~operation_id ~body ~response path
     operation
-
-let put_json ?tags ?parameters ?security ?(error_responses = []) ?respond_error
-    ?respond_request_error ~summary ~operation_id ~body ~response path operation =
-  compile ?tags ?parameters ?respond_error ?respond_request_error ~error_responses
-    ~summary ~operation_id path
-    {
-      meth = Put_method;
-      authentication = Unchecked (Option.value security ~default:No_security);
-      operation = With_body (body, fun () -> operation);
-      representation = Json_output response;
-    }
 
 let put_json_with_auth ?tags ?parameters ?(error_responses = []) ?respond_error
     ?respond_request_error ~auth ~summary ~operation_id ~body ~response path operation =
@@ -529,6 +493,17 @@ let patch_json ?tags ?parameters ?security ?(error_responses = []) ?respond_erro
       representation = Json_output response;
     }
 
+let patch_json_with_auth ?tags ?parameters ?(error_responses = []) ?respond_error
+    ?respond_request_error ~auth ~summary ~operation_id ~body ~response path operation =
+  compile ?tags ?parameters ?respond_error ?respond_request_error ~error_responses
+    ~summary ~operation_id path
+    {
+      meth = Patch_method;
+      authentication = Authenticated auth;
+      operation = With_body (body, operation);
+      representation = Json_output response;
+    }
+
 let patch_json_with_request ?tags ?(parameters = []) ?security ?(error_responses = [])
     ?respond_error ?respond_request_error ~request ~summary ~operation_id ~body
     ~response path operation =
@@ -548,6 +523,13 @@ let patch_json_with_request ?tags ?(parameters = []) ?security ?(error_responses
       ((documented_json_response response :: error_responses)
       @ json_request_error_responses)
     path handler
+
+let patch_json_with_auth_request ?tags ?parameters ?error_responses ?respond_error
+    ?respond_request_error ~auth ~request ~summary ~operation_id ~body ~response path
+    operation =
+  json_with_auth_request `PATCH ?tags ?parameters ?error_responses ?respond_error
+    ?respond_request_error ~auth ~request ~summary ~operation_id ~body ~response path
+    operation
 
 let no_content_handler ?(respond_error = Http.respond_error) operation request =
   let open Lwt.Syntax in
@@ -614,6 +596,36 @@ let delete_no_content_with_request ?tags ?(parameters = []) ?security
     path
     (no_content_handler ?respond_error operation)
 
+(** The grouped API is the preferred vocabulary for new controllers. The legacy
+    top-level names remain as compatibility aliases. *)
+module Json = struct
+  let get = get_json
+  let get_with_request = get_json_with_request
+  let get_with_auth = get_json_with_auth
+  let get_with_auth_request = get_json_with_auth_request
+  let post = post_json
+  let post_with_auth = post_json_with_auth
+  let post_with_auth_request = post_json_with_auth_request
+  let post_result = post_result_json
+  let post_result_with_auth = post_result_json_with_auth
+  let post_result_with_auth_request = post_result_json_with_auth_request
+  let put_with_auth = put_json_with_auth
+  let put_with_auth_request = put_json_with_auth_request
+  let patch = patch_json
+  let patch_with_request = patch_json_with_request
+  let patch_with_auth = patch_json_with_auth
+  let patch_with_auth_request = patch_json_with_auth_request
+  let delete_with_auth = delete_json_with_auth
+  let delete_with_auth_request = delete_json_with_auth_request
+end
+
+module No_content = struct
+  let delete = delete_no_content
+  let delete_with_request = delete_no_content_with_request
+  let delete_with_auth = delete_no_content_with_auth
+  let delete_with_auth_request = delete_no_content_with_auth_request
+end
+
 let dream_route endpoint =
   match endpoint.contract.meth with
   | `GET -> Dream.get endpoint.contract.path endpoint.handler
@@ -625,3 +637,4 @@ let dream_route endpoint =
 let dream_routes endpoints = List.map dream_route endpoints
 let contract endpoint = endpoint.contract
 let contracts endpoints = List.map contract endpoints
+let handler endpoint = endpoint.handler

@@ -25,27 +25,27 @@ let endpoints ~(service : Todo_service.t) ~public_todos_url =
       ~validate:Todo_dto.validate_patch Todo_dto.patch_request_of_yojson
   in
   [
-    Endpoint.get_json "/todos"
+    Endpoint.Json.get "/todos"
       (fun _request -> service.list ())
       ~response:
         (Endpoint.json_response ~description:"Todos"
            ~schema:(`Assoc [ ("type", `String "array"); ("items", response_schema) ])
            (fun todos -> `List (List.map response_json todos)))
       ~tags:[ "Todos" ] ~summary:"List todos" ~operation_id:"listTodos";
-    Endpoint.post_json "/todos" create ~tags:[ "Todos" ] ~summary:"Create a todo"
+    Endpoint.Json.post "/todos" create ~tags:[ "Todos" ] ~summary:"Create a todo"
       ~operation_id:"createTodo" ~body:todo_body
       ~response:(todo_response ~status:`Created "Todo created");
-    Endpoint.delete_no_content "/todos"
+    Endpoint.No_content.delete "/todos"
       (fun _request -> service.delete_all ())
       ~tags:[ "Todos" ] ~summary:"Delete all todos" ~operation_id:"deleteAllTodos";
-    Endpoint.get_json_with_request "/todos/:id" get_one ~tags:[ "Todos" ]
+    Endpoint.Json.get_with_request "/todos/:id" get_one ~tags:[ "Todos" ]
       ~summary:"Get a todo" ~operation_id:"getTodo" ~request:id_request
       ~response:(todo_response "Todo");
-    Endpoint.patch_json_with_request "/todos/:id" patch ~tags:[ "Todos" ]
+    Endpoint.Json.patch_with_request "/todos/:id" patch ~tags:[ "Todos" ]
       ~summary:"Update a todo" ~operation_id:"updateTodo" ~request:id_request
       ~body:patch_body
       ~response:(todo_response "Todo updated");
-    Endpoint.delete_no_content_with_request "/todos/:id" delete_one ~tags:[ "Todos" ]
+    Endpoint.No_content.delete_with_request "/todos/:id" delete_one ~tags:[ "Todos" ]
       ~summary:"Delete a todo" ~operation_id:"deleteTodo" ~request:id_request;
   ]
 

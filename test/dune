@@ -86,6 +86,27 @@
   dream))
 
 (test
+ (name endpoint_type_safety_test)
+ (flags
+  (:standard
+   -open
+   Todo_backend_domain
+   -open
+   Todo_backend_ports
+   -open
+   Todo_backend_application
+   -open
+   Todo_backend_web))
+ (libraries
+  todo_backend_domain
+  todo_backend_ports
+  todo_backend_application
+  todo_backend_web
+  ounit2
+  unix
+  str))
+
+(test
  (name openapi_test)
  (flags
   (:standard
