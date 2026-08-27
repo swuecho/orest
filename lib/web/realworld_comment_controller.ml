@@ -1,28 +1,30 @@
+let slug_request =
+  Request_decoder.path ~name:"slug" ~schema:Endpoint.string_schema Slug.parse
+
+let comment_id_request =
+  let open Request_decoder.Syntax in
+  let+ id =
+    Request_decoder.path ~name:"id" ~schema:Endpoint.integer_schema (fun value ->
+        match Int64.of_string_opt value with
+        | Some id -> Ok id
+        | None -> Error "is invalid")
+  in
+  Comment_id.of_int64 id
+
+let delete_request =
+  let open Request_decoder.Syntax in
+  let+ slug = slug_request and+ id = comment_id_request in
+  (slug, id)
+
 let endpoints ~authenticate (service : Realworld_comment_service.t) =
-  let list viewer request =
-    let open Lwt_result.Syntax in
-    let* slug = Realworld_http.path "slug" Slug.parse request in
+  let list viewer slug _request =
     service.list ~viewer_id:(Realworld_auth.optional_user_id viewer) ~slug
   in
-  let create authenticated body request =
-    let open Lwt_result.Syntax in
-    let* slug = Realworld_http.path "slug" Slug.parse request in
+  let create authenticated slug body _request =
     service.create ~user_id:(Realworld_auth.user_id authenticated) ~slug body
   in
-  let delete authenticated request =
-    let open Lwt_result.Syntax in
-    let* slug = Realworld_http.path "slug" Slug.parse request in
-    let* id = Realworld_http.int64_path "id" request in
-    service.delete
-      ~user_id:(Realworld_auth.user_id authenticated)
-      ~slug ~id:(Comment_id.of_int64 id)
-  in
-  let slug =
-    Endpoint.parameter ~location:`Path ~name:"slug" ~required:true
-      Endpoint.string_schema
-  in
-  let id =
-    Endpoint.parameter ~location:`Path ~name:"id" ~required:true Endpoint.integer_schema
+  let delete authenticated (slug, id) _request =
+    service.delete ~user_id:(Realworld_auth.user_id authenticated) ~slug ~id
   in
   let response ?status description schema encode =
     Endpoint.json_response ?status ~description ~schema encode
@@ -31,24 +33,25 @@ let endpoints ~authenticate (service : Realworld_comment_service.t) =
   let respond_error = Realworld_http.respond_error in
   let respond_request_error = Realworld_http.respond_request_error in
   [
-    Endpoint.get_json_with_auth "/api/articles/:slug/comments" list ~tags:[ "Comments" ]
-      ~summary:"List article comments" ~operation_id:"listComments"
+    Endpoint.get_json_with_auth_request "/api/articles/:slug/comments" list
+      ~tags:[ "Comments" ] ~summary:"List article comments" ~operation_id:"listComments"
       ~auth:(Realworld_auth.optional authenticate)
-      ~parameters:[ slug ]
+      ~request:slug_request
       ~response:
         (response "Comments" Realworld_comment_dto.list_response_openapi_schema
            Realworld_comment_dto.list_response)
       ~error_responses:errors ~respond_error;
-    Endpoint.post_json_with_auth "/api/articles/:slug/comments" create
+    Endpoint.post_json_with_auth_request "/api/articles/:slug/comments" create
       ~tags:[ "Comments" ] ~summary:"Create a comment" ~operation_id:"createComment"
       ~auth:(Realworld_auth.required authenticate)
-      ~parameters:[ slug ] ~body:Realworld_comment_endpoint.create_body
+      ~request:slug_request ~body:Realworld_comment_endpoint.create_body
       ~response:
         (response ~status:`Created "Created comment"
            Realworld_comment_dto.response_openapi_schema Realworld_comment_dto.response)
       ~error_responses:errors ~respond_error ~respond_request_error;
-    Endpoint.delete_no_content_with_auth "/api/articles/:slug/comments/:id" delete
-      ~tags:[ "Comments" ] ~summary:"Delete a comment" ~operation_id:"deleteComment"
+    Endpoint.delete_no_content_with_auth_request "/api/articles/:slug/comments/:id"
+      delete ~tags:[ "Comments" ] ~summary:"Delete a comment"
+      ~operation_id:"deleteComment"
       ~auth:(Realworld_auth.required authenticate)
-      ~parameters:[ slug; id ] ~error_responses:errors ~respond_error;
+      ~request:delete_request ~error_responses:errors ~respond_error;
   ]

@@ -1,26 +1,16 @@
-let id_param request =
-  match Int64.of_string_opt (Dream.param request "id") with
-  | Some id -> Ok id
-  | None -> Error (App_error.invalid "id" "is invalid")
+let id_request =
+  Request_decoder.path ~name:"id" ~schema:Endpoint.integer_schema
+    ~description:"Todo identifier" (fun value ->
+      match Int64.of_string_opt value with
+      | Some id -> Ok id
+      | None -> Error "is invalid")
 
 let endpoints ~(service : Todo_service.t) ~public_todos_url =
   let response_json = Todo_dto.response_json ~public_todos_url in
-  let get_one request =
-    let open Lwt_result.Syntax in
-    let* id = id_param request |> Lwt.return in
-    service.get id
-  in
+  let get_one id _request = service.get id in
   let create command _request = service.create command in
-  let patch command request =
-    let open Lwt_result.Syntax in
-    let* id = id_param request |> Lwt.return in
-    service.patch id command
-  in
-  let delete_one request =
-    let open Lwt_result.Syntax in
-    let* id = id_param request |> Lwt.return in
-    service.delete id
-  in
+  let patch id command _request = service.patch id command in
+  let delete_one id _request = service.delete id in
 
   let response_schema = Todo_dto.response_openapi_schema in
   let todo_response ?status description =
@@ -33,10 +23,6 @@ let endpoints ~(service : Todo_service.t) ~public_todos_url =
   let patch_body =
     Endpoint.validated_json_body ~schema:Todo_dto.patch_request_openapi_schema
       ~validate:Todo_dto.validate_patch Todo_dto.patch_request_of_yojson
-  in
-  let id_parameter =
-    Endpoint.parameter ~name:"id" ~location:`Path ~required:true
-      ~description:"Todo identifier" Endpoint.integer_schema
   in
   [
     Endpoint.get_json "/todos"
@@ -52,14 +38,15 @@ let endpoints ~(service : Todo_service.t) ~public_todos_url =
     Endpoint.delete_no_content "/todos"
       (fun _request -> service.delete_all ())
       ~tags:[ "Todos" ] ~summary:"Delete all todos" ~operation_id:"deleteAllTodos";
-    Endpoint.get_json "/todos/:id" get_one ~tags:[ "Todos" ] ~summary:"Get a todo"
-      ~operation_id:"getTodo" ~parameters:[ id_parameter ]
+    Endpoint.get_json_with_request "/todos/:id" get_one ~tags:[ "Todos" ]
+      ~summary:"Get a todo" ~operation_id:"getTodo" ~request:id_request
       ~response:(todo_response "Todo");
-    Endpoint.patch_json "/todos/:id" patch ~tags:[ "Todos" ] ~summary:"Update a todo"
-      ~operation_id:"updateTodo" ~parameters:[ id_parameter ] ~body:patch_body
+    Endpoint.patch_json_with_request "/todos/:id" patch ~tags:[ "Todos" ]
+      ~summary:"Update a todo" ~operation_id:"updateTodo" ~request:id_request
+      ~body:patch_body
       ~response:(todo_response "Todo updated");
-    Endpoint.delete_no_content "/todos/:id" delete_one ~tags:[ "Todos" ]
-      ~summary:"Delete a todo" ~operation_id:"deleteTodo" ~parameters:[ id_parameter ];
+    Endpoint.delete_no_content_with_request "/todos/:id" delete_one ~tags:[ "Todos" ]
+      ~summary:"Delete a todo" ~operation_id:"deleteTodo" ~request:id_request;
   ]
 
 let routes ~service ~public_todos_url =
