@@ -39,9 +39,9 @@ let create ~find_article ~(comments : Realworld_comment_port.t) =
       comments.get ~viewer_id:(Some user_id) id
       |> Application_result.required ~resource:"comment"
     in
-    if not (Article_id.equal comment.article_id existing_article.id) then
+    if not (Realworld_comment.belongs_to_article existing_article comment) then
       Lwt_result.fail (App_error.Not_found "comment")
-    else if not (User_id.equal comment.author_id user_id) then
+    else if not (Realworld_comment.can_be_deleted_by user_id comment) then
       Lwt_result.fail (App_error.Forbidden "comment")
     else comments.delete ~author_id:user_id ~id
   in
