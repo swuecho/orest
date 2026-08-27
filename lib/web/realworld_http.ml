@@ -32,6 +32,16 @@ let respond_error request = function
         ~status:(infrastructure_status failure.kind)
         (error_json "server" "internal server error")
 
+let application_error = function
+  | Use_case_error.Not_found resource -> App_error.Not_found resource
+  | Use_case_error.Forbidden resource -> App_error.Forbidden resource
+  | Use_case_error.Conflict resource -> App_error.Conflict resource
+  | Use_case_error.Dependency_failure error -> error
+
+let respond_application_error request error =
+  respond_error request (application_error error)
+
+
 let respond_request_error _request = function
   | Request_error.Malformed_body message ->
       Http.json ~status:unprocessable_entity (error_json "body" message)

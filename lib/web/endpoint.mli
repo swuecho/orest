@@ -13,6 +13,8 @@ type 'output json_response
 type t
 type 'a result_lwt = ('a, App_error.t) result Lwt.t
 type error_responder = Dream.request -> App_error.t -> Dream.response Lwt.t
+type 'error operation_error_responder =
+  Dream.request -> 'error -> Dream.response Lwt.t
 type request_error_responder = Dream.request -> Request_error.t -> Dream.response Lwt.t
 type 'output handler = Dream.request -> 'output result_lwt
 
@@ -53,29 +55,33 @@ module Internal : sig
     | Unchecked : security -> unit authentication
     | Authenticated : 'context Realworld_auth.policy -> 'context authentication
 
-  type (_, _, _, _) operation =
+  type (_, _, _, _, _) operation =
     | Without_body :
         'request Request_decoder.t
-        * ('context, 'request, 'output) authenticated_request_handler
-        -> (no_body, 'context, 'output, json_output) operation
+        * ('context -> 'request -> Dream.request -> ('output, 'error) result Lwt.t)
+        -> (no_body, 'context, 'output, json_output, 'error) operation
     | With_body :
         'request Request_decoder.t
         * ('raw, 'input) json_body
-        * ('context, 'request, 'input, 'output) authenticated_request_body_handler
-        -> (has_body, 'context, 'output, json_output) operation
+        * ('context ->
+          'request ->
+          'input ->
+          Dream.request ->
+          ('output, 'error) result Lwt.t)
+        -> (has_body, 'context, 'output, json_output, 'error) operation
     | Without_body_no_content :
         'request Request_decoder.t
-        * ('context, 'request, unit) authenticated_request_handler
-        -> (no_body, 'context, unit, empty_output) operation
+        * ('context -> 'request -> Dream.request -> (unit, 'error) result Lwt.t)
+        -> (no_body, 'context, unit, empty_output, 'error) operation
 
   type (_, _) representation =
     | Json_output : 'output json_response -> ('output, json_output) representation
     | Empty_output : (unit, empty_output) representation
 
-  type ('body, 'context, 'output, 'representation) specification = {
+  type ('body, 'context, 'output, 'representation, 'error) specification = {
     meth : 'body endpoint_method;
     authentication : 'context authentication;
-    operation : ('body, 'context, 'output, 'representation) operation;
+    operation : ('body, 'context, 'output, 'representation, 'error) operation;
     representation : ('output, 'representation) representation;
   }
 end
@@ -451,6 +457,127 @@ module No_content : sig
     string ->
     ('context, 'request, unit) authenticated_request_handler ->
     t
+end
+
+module Application : sig
+  module Json : sig
+    val post_with_auth :
+      ?tags:string list ->
+      ?parameters:parameter list ->
+      ?error_responses:response list ->
+      auth:'context Realworld_auth.policy ->
+      summary:string ->
+      operation_id:string ->
+      body:('raw, 'input) json_body ->
+      response:'output json_response ->
+      string ->
+      ('context ->
+      'input ->
+      Dream.request ->
+      ('output, Use_case_error.t) result Lwt.t) ->
+      t
+
+    val get_with_auth_request :
+      ?tags:string list ->
+      ?parameters:parameter list ->
+      ?error_responses:response list ->
+      auth:'context Realworld_auth.policy ->
+      request:'request Request_decoder.t ->
+      summary:string ->
+      operation_id:string ->
+      response:'output json_response ->
+      string ->
+      ('context ->
+      'request ->
+      Dream.request ->
+      ('output, Use_case_error.t) result Lwt.t) ->
+      t
+
+    val post_result_with_auth_request :
+      ?tags:string list ->
+      ?parameters:parameter list ->
+      ?error_responses:response list ->
+      auth:'context Realworld_auth.policy ->
+      request:'request Request_decoder.t ->
+      summary:string ->
+      operation_id:string ->
+      response:'output json_response ->
+      string ->
+      ('context ->
+      'request ->
+      Dream.request ->
+      ('output, Use_case_error.t) result Lwt.t) ->
+      t
+
+    val delete_with_auth_request :
+      ?tags:string list ->
+      ?parameters:parameter list ->
+      ?error_responses:response list ->
+      auth:'context Realworld_auth.policy ->
+      request:'request Request_decoder.t ->
+      summary:string ->
+      operation_id:string ->
+      response:'output json_response ->
+      string ->
+      ('context ->
+      'request ->
+      Dream.request ->
+      ('output, Use_case_error.t) result Lwt.t) ->
+      t
+
+    val post_with_auth_request :
+      ?tags:string list ->
+      ?parameters:parameter list ->
+      ?error_responses:response list ->
+      auth:'context Realworld_auth.policy ->
+      request:'request Request_decoder.t ->
+      summary:string ->
+      operation_id:string ->
+      body:('raw, 'input) json_body ->
+      response:'output json_response ->
+      string ->
+      ('context ->
+      'request ->
+      'input ->
+      Dream.request ->
+      ('output, Use_case_error.t) result Lwt.t) ->
+      t
+
+    val put_with_auth_request :
+      ?tags:string list ->
+      ?parameters:parameter list ->
+      ?error_responses:response list ->
+      auth:'context Realworld_auth.policy ->
+      request:'request Request_decoder.t ->
+      summary:string ->
+      operation_id:string ->
+      body:('raw, 'input) json_body ->
+      response:'output json_response ->
+      string ->
+      ('context ->
+      'request ->
+      'input ->
+      Dream.request ->
+      ('output, Use_case_error.t) result Lwt.t) ->
+      t
+  end
+
+  module No_content : sig
+    val delete_with_auth_request :
+      ?tags:string list ->
+      ?parameters:parameter list ->
+      ?error_responses:response list ->
+      auth:'context Realworld_auth.policy ->
+      request:'request Request_decoder.t ->
+      summary:string ->
+      operation_id:string ->
+      string ->
+      ('context ->
+      'request ->
+      Dream.request ->
+      (unit, Use_case_error.t) result Lwt.t) ->
+      t
+  end
 end
 
 val dream_route : t -> Dream.route

@@ -47,4 +47,10 @@ let create (database : Database.t) : Realworld_comment_port.t =
     Database.execute database Queries.DeleteComment.query
       { id = Comment_id.to_int64 id; author_id = User_id.to_int64 author_id }
   in
-  { create; get; list; delete }
+  let lift operation = Lwt_result.map_error Use_case_error.of_dependency operation in
+  {
+    create = (fun ~author_id ~slug ~body -> lift (create ~author_id ~slug ~body));
+    get = (fun ~viewer_id id -> lift (get ~viewer_id id));
+    list = (fun ~viewer_id ~slug -> lift (list ~viewer_id ~slug));
+    delete = (fun ~author_id ~id -> lift (delete ~author_id ~id));
+  }

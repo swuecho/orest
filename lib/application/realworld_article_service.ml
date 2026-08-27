@@ -4,36 +4,36 @@ type t = {
   create :
     author_id:User_id.t ->
     Realworld.new_article ->
-    (Realworld.article, App_error.t) result Lwt.t;
+    (Realworld.article, Use_case_error.t) result Lwt.t;
   get :
     viewer_id:User_id.t option ->
     Slug.t ->
-    (Realworld.article, App_error.t) result Lwt.t;
+    (Realworld.article, Use_case_error.t) result Lwt.t;
   list :
     viewer_id:User_id.t option ->
     Realworld.article_filters ->
-    (Realworld.article list * int64, App_error.t) result Lwt.t;
+    (Realworld.article list * int64, Use_case_error.t) result Lwt.t;
   feed :
     viewer_id:User_id.t ->
     limit:int32 ->
     offset:int32 ->
-    (Realworld.article list * int64, App_error.t) result Lwt.t;
+    (Realworld.article list * int64, Use_case_error.t) result Lwt.t;
   update :
     user_id:User_id.t ->
     slug:Slug.t ->
     Realworld.article_update ->
-    (Realworld.article, App_error.t) result Lwt.t;
-  delete : user_id:User_id.t -> slug:Slug.t -> (unit, App_error.t) result Lwt.t;
+    (Realworld.article, Use_case_error.t) result Lwt.t;
+  delete : user_id:User_id.t -> slug:Slug.t -> (unit, Use_case_error.t) result Lwt.t;
   favorite :
-    user_id:User_id.t -> slug:Slug.t -> (Realworld.article, App_error.t) result Lwt.t;
+    user_id:User_id.t -> slug:Slug.t -> (Realworld.article, Use_case_error.t) result Lwt.t;
   unfavorite :
-    user_id:User_id.t -> slug:Slug.t -> (Realworld.article, App_error.t) result Lwt.t;
+    user_id:User_id.t -> slug:Slug.t -> (Realworld.article, Use_case_error.t) result Lwt.t;
 }
 
 let create ~(randomness : Runtime.Randomness.t)
     (repository : Realworld_article_port.t) =
   let get ~viewer_id slug =
-    repository.get ~viewer_id slug |> Application_result.required ~resource:"article"
+    repository.get ~viewer_id slug |> Use_case_error.required ~resource:"article"
   in
   let create ~author_id (article : Realworld.new_article) =
     let suffix =
@@ -48,7 +48,7 @@ let create ~(randomness : Runtime.Randomness.t)
   let update ~user_id ~slug (update : Realworld.article_update) =
     let* existing = get ~viewer_id:(Some user_id) slug in
     if not (Realworld_article.can_be_modified_by user_id existing) then
-      Lwt_result.fail (App_error.Forbidden "article")
+      Lwt_result.fail (Use_case_error.Forbidden "article")
     else
       let new_slug =
         Option.map
@@ -57,14 +57,14 @@ let create ~(randomness : Runtime.Randomness.t)
       in
       let* current_slug =
         repository.update ~author_id:user_id ~slug ~new_slug update
-        |> Application_result.required ~resource:"article"
+        |> Use_case_error.required ~resource:"article"
       in
       get ~viewer_id:(Some user_id) current_slug
   in
   let delete ~user_id ~slug =
     let* existing = get ~viewer_id:(Some user_id) slug in
     if not (Realworld_article.can_be_modified_by user_id existing) then
-      Lwt_result.fail (App_error.Forbidden "article")
+      Lwt_result.fail (Use_case_error.Forbidden "article")
     else repository.delete ~author_id:user_id ~slug
   in
   let favorite ~user_id ~slug =

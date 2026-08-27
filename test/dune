@@ -19,6 +19,17 @@
  (libraries todo_backend_domain ounit2 ptime))
 
 (test
+ (name use_case_error_test)
+ (flags
+  (:standard -open Todo_backend_domain))
+ (libraries
+  todo_backend_domain
+  todo_backend_ports
+  todo_backend_application
+  lwt.unix
+  ounit2))
+
+(test
  (name scoped_resource_test)
  (libraries lifecycle_support lwt.unix ounit2))
 

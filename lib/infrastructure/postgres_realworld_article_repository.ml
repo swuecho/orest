@@ -173,4 +173,16 @@ let create (database : Database.t) : Realworld_article_port.t =
     Database.execute database Queries.UnfavoriteArticle.query
       { user_id = User_id.to_int64 user_id; slug = Slug.to_string slug }
   in
-  { create; get; list; feed; update; delete; favorite; unfavorite }
+  let lift operation = Lwt_result.map_error Use_case_error.of_dependency operation in
+  {
+    create = (fun ~author_id ~slug article -> lift (create ~author_id ~slug article));
+    get = (fun ~viewer_id slug -> lift (get ~viewer_id slug));
+    list = (fun ~viewer_id filters -> lift (list ~viewer_id filters));
+    feed = (fun ~viewer_id ~limit ~offset -> lift (feed ~viewer_id ~limit ~offset));
+    update =
+      (fun ~author_id ~slug ~new_slug command ->
+        lift (update ~author_id ~slug ~new_slug command));
+    delete = (fun ~author_id ~slug -> lift (delete ~author_id ~slug));
+    favorite = (fun ~user_id ~slug -> lift (favorite ~user_id ~slug));
+    unfavorite = (fun ~user_id ~slug -> lift (unfavorite ~user_id ~slug));
+  }

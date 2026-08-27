@@ -134,6 +134,9 @@ let unavailable () =
        (App_error.infrastructure_failure ~component:"test" ~operation:"unused"
           ~kind:App_error.Unavailable ~diagnostic:"unused"))
 
+let unavailable_use_case () =
+  unavailable () |> Lwt_result.map_error Use_case_error.of_dependency
+
 let realworld_endpoints () =
   let users : Realworld_user_port.t =
     {
@@ -152,22 +155,22 @@ let realworld_endpoints () =
   in
   let articles : Realworld_article_port.t =
     {
-      create = (fun ~author_id:_ ~slug:_ _ -> unavailable ());
-      get = (fun ~viewer_id:_ _ -> unavailable ());
-      list = (fun ~viewer_id:_ _ -> unavailable ());
-      feed = (fun ~viewer_id:_ ~limit:_ ~offset:_ -> unavailable ());
-      update = (fun ~author_id:_ ~slug:_ ~new_slug:_ _ -> unavailable ());
-      delete = (fun ~author_id:_ ~slug:_ -> unavailable ());
-      favorite = (fun ~user_id:_ ~slug:_ -> unavailable ());
-      unfavorite = (fun ~user_id:_ ~slug:_ -> unavailable ());
+      create = (fun ~author_id:_ ~slug:_ _ -> unavailable_use_case ());
+      get = (fun ~viewer_id:_ _ -> unavailable_use_case ());
+      list = (fun ~viewer_id:_ _ -> unavailable_use_case ());
+      feed = (fun ~viewer_id:_ ~limit:_ ~offset:_ -> unavailable_use_case ());
+      update = (fun ~author_id:_ ~slug:_ ~new_slug:_ _ -> unavailable_use_case ());
+      delete = (fun ~author_id:_ ~slug:_ -> unavailable_use_case ());
+      favorite = (fun ~user_id:_ ~slug:_ -> unavailable_use_case ());
+      unfavorite = (fun ~user_id:_ ~slug:_ -> unavailable_use_case ());
     }
   in
   let comments : Realworld_comment_port.t =
     {
-      create = (fun ~author_id:_ ~slug:_ ~body:_ -> unavailable ());
-      get = (fun ~viewer_id:_ _ -> unavailable ());
-      list = (fun ~viewer_id:_ ~slug:_ -> unavailable ());
-      delete = (fun ~author_id:_ ~id:_ -> unavailable ());
+      create = (fun ~author_id:_ ~slug:_ ~body:_ -> unavailable_use_case ());
+      get = (fun ~viewer_id:_ _ -> unavailable_use_case ());
+      list = (fun ~viewer_id:_ ~slug:_ -> unavailable_use_case ());
+      delete = (fun ~author_id:_ ~id:_ -> unavailable_use_case ());
     }
   in
   let tags : Realworld_tag_port.t = { list = unavailable } in

@@ -56,6 +56,10 @@ libraries such as Lwt.
 Must not depend on Dream, PostgreSQL repositories, SQL-generated modules, or
 web DTOs.
 
+Application services own business failures such as not-found, forbidden, and
+conflict. They wrap technical port failures as explicit dependency failures;
+they do not convert business failures into HTTP statuses or response messages.
+
 ### `lib/ports`
 
 Interfaces required by application services. A port describes what the
@@ -90,6 +94,10 @@ Dream-specific delivery code:
 
 DTOs must remain independent from Dream and `Endpoint`. See
 [dto-convention.md](dto-convention.md) for the complete boundary convention.
+
+Controllers translate application errors into the shared HTTP endpoint error
+contract. Authentication-header failures, request decoding failures, status
+codes, client-facing messages, and infrastructure-failure logging belong here.
 
 ### `support`
 
