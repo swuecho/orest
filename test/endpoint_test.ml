@@ -157,6 +157,57 @@ let test_typed_authentication_precedes_body_error _ =
   assert_equal 401 (Dream.status rendered |> Dream.status_to_int);
   assert_bool "authentication must run before body decoding" !authentication_called
 
+let article_query_request =
+  let query name =
+    Request_decoder.optional_query ~name ~schema:Endpoint.string_schema ()
+  in
+  let open Request_decoder.Syntax in
+  let request =
+    let+ limit = query "limit" and+ offset = query "offset" in
+    (limit, offset)
+  in
+  Request_decoder.validate
+    (fun (limit, offset) -> Realworld_article_dto.validate_pagination ~limit ~offset)
+    request
+
+let test_request_decoder_composition _ =
+  let request = Dream.request ~target:"/?limit=10&offset=4" "" in
+  assert_equal
+    (Ok (10l, 4l))
+    (Request_decoder.decode article_query_request request |> Lwt_main.run);
+  assert_equal [ "limit"; "offset" ]
+    (Request_decoder.parameters article_query_request
+    |> List.map (fun (parameter : Api_contract.parameter) -> parameter.name))
+
+let test_request_decoder_validation _ =
+  let request = Dream.request ~target:"/?limit=0" "" in
+  match Request_decoder.decode article_query_request request |> Lwt_main.run with
+  | Error (App_error.Invalid_input [ { field = "limit"; message = "is invalid" } ]) ->
+      ()
+  | _ -> assert_failure "expected request validation failure"
+
+let test_authentication_precedes_request_decoder _ =
+  let decoder_called = ref false in
+  let decoder =
+    Request_decoder.optional_query ~name:"value" ~schema:Endpoint.string_schema ()
+    |> Request_decoder.validate (fun _ ->
+        decoder_called := true;
+        Validation.valid ())
+  in
+  let response =
+    Endpoint.json_response ~description:"test" ~schema:(`Assoc []) (fun () -> `Null)
+  in
+  let endpoint =
+    Endpoint.get_json_with_auth_request ~auth:(Realworld_auth.required authenticate)
+      ~request:decoder ~summary:"test" ~operation_id:"authBeforeRequest" ~response
+      "/test" (fun _authenticated () _request -> Lwt_result.return ())
+  in
+  let rendered =
+    endpoint.handler (authenticated_request "invalid-token") |> Lwt_main.run
+  in
+  assert_equal 401 (Dream.status rendered |> Dream.status_to_int);
+  assert_bool "request decoder must not run before authentication" (not !decoder_called)
+
 let suite =
   "endpoint"
   >::: [
@@ -170,6 +221,10 @@ let suite =
          "typed endpoint derives security" >:: test_typed_endpoint_derives_security;
          "typed authentication precedes body error"
          >:: test_typed_authentication_precedes_body_error;
+         "request decoder composition" >:: test_request_decoder_composition;
+         "request decoder validation" >:: test_request_decoder_validation;
+         "authentication precedes request decoder"
+         >:: test_authentication_precedes_request_decoder;
        ]
 
 let () = run_test_tt_main suite

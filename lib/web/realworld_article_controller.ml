@@ -1,71 +1,50 @@
-let pagination request =
-  Realworld_article_dto.validate_pagination ~limit:(Dream.query request "limit")
-    ~offset:(Dream.query request "offset")
+let query ?description name =
+  Request_decoder.optional_query ?description ~name ~schema:Endpoint.string_schema ()
+
+let pagination_request =
+  let open Request_decoder.Syntax in
+  let request =
+    let+ limit = query ~description:"Maximum number of articles (1-100)" "limit"
+    and+ offset = query ~description:"Number of articles to skip" "offset" in
+    (limit, offset)
+  in
+  Request_decoder.validate
+    (fun (limit, offset) -> Realworld_article_dto.validate_pagination ~limit ~offset)
+    request
+
+let list_request =
+  let open Request_decoder.Syntax in
+  let+ tag = query ~description:"Filter by tag" "tag"
+  and+ author = query ~description:"Filter by author username" "author"
+  and+ favorited_by = query ~description:"Filter by favoriting username" "favorited"
+  and+ limit, offset = pagination_request in
+  ({ tag; author; favorited_by; limit; offset } : Realworld.article_filters)
+
+let slug_request =
+  Request_decoder.path ~name:"slug" ~schema:Endpoint.string_schema Slug.parse
 
 let endpoints ~authenticate (service : Realworld_article_service.t) =
-  let list viewer request =
-    let open Lwt_result.Syntax in
-    let* limit, offset = Realworld_http.validation (pagination request) in
-    let filters : Realworld.article_filters =
-      {
-        tag = Dream.query request "tag";
-        author = Dream.query request "author";
-        favorited_by = Dream.query request "favorited";
-        limit;
-        offset;
-      }
-    in
+  let list viewer filters _request =
     service.list ~viewer_id:(Realworld_auth.optional_user_id viewer) filters
   in
-  let feed authenticated request =
-    let open Lwt_result.Syntax in
-    let* limit, offset = Realworld_http.validation (pagination request) in
+  let feed authenticated (limit, offset) _request =
     service.feed ~viewer_id:(Realworld_auth.user_id authenticated) ~limit ~offset
   in
   let create authenticated command _request =
     service.create ~author_id:(Realworld_auth.user_id authenticated) command
   in
-  let get viewer request =
-    let open Lwt_result.Syntax in
-    let* slug = Realworld_http.path "slug" Slug.parse request in
+  let get viewer slug _request =
     service.get ~viewer_id:(Realworld_auth.optional_user_id viewer) slug
   in
-  let update authenticated command request =
-    let open Lwt_result.Syntax in
-    let* slug = Realworld_http.path "slug" Slug.parse request in
+  let update authenticated slug command _request =
     service.update ~user_id:(Realworld_auth.user_id authenticated) ~slug command
   in
-  let delete authenticated request =
-    let open Lwt_result.Syntax in
-    let* slug = Realworld_http.path "slug" Slug.parse request in
+  let delete authenticated slug _request =
     service.delete ~user_id:(Realworld_auth.user_id authenticated) ~slug
   in
-  let change_favorite favorite authenticated request =
-    let open Lwt_result.Syntax in
-    let* slug = Realworld_http.path "slug" Slug.parse request in
+  let change_favorite favorite authenticated slug _request =
     let operation = if favorite then service.favorite else service.unfavorite in
     operation ~user_id:(Realworld_auth.user_id authenticated) ~slug
-  in
-  let query name description =
-    Endpoint.parameter ~location:`Query ~name ~description Endpoint.string_schema
-  in
-  let pagination_parameters =
-    [
-      query "limit" "Maximum number of articles (1-100)";
-      query "offset" "Number of articles to skip";
-    ]
-  in
-  let list_parameters =
-    [
-      query "tag" "Filter by tag";
-      query "author" "Filter by author username";
-      query "favorited" "Filter by favoriting username";
-    ]
-    @ pagination_parameters
-  in
-  let slug =
-    Endpoint.parameter ~location:`Path ~name:"slug" ~required:true
-      Endpoint.string_schema
   in
   let article_response ?status description =
     Endpoint.json_response ?status ~description
@@ -81,16 +60,16 @@ let endpoints ~authenticate (service : Realworld_article_service.t) =
   let respond_error = Realworld_http.respond_error in
   let respond_request_error = Realworld_http.respond_request_error in
   [
-    Endpoint.get_json_with_auth "/api/articles/feed" feed ~tags:[ "Articles" ]
+    Endpoint.get_json_with_auth_request "/api/articles/feed" feed ~tags:[ "Articles" ]
       ~summary:"Get the current user's feed" ~operation_id:"getArticleFeed"
       ~auth:(Realworld_auth.required authenticate)
-      ~parameters:pagination_parameters
+      ~request:pagination_request
       ~response:(article_list_response "Article feed")
       ~error_responses:errors ~respond_error;
-    Endpoint.get_json_with_auth "/api/articles" list ~tags:[ "Articles" ]
+    Endpoint.get_json_with_auth_request "/api/articles" list ~tags:[ "Articles" ]
       ~summary:"List articles" ~operation_id:"listArticles"
       ~auth:(Realworld_auth.optional authenticate)
-      ~parameters:list_parameters
+      ~request:list_request
       ~response:(article_list_response "Articles")
       ~error_responses:errors ~respond_error;
     Endpoint.post_json_with_auth "/api/articles" create ~tags:[ "Articles" ]
@@ -99,33 +78,33 @@ let endpoints ~authenticate (service : Realworld_article_service.t) =
       ~body:Realworld_article_endpoint.create_body
       ~response:(article_response ~status:`Created "Created article")
       ~error_responses:errors ~respond_error ~respond_request_error;
-    Endpoint.get_json_with_auth "/api/articles/:slug" get ~tags:[ "Articles" ]
+    Endpoint.get_json_with_auth_request "/api/articles/:slug" get ~tags:[ "Articles" ]
       ~summary:"Get an article" ~operation_id:"getArticle"
       ~auth:(Realworld_auth.optional authenticate)
-      ~parameters:[ slug ] ~response:(article_response "Article")
+      ~request:slug_request ~response:(article_response "Article")
       ~error_responses:errors ~respond_error;
-    Endpoint.put_json_with_auth "/api/articles/:slug" update ~tags:[ "Articles" ]
-      ~summary:"Update an article" ~operation_id:"updateArticle"
+    Endpoint.put_json_with_auth_request "/api/articles/:slug" update
+      ~tags:[ "Articles" ] ~summary:"Update an article" ~operation_id:"updateArticle"
       ~auth:(Realworld_auth.required authenticate)
-      ~parameters:[ slug ] ~body:Realworld_article_endpoint.update_body
+      ~request:slug_request ~body:Realworld_article_endpoint.update_body
       ~response:(article_response "Updated article")
       ~error_responses:errors ~respond_error ~respond_request_error;
-    Endpoint.delete_no_content_with_auth "/api/articles/:slug" delete
+    Endpoint.delete_no_content_with_auth_request "/api/articles/:slug" delete
       ~tags:[ "Articles" ] ~summary:"Delete an article" ~operation_id:"deleteArticle"
       ~auth:(Realworld_auth.required authenticate)
-      ~parameters:[ slug ] ~error_responses:errors ~respond_error;
-    Endpoint.post_result_json_with_auth "/api/articles/:slug/favorite"
+      ~request:slug_request ~error_responses:errors ~respond_error;
+    Endpoint.post_result_json_with_auth_request "/api/articles/:slug/favorite"
       (change_favorite true) ~tags:[ "Favorites" ] ~summary:"Favorite an article"
       ~operation_id:"favoriteArticle"
       ~auth:(Realworld_auth.required authenticate)
-      ~parameters:[ slug ]
+      ~request:slug_request
       ~response:(article_response "Favorited article")
       ~error_responses:errors ~respond_error;
-    Endpoint.delete_json_with_auth "/api/articles/:slug/favorite"
+    Endpoint.delete_json_with_auth_request "/api/articles/:slug/favorite"
       (change_favorite false) ~tags:[ "Favorites" ] ~summary:"Unfavorite an article"
       ~operation_id:"unfavoriteArticle"
       ~auth:(Realworld_auth.required authenticate)
-      ~parameters:[ slug ]
+      ~request:slug_request
       ~response:(article_response "Unfavorited article")
       ~error_responses:errors ~respond_error;
   ]

@@ -125,6 +125,23 @@ let get_json ?tags ?parameters ?security ?(error_responses = []) ?respond_error 
     ~responses:(documented_json_response response :: error_responses)
     path handler
 
+let get_json_with_request ?tags ?(parameters = []) ?security ?(error_responses = [])
+    ?respond_error ~request ~summary ~operation_id ~response path operation =
+  let handler dream_request =
+    let open Lwt.Syntax in
+    let* decoded = Request_decoder.decode request dream_request in
+    match decoded with
+    | Error error ->
+        Option.value ~default:Http.respond_error respond_error dream_request error
+    | Ok decoded ->
+        respond_json ?respond_error response dream_request (operation decoded)
+  in
+  get ?tags
+    ~parameters:(parameters @ Request_decoder.parameters request)
+    ?security ~summary ~operation_id
+    ~responses:(documented_json_response response :: error_responses)
+    path handler
+
 let respond_json_with_auth ?(respond_error = Http.respond_error) auth response request
     operation =
   let open Lwt.Syntax in
@@ -139,6 +156,70 @@ let get_json_with_auth ?tags ?parameters ?(error_responses = []) ?respond_error 
     respond_json_with_auth ?respond_error auth response request operation
   in
   get ?tags ?parameters
+    ~security:(Realworld_auth.security auth)
+    ~summary ~operation_id
+    ~responses:(documented_json_response response :: error_responses)
+    path handler
+
+let get_json_with_auth_request ?tags ?(parameters = []) ?(error_responses = [])
+    ?respond_error ~auth ~request ~summary ~operation_id ~response path operation =
+  let respond_error = Option.value ~default:Http.respond_error respond_error in
+  let handler dream_request =
+    let open Lwt.Syntax in
+    let* context = Realworld_auth.resolve auth dream_request in
+    match context with
+    | Error error -> respond_error dream_request error
+    | Ok context -> (
+        let* decoded = Request_decoder.decode request dream_request in
+        match decoded with
+        | Error error -> respond_error dream_request error
+        | Ok decoded ->
+            respond_json ~respond_error response dream_request
+              (operation context decoded))
+  in
+  get ?tags
+    ~parameters:(parameters @ Request_decoder.parameters request)
+    ~security:(Realworld_auth.security auth)
+    ~summary ~operation_id
+    ~responses:(documented_json_response response :: error_responses)
+    path handler
+
+let respond_json_with_auth_request ?respond_error auth request response dream_request
+    operation =
+  let respond_error = Option.value ~default:Http.respond_error respond_error in
+  let open Lwt.Syntax in
+  let* context = Realworld_auth.resolve auth dream_request in
+  match context with
+  | Error error -> respond_error dream_request error
+  | Ok context -> (
+      let* decoded = Request_decoder.decode request dream_request in
+      match decoded with
+      | Error error -> respond_error dream_request error
+      | Ok decoded ->
+          respond_json ~respond_error response dream_request (operation context decoded)
+      )
+
+let post_result_json_with_auth_request ?tags ?(parameters = []) ?(error_responses = [])
+    ?respond_error ~auth ~request ~summary ~operation_id ~response path operation =
+  let handler dream_request =
+    respond_json_with_auth_request ?respond_error auth request response dream_request
+      operation
+  in
+  post ?tags
+    ~parameters:(parameters @ Request_decoder.parameters request)
+    ~security:(Realworld_auth.security auth)
+    ~summary ~operation_id
+    ~responses:(documented_json_response response :: error_responses)
+    path handler
+
+let delete_json_with_auth_request ?tags ?(parameters = []) ?(error_responses = [])
+    ?respond_error ~auth ~request ~summary ~operation_id ~response path operation =
+  let handler dream_request =
+    respond_json_with_auth_request ?respond_error auth request response dream_request
+      operation
+  in
+  delete ?tags
+    ~parameters:(parameters @ Request_decoder.parameters request)
     ~security:(Realworld_auth.security auth)
     ~summary ~operation_id
     ~responses:(documented_json_response response :: error_responses)
@@ -237,6 +318,35 @@ let post_json_with_auth ?tags ?parameters ?(error_responses = []) ?respond_error
       @ json_request_error_responses)
     path handler
 
+let json_with_auth_request meth ?tags ?(parameters = []) ?(error_responses = [])
+    ?respond_error ?respond_request_error ~auth ~request ~summary ~operation_id ~body
+    ~response path operation =
+  let operation context validated dream_request =
+    let open Lwt_result.Syntax in
+    let* decoded = Request_decoder.decode request dream_request in
+    operation context decoded validated dream_request
+  in
+  let handler dream_request =
+    with_json_body_and_auth ?respond_error ?respond_request_error auth body response
+      operation dream_request
+  in
+  let make = match meth with `POST -> post | `PUT -> put in
+  make ?tags
+    ~parameters:(parameters @ Request_decoder.parameters request)
+    ~security:(Realworld_auth.security auth)
+    ~summary ~operation_id ~request_schema:body.body_schema
+    ~responses:
+      ((documented_json_response response :: error_responses)
+      @ json_request_error_responses)
+    path handler
+
+let post_json_with_auth_request ?tags ?parameters ?error_responses ?respond_error
+    ?respond_request_error ~auth ~request ~summary ~operation_id ~body ~response path
+    operation =
+  json_with_auth_request `POST ?tags ?parameters ?error_responses ?respond_error
+    ?respond_request_error ~auth ~request ~summary ~operation_id ~body ~response path
+    operation
+
 let put_json ?tags ?parameters ?security ?(error_responses = []) ?respond_error
     ?respond_request_error ~summary ~operation_id ~body ~response path operation =
   let handler request =
@@ -263,6 +373,13 @@ let put_json_with_auth ?tags ?parameters ?(error_responses = []) ?respond_error
       @ json_request_error_responses)
     path handler
 
+let put_json_with_auth_request ?tags ?parameters ?error_responses ?respond_error
+    ?respond_request_error ~auth ~request ~summary ~operation_id ~body ~response path
+    operation =
+  json_with_auth_request `PUT ?tags ?parameters ?error_responses ?respond_error
+    ?respond_request_error ~auth ~request ~summary ~operation_id ~body ~response path
+    operation
+
 let patch_json ?tags ?parameters ?security ?(error_responses = []) ?respond_error
     ?respond_request_error ~summary ~operation_id ~body ~response path operation =
   let handler request =
@@ -270,6 +387,26 @@ let patch_json ?tags ?parameters ?security ?(error_responses = []) ?respond_erro
   in
   patch ?tags ?parameters ?security ~summary ~operation_id
     ~request_schema:body.body_schema
+    ~responses:
+      ((documented_json_response response :: error_responses)
+      @ json_request_error_responses)
+    path handler
+
+let patch_json_with_request ?tags ?(parameters = []) ?security ?(error_responses = [])
+    ?respond_error ?respond_request_error ~request ~summary ~operation_id ~body
+    ~response path operation =
+  let operation validated dream_request =
+    let open Lwt_result.Syntax in
+    let* decoded = Request_decoder.decode request dream_request in
+    operation decoded validated dream_request
+  in
+  let handler dream_request =
+    with_json_body ?respond_error ?respond_request_error body response operation
+      dream_request
+  in
+  patch ?tags
+    ~parameters:(parameters @ Request_decoder.parameters request)
+    ?security ~summary ~operation_id ~request_schema:body.body_schema
     ~responses:
       ((documented_json_response response :: error_responses)
       @ json_request_error_responses)
@@ -305,6 +442,36 @@ let delete_no_content_with_auth ?tags ?parameters ?(error_responses = []) ?respo
     ~responses:(response ~status:"204" ~description:"No content" () :: error_responses)
     path
     (no_content_handler_with_auth ?respond_error auth operation)
+
+let delete_no_content_with_auth_request ?tags ?(parameters = []) ?(error_responses = [])
+    ?respond_error ~auth ~request ~summary ~operation_id path operation =
+  let operation context dream_request =
+    let open Lwt_result.Syntax in
+    let* decoded = Request_decoder.decode request dream_request in
+    operation context decoded dream_request
+  in
+  delete ?tags
+    ~parameters:(parameters @ Request_decoder.parameters request)
+    ~security:(Realworld_auth.security auth)
+    ~summary ~operation_id
+    ~responses:(response ~status:"204" ~description:"No content" () :: error_responses)
+    path
+    (no_content_handler_with_auth ?respond_error auth operation)
+
+let delete_no_content_with_request ?tags ?(parameters = []) ?security
+    ?(error_responses = []) ?respond_error ~request ~summary ~operation_id path
+    operation =
+  let operation dream_request =
+    let open Lwt_result.Syntax in
+    let* decoded = Request_decoder.decode request dream_request in
+    operation decoded dream_request
+  in
+  delete ?tags
+    ~parameters:(parameters @ Request_decoder.parameters request)
+    ?security ~summary ~operation_id
+    ~responses:(response ~status:"204" ~description:"No content" () :: error_responses)
+    path
+    (no_content_handler ?respond_error operation)
 
 let dream_route endpoint =
   match endpoint.contract.meth with
