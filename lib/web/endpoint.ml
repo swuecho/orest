@@ -596,8 +596,8 @@ let delete_no_content_with_request ?tags ?(parameters = []) ?security
     path
     (no_content_handler ?respond_error operation)
 
-(** The grouped API is the preferred vocabulary for new controllers. The legacy
-    top-level names remain as compatibility aliases. *)
+(** The grouped modules are the public route-building API. The functions they bind above
+    are private implementation helpers, hidden by [endpoint.mli]. *)
 module Json = struct
   let get = get_json
   let get_with_request = get_json_with_request

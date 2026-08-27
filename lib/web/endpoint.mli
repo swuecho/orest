@@ -115,342 +115,318 @@ val get :
   Dream.handler ->
   t
 
-val get_json :
-  ?tags:string list ->
-  ?parameters:parameter list ->
-  ?security:security ->
-  ?error_responses:response list ->
-  ?respond_error:error_responder ->
-  summary:string ->
-  operation_id:string ->
-  response:'output json_response ->
-  string ->
-  (Dream.request -> 'output result_lwt) ->
-  t
+module Json : sig
+  val get :
+    ?tags:string list ->
+    ?parameters:parameter list ->
+    ?security:security ->
+    ?error_responses:response list ->
+    ?respond_error:error_responder ->
+    summary:string ->
+    operation_id:string ->
+    response:'output json_response ->
+    string ->
+    (Dream.request -> 'output result_lwt) ->
+    t
 
-val get_json_with_request :
-  ?tags:string list ->
-  ?parameters:parameter list ->
-  ?security:security ->
-  ?error_responses:response list ->
-  ?respond_error:error_responder ->
-  request:'request Request_decoder.t ->
-  summary:string ->
-  operation_id:string ->
-  response:'output json_response ->
-  string ->
-  ('request -> Dream.request -> 'output result_lwt) ->
-  t
+  val get_with_request :
+    ?tags:string list ->
+    ?parameters:parameter list ->
+    ?security:security ->
+    ?error_responses:response list ->
+    ?respond_error:error_responder ->
+    request:'request Request_decoder.t ->
+    summary:string ->
+    operation_id:string ->
+    response:'output json_response ->
+    string ->
+    ('request -> Dream.request -> 'output result_lwt) ->
+    t
 
-val get_json_with_auth :
-  ?tags:string list ->
-  ?parameters:parameter list ->
-  ?error_responses:response list ->
-  ?respond_error:error_responder ->
-  auth:'context Realworld_auth.policy ->
-  summary:string ->
-  operation_id:string ->
-  response:'output json_response ->
-  string ->
-  ('context -> Dream.request -> 'output result_lwt) ->
-  t
+  val get_with_auth :
+    ?tags:string list ->
+    ?parameters:parameter list ->
+    ?error_responses:response list ->
+    ?respond_error:error_responder ->
+    auth:'context Realworld_auth.policy ->
+    summary:string ->
+    operation_id:string ->
+    response:'output json_response ->
+    string ->
+    ('context -> Dream.request -> 'output result_lwt) ->
+    t
 
-val get_json_with_auth_request :
-  ?tags:string list ->
-  ?parameters:parameter list ->
-  ?error_responses:response list ->
-  ?respond_error:error_responder ->
-  auth:'context Realworld_auth.policy ->
-  request:'request Request_decoder.t ->
-  summary:string ->
-  operation_id:string ->
-  response:'output json_response ->
-  string ->
-  ('context -> 'request -> Dream.request -> 'output result_lwt) ->
-  t
+  val get_with_auth_request :
+    ?tags:string list ->
+    ?parameters:parameter list ->
+    ?error_responses:response list ->
+    ?respond_error:error_responder ->
+    auth:'context Realworld_auth.policy ->
+    request:'request Request_decoder.t ->
+    summary:string ->
+    operation_id:string ->
+    response:'output json_response ->
+    string ->
+    ('context -> 'request -> Dream.request -> 'output result_lwt) ->
+    t
 
-val post_result_json :
-  ?tags:string list ->
-  ?parameters:parameter list ->
-  ?security:security ->
-  ?error_responses:response list ->
-  ?respond_error:error_responder ->
-  summary:string ->
-  operation_id:string ->
-  response:'output json_response ->
-  string ->
-  (Dream.request -> 'output result_lwt) ->
-  t
+  val post_result :
+    ?tags:string list ->
+    ?parameters:parameter list ->
+    ?security:security ->
+    ?error_responses:response list ->
+    ?respond_error:error_responder ->
+    summary:string ->
+    operation_id:string ->
+    response:'output json_response ->
+    string ->
+    (Dream.request -> 'output result_lwt) ->
+    t
 
-val post_result_json_with_auth :
-  ?tags:string list ->
-  ?parameters:parameter list ->
-  ?error_responses:response list ->
-  ?respond_error:error_responder ->
-  auth:'context Realworld_auth.policy ->
-  summary:string ->
-  operation_id:string ->
-  response:'output json_response ->
-  string ->
-  ('context -> Dream.request -> 'output result_lwt) ->
-  t
+  val post_result_with_auth :
+    ?tags:string list ->
+    ?parameters:parameter list ->
+    ?error_responses:response list ->
+    ?respond_error:error_responder ->
+    auth:'context Realworld_auth.policy ->
+    summary:string ->
+    operation_id:string ->
+    response:'output json_response ->
+    string ->
+    ('context -> Dream.request -> 'output result_lwt) ->
+    t
 
-val post_result_json_with_auth_request :
-  ?tags:string list ->
-  ?parameters:parameter list ->
-  ?error_responses:response list ->
-  ?respond_error:error_responder ->
-  auth:'context Realworld_auth.policy ->
-  request:'request Request_decoder.t ->
-  summary:string ->
-  operation_id:string ->
-  response:'output json_response ->
-  string ->
-  ('context -> 'request -> Dream.request -> 'output result_lwt) ->
-  t
+  val post_result_with_auth_request :
+    ?tags:string list ->
+    ?parameters:parameter list ->
+    ?error_responses:response list ->
+    ?respond_error:error_responder ->
+    auth:'context Realworld_auth.policy ->
+    request:'request Request_decoder.t ->
+    summary:string ->
+    operation_id:string ->
+    response:'output json_response ->
+    string ->
+    ('context -> 'request -> Dream.request -> 'output result_lwt) ->
+    t
 
-val post_json :
-  ?tags:string list ->
-  ?parameters:parameter list ->
-  ?security:security ->
-  ?error_responses:response list ->
-  ?respond_error:error_responder ->
-  ?respond_request_error:request_error_responder ->
-  summary:string ->
-  operation_id:string ->
-  body:('raw, 'input) json_body ->
-  response:'output json_response ->
-  string ->
-  ('input -> Dream.request -> 'output result_lwt) ->
-  t
+  val post :
+    ?tags:string list ->
+    ?parameters:parameter list ->
+    ?security:security ->
+    ?error_responses:response list ->
+    ?respond_error:error_responder ->
+    ?respond_request_error:request_error_responder ->
+    summary:string ->
+    operation_id:string ->
+    body:('raw, 'input) json_body ->
+    response:'output json_response ->
+    string ->
+    ('input -> Dream.request -> 'output result_lwt) ->
+    t
 
-val post_json_with_auth :
-  ?tags:string list ->
-  ?parameters:parameter list ->
-  ?error_responses:response list ->
-  ?respond_error:error_responder ->
-  ?respond_request_error:request_error_responder ->
-  auth:'context Realworld_auth.policy ->
-  summary:string ->
-  operation_id:string ->
-  body:('raw, 'input) json_body ->
-  response:'output json_response ->
-  string ->
-  ('context -> 'input -> Dream.request -> 'output result_lwt) ->
-  t
+  val post_with_auth :
+    ?tags:string list ->
+    ?parameters:parameter list ->
+    ?error_responses:response list ->
+    ?respond_error:error_responder ->
+    ?respond_request_error:request_error_responder ->
+    auth:'context Realworld_auth.policy ->
+    summary:string ->
+    operation_id:string ->
+    body:('raw, 'input) json_body ->
+    response:'output json_response ->
+    string ->
+    ('context -> 'input -> Dream.request -> 'output result_lwt) ->
+    t
 
-val post_json_with_auth_request :
-  ?tags:string list ->
-  ?parameters:parameter list ->
-  ?error_responses:response list ->
-  ?respond_error:error_responder ->
-  ?respond_request_error:request_error_responder ->
-  auth:'context Realworld_auth.policy ->
-  request:'request Request_decoder.t ->
-  summary:string ->
-  operation_id:string ->
-  body:('raw, 'input) json_body ->
-  response:'output json_response ->
-  string ->
-  ('context -> 'request -> 'input -> Dream.request -> 'output result_lwt) ->
-  t
+  val post_with_auth_request :
+    ?tags:string list ->
+    ?parameters:parameter list ->
+    ?error_responses:response list ->
+    ?respond_error:error_responder ->
+    ?respond_request_error:request_error_responder ->
+    auth:'context Realworld_auth.policy ->
+    request:'request Request_decoder.t ->
+    summary:string ->
+    operation_id:string ->
+    body:('raw, 'input) json_body ->
+    response:'output json_response ->
+    string ->
+    ('context -> 'request -> 'input -> Dream.request -> 'output result_lwt) ->
+    t
 
-val put_json_with_auth :
-  ?tags:string list ->
-  ?parameters:parameter list ->
-  ?error_responses:response list ->
-  ?respond_error:error_responder ->
-  ?respond_request_error:request_error_responder ->
-  auth:'context Realworld_auth.policy ->
-  summary:string ->
-  operation_id:string ->
-  body:('raw, 'input) json_body ->
-  response:'output json_response ->
-  string ->
-  ('context -> 'input -> Dream.request -> 'output result_lwt) ->
-  t
+  val put_with_auth :
+    ?tags:string list ->
+    ?parameters:parameter list ->
+    ?error_responses:response list ->
+    ?respond_error:error_responder ->
+    ?respond_request_error:request_error_responder ->
+    auth:'context Realworld_auth.policy ->
+    summary:string ->
+    operation_id:string ->
+    body:('raw, 'input) json_body ->
+    response:'output json_response ->
+    string ->
+    ('context -> 'input -> Dream.request -> 'output result_lwt) ->
+    t
 
-val put_json_with_auth_request :
-  ?tags:string list ->
-  ?parameters:parameter list ->
-  ?error_responses:response list ->
-  ?respond_error:error_responder ->
-  ?respond_request_error:request_error_responder ->
-  auth:'context Realworld_auth.policy ->
-  request:'request Request_decoder.t ->
-  summary:string ->
-  operation_id:string ->
-  body:('raw, 'input) json_body ->
-  response:'output json_response ->
-  string ->
-  ('context -> 'request -> 'input -> Dream.request -> 'output result_lwt) ->
-  t
+  val put_with_auth_request :
+    ?tags:string list ->
+    ?parameters:parameter list ->
+    ?error_responses:response list ->
+    ?respond_error:error_responder ->
+    ?respond_request_error:request_error_responder ->
+    auth:'context Realworld_auth.policy ->
+    request:'request Request_decoder.t ->
+    summary:string ->
+    operation_id:string ->
+    body:('raw, 'input) json_body ->
+    response:'output json_response ->
+    string ->
+    ('context -> 'request -> 'input -> Dream.request -> 'output result_lwt) ->
+    t
 
-val patch_json :
-  ?tags:string list ->
-  ?parameters:parameter list ->
-  ?security:security ->
-  ?error_responses:response list ->
-  ?respond_error:error_responder ->
-  ?respond_request_error:request_error_responder ->
-  summary:string ->
-  operation_id:string ->
-  body:('raw, 'input) json_body ->
-  response:'output json_response ->
-  string ->
-  ('input -> Dream.request -> 'output result_lwt) ->
-  t
+  val patch :
+    ?tags:string list ->
+    ?parameters:parameter list ->
+    ?security:security ->
+    ?error_responses:response list ->
+    ?respond_error:error_responder ->
+    ?respond_request_error:request_error_responder ->
+    summary:string ->
+    operation_id:string ->
+    body:('raw, 'input) json_body ->
+    response:'output json_response ->
+    string ->
+    ('input -> Dream.request -> 'output result_lwt) ->
+    t
 
-val patch_json_with_request :
-  ?tags:string list ->
-  ?parameters:parameter list ->
-  ?security:security ->
-  ?error_responses:response list ->
-  ?respond_error:error_responder ->
-  ?respond_request_error:request_error_responder ->
-  request:'request Request_decoder.t ->
-  summary:string ->
-  operation_id:string ->
-  body:('raw, 'input) json_body ->
-  response:'output json_response ->
-  string ->
-  ('request -> 'input -> Dream.request -> 'output result_lwt) ->
-  t
+  val patch_with_request :
+    ?tags:string list ->
+    ?parameters:parameter list ->
+    ?security:security ->
+    ?error_responses:response list ->
+    ?respond_error:error_responder ->
+    ?respond_request_error:request_error_responder ->
+    request:'request Request_decoder.t ->
+    summary:string ->
+    operation_id:string ->
+    body:('raw, 'input) json_body ->
+    response:'output json_response ->
+    string ->
+    ('request -> 'input -> Dream.request -> 'output result_lwt) ->
+    t
 
-val patch_json_with_auth :
-  ?tags:string list ->
-  ?parameters:parameter list ->
-  ?error_responses:response list ->
-  ?respond_error:error_responder ->
-  ?respond_request_error:request_error_responder ->
-  auth:'context Realworld_auth.policy ->
-  summary:string ->
-  operation_id:string ->
-  body:('raw, 'input) json_body ->
-  response:'output json_response ->
-  string ->
-  ('context -> 'input -> Dream.request -> 'output result_lwt) ->
-  t
+  val patch_with_auth :
+    ?tags:string list ->
+    ?parameters:parameter list ->
+    ?error_responses:response list ->
+    ?respond_error:error_responder ->
+    ?respond_request_error:request_error_responder ->
+    auth:'context Realworld_auth.policy ->
+    summary:string ->
+    operation_id:string ->
+    body:('raw, 'input) json_body ->
+    response:'output json_response ->
+    string ->
+    ('context -> 'input -> Dream.request -> 'output result_lwt) ->
+    t
 
-val patch_json_with_auth_request :
-  ?tags:string list ->
-  ?parameters:parameter list ->
-  ?error_responses:response list ->
-  ?respond_error:error_responder ->
-  ?respond_request_error:request_error_responder ->
-  auth:'context Realworld_auth.policy ->
-  request:'request Request_decoder.t ->
-  summary:string ->
-  operation_id:string ->
-  body:('raw, 'input) json_body ->
-  response:'output json_response ->
-  string ->
-  ('context -> 'request -> 'input -> Dream.request -> 'output result_lwt) ->
-  t
+  val patch_with_auth_request :
+    ?tags:string list ->
+    ?parameters:parameter list ->
+    ?error_responses:response list ->
+    ?respond_error:error_responder ->
+    ?respond_request_error:request_error_responder ->
+    auth:'context Realworld_auth.policy ->
+    request:'request Request_decoder.t ->
+    summary:string ->
+    operation_id:string ->
+    body:('raw, 'input) json_body ->
+    response:'output json_response ->
+    string ->
+    ('context -> 'request -> 'input -> Dream.request -> 'output result_lwt) ->
+    t
 
-val delete_json_with_auth :
-  ?tags:string list ->
-  ?parameters:parameter list ->
-  ?error_responses:response list ->
-  ?respond_error:error_responder ->
-  auth:'context Realworld_auth.policy ->
-  summary:string ->
-  operation_id:string ->
-  response:'output json_response ->
-  string ->
-  ('context -> Dream.request -> 'output result_lwt) ->
-  t
+  val delete_with_auth :
+    ?tags:string list ->
+    ?parameters:parameter list ->
+    ?error_responses:response list ->
+    ?respond_error:error_responder ->
+    auth:'context Realworld_auth.policy ->
+    summary:string ->
+    operation_id:string ->
+    response:'output json_response ->
+    string ->
+    ('context -> Dream.request -> 'output result_lwt) ->
+    t
 
-val delete_json_with_auth_request :
-  ?tags:string list ->
-  ?parameters:parameter list ->
-  ?error_responses:response list ->
-  ?respond_error:error_responder ->
-  auth:'context Realworld_auth.policy ->
-  request:'request Request_decoder.t ->
-  summary:string ->
-  operation_id:string ->
-  response:'output json_response ->
-  string ->
-  ('context -> 'request -> Dream.request -> 'output result_lwt) ->
-  t
-
-val delete_no_content :
-  ?tags:string list ->
-  ?parameters:parameter list ->
-  ?security:security ->
-  ?error_responses:response list ->
-  ?respond_error:error_responder ->
-  summary:string ->
-  operation_id:string ->
-  string ->
-  (Dream.request -> unit result_lwt) ->
-  t
-
-val delete_no_content_with_request :
-  ?tags:string list ->
-  ?parameters:parameter list ->
-  ?security:security ->
-  ?error_responses:response list ->
-  ?respond_error:error_responder ->
-  request:'request Request_decoder.t ->
-  summary:string ->
-  operation_id:string ->
-  string ->
-  ('request -> Dream.request -> unit result_lwt) ->
-  t
-
-val delete_no_content_with_auth :
-  ?tags:string list ->
-  ?parameters:parameter list ->
-  ?error_responses:response list ->
-  ?respond_error:error_responder ->
-  auth:'context Realworld_auth.policy ->
-  summary:string ->
-  operation_id:string ->
-  string ->
-  ('context -> Dream.request -> unit result_lwt) ->
-  t
-
-val delete_no_content_with_auth_request :
-  ?tags:string list ->
-  ?parameters:parameter list ->
-  ?error_responses:response list ->
-  ?respond_error:error_responder ->
-  auth:'context Realworld_auth.policy ->
-  request:'request Request_decoder.t ->
-  summary:string ->
-  operation_id:string ->
-  string ->
-  ('context -> 'request -> Dream.request -> unit result_lwt) ->
-  t
-
-module Json : module type of struct
-  let get = get_json
-  let get_with_request = get_json_with_request
-  let get_with_auth = get_json_with_auth
-  let get_with_auth_request = get_json_with_auth_request
-  let post = post_json
-  let post_with_auth = post_json_with_auth
-  let post_with_auth_request = post_json_with_auth_request
-  let post_result = post_result_json
-  let post_result_with_auth = post_result_json_with_auth
-  let post_result_with_auth_request = post_result_json_with_auth_request
-  let put_with_auth = put_json_with_auth
-  let put_with_auth_request = put_json_with_auth_request
-  let patch = patch_json
-  let patch_with_request = patch_json_with_request
-  let patch_with_auth = patch_json_with_auth
-  let patch_with_auth_request = patch_json_with_auth_request
-  let delete_with_auth = delete_json_with_auth
-  let delete_with_auth_request = delete_json_with_auth_request
+  val delete_with_auth_request :
+    ?tags:string list ->
+    ?parameters:parameter list ->
+    ?error_responses:response list ->
+    ?respond_error:error_responder ->
+    auth:'context Realworld_auth.policy ->
+    request:'request Request_decoder.t ->
+    summary:string ->
+    operation_id:string ->
+    response:'output json_response ->
+    string ->
+    ('context -> 'request -> Dream.request -> 'output result_lwt) ->
+    t
 end
 
-module No_content : module type of struct
-  let delete = delete_no_content
-  let delete_with_request = delete_no_content_with_request
-  let delete_with_auth = delete_no_content_with_auth
-  let delete_with_auth_request = delete_no_content_with_auth_request
+module No_content : sig
+  val delete :
+    ?tags:string list ->
+    ?parameters:parameter list ->
+    ?security:security ->
+    ?error_responses:response list ->
+    ?respond_error:error_responder ->
+    summary:string ->
+    operation_id:string ->
+    string ->
+    (Dream.request -> unit result_lwt) ->
+    t
+
+  val delete_with_request :
+    ?tags:string list ->
+    ?parameters:parameter list ->
+    ?security:security ->
+    ?error_responses:response list ->
+    ?respond_error:error_responder ->
+    request:'request Request_decoder.t ->
+    summary:string ->
+    operation_id:string ->
+    string ->
+    ('request -> Dream.request -> unit result_lwt) ->
+    t
+
+  val delete_with_auth :
+    ?tags:string list ->
+    ?parameters:parameter list ->
+    ?error_responses:response list ->
+    ?respond_error:error_responder ->
+    auth:'context Realworld_auth.policy ->
+    summary:string ->
+    operation_id:string ->
+    string ->
+    ('context -> Dream.request -> unit result_lwt) ->
+    t
+
+  val delete_with_auth_request :
+    ?tags:string list ->
+    ?parameters:parameter list ->
+    ?error_responses:response list ->
+    ?respond_error:error_responder ->
+    auth:'context Realworld_auth.policy ->
+    request:'request Request_decoder.t ->
+    summary:string ->
+    operation_id:string ->
+    string ->
+    ('context -> 'request -> Dream.request -> unit result_lwt) ->
+    t
 end
 
 val dream_route : t -> Dream.route

@@ -136,9 +136,9 @@ decoded value to the handler, and adds its parameter metadata to OpenAPI.
 The indexed constructors are grouped under `Endpoint.Internal` for maintainers who
 extend the endpoint compiler and for compile-failure tests.
 
-The older top-level builder names remain available for compatibility, but new code
-should prefer `Endpoint.Json` and `Endpoint.No_content`. The grouping communicates
-the successful response shape without exposing the GADT.
+The grouped builders are the only public route-building vocabulary. The grouping
+communicates the successful response shape without exposing the GADT or maintaining
+a second set of legacy aliases.
 
 ## What the four type indices mean
 

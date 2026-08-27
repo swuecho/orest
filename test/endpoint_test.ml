@@ -119,7 +119,7 @@ let test_typed_endpoint_derives_security _ =
     Endpoint.json_response ~description:"test" ~schema:(`Assoc []) (fun () -> `Null)
   in
   let endpoint =
-    Endpoint.get_json_with_auth ~auth:(Realworld_auth.required authenticate)
+    Endpoint.Json.get_with_auth ~auth:(Realworld_auth.required authenticate)
       ~summary:"test" ~operation_id:"typedAuthTest" ~response "/test"
       (fun _authenticated _request -> Lwt_result.return ())
   in
@@ -223,7 +223,7 @@ let test_authentication_precedes_request_decoder _ =
     Endpoint.json_response ~description:"test" ~schema:(`Assoc []) (fun () -> `Null)
   in
   let endpoint =
-    Endpoint.get_json_with_auth_request ~auth:(Realworld_auth.required authenticate)
+    Endpoint.Json.get_with_auth_request ~auth:(Realworld_auth.required authenticate)
       ~request:decoder ~summary:"test" ~operation_id:"authBeforeRequest" ~response
       "/test" (fun _authenticated () _request -> Lwt_result.return ())
   in
