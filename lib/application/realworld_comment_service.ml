@@ -5,11 +5,11 @@ type t = {
     user_id:User_id.t ->
     slug:Slug.t ->
     Comment_body.t ->
-    (Realworld.comment, App_error.t) result Lwt.t;
+    (Realworld_comment_view.t, App_error.t) result Lwt.t;
   list :
     viewer_id:User_id.t option ->
     slug:Slug.t ->
-    (Realworld.comment list, App_error.t) result Lwt.t;
+    (Realworld_comment_view.t list, App_error.t) result Lwt.t;
   delete :
     user_id:User_id.t ->
     slug:Slug.t ->
@@ -32,16 +32,18 @@ let create ~find_article ~(comments : Realworld_comment_port.t) =
     comments.list ~viewer_id ~slug
   in
   let delete ~user_id ~slug ~id =
-    let* (existing_article : Realworld.article) =
+    let* (existing_article : Realworld_article_view.t) =
       article ~viewer_id:(Some user_id) slug
     in
     let* comment =
       comments.get ~viewer_id:(Some user_id) id
       |> Application_result.required ~resource:"comment"
     in
-    if not (Realworld_comment.belongs_to_article existing_article comment) then
-      Lwt_result.fail (App_error.Not_found "comment")
-    else if not (Realworld_comment.can_be_deleted_by user_id comment) then
+    if
+      not
+        (Realworld_comment.belongs_to_article existing_article.article comment.comment)
+    then Lwt_result.fail (App_error.Not_found "comment")
+    else if not (Realworld_comment.can_be_deleted_by user_id comment.comment) then
       Lwt_result.fail (App_error.Forbidden "comment")
     else comments.delete ~author_id:user_id ~id
   in

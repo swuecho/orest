@@ -4,11 +4,15 @@ type t = {
   get :
     viewer_id:User_id.t option ->
     Username.t ->
-    (Realworld.profile, App_error.t) result Lwt.t;
+    (Realworld_profile_view.t, App_error.t) result Lwt.t;
   follow :
-    follower_id:User_id.t -> Username.t -> (Realworld.profile, App_error.t) result Lwt.t;
+    follower_id:User_id.t ->
+    Username.t ->
+    (Realworld_profile_view.t, App_error.t) result Lwt.t;
   unfollow :
-    follower_id:User_id.t -> Username.t -> (Realworld.profile, App_error.t) result Lwt.t;
+    follower_id:User_id.t ->
+    Username.t ->
+    (Realworld_profile_view.t, App_error.t) result Lwt.t;
 }
 
 let create (repository : Realworld_profile_port.t) =
@@ -18,7 +22,7 @@ let create (repository : Realworld_profile_port.t) =
   in
   let follow ~follower_id username =
     let* target = get ~viewer_id:(Some follower_id) username in
-    if User_id.equal target.id follower_id then
+    if User_id.equal target.profile.id follower_id then
       Lwt_result.fail (App_error.invalid "profile" "can't follow yourself")
     else
       let* () = repository.follow ~follower_id username in

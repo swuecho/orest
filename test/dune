@@ -148,11 +148,14 @@
    -open
    Todo_backend_domain
    -open
+   Todo_backend_ports
+   -open
    Todo_backend_application
    -open
    Todo_backend_web))
  (libraries
   todo_backend_domain
+  todo_backend_ports
   todo_backend_application
   todo_backend_web
   ounit2

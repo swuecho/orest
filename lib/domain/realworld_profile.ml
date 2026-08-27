@@ -3,5 +3,4 @@ type t = {
   username : Username.t;
   bio : string option;
   image : string option;
-  following : bool;
 }

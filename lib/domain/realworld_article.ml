@@ -7,9 +7,8 @@ type t = {
   tag_list : Article_tag.t list;
   created_at : Ptime.t;
   updated_at : Ptime.t;
-  favorited : bool;
   favorites_count : int64;
-  author : Realworld_profile.t;
+  author_id : User_id.t;
 }
 
 type filters = {
@@ -34,7 +33,6 @@ type update = {
   tag_list : Article_tag.t list option;
 }
 
-(** [can_be_modified_by user_id article] is the domain ownership rule shared by
-    article update and deletion use cases. *)
-let can_be_modified_by user_id (article : t) =
-  User_id.equal article.author.id user_id
+(** [can_be_modified_by user_id article] is the domain ownership rule shared by article
+    update and deletion use cases. *)
+let can_be_modified_by user_id (article : t) = User_id.equal article.author_id user_id

@@ -131,7 +131,8 @@ type list_response = {
 
 let timestamp value = Ptime.to_rfc3339 ~frac_s:6 value
 
-let of_domain (article : Realworld.article) : article =
+let of_view (view : Realworld_article_view.t) : article =
+  let article = view.article in
   {
     slug = Slug.to_string article.slug;
     title = Article_title.to_string article.title;
@@ -140,12 +141,13 @@ let of_domain (article : Realworld.article) : article =
     tag_list = List.map Article_tag.to_string article.tag_list;
     created_at = timestamp article.created_at;
     updated_at = timestamp article.updated_at;
-    favorited = article.favorited;
+    favorited = view.favorited;
     favorites_count = article.favorites_count;
-    author = Realworld_profile_dto.of_domain article.author;
+    author = Realworld_profile_dto.of_view view.author;
   }
 
-let summary_of_domain (article : Realworld.article) : article_summary =
+let summary_of_view (view : Realworld_article_view.t) : article_summary =
+  let article = view.article in
   {
     slug = Slug.to_string article.slug;
     title = Article_title.to_string article.title;
@@ -153,13 +155,13 @@ let summary_of_domain (article : Realworld.article) : article_summary =
     tag_list = List.map Article_tag.to_string article.tag_list;
     created_at = timestamp article.created_at;
     updated_at = timestamp article.updated_at;
-    favorited = article.favorited;
+    favorited = view.favorited;
     favorites_count = article.favorites_count;
-    author = Realworld_profile_dto.of_domain article.author;
+    author = Realworld_profile_dto.of_view view.author;
   }
 
-let response article = response_to_yojson { article = of_domain article }
+let response article = response_to_yojson { article = of_view article }
 
 let list_response articles count =
   list_response_to_yojson
-    { articles = List.map summary_of_domain articles; articles_count = count }
+    { articles = List.map summary_of_view articles; articles_count = count }

@@ -197,6 +197,12 @@ The domain entities are split into `Realworld_user`, `Realworld_profile`,
 `Realworld_article`, and `Realworld_comment`. The remaining `Realworld` module
 is only a compatibility namespace of type aliases and contains no domain logic.
 
+Viewer-dependent query state is represented separately in the ports layer by
+`Realworld_profile_view`, `Realworld_article_view`, and
+`Realworld_comment_view`. Domain entities therefore do not contain fields such
+as `following` or `favorited`; PostgreSQL query adapters assemble those read
+projections for application services and HTTP DTOs.
+
 The public user entity does not include a password hash. Login persistence
 returns a separate `Realworld_user.login_record`, so password-bearing data is
 available only to authentication code.

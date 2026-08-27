@@ -6,16 +6,17 @@ type t = {
     slug:Slug.t ->
     Realworld.new_article ->
     Article_id.t result_lwt;
-  get : viewer_id:User_id.t option -> Slug.t -> Realworld.article option result_lwt;
+  get :
+    viewer_id:User_id.t option -> Slug.t -> Realworld_article_view.t option result_lwt;
   list :
     viewer_id:User_id.t option ->
     Realworld.article_filters ->
-    (Realworld.article list * int64) result_lwt;
+    (Realworld_article_view.t list * int64) result_lwt;
   feed :
     viewer_id:User_id.t ->
     limit:int32 ->
     offset:int32 ->
-    (Realworld.article list * int64) result_lwt;
+    (Realworld_article_view.t list * int64) result_lwt;
   update :
     author_id:User_id.t ->
     slug:Slug.t ->

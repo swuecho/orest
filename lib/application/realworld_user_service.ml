@@ -62,7 +62,7 @@ let create ~(tokens : Token_service.t) ~(password_hasher : Password_hasher.t)
           | Some username -> profiles.get ~viewer_id:None username
         in
         match username_owner with
-        | Some profile when not (User_id.equal profile.id id) ->
+        | Some profile when not (User_id.equal profile.profile.id id) ->
             Lwt_result.fail (App_error.Conflict "username")
         | _ ->
             let update : Realworld.user_update =

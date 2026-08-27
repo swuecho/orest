@@ -8,7 +8,7 @@ let decode_article_row ~operation (row : Queries.get_article_row) =
   and+ body = parse "body" Article_body.parse row.body
   and+ tag_list = parse_list "tag" Article_tag.parse row.tag_list
   and+ username = parse "author.username" Username.parse row.author_username in
-  Realworld_article.
+  let article : Realworld_article.t =
     {
       id = Article_id.of_int64 row.id;
       slug;
@@ -18,16 +18,18 @@ let decode_article_row ~operation (row : Queries.get_article_row) =
       tag_list;
       created_at = row.created_at;
       updated_at = row.updated_at;
-      favorited = row.favorited;
       favorites_count = row.favorites_count;
-      author =
-        {
-          id = User_id.of_int64 row.author_id;
-          username;
-          bio = row.author_bio;
-          image = row.author_image;
-          following = row.following;
-        };
+      author_id = User_id.of_int64 row.author_id;
+    }
+  in
+  let profile : Realworld_profile.t =
+    { id = article.author_id; username; bio = row.author_bio; image = row.author_image }
+  in
+  Realworld_article_view.
+    {
+      article;
+      author = { profile; following = row.following };
+      favorited = row.favorited;
     }
 
 let decode_article_page ~operation rows count =

@@ -4,14 +4,10 @@ let decode_profile_row (row : Queries.GetProfile.row) =
     Stored_value.parse ~operation:Queries.GetProfile.operation ~field:"username"
       Username.parse row.username
   in
-  Realworld_profile.
-    {
-      id = User_id.of_int64 row.id;
-      username;
-      bio = row.bio;
-      image = row.image;
-      following = row.following;
-    }
+  let profile : Realworld_profile.t =
+    { id = User_id.of_int64 row.id; username; bio = row.bio; image = row.image }
+  in
+  Realworld_profile_view.{ profile; following = row.following }
 
 let create (database : Database.t) : Realworld_profile_port.t =
   let get ~viewer_id username =

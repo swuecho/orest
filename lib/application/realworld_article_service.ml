@@ -4,41 +4,43 @@ type t = {
   create :
     author_id:User_id.t ->
     Realworld.new_article ->
-    (Realworld.article, App_error.t) result Lwt.t;
+    (Realworld_article_view.t, App_error.t) result Lwt.t;
   get :
     viewer_id:User_id.t option ->
     Slug.t ->
-    (Realworld.article, App_error.t) result Lwt.t;
+    (Realworld_article_view.t, App_error.t) result Lwt.t;
   list :
     viewer_id:User_id.t option ->
     Realworld.article_filters ->
-    (Realworld.article list * int64, App_error.t) result Lwt.t;
+    (Realworld_article_view.t list * int64, App_error.t) result Lwt.t;
   feed :
     viewer_id:User_id.t ->
     limit:int32 ->
     offset:int32 ->
-    (Realworld.article list * int64, App_error.t) result Lwt.t;
+    (Realworld_article_view.t list * int64, App_error.t) result Lwt.t;
   update :
     user_id:User_id.t ->
     slug:Slug.t ->
     Realworld.article_update ->
-    (Realworld.article, App_error.t) result Lwt.t;
+    (Realworld_article_view.t, App_error.t) result Lwt.t;
   delete : user_id:User_id.t -> slug:Slug.t -> (unit, App_error.t) result Lwt.t;
   favorite :
-    user_id:User_id.t -> slug:Slug.t -> (Realworld.article, App_error.t) result Lwt.t;
+    user_id:User_id.t ->
+    slug:Slug.t ->
+    (Realworld_article_view.t, App_error.t) result Lwt.t;
   unfavorite :
-    user_id:User_id.t -> slug:Slug.t -> (Realworld.article, App_error.t) result Lwt.t;
+    user_id:User_id.t ->
+    slug:Slug.t ->
+    (Realworld_article_view.t, App_error.t) result Lwt.t;
 }
 
-let create ~(randomness : Runtime.Randomness.t)
-    (repository : Realworld_article_port.t) =
+let create ~(randomness : Runtime.Randomness.t) (repository : Realworld_article_port.t)
+    =
   let get ~viewer_id slug =
     repository.get ~viewer_id slug |> Application_result.required ~resource:"article"
   in
   let create ~author_id (article : Realworld.new_article) =
-    let suffix =
-      Runtime.Randomness.bytes randomness 4 |> Hex.of_string |> Hex.show
-    in
+    let suffix = Runtime.Randomness.bytes randomness 4 |> Hex.of_string |> Hex.show in
     let slug =
       Slug.with_suffix ~title:(Article_title.to_string article.title) ~suffix
     in
@@ -47,7 +49,7 @@ let create ~(randomness : Runtime.Randomness.t)
   in
   let update ~user_id ~slug (update : Realworld.article_update) =
     let* existing = get ~viewer_id:(Some user_id) slug in
-    if not (Realworld_article.can_be_modified_by user_id existing) then
+    if not (Realworld_article.can_be_modified_by user_id existing.article) then
       Lwt_result.fail (App_error.Forbidden "article")
     else
       let new_slug =
@@ -63,7 +65,7 @@ let create ~(randomness : Runtime.Randomness.t)
   in
   let delete ~user_id ~slug =
     let* existing = get ~viewer_id:(Some user_id) slug in
-    if not (Realworld_article.can_be_modified_by user_id existing) then
+    if not (Realworld_article.can_be_modified_by user_id existing.article) then
       Lwt_result.fail (App_error.Forbidden "article")
     else repository.delete ~author_id:user_id ~slug
   in

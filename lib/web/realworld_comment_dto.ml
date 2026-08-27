@@ -28,16 +28,17 @@ type list_response = { comments : comment list }
 
 let timestamp value = Ptime.to_rfc3339 ~frac_s:6 value
 
-let of_domain (comment : Realworld.comment) =
+let of_view (view : Realworld_comment_view.t) =
+  let comment = view.comment in
   {
     id = Comment_id.to_int64 comment.id;
     created_at = timestamp comment.created_at;
     updated_at = timestamp comment.updated_at;
     body = Comment_body.to_string comment.body;
-    author = Realworld_profile_dto.of_domain comment.author;
+    author = Realworld_profile_dto.of_view view.author;
   }
 
-let response comment = response_to_yojson { comment = of_domain comment }
+let response comment = response_to_yojson { comment = of_view comment }
 
 let list_response comments =
-  list_response_to_yojson { comments = List.map of_domain comments }
+  list_response_to_yojson { comments = List.map of_view comments }

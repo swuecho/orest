@@ -13,5 +13,5 @@ val validate_pagination :
 
 val response_openapi_schema : Yojson.Safe.t
 val list_response_openapi_schema : Yojson.Safe.t
-val response : Realworld.article -> Yojson.Safe.t
-val list_response : Realworld.article list -> int64 -> Yojson.Safe.t
+val response : Realworld_article_view.t -> Yojson.Safe.t
+val list_response : Realworld_article_view.t list -> int64 -> Yojson.Safe.t

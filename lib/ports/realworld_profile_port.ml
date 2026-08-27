@@ -1,7 +1,10 @@
 type 'a result_lwt = ('a, App_error.t) result Lwt.t
 
 type t = {
-  get : viewer_id:User_id.t option -> Username.t -> Realworld.profile option result_lwt;
+  get :
+    viewer_id:User_id.t option ->
+    Username.t ->
+    Realworld_profile_view.t option result_lwt;
   follow : follower_id:User_id.t -> Username.t -> unit result_lwt;
   unfollow : follower_id:User_id.t -> Username.t -> unit result_lwt;
 }

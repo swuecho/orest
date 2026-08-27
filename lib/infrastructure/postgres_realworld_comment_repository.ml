@@ -3,24 +3,20 @@ let decode_comment_row ~operation (row : Queries.get_comment_row) =
   let parse field = Stored_value.parse ~operation ~field in
   let* body = parse "comment.body" Comment_body.parse row.body in
   let* username = parse "author.username" Username.parse row.author_username in
-  Ok
-    Realworld_comment.
-      {
-        id = Comment_id.of_int64 row.id;
-        article_id = Article_id.of_int64 row.article_id;
-        author_id = User_id.of_int64 row.author_id;
-        body;
-        created_at = row.created_at;
-        updated_at = row.updated_at;
-        author =
-          {
-            id = User_id.of_int64 row.author_id;
-            username;
-            bio = row.author_bio;
-            image = row.author_image;
-            following = row.following;
-          };
-      }
+  let comment : Realworld_comment.t =
+    {
+      id = Comment_id.of_int64 row.id;
+      article_id = Article_id.of_int64 row.article_id;
+      author_id = User_id.of_int64 row.author_id;
+      body;
+      created_at = row.created_at;
+      updated_at = row.updated_at;
+    }
+  in
+  let profile : Realworld_profile.t =
+    { id = comment.author_id; username; bio = row.author_bio; image = row.author_image }
+  in
+  Ok Realworld_comment_view.{ comment; author = { profile; following = row.following } }
 
 let create (database : Database.t) : Realworld_comment_port.t =
   let create ~author_id ~slug ~body =

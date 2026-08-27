@@ -9,12 +9,13 @@ type profile = {
 type response = { profile : profile }
 [@@deriving to_yojson, openapi_schema] [@@openapi.component "ProfileResponse"]
 
-let of_domain (profile : Realworld.profile) =
+let of_view (view : Realworld_profile_view.t) =
+  let profile = view.profile in
   {
     username = Username.to_string profile.username;
     bio = profile.bio;
     image = profile.image;
-    following = profile.following;
+    following = view.following;
   }
 
-let response profile = response_to_yojson { profile = of_domain profile }
+let response profile = response_to_yojson { profile = of_view profile }

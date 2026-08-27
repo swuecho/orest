@@ -3,16 +3,17 @@ open OUnit2
 let parsed parse value =
   match parse value with Ok value -> value | Error message -> assert_failure message
 
-let profile : Realworld.profile =
+let profile : Realworld_profile.t =
   {
     id = User_id.of_int64 7L;
     username = parsed Username.parse "alice";
     bio = None;
     image = Some "avatar.png";
-    following = true;
   }
 
-let article : Realworld.article =
+let profile_view : Realworld_profile_view.t = { profile; following = true }
+
+let article : Realworld_article.t =
   {
     id = Article_id.of_int64 11L;
     slug = parsed Slug.parse "typed-boundaries";
@@ -22,10 +23,12 @@ let article : Realworld.article =
     tag_list = List.map (parsed Article_tag.parse) [ "ocaml"; "api" ];
     created_at = Ptime.epoch;
     updated_at = Ptime.epoch;
-    favorited = true;
     favorites_count = 3L;
-    author = profile;
+    author_id = profile.id;
   }
+
+let article_view : Realworld_article_view.t =
+  { article; author = profile_view; favorited = true }
 
 let assoc name = function
   | `Assoc fields -> List.assoc name fields
@@ -44,10 +47,10 @@ let test_profile_json _ =
                ("following", `Bool true);
              ] );
        ])
-    (Realworld_profile_dto.response profile)
+    (Realworld_profile_dto.response profile_view)
 
 let test_article_json _ =
-  let json = Realworld_article_dto.response article |> assoc "article" in
+  let json = Realworld_article_dto.response article_view |> assoc "article" in
   assert_equal (`String "typed-boundaries") (assoc "slug" json);
   assert_equal (`String "Full body") (assoc "body" json);
   assert_equal (`String "1970-01-01T00:00:00.000000-00:00") (assoc "createdAt" json);
@@ -56,7 +59,7 @@ let test_article_json _ =
 
 let test_article_summary_omits_body _ =
   let summary =
-    Realworld_article_dto.list_response [ article ] 1L
+    Realworld_article_dto.list_response [ article_view ] 1L
     |> assoc "articles" |> Yojson.Safe.Util.to_list |> List.hd
   in
   assert_bool "article summaries must omit body"
@@ -80,7 +83,7 @@ let test_user_json _ =
   assert_equal `Null (assoc "bio" json)
 
 let test_comment_tags_and_errors _ =
-  let comment : Realworld.comment =
+  let comment : Realworld_comment.t =
     {
       id = Comment_id.of_int64 13L;
       article_id = article.id;
@@ -88,11 +91,11 @@ let test_comment_tags_and_errors _ =
       body = parsed Comment_body.parse "Nice";
       created_at = Ptime.epoch;
       updated_at = Ptime.epoch;
-      author = profile;
     }
   in
+  let comment_view : Realworld_comment_view.t = { comment; author = profile_view } in
   assert_equal (`Intlit "13")
-    (Realworld_comment_dto.response comment |> assoc "comment" |> assoc "id");
+    (Realworld_comment_dto.response comment_view |> assoc "comment" |> assoc "id");
   assert_equal
     (`Assoc [ ("tags", `List [ `String "ocaml"; `String "api" ]) ])
     (Realworld_tag_dto.response [ "ocaml"; "api" ]);

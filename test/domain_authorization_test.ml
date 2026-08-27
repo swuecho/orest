@@ -6,20 +6,12 @@ let article_id value = Article_id.of_int64 value
 let comment_id value = Comment_id.of_int64 value
 
 let valid parse value =
-  match parse value with
-  | Ok parsed -> parsed
-  | Error message -> invalid_arg message
+  match parse value with Ok parsed -> parsed | Error message -> invalid_arg message
 
 let profile id username : Realworld_profile.t =
-  {
-    id;
-    username = valid Username.parse username;
-    bio = None;
-    image = None;
-    following = false;
-  }
+  { id; username = valid Username.parse username; bio = None; image = None }
 
-let article ~id ~author : Realworld_article.t =
+let article ~id ~(author : Realworld_profile.t) : Realworld_article.t =
   {
     id;
     slug = Slug.of_title "Clean Architecture";
@@ -29,9 +21,8 @@ let article ~id ~author : Realworld_article.t =
     tag_list = [];
     created_at = Ptime.epoch;
     updated_at = Ptime.epoch;
-    favorited = false;
     favorites_count = 0L;
-    author;
+    author_id = author.id;
   }
 
 let comment ~id ~article_id ~author : Realworld_comment.t =
@@ -42,7 +33,6 @@ let comment ~id ~article_id ~author : Realworld_comment.t =
     body = valid Comment_body.parse "A comment";
     created_at = Ptime.epoch;
     updated_at = Ptime.epoch;
-    author;
   }
 
 let test_article_modification _ =
