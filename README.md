@@ -30,6 +30,10 @@ See [docs/gadt-syntax-guide.md](docs/gadt-syntax-guide.md) for a focused guide
 to GADT underscores, constructor signatures, type refinement, locally abstract
 types, and the endpoint type slots.
 
+See [docs/advanced-ocaml-learning-path.md](docs/advanced-ocaml-learning-path.md)
+for the complete advanced-language curriculum, covering inference, modules,
+row types, GADTs, effects, concurrency, runtime behavior, and engineering tools.
+
 See [docs/feature-slice-architecture.md](docs/feature-slice-architecture.md)
 for the RealWorld feature boundaries, dependency rules, and extension guide.
 
