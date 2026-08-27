@@ -22,6 +22,14 @@ See [docs/endpoint-combinator-pattern.md](docs/endpoint-combinator-pattern.md)
 for a concise architectural summary and guidance for applying the pattern to
 new endpoints.
 
+See [docs/type-indexed-endpoint-tutorial.md](docs/type-indexed-endpoint-tutorial.md)
+for a step-by-step introduction to the endpoint GADT, normal builder usage,
+its four type indices, and common compiler errors.
+
+See [docs/gadt-syntax-guide.md](docs/gadt-syntax-guide.md) for a focused guide
+to GADT underscores, constructor signatures, type refinement, locally abstract
+types, and the endpoint type slots.
+
 See [docs/feature-slice-architecture.md](docs/feature-slice-architecture.md)
 for the RealWorld feature boundaries, dependency rules, and extension guide.
 
