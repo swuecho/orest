@@ -272,6 +272,6 @@ Call the login service and encode its result.
 ```
 
 The current implementation expresses this flow through a typed
-`Endpoint.json_body` descriptor and `Endpoint.post_json`. This keeps decoding,
+`Endpoint.json_body` descriptor and `Endpoint.Json.post`. This keeps decoding,
 validation, schemas, response encoding, and repeated error handling consistent,
 while controllers contain authentication, path parsing, and service calls.

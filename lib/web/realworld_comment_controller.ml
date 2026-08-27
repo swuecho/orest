@@ -2,14 +2,8 @@ let slug_request =
   Request_decoder.path ~name:"slug" ~schema:Endpoint.string_schema Slug.parse
 
 let comment_id_request =
-  let open Request_decoder.Syntax in
-  let+ id =
-    Request_decoder.path ~name:"id" ~schema:Endpoint.integer_schema (fun value ->
-        match Int64.of_string_opt value with
-        | Some id -> Ok id
-        | None -> Error "is invalid")
-  in
-  Comment_id.of_int64 id
+  Request_decoder.path ~name:"id" ~schema:Endpoint.integer_schema Request_decoder.int64
+  |> Request_decoder.map Comment_id.of_int64
 
 let delete_request =
   let open Request_decoder.Syntax in
@@ -33,7 +27,7 @@ let endpoints ~authenticate (service : Realworld_comment_service.t) =
   let respond_error = Realworld_http.respond_error in
   let respond_request_error = Realworld_http.respond_request_error in
   [
-    Endpoint.get_json_with_auth_request "/api/articles/:slug/comments" list
+    Endpoint.Json.get_with_auth_request "/api/articles/:slug/comments" list
       ~tags:[ "Comments" ] ~summary:"List article comments" ~operation_id:"listComments"
       ~auth:(Realworld_auth.optional authenticate)
       ~request:slug_request
@@ -41,7 +35,7 @@ let endpoints ~authenticate (service : Realworld_comment_service.t) =
         (response "Comments" Realworld_comment_dto.list_response_openapi_schema
            Realworld_comment_dto.list_response)
       ~error_responses:errors ~respond_error;
-    Endpoint.post_json_with_auth_request "/api/articles/:slug/comments" create
+    Endpoint.Json.post_with_auth_request "/api/articles/:slug/comments" create
       ~tags:[ "Comments" ] ~summary:"Create a comment" ~operation_id:"createComment"
       ~auth:(Realworld_auth.required authenticate)
       ~request:slug_request ~body:Realworld_comment_endpoint.create_body
@@ -49,7 +43,7 @@ let endpoints ~authenticate (service : Realworld_comment_service.t) =
         (response ~status:`Created "Created comment"
            Realworld_comment_dto.response_openapi_schema Realworld_comment_dto.response)
       ~error_responses:errors ~respond_error ~respond_request_error;
-    Endpoint.delete_no_content_with_auth_request "/api/articles/:slug/comments/:id"
+    Endpoint.No_content.delete_with_auth_request "/api/articles/:slug/comments/:id"
       delete ~tags:[ "Comments" ] ~summary:"Delete a comment"
       ~operation_id:"deleteComment"
       ~auth:(Realworld_auth.required authenticate)

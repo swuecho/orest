@@ -53,7 +53,7 @@ type ('raw, 'validated) json_body =
     body_schema : Yojson.Safe.t }
 ```
 
-`Endpoint.post_json` performs bounded body reading, decoding, validation,
+`Endpoint.Json.post` performs bounded body reading, decoding, validation,
 service-result handling, and response encoding. `Realworld_http` contains the
 small path/query conversion helpers needed inside RealWorld controllers.
 

@@ -1,5 +1,6 @@
 let query ?description name =
-  Request_decoder.optional_query ?description ~name ~schema:Endpoint.string_schema ()
+  Request_decoder.optional_query ?description ~name ~schema:Endpoint.string_schema
+    Request_decoder.string
 
 let pagination_request =
   let open Request_decoder.Syntax in
@@ -60,47 +61,47 @@ let endpoints ~authenticate (service : Realworld_article_service.t) =
   let respond_error = Realworld_http.respond_error in
   let respond_request_error = Realworld_http.respond_request_error in
   [
-    Endpoint.get_json_with_auth_request "/api/articles/feed" feed ~tags:[ "Articles" ]
+    Endpoint.Json.get_with_auth_request "/api/articles/feed" feed ~tags:[ "Articles" ]
       ~summary:"Get the current user's feed" ~operation_id:"getArticleFeed"
       ~auth:(Realworld_auth.required authenticate)
       ~request:pagination_request
       ~response:(article_list_response "Article feed")
       ~error_responses:errors ~respond_error;
-    Endpoint.get_json_with_auth_request "/api/articles" list ~tags:[ "Articles" ]
+    Endpoint.Json.get_with_auth_request "/api/articles" list ~tags:[ "Articles" ]
       ~summary:"List articles" ~operation_id:"listArticles"
       ~auth:(Realworld_auth.optional authenticate)
       ~request:list_request
       ~response:(article_list_response "Articles")
       ~error_responses:errors ~respond_error;
-    Endpoint.post_json_with_auth "/api/articles" create ~tags:[ "Articles" ]
+    Endpoint.Json.post_with_auth "/api/articles" create ~tags:[ "Articles" ]
       ~summary:"Create an article" ~operation_id:"createArticle"
       ~auth:(Realworld_auth.required authenticate)
       ~body:Realworld_article_endpoint.create_body
       ~response:(article_response ~status:`Created "Created article")
       ~error_responses:errors ~respond_error ~respond_request_error;
-    Endpoint.get_json_with_auth_request "/api/articles/:slug" get ~tags:[ "Articles" ]
+    Endpoint.Json.get_with_auth_request "/api/articles/:slug" get ~tags:[ "Articles" ]
       ~summary:"Get an article" ~operation_id:"getArticle"
       ~auth:(Realworld_auth.optional authenticate)
       ~request:slug_request ~response:(article_response "Article")
       ~error_responses:errors ~respond_error;
-    Endpoint.put_json_with_auth_request "/api/articles/:slug" update
+    Endpoint.Json.put_with_auth_request "/api/articles/:slug" update
       ~tags:[ "Articles" ] ~summary:"Update an article" ~operation_id:"updateArticle"
       ~auth:(Realworld_auth.required authenticate)
       ~request:slug_request ~body:Realworld_article_endpoint.update_body
       ~response:(article_response "Updated article")
       ~error_responses:errors ~respond_error ~respond_request_error;
-    Endpoint.delete_no_content_with_auth_request "/api/articles/:slug" delete
+    Endpoint.No_content.delete_with_auth_request "/api/articles/:slug" delete
       ~tags:[ "Articles" ] ~summary:"Delete an article" ~operation_id:"deleteArticle"
       ~auth:(Realworld_auth.required authenticate)
       ~request:slug_request ~error_responses:errors ~respond_error;
-    Endpoint.post_result_json_with_auth_request "/api/articles/:slug/favorite"
+    Endpoint.Json.post_result_with_auth_request "/api/articles/:slug/favorite"
       (change_favorite true) ~tags:[ "Favorites" ] ~summary:"Favorite an article"
       ~operation_id:"favoriteArticle"
       ~auth:(Realworld_auth.required authenticate)
       ~request:slug_request
       ~response:(article_response "Favorited article")
       ~error_responses:errors ~respond_error;
-    Endpoint.delete_json_with_auth_request "/api/articles/:slug/favorite"
+    Endpoint.Json.delete_with_auth_request "/api/articles/:slug/favorite"
       (change_favorite false) ~tags:[ "Favorites" ] ~summary:"Unfavorite an article"
       ~operation_id:"unfavoriteArticle"
       ~auth:(Realworld_auth.required authenticate)

@@ -29,7 +29,7 @@ let create command request =
 Its endpoint independently declared security metadata:
 
 ```ocaml
-Endpoint.post_json "/api/articles" create
+Endpoint.Json.post "/api/articles" create
   ~security:Endpoint.Required_token
   ...
 ```
@@ -150,8 +150,8 @@ security cannot drift apart on a typed endpoint.
 The pilot adds typed alternatives alongside the existing builders:
 
 ```ocaml
-Endpoint.get_json_with_auth
-Endpoint.post_json_with_auth
+Endpoint.Json.get_with_auth
+Endpoint.Json.post_with_auth
 ```
 
 Conceptually, the GET builder accepts:
@@ -200,7 +200,7 @@ let feed authenticated request =
 And its endpoint declaration provides the proof:
 
 ```ocaml
-Endpoint.get_json_with_auth "/api/articles/feed" feed
+Endpoint.Json.get_with_auth "/api/articles/feed" feed
   ~auth:(Realworld_auth.required authenticate)
   ...
 ```
@@ -254,7 +254,7 @@ let list viewer request =
 The route declaration determines the context type:
 
 ```ocaml
-Endpoint.get_json_with_auth "/api/articles" list
+Endpoint.Json.get_with_auth "/api/articles" list
   ~auth:(Realworld_auth.optional authenticate)
   ...
 ```
@@ -269,7 +269,7 @@ Public handlers receive `unit`:
 ```ocaml
 let list () _request = service.list ()
 
-Endpoint.get_json_with_auth "/api/tags" list
+Endpoint.Json.get_with_auth "/api/tags" list
   ~auth:Realworld_auth.public
   ...
 ```
@@ -316,7 +316,7 @@ For a route without a JSON body:
 1. add a context argument before the Dream request argument;
 2. replace manual `required_user` or `optional_user` calls with context
    accessors;
-3. use `Endpoint.get_json_with_auth`;
+3. use `Endpoint.Json.get_with_auth`;
 4. pass exactly one of `public`, `optional authenticate`, or
    `required authenticate`;
 5. remove the separate `~security` argument.
@@ -327,7 +327,7 @@ For a route with a JSON body, the handler arguments are:
 context -> validated_body -> Dream.request -> result
 ```
 
-Use `Endpoint.post_json_with_auth` and follow the same policy selection rules.
+Use `Endpoint.Json.post_with_auth` and follow the same policy selection rules.
 Future typed PUT, PATCH, and DELETE builders should preserve the corresponding
 legacy builder's decoding and error-ordering behavior.
 

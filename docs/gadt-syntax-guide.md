@@ -254,7 +254,7 @@ used together:
 
 ## Applying this to endpoint methods
 
-The endpoint module declares:
+The endpoint module declares the following under `Endpoint.Internal`:
 
 ```ocaml
 type _ endpoint_method =
@@ -286,7 +286,7 @@ By contrast, `Get_method` fixes the slot to `no_body`. It cannot be used where
 
 ## Understanding the four operation slots
 
-The endpoint operation begins with four unnamed parameters:
+The internal endpoint operation begins with four unnamed parameters:
 
 ```ocaml
 type (_, _, _, _) operation =
@@ -302,7 +302,8 @@ Now consider the bodyless JSON constructor:
 
 ```ocaml
 Without_body :
-  ('context -> Dream.request ->
+  'request Request_decoder.t
+  * ('context -> 'request -> Dream.request ->
    ('output, App_error.t) result Lwt.t)
   -> (no_body, 'context, 'output, json_output) operation
 ```
@@ -326,20 +327,24 @@ Then read the stored handler:
 
 ```ocaml
 'context ->
+'request ->
 Dream.request ->
 ('output, App_error.t) result Lwt.t
 ```
 
-The same `'context` and `'output` names occur in the handler and the
-constructor result. That repetition connects the runtime function to the
-compile-time slots.
+The same `'request` name occurs in the decoder and handler, but not in the constructor
+result. This makes it existential: the constructor may package any request type, while
+proving internally that its decoder and handler agree. The `'context` and `'output`
+variables still occur in the constructor result because other specification fields
+must agree with them.
 
 The body-bearing constructor adds a validated input:
 
 ```ocaml
 With_body :
-  ('raw, 'input) json_body
-  * ('context -> 'input -> Dream.request ->
+  'request Request_decoder.t
+  * ('raw, 'input) json_body
+  * ('context -> 'request -> 'input -> Dream.request ->
      ('output, App_error.t) result Lwt.t)
   -> (has_body, 'context, 'output, json_output) operation
 ```
@@ -351,7 +356,8 @@ The no-content constructor fixes even more slots:
 
 ```ocaml
 Without_body_no_content :
-  ('context -> Dream.request ->
+  'request Request_decoder.t
+  * ('context -> 'request -> Dream.request ->
    (unit, App_error.t) result Lwt.t)
   -> (no_body, 'context, unit, empty_output) operation
 ```
@@ -392,7 +398,7 @@ For example, this combination agrees:
 {
   meth = Get_method;
   authentication = Authenticated auth;
-  operation = Without_body handler;
+  operation = Without_body (Request_decoder.succeed (), handler);
   representation = Json_output response;
 }
 ```
@@ -407,7 +413,7 @@ This combination cannot compile:
 {
   meth = Get_method;
   authentication = Authenticated auth;
-  operation = With_body (body, handler);
+  operation = With_body (Request_decoder.succeed (), body, handler);
   representation = Json_output response;
 }
 ```

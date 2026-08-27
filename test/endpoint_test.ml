@@ -119,11 +119,38 @@ let test_typed_endpoint_derives_security _ =
     Endpoint.json_response ~description:"test" ~schema:(`Assoc []) (fun () -> `Null)
   in
   let endpoint =
-    Endpoint.get_json_with_auth ~auth:(Realworld_auth.required authenticate)
+    Endpoint.Json.get_with_auth ~auth:(Realworld_auth.required authenticate)
       ~summary:"test" ~operation_id:"typedAuthTest" ~response "/test"
       (fun _authenticated _request -> Lwt_result.return ())
   in
   assert_equal Api_contract.Required_token (Endpoint.contract endpoint).security
+
+let test_authenticated_patch_builder _ =
+  let body = Endpoint.json_body ~schema:(`Assoc []) name_of_yojson in
+  let response =
+    Endpoint.json_response ~description:"test" ~schema:(`Assoc []) (fun name ->
+        `String name)
+  in
+  let endpoint =
+    Endpoint.Json.patch_with_auth ~auth:(Realworld_auth.required authenticate)
+      ~summary:"test" ~operation_id:"authenticatedPatch" ~body ~response "/test"
+      (fun authenticated name _request ->
+        assert_equal authenticated_user (Realworld_auth.user authenticated);
+        Lwt_result.return name)
+  in
+  let contract = Endpoint.contract endpoint in
+  assert_equal `PATCH contract.meth;
+  assert_equal Api_contract.Required_token contract.security;
+  let request =
+    Dream.request
+      ~headers:
+        [ ("Authorization", "Token valid-token"); ("Content-Type", "application/json") ]
+      {|{"name":"Alice"}|}
+  in
+  let rendered = Endpoint.handler endpoint request |> Lwt_main.run in
+  assert_equal 200 (Dream.status rendered |> Dream.status_to_int);
+  assert_equal (`String "Alice")
+    (Dream.body rendered |> Lwt_main.run |> Yojson.Safe.from_string)
 
 let test_typed_authentication_precedes_body_error _ =
   let authentication_called = ref false in
@@ -146,20 +173,19 @@ let test_typed_authentication_precedes_body_error _ =
         ]
       "{"
   in
-  let rendered =
-    Endpoint.with_json_body_and_auth
-      (Realworld_auth.required authenticate)
-      body response
+  let endpoint =
+    Endpoint.Json.post_with_auth ~auth:(Realworld_auth.required authenticate)
+      ~summary:"test" ~operation_id:"authBeforeBody" ~body ~response "/test"
       (fun _authenticated _name _request -> Lwt_result.return ())
-      request
-    |> Lwt_main.run
   in
+  let rendered = Endpoint.handler endpoint request |> Lwt_main.run in
   assert_equal 401 (Dream.status rendered |> Dream.status_to_int);
   assert_bool "authentication must run before body decoding" !authentication_called
 
 let article_query_request =
   let query name =
-    Request_decoder.optional_query ~name ~schema:Endpoint.string_schema ()
+    Request_decoder.optional_query ~name ~schema:Endpoint.string_schema
+      Request_decoder.string
   in
   let open Request_decoder.Syntax in
   let request =
@@ -186,10 +212,68 @@ let test_request_decoder_validation _ =
       ()
   | _ -> assert_failure "expected request validation failure"
 
+let test_required_and_repeated_query_decoders _ =
+  let limit =
+    Request_decoder.required_query ~name:"limit" ~schema:Endpoint.integer_schema
+      Request_decoder.int32
+  in
+  let tags =
+    Request_decoder.repeated_query ~name:"tag" ~schema:Endpoint.string_schema
+      Request_decoder.nonempty_string
+  in
+  let request = Dream.request ~target:"/?limit=12&tag=ocaml&tag=web" "" in
+  assert_equal (Ok 12l) (Request_decoder.decode limit request |> Lwt_main.run);
+  assert_equal
+    (Ok [ "ocaml"; "web" ])
+    (Request_decoder.decode tags request |> Lwt_main.run);
+  match Request_decoder.decode limit (Dream.request "") |> Lwt_main.run with
+  | Error (App_error.Invalid_input [ { field = "limit"; message = "is required" } ]) ->
+      ()
+  | _ -> assert_failure "expected a missing required query error"
+
+let test_header_decoders _ =
+  let required =
+    Request_decoder.required_header ~name:"X-Request-Id" ~schema:Endpoint.integer_schema
+      Request_decoder.int64
+  in
+  let optional =
+    Request_decoder.optional_header ~name:"X-Trace" ~schema:Endpoint.string_schema
+      Request_decoder.nonempty_string
+  in
+  let request =
+    Dream.request ~headers:[ ("X-Request-Id", "42"); ("X-Trace", " trace ") ] ""
+  in
+  assert_equal (Ok 42L) (Request_decoder.decode required request |> Lwt_main.run);
+  assert_equal (Ok (Some "trace"))
+    (Request_decoder.decode optional request |> Lwt_main.run);
+  let parameters = Request_decoder.parameters required in
+  assert_equal
+    [ (`Header, true) ]
+    (List.map
+       (fun (parameter : Api_contract.parameter) ->
+         (parameter.location, parameter.required))
+       parameters)
+
+let test_map_result_and_scalar_parsers _ =
+  let decoder =
+    Request_decoder.succeed "81"
+    |> Request_decoder.map_result ~field:"id" Request_decoder.int64
+  in
+  assert_equal (Ok 81L)
+    (Request_decoder.decode decoder (Dream.request "") |> Lwt_main.run);
+  let invalid =
+    Request_decoder.succeed "nope"
+    |> Request_decoder.map_result ~field:"id" Request_decoder.int64
+  in
+  match Request_decoder.decode invalid (Dream.request "") |> Lwt_main.run with
+  | Error (App_error.Invalid_input [ { field = "id"; message = "is invalid" } ]) -> ()
+  | _ -> assert_failure "expected map_result to preserve its error field"
+
 let test_authentication_precedes_request_decoder _ =
   let decoder_called = ref false in
   let decoder =
-    Request_decoder.optional_query ~name:"value" ~schema:Endpoint.string_schema ()
+    Request_decoder.optional_query ~name:"value" ~schema:Endpoint.string_schema
+      Request_decoder.string
     |> Request_decoder.validate (fun _ ->
         decoder_called := true;
         Validation.valid ())
@@ -198,15 +282,39 @@ let test_authentication_precedes_request_decoder _ =
     Endpoint.json_response ~description:"test" ~schema:(`Assoc []) (fun () -> `Null)
   in
   let endpoint =
-    Endpoint.get_json_with_auth_request ~auth:(Realworld_auth.required authenticate)
+    Endpoint.Json.get_with_auth_request ~auth:(Realworld_auth.required authenticate)
       ~request:decoder ~summary:"test" ~operation_id:"authBeforeRequest" ~response
       "/test" (fun _authenticated () _request -> Lwt_result.return ())
   in
   let rendered =
-    endpoint.handler (authenticated_request "invalid-token") |> Lwt_main.run
+    Endpoint.handler endpoint (authenticated_request "invalid-token") |> Lwt_main.run
   in
   assert_equal 401 (Dream.status rendered |> Dream.status_to_int);
   assert_bool "request decoder must not run before authentication" (not !decoder_called)
+
+let test_request_decoder_precedes_body _ =
+  let operation_called = ref false in
+  let request_decoder =
+    Request_decoder.optional_query ~name:"value" ~schema:Endpoint.string_schema
+      Request_decoder.string
+    |> Request_decoder.validate (fun _ -> Validation.invalid "value" "is invalid")
+  in
+  let body = Endpoint.json_body ~schema:(`Assoc []) name_of_yojson in
+  let response =
+    Endpoint.json_response ~description:"test" ~schema:(`Assoc []) (fun () -> `Null)
+  in
+  let endpoint =
+    Endpoint.Json.post_with_auth_request ~auth:Realworld_auth.public
+      ~request:request_decoder ~summary:"test" ~operation_id:"requestBeforeBody" ~body
+      ~response "/test" (fun () () _name _request ->
+        operation_called := true;
+        Lwt_result.return ())
+  in
+  let request = Dream.request ~headers:[ ("Content-Type", "application/json") ] "{" in
+  let rendered = Endpoint.handler endpoint request |> Lwt_main.run in
+  assert_equal 422 (Dream.status rendered |> Dream.status_to_int);
+  assert_bool "operation must not run after request decoding fails"
+    (not !operation_called)
 
 let suite =
   "endpoint"
@@ -219,12 +327,17 @@ let suite =
          "missing token" >:: test_missing_token;
          "typed authentication contexts" >:: test_typed_authentication_contexts;
          "typed endpoint derives security" >:: test_typed_endpoint_derives_security;
+         "authenticated PATCH builder" >:: test_authenticated_patch_builder;
          "typed authentication precedes body error"
          >:: test_typed_authentication_precedes_body_error;
          "request decoder composition" >:: test_request_decoder_composition;
          "request decoder validation" >:: test_request_decoder_validation;
+         "required and repeated queries" >:: test_required_and_repeated_query_decoders;
+         "header decoders" >:: test_header_decoders;
+         "map_result and scalar parsers" >:: test_map_result_and_scalar_parsers;
          "authentication precedes request decoder"
          >:: test_authentication_precedes_request_decoder;
+         "request decoder precedes body" >:: test_request_decoder_precedes_body;
        ]
 
 let () = run_test_tt_main suite

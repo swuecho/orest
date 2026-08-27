@@ -8,17 +8,17 @@ abstract types independently of the HTTP design.
 ## Start here: you normally do not write a GADT
 
 The endpoint module uses generalized algebraic data types (GADTs) internally,
-but controllers should normally use the familiar builder functions:
+but controllers should normally use the grouped public builders:
 
 ```ocaml
-Endpoint.get_json
-Endpoint.get_json_with_auth
-Endpoint.post_json
-Endpoint.post_json_with_auth
-Endpoint.put_json_with_auth
-Endpoint.patch_json
-Endpoint.delete_json_with_auth
-Endpoint.delete_no_content_with_auth
+Endpoint.Json.get
+Endpoint.Json.get_with_auth
+Endpoint.Json.post
+Endpoint.Json.post_with_auth
+Endpoint.Json.put_with_auth
+Endpoint.Json.patch_with_auth
+Endpoint.Json.delete_with_auth
+Endpoint.No_content.delete_with_auth
 ```
 
 These builders create the GADT values for you. To add an endpoint, choose a
@@ -75,7 +75,7 @@ let create authenticated command request =
 Finally assemble the endpoint:
 
 ```ocaml
-Endpoint.post_json_with_auth "/api/articles/:slug/comments" create
+Endpoint.Json.post_with_auth "/api/articles/:slug/comments" create
   ~auth:(Realworld_auth.required authenticate)
   ~body:create_body
   ~response:comment_response
@@ -88,7 +88,8 @@ Endpoint.post_json_with_auth "/api/articles/:slug/comments" create
 The builder guarantees the processing order:
 
 ```text
-authenticate -> decode JSON -> validate -> run operation -> encode response
+authenticate -> decode path/query -> decode JSON -> validate -> run operation
+-> encode response
 ```
 
 It also derives the request schema, success response, JSON request errors, and
@@ -98,14 +99,14 @@ OpenAPI security declaration from the same typed values used at runtime.
 
 | Route shape | Builder |
 | --- | --- |
-| Public GET returning JSON | `get_json` |
-| Authenticated or optionally authenticated GET | `get_json_with_auth` |
-| Public POST with JSON body | `post_json` |
-| Authenticated POST with JSON body | `post_json_with_auth` |
-| Authenticated PUT with JSON body | `put_json_with_auth` |
-| Public PATCH with JSON body | `patch_json` |
-| Authenticated DELETE returning JSON | `delete_json_with_auth` |
-| Authenticated DELETE returning 204 | `delete_no_content_with_auth` |
+| Public GET returning JSON | `Endpoint.Json.get` |
+| Authenticated or optionally authenticated GET | `Endpoint.Json.get_with_auth` |
+| Public POST with JSON body | `Endpoint.Json.post` |
+| Authenticated POST with JSON body | `Endpoint.Json.post_with_auth` |
+| Authenticated PUT with JSON body | `Endpoint.Json.put_with_auth` |
+| Authenticated PATCH with JSON body | `Endpoint.Json.patch_with_auth` |
+| Authenticated DELETE returning JSON | `Endpoint.Json.delete_with_auth` |
+| Authenticated DELETE returning 204 | `Endpoint.No_content.delete_with_auth` |
 
 Use a `*_with_auth` builder even for optional authentication. The policy
 controls the precise handler context:
@@ -125,6 +126,85 @@ The public policy is useful when a family of routes consistently uses typed
 authentication builders. Builders without `_with_auth` remain available for
 Todo and framework endpoints.
 
+Add `_request` when a route has typed path or query inputs. For example,
+`Endpoint.Json.get_with_auth_request` accepts a `Request_decoder.t`, supplies its
+decoded value to the handler, and adds its parameter metadata to OpenAPI.
+
+`Request_decoder` provides typed extractors for the common HTTP parameter shapes:
+
+| Input | Decoder |
+| --- | --- |
+| Path parameter | `path` |
+| Required query parameter | `required_query` |
+| Optional query parameter | `optional_query` |
+| Repeated query parameter | `repeated_query` |
+| Required header | `required_header` |
+| Optional header | `optional_header` |
+
+Each extractor accepts a scalar parser such as `string`, `nonempty_string`, `int32`,
+or `int64`. Parsing failures become `App_error.Invalid_input` values labeled with the
+parameter or header name. `repeated_query` parses every occurrence and emits an array
+schema in OpenAPI.
+
+Decoders compose applicatively:
+
+```ocaml
+let article_request =
+  let open Request_decoder.Syntax in
+  let+ limit =
+    Request_decoder.required_query ~name:"limit"
+      ~schema:Endpoint.integer_schema Request_decoder.int32
+  and+ tags =
+    Request_decoder.repeated_query ~name:"tag"
+      ~schema:Endpoint.string_schema Request_decoder.nonempty_string
+  in
+  (limit, tags)
+```
+
+Use `Request_decoder.map` for pure conversion, `map_result ~field` for a conversion
+that can fail with one field error, and `validate` when a conversion can accumulate
+multiple `Validation.error` values.
+
+## The public boundary
+
+`Endpoint.t`, JSON body descriptors, and JSON response descriptors are abstract in
+`endpoint.mli`. Normal controllers cannot construct inconsistent records directly.
+The indexed constructors are grouped under `Endpoint.Internal` for maintainers who
+extend the endpoint compiler and for compile-failure tests.
+
+The grouped builders are the only public route-building vocabulary. The grouping
+communicates the successful response shape without exposing the GADT or maintaining
+a second set of legacy aliases.
+
+## Reading handler types
+
+The public interface gives common handler shapes descriptive names. For example:
+
+```ocaml
+type 'output handler =
+  Dream.request -> 'output result_lwt
+
+type ('context, 'request, 'output) authenticated_request_handler =
+  'context -> 'request -> Dream.request -> 'output result_lwt
+
+type ('context, 'request, 'input, 'output)
+    authenticated_request_body_handler =
+  'context ->
+  'request ->
+  'input ->
+  Dream.request ->
+  'output result_lwt
+```
+
+Read the type arguments in processing order. An
+`('auth, 'params, 'body, 'response) authenticated_request_body_handler`
+receives authentication context, decoded path/query parameters, validated JSON body,
+and the original Dream request, then asynchronously returns the response value or an
+`App_error.t`.
+
+The shorter aliases do not wrap functions or add runtime work. They only make
+`endpoint.mli` and compiler messages easier to scan.
+
 ## What the four type indices mean
 
 Internally, an endpoint specification has four indices:
@@ -139,6 +219,10 @@ Read them from left to right:
 2. `'context` is the value produced by authentication;
 3. `'output` is the successful application result;
 4. `'representation` says whether success is JSON or an empty 204 response.
+
+The typed path/query value is deliberately not a specification index. Its type is
+existential inside the operation constructor: the decoder may choose any request type,
+provided the handler accepts that exact same type.
 
 The indices are compile-time labels. Values such as `no_body`, `has_body`,
 `json_output`, and `empty_output` do not add data to each request.
@@ -165,7 +249,8 @@ The specification uses the same `'body` variable for its method and operation:
 ```ocaml
 type ('body, 'context, 'output, 'representation) specification = {
   meth : 'body endpoint_method;
-  operation : ('body, 'context, 'output, 'representation) operation;
+  operation :
+    ('body, 'context, 'output, 'representation) operation;
   (* ... *)
 }
 ```
@@ -203,24 +288,30 @@ The operation GADT describes the legal handler shapes:
 ```ocaml
 type (_, _, _, _) operation =
   | Without_body :
-      ('context -> Dream.request -> ('output, App_error.t) result Lwt.t)
+      'request Request_decoder.t
+      * ('context -> 'request -> Dream.request ->
+         ('output, App_error.t) result Lwt.t)
       -> (no_body, 'context, 'output, json_output) operation
 
   | With_body :
-      ('raw, 'input) json_body
-      * ('context -> 'input -> Dream.request ->
+      'request Request_decoder.t
+      * ('raw, 'input) json_body
+      * ('context -> 'request -> 'input -> Dream.request ->
          ('output, App_error.t) result Lwt.t)
       -> (has_body, 'context, 'output, json_output) operation
 
   | Without_body_no_content :
-      ('context -> Dream.request -> (unit, App_error.t) result Lwt.t)
+      'request Request_decoder.t
+      * ('context -> 'request -> Dream.request ->
+         (unit, App_error.t) result Lwt.t)
       -> (no_body, 'context, unit, empty_output) operation
 ```
 
 Notice how each constructor has a different handler function:
 
-- `Without_body` receives context and request;
-- `With_body` additionally receives validated input;
+- every constructor carries the decoder for typed path/query inputs;
+- `Without_body` receives context, decoded input, and the Dream request;
+- `With_body` additionally receives the validated JSON body;
 - `Without_body_no_content` must succeed with `unit`.
 
 A no-content operation cannot accidentally return a JSON value. Its output is
@@ -244,19 +335,20 @@ successful 204 response.
 
 ## How the compiler opens the GADT
 
-`Endpoint.compile` pattern matches on the operation and representation:
+The private endpoint compiler pattern matches on the operation and representation:
 
 ```ocaml
 match (specification.operation, specification.representation) with
-| Without_body operation, Json_output response -> ...
-| With_body (body, operation), Json_output response -> ...
-| Without_body_no_content operation, Empty_output -> ...
+| Without_body (decoder, operation), Json_output response -> ...
+| With_body (decoder, body, operation), Json_output response -> ...
+| Without_body_no_content (decoder, operation), Empty_output -> ...
 ```
 
 There is no fallback branch. The GADT indices prove that these are all legal
 combinations. Inside each branch, OCaml learns more precise types. In the
-`With_body` branch it knows there is a body descriptor and may safely decode
-and validate it. In the last branch it knows the successful value is `unit`.
+`With_body` branch it knows there is a request decoder and a body descriptor and may
+safely decode them in order. In the last branch it knows the successful value is
+`unit`.
 
 The locally abstract type declaration:
 
@@ -293,9 +385,9 @@ Use `delete_json*` if the endpoint should return a resource representation.
 
 ## When extending `Endpoint`
 
-Prefer adding a small wrapper around `compile` rather than duplicating the
-authentication/decode/validate/encode pipeline. A new wrapper should construct
-one legal specification and leave execution to the compiler.
+Prefer adding a small wrapper inside `Endpoint` rather than duplicating the
+authentication/decode/validate/encode pipeline. A new wrapper should construct one
+legal `Endpoint.Internal.specification` and leave execution to the private compiler.
 
 Only add a new GADT index or constructor when it rules out a meaningful invalid
 combination. Type-level distinctions have a learning cost; they should enforce

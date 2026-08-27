@@ -17,22 +17,22 @@ let endpoints (service : Realworld_user_service.t) =
   let respond_error = Realworld_http.respond_error in
   let respond_request_error = Realworld_http.respond_request_error in
   [
-    Endpoint.post_json_with_auth "/api/users/login" login ~tags:[ "Users" ]
+    Endpoint.Json.post_with_auth "/api/users/login" login ~tags:[ "Users" ]
       ~summary:"Log in" ~operation_id:"loginUser" ~auth:Realworld_auth.public
       ~body:Realworld_user_endpoint.login_body
       ~response:(user_response "Authenticated user")
       ~error_responses:errors ~respond_error ~respond_request_error;
-    Endpoint.post_json_with_auth "/api/users" register ~tags:[ "Users" ]
+    Endpoint.Json.post_with_auth "/api/users" register ~tags:[ "Users" ]
       ~summary:"Register a user" ~operation_id:"registerUser"
       ~auth:Realworld_auth.public ~body:Realworld_user_endpoint.registration_body
       ~response:(user_response ~status:`Created "Registered user")
       ~error_responses:errors ~respond_error ~respond_request_error;
-    Endpoint.get_json_with_auth "/api/user" current ~tags:[ "Users" ]
+    Endpoint.Json.get_with_auth "/api/user" current ~tags:[ "Users" ]
       ~summary:"Get the current user" ~operation_id:"getCurrentUser"
       ~auth:(Realworld_auth.required service.authenticate)
       ~response:(user_response "Current user")
       ~error_responses:errors ~respond_error;
-    Endpoint.put_json_with_auth "/api/user" update ~tags:[ "Users" ]
+    Endpoint.Json.put_with_auth "/api/user" update ~tags:[ "Users" ]
       ~summary:"Update the current user" ~operation_id:"updateCurrentUser"
       ~auth:(Realworld_auth.required service.authenticate)
       ~body:Realworld_user_endpoint.update_body
