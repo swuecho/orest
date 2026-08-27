@@ -1,9 +1,6 @@
 let id_request =
   Request_decoder.path ~name:"id" ~schema:Endpoint.integer_schema
-    ~description:"Todo identifier" (fun value ->
-      match Int64.of_string_opt value with
-      | Some id -> Ok id
-      | None -> Error "is invalid")
+    ~description:"Todo identifier" Request_decoder.int64
 
 let endpoints ~(service : Todo_service.t) ~public_todos_url =
   let response_json = Todo_dto.response_json ~public_todos_url in

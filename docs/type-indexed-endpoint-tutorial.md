@@ -130,6 +130,41 @@ Add `_request` when a route has typed path or query inputs. For example,
 `Endpoint.Json.get_with_auth_request` accepts a `Request_decoder.t`, supplies its
 decoded value to the handler, and adds its parameter metadata to OpenAPI.
 
+`Request_decoder` provides typed extractors for the common HTTP parameter shapes:
+
+| Input | Decoder |
+| --- | --- |
+| Path parameter | `path` |
+| Required query parameter | `required_query` |
+| Optional query parameter | `optional_query` |
+| Repeated query parameter | `repeated_query` |
+| Required header | `required_header` |
+| Optional header | `optional_header` |
+
+Each extractor accepts a scalar parser such as `string`, `nonempty_string`, `int32`,
+or `int64`. Parsing failures become `App_error.Invalid_input` values labeled with the
+parameter or header name. `repeated_query` parses every occurrence and emits an array
+schema in OpenAPI.
+
+Decoders compose applicatively:
+
+```ocaml
+let article_request =
+  let open Request_decoder.Syntax in
+  let+ limit =
+    Request_decoder.required_query ~name:"limit"
+      ~schema:Endpoint.integer_schema Request_decoder.int32
+  and+ tags =
+    Request_decoder.repeated_query ~name:"tag"
+      ~schema:Endpoint.string_schema Request_decoder.nonempty_string
+  in
+  (limit, tags)
+```
+
+Use `Request_decoder.map` for pure conversion, `map_result ~field` for a conversion
+that can fail with one field error, and `validate` when a conversion can accumulate
+multiple `Validation.error` values.
+
 ## The public boundary
 
 `Endpoint.t`, JSON body descriptors, and JSON response descriptors are abstract in
@@ -170,21 +205,24 @@ and the original Dream request, then asynchronously returns the response value o
 The shorter aliases do not wrap functions or add runtime work. They only make
 `endpoint.mli` and compiler messages easier to scan.
 
-## What the five type indices mean
+## What the four type indices mean
 
-Internally, an endpoint specification has five indices:
+Internally, an endpoint specification has four indices:
 
 ```ocaml
-type ('body, 'context, 'request, 'output, 'representation) specification
+type ('body, 'context, 'output, 'representation) specification
 ```
 
 Read them from left to right:
 
 1. `'body` says whether the route has a JSON request body;
 2. `'context` is the value produced by authentication;
-3. `'request` is the typed path/query value produced by `Request_decoder`;
-4. `'output` is the successful application result;
-5. `'representation` says whether success is JSON or an empty 204 response.
+3. `'output` is the successful application result;
+4. `'representation` says whether success is JSON or an empty 204 response.
+
+The typed path/query value is deliberately not a specification index. Its type is
+existential inside the operation constructor: the decoder may choose any request type,
+provided the handler accepts that exact same type.
 
 The indices are compile-time labels. Values such as `no_body`, `has_body`,
 `json_output`, and `empty_output` do not add data to each request.
@@ -209,10 +247,10 @@ The result after `:` is the important part. `Get_method` produces only a
 The specification uses the same `'body` variable for its method and operation:
 
 ```ocaml
-type ('body, 'context, 'request, 'output, 'representation) specification = {
+type ('body, 'context, 'output, 'representation) specification = {
   meth : 'body endpoint_method;
   operation :
-    ('body, 'context, 'request, 'output, 'representation) operation;
+    ('body, 'context, 'output, 'representation) operation;
   (* ... *)
 }
 ```
@@ -248,25 +286,25 @@ on a typed route: both are extracted from the same policy.
 The operation GADT describes the legal handler shapes:
 
 ```ocaml
-type (_, _, _, _, _) operation =
+type (_, _, _, _) operation =
   | Without_body :
       'request Request_decoder.t
       * ('context -> 'request -> Dream.request ->
          ('output, App_error.t) result Lwt.t)
-      -> (no_body, 'context, 'request, 'output, json_output) operation
+      -> (no_body, 'context, 'output, json_output) operation
 
   | With_body :
       'request Request_decoder.t
       * ('raw, 'input) json_body
       * ('context -> 'request -> 'input -> Dream.request ->
          ('output, App_error.t) result Lwt.t)
-      -> (has_body, 'context, 'request, 'output, json_output) operation
+      -> (has_body, 'context, 'output, json_output) operation
 
   | Without_body_no_content :
       'request Request_decoder.t
       * ('context -> 'request -> Dream.request ->
          (unit, App_error.t) result Lwt.t)
-      -> (no_body, 'context, 'request, unit, empty_output) operation
+      -> (no_body, 'context, unit, empty_output) operation
 ```
 
 Notice how each constructor has a different handler function:
@@ -315,10 +353,10 @@ safely decode them in order. In the last branch it knows the successful value is
 The locally abstract type declaration:
 
 ```ocaml
-type body context request output representation.
+type body context output representation.
 ```
 
-tells OCaml to keep all five indices distinct until pattern matching refines
+tells OCaml to keep all four indices distinct until pattern matching refines
 them. This syntax is commonly needed in functions that consume GADTs.
 
 ## Reading common compiler errors

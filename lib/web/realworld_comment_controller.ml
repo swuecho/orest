@@ -2,14 +2,8 @@ let slug_request =
   Request_decoder.path ~name:"slug" ~schema:Endpoint.string_schema Slug.parse
 
 let comment_id_request =
-  let open Request_decoder.Syntax in
-  let+ id =
-    Request_decoder.path ~name:"id" ~schema:Endpoint.integer_schema (fun value ->
-        match Int64.of_string_opt value with
-        | Some id -> Ok id
-        | None -> Error "is invalid")
-  in
-  Comment_id.of_int64 id
+  Request_decoder.path ~name:"id" ~schema:Endpoint.integer_schema Request_decoder.int64
+  |> Request_decoder.map Comment_id.of_int64
 
 let delete_request =
   let open Request_decoder.Syntax in

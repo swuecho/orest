@@ -284,18 +284,18 @@ supported by the project.
 By contrast, `Get_method` fixes the slot to `no_body`. It cannot be used where
 `has_body endpoint_method` is required.
 
-## Understanding the five operation slots
+## Understanding the four operation slots
 
-The internal endpoint operation begins with five unnamed parameters:
+The internal endpoint operation begins with four unnamed parameters:
 
 ```ocaml
-type (_, _, _, _, _) operation =
+type (_, _, _, _) operation =
 ```
 
 Give them names while reading:
 
 ```text
-operation<body, context, request, output, representation>
+operation<body, context, output, representation>
 ```
 
 Now consider the bodyless JSON constructor:
@@ -305,13 +305,13 @@ Without_body :
   'request Request_decoder.t
   * ('context -> 'request -> Dream.request ->
    ('output, App_error.t) result Lwt.t)
-  -> (no_body, 'context, 'request, 'output, json_output) operation
+  -> (no_body, 'context, 'output, json_output) operation
 ```
 
 Start from the result after the last arrow:
 
 ```ocaml
-(no_body, 'context, 'request, 'output, json_output) operation
+(no_body, 'context, 'output, json_output) operation
 ```
 
 It fills the slots like this:
@@ -319,7 +319,6 @@ It fills the slots like this:
 ```text
 body            = no_body
 context         = the handler's 'context
-request         = the decoder's typed output
 output          = the handler's successful 'output
 representation  = json_output
 ```
@@ -333,9 +332,11 @@ Dream.request ->
 ('output, App_error.t) result Lwt.t
 ```
 
-The same `'context`, `'request`, and `'output` names occur in the decoder, handler,
-and constructor result. That repetition connects runtime request decoding and the
-handler to the compile-time slots.
+The same `'request` name occurs in the decoder and handler, but not in the constructor
+result. This makes it existential: the constructor may package any request type, while
+proving internally that its decoder and handler agree. The `'context` and `'output`
+variables still occur in the constructor result because other specification fields
+must agree with them.
 
 The body-bearing constructor adds a validated input:
 
@@ -345,7 +346,7 @@ With_body :
   * ('raw, 'input) json_body
   * ('context -> 'request -> 'input -> Dream.request ->
      ('output, App_error.t) result Lwt.t)
-  -> (has_body, 'context, 'request, 'output, json_output) operation
+  -> (has_body, 'context, 'output, json_output) operation
 ```
 
 Its first slot is fixed to `has_body`, and the handler must accept the same
@@ -358,7 +359,7 @@ Without_body_no_content :
   'request Request_decoder.t
   * ('context -> 'request -> Dream.request ->
    (unit, App_error.t) result Lwt.t)
-  -> (no_body, 'context, 'request, unit, empty_output) operation
+  -> (no_body, 'context, unit, empty_output) operation
 ```
 
 It proves all of the following:
@@ -374,11 +375,11 @@ the HTTP representation is empty
 The endpoint specification connects its fields with repeated type parameters:
 
 ```ocaml
-type ('body, 'context, 'request, 'output, 'representation) specification = {
+type ('body, 'context, 'output, 'representation) specification = {
   meth : 'body endpoint_method;
   authentication : 'context authentication;
   operation :
-    ('body, 'context, 'request, 'output, 'representation) operation;
+    ('body, 'context, 'output, 'representation) operation;
   representation :
     ('output, 'representation) representation;
 }

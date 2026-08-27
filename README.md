@@ -24,7 +24,7 @@ new endpoints.
 
 See [docs/type-indexed-endpoint-tutorial.md](docs/type-indexed-endpoint-tutorial.md)
 for a step-by-step introduction to the endpoint GADT, normal builder usage,
-its five type indices, and common compiler errors.
+its four type indices, existential request type, and common compiler errors.
 
 See [docs/gadt-syntax-guide.md](docs/gadt-syntax-guide.md) for a focused guide
 to GADT underscores, constructor signatures, type refinement, locally abstract

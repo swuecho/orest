@@ -1,5 +1,6 @@
 let query ?description name =
-  Request_decoder.optional_query ?description ~name ~schema:Endpoint.string_schema ()
+  Request_decoder.optional_query ?description ~name ~schema:Endpoint.string_schema
+    Request_decoder.string
 
 let pagination_request =
   let open Request_decoder.Syntax in

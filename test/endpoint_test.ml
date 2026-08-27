@@ -184,7 +184,8 @@ let test_typed_authentication_precedes_body_error _ =
 
 let article_query_request =
   let query name =
-    Request_decoder.optional_query ~name ~schema:Endpoint.string_schema ()
+    Request_decoder.optional_query ~name ~schema:Endpoint.string_schema
+      Request_decoder.string
   in
   let open Request_decoder.Syntax in
   let request =
@@ -211,10 +212,68 @@ let test_request_decoder_validation _ =
       ()
   | _ -> assert_failure "expected request validation failure"
 
+let test_required_and_repeated_query_decoders _ =
+  let limit =
+    Request_decoder.required_query ~name:"limit" ~schema:Endpoint.integer_schema
+      Request_decoder.int32
+  in
+  let tags =
+    Request_decoder.repeated_query ~name:"tag" ~schema:Endpoint.string_schema
+      Request_decoder.nonempty_string
+  in
+  let request = Dream.request ~target:"/?limit=12&tag=ocaml&tag=web" "" in
+  assert_equal (Ok 12l) (Request_decoder.decode limit request |> Lwt_main.run);
+  assert_equal
+    (Ok [ "ocaml"; "web" ])
+    (Request_decoder.decode tags request |> Lwt_main.run);
+  match Request_decoder.decode limit (Dream.request "") |> Lwt_main.run with
+  | Error (App_error.Invalid_input [ { field = "limit"; message = "is required" } ]) ->
+      ()
+  | _ -> assert_failure "expected a missing required query error"
+
+let test_header_decoders _ =
+  let required =
+    Request_decoder.required_header ~name:"X-Request-Id" ~schema:Endpoint.integer_schema
+      Request_decoder.int64
+  in
+  let optional =
+    Request_decoder.optional_header ~name:"X-Trace" ~schema:Endpoint.string_schema
+      Request_decoder.nonempty_string
+  in
+  let request =
+    Dream.request ~headers:[ ("X-Request-Id", "42"); ("X-Trace", " trace ") ] ""
+  in
+  assert_equal (Ok 42L) (Request_decoder.decode required request |> Lwt_main.run);
+  assert_equal (Ok (Some "trace"))
+    (Request_decoder.decode optional request |> Lwt_main.run);
+  let parameters = Request_decoder.parameters required in
+  assert_equal
+    [ (`Header, true) ]
+    (List.map
+       (fun (parameter : Api_contract.parameter) ->
+         (parameter.location, parameter.required))
+       parameters)
+
+let test_map_result_and_scalar_parsers _ =
+  let decoder =
+    Request_decoder.succeed "81"
+    |> Request_decoder.map_result ~field:"id" Request_decoder.int64
+  in
+  assert_equal (Ok 81L)
+    (Request_decoder.decode decoder (Dream.request "") |> Lwt_main.run);
+  let invalid =
+    Request_decoder.succeed "nope"
+    |> Request_decoder.map_result ~field:"id" Request_decoder.int64
+  in
+  match Request_decoder.decode invalid (Dream.request "") |> Lwt_main.run with
+  | Error (App_error.Invalid_input [ { field = "id"; message = "is invalid" } ]) -> ()
+  | _ -> assert_failure "expected map_result to preserve its error field"
+
 let test_authentication_precedes_request_decoder _ =
   let decoder_called = ref false in
   let decoder =
-    Request_decoder.optional_query ~name:"value" ~schema:Endpoint.string_schema ()
+    Request_decoder.optional_query ~name:"value" ~schema:Endpoint.string_schema
+      Request_decoder.string
     |> Request_decoder.validate (fun _ ->
         decoder_called := true;
         Validation.valid ())
@@ -236,7 +295,8 @@ let test_authentication_precedes_request_decoder _ =
 let test_request_decoder_precedes_body _ =
   let operation_called = ref false in
   let request_decoder =
-    Request_decoder.optional_query ~name:"value" ~schema:Endpoint.string_schema ()
+    Request_decoder.optional_query ~name:"value" ~schema:Endpoint.string_schema
+      Request_decoder.string
     |> Request_decoder.validate (fun _ -> Validation.invalid "value" "is invalid")
   in
   let body = Endpoint.json_body ~schema:(`Assoc []) name_of_yojson in
@@ -272,6 +332,9 @@ let suite =
          >:: test_typed_authentication_precedes_body_error;
          "request decoder composition" >:: test_request_decoder_composition;
          "request decoder validation" >:: test_request_decoder_validation;
+         "required and repeated queries" >:: test_required_and_repeated_query_decoders;
+         "header decoders" >:: test_header_decoders;
+         "map_result and scalar parsers" >:: test_map_result_and_scalar_parsers;
          "authentication precedes request decoder"
          >:: test_authentication_precedes_request_decoder;
          "request decoder precedes body" >:: test_request_decoder_precedes_body;

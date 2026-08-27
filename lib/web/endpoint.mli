@@ -53,29 +53,29 @@ module Internal : sig
     | Unchecked : security -> unit authentication
     | Authenticated : 'context Realworld_auth.policy -> 'context authentication
 
-  type (_, _, _, _, _) operation =
+  type (_, _, _, _) operation =
     | Without_body :
         'request Request_decoder.t
         * ('context, 'request, 'output) authenticated_request_handler
-        -> (no_body, 'context, 'request, 'output, json_output) operation
+        -> (no_body, 'context, 'output, json_output) operation
     | With_body :
         'request Request_decoder.t
         * ('raw, 'input) json_body
         * ('context, 'request, 'input, 'output) authenticated_request_body_handler
-        -> (has_body, 'context, 'request, 'output, json_output) operation
+        -> (has_body, 'context, 'output, json_output) operation
     | Without_body_no_content :
         'request Request_decoder.t
         * ('context, 'request, unit) authenticated_request_handler
-        -> (no_body, 'context, 'request, unit, empty_output) operation
+        -> (no_body, 'context, unit, empty_output) operation
 
   type (_, _) representation =
     | Json_output : 'output json_response -> ('output, json_output) representation
     | Empty_output : (unit, empty_output) representation
 
-  type ('body, 'context, 'request, 'output, 'representation) specification = {
+  type ('body, 'context, 'output, 'representation) specification = {
     meth : 'body endpoint_method;
     authentication : 'context authentication;
-    operation : ('body, 'context, 'request, 'output, 'representation) operation;
+    operation : ('body, 'context, 'output, 'representation) operation;
     representation : ('output, 'representation) representation;
   }
 end

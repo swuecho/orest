@@ -64,11 +64,11 @@ module Internal = struct
     | Unchecked : security -> unit authentication
     | Authenticated : 'context Realworld_auth.policy -> 'context authentication
 
-  type (_, _, _, _, _) operation =
+  type (_, _, _, _) operation =
     | Without_body :
         'request Request_decoder.t
         * ('context -> 'request -> Dream.request -> ('output, App_error.t) result Lwt.t)
-        -> (no_body, 'context, 'request, 'output, json_output) operation
+        -> (no_body, 'context, 'output, json_output) operation
     | With_body :
         'request Request_decoder.t
         * ('raw, 'input) json_body
@@ -77,20 +77,20 @@ module Internal = struct
           'input ->
           Dream.request ->
           ('output, App_error.t) result Lwt.t)
-        -> (has_body, 'context, 'request, 'output, json_output) operation
+        -> (has_body, 'context, 'output, json_output) operation
     | Without_body_no_content :
         'request Request_decoder.t
         * ('context -> 'request -> Dream.request -> (unit, App_error.t) result Lwt.t)
-        -> (no_body, 'context, 'request, unit, empty_output) operation
+        -> (no_body, 'context, unit, empty_output) operation
 
   type (_, _) representation =
     | Json_output : 'output json_response -> ('output, json_output) representation
     | Empty_output : (unit, empty_output) representation
 
-  type ('body, 'context, 'request, 'output, 'representation) specification = {
+  type ('body, 'context, 'output, 'representation) specification = {
     meth : 'body endpoint_method;
     authentication : 'context authentication;
-    operation : ('body, 'context, 'request, 'output, 'representation) operation;
+    operation : ('body, 'context, 'output, 'representation) operation;
     representation : ('output, 'representation) representation;
   }
 end
@@ -194,8 +194,8 @@ let compile ?tags ?parameters ?(error_responses = [])
     ?(respond_error = Http.respond_error)
     ?(respond_request_error = Http.respond_request_error) ~summary ~operation_id path
     specification =
-  let compile_specification : type body context request output representation.
-      (body, context, request, output, representation) specification -> t =
+  let compile_specification : type body context output representation.
+      (body, context, output, representation) specification -> t =
    fun specification ->
     let security = authentication_security specification.authentication in
     let execute_json response operation request =

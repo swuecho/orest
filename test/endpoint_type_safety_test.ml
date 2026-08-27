@@ -136,6 +136,23 @@ let bad
 |}
     "string"
 
+let test_existential_request_must_match_handler _ =
+  rejects "existential_request_mismatch"
+    {|
+open Endpoint.Internal
+
+let decoder = Request_decoder.succeed 42L
+
+let handler
+    (_context : unit)
+    (_decoded : string)
+    (_request : Dream.request) =
+  Lwt_result.return "ok"
+
+let bad = Without_body (decoder, handler)
+|}
+    "string"
+
 let suite =
   "endpoint-type-safety"
   >::: [
@@ -144,6 +161,8 @@ let suite =
          "required auth rejects optional handler"
          >:: test_required_auth_with_optional_handler;
          "no-content rejects a resource" >:: test_no_content_returning_resource;
+         "existential request matches handler"
+         >:: test_existential_request_must_match_handler;
        ]
 
 let () = run_test_tt_main suite
