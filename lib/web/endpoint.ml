@@ -6,6 +6,27 @@ type security = Api_contract.security = No_security | Required_token | Optional_
 type 'a result_lwt = ('a, App_error.t) result Lwt.t
 type error_responder = Dream.request -> App_error.t -> Dream.response Lwt.t
 type request_error_responder = Dream.request -> Request_error.t -> Dream.response Lwt.t
+type 'output handler = Dream.request -> 'output result_lwt
+
+type ('request, 'output) request_handler =
+  'request -> Dream.request -> 'output result_lwt
+
+type ('context, 'output) authenticated_handler =
+  'context -> Dream.request -> 'output result_lwt
+
+type ('context, 'request, 'output) authenticated_request_handler =
+  'context -> 'request -> Dream.request -> 'output result_lwt
+
+type ('input, 'output) body_handler = 'input -> Dream.request -> 'output result_lwt
+
+type ('request, 'input, 'output) request_body_handler =
+  'request -> 'input -> Dream.request -> 'output result_lwt
+
+type ('context, 'input, 'output) authenticated_body_handler =
+  'context -> 'input -> Dream.request -> 'output result_lwt
+
+type ('context, 'request, 'input, 'output) authenticated_request_body_handler =
+  'context -> 'request -> 'input -> Dream.request -> 'output result_lwt
 
 type ('raw, 'validated) json_body = {
   decode : Yojson.Safe.t -> ('raw, string) result;

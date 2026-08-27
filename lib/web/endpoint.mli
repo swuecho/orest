@@ -14,6 +14,27 @@ type t
 type 'a result_lwt = ('a, App_error.t) result Lwt.t
 type error_responder = Dream.request -> App_error.t -> Dream.response Lwt.t
 type request_error_responder = Dream.request -> Request_error.t -> Dream.response Lwt.t
+type 'output handler = Dream.request -> 'output result_lwt
+
+type ('request, 'output) request_handler =
+  'request -> Dream.request -> 'output result_lwt
+
+type ('context, 'output) authenticated_handler =
+  'context -> Dream.request -> 'output result_lwt
+
+type ('context, 'request, 'output) authenticated_request_handler =
+  'context -> 'request -> Dream.request -> 'output result_lwt
+
+type ('input, 'output) body_handler = 'input -> Dream.request -> 'output result_lwt
+
+type ('request, 'input, 'output) request_body_handler =
+  'request -> 'input -> Dream.request -> 'output result_lwt
+
+type ('context, 'input, 'output) authenticated_body_handler =
+  'context -> 'input -> Dream.request -> 'output result_lwt
+
+type ('context, 'request, 'input, 'output) authenticated_request_body_handler =
+  'context -> 'request -> 'input -> Dream.request -> 'output result_lwt
 
 module Internal : sig
   type no_body
@@ -35,16 +56,16 @@ module Internal : sig
   type (_, _, _, _, _) operation =
     | Without_body :
         'request Request_decoder.t
-        * ('context -> 'request -> Dream.request -> 'output result_lwt)
+        * ('context, 'request, 'output) authenticated_request_handler
         -> (no_body, 'context, 'request, 'output, json_output) operation
     | With_body :
         'request Request_decoder.t
         * ('raw, 'input) json_body
-        * ('context -> 'request -> 'input -> Dream.request -> 'output result_lwt)
+        * ('context, 'request, 'input, 'output) authenticated_request_body_handler
         -> (has_body, 'context, 'request, 'output, json_output) operation
     | Without_body_no_content :
         'request Request_decoder.t
-        * ('context -> 'request -> Dream.request -> unit result_lwt)
+        * ('context, 'request, unit) authenticated_request_handler
         -> (no_body, 'context, 'request, unit, empty_output) operation
 
   type (_, _) representation =
@@ -129,7 +150,7 @@ module Json : sig
     operation_id:string ->
     response:'output json_response ->
     string ->
-    (Dream.request -> 'output result_lwt) ->
+    'output handler ->
     t
 
   val get_with_request :
@@ -143,7 +164,7 @@ module Json : sig
     operation_id:string ->
     response:'output json_response ->
     string ->
-    ('request -> Dream.request -> 'output result_lwt) ->
+    ('request, 'output) request_handler ->
     t
 
   val get_with_auth :
@@ -156,7 +177,7 @@ module Json : sig
     operation_id:string ->
     response:'output json_response ->
     string ->
-    ('context -> Dream.request -> 'output result_lwt) ->
+    ('context, 'output) authenticated_handler ->
     t
 
   val get_with_auth_request :
@@ -170,7 +191,7 @@ module Json : sig
     operation_id:string ->
     response:'output json_response ->
     string ->
-    ('context -> 'request -> Dream.request -> 'output result_lwt) ->
+    ('context, 'request, 'output) authenticated_request_handler ->
     t
 
   val post_result :
@@ -183,7 +204,7 @@ module Json : sig
     operation_id:string ->
     response:'output json_response ->
     string ->
-    (Dream.request -> 'output result_lwt) ->
+    'output handler ->
     t
 
   val post_result_with_auth :
@@ -196,7 +217,7 @@ module Json : sig
     operation_id:string ->
     response:'output json_response ->
     string ->
-    ('context -> Dream.request -> 'output result_lwt) ->
+    ('context, 'output) authenticated_handler ->
     t
 
   val post_result_with_auth_request :
@@ -210,7 +231,7 @@ module Json : sig
     operation_id:string ->
     response:'output json_response ->
     string ->
-    ('context -> 'request -> Dream.request -> 'output result_lwt) ->
+    ('context, 'request, 'output) authenticated_request_handler ->
     t
 
   val post :
@@ -225,7 +246,7 @@ module Json : sig
     body:('raw, 'input) json_body ->
     response:'output json_response ->
     string ->
-    ('input -> Dream.request -> 'output result_lwt) ->
+    ('input, 'output) body_handler ->
     t
 
   val post_with_auth :
@@ -240,7 +261,7 @@ module Json : sig
     body:('raw, 'input) json_body ->
     response:'output json_response ->
     string ->
-    ('context -> 'input -> Dream.request -> 'output result_lwt) ->
+    ('context, 'input, 'output) authenticated_body_handler ->
     t
 
   val post_with_auth_request :
@@ -256,7 +277,7 @@ module Json : sig
     body:('raw, 'input) json_body ->
     response:'output json_response ->
     string ->
-    ('context -> 'request -> 'input -> Dream.request -> 'output result_lwt) ->
+    ('context, 'request, 'input, 'output) authenticated_request_body_handler ->
     t
 
   val put_with_auth :
@@ -271,7 +292,7 @@ module Json : sig
     body:('raw, 'input) json_body ->
     response:'output json_response ->
     string ->
-    ('context -> 'input -> Dream.request -> 'output result_lwt) ->
+    ('context, 'input, 'output) authenticated_body_handler ->
     t
 
   val put_with_auth_request :
@@ -287,7 +308,7 @@ module Json : sig
     body:('raw, 'input) json_body ->
     response:'output json_response ->
     string ->
-    ('context -> 'request -> 'input -> Dream.request -> 'output result_lwt) ->
+    ('context, 'request, 'input, 'output) authenticated_request_body_handler ->
     t
 
   val patch :
@@ -302,7 +323,7 @@ module Json : sig
     body:('raw, 'input) json_body ->
     response:'output json_response ->
     string ->
-    ('input -> Dream.request -> 'output result_lwt) ->
+    ('input, 'output) body_handler ->
     t
 
   val patch_with_request :
@@ -318,7 +339,7 @@ module Json : sig
     body:('raw, 'input) json_body ->
     response:'output json_response ->
     string ->
-    ('request -> 'input -> Dream.request -> 'output result_lwt) ->
+    ('request, 'input, 'output) request_body_handler ->
     t
 
   val patch_with_auth :
@@ -333,7 +354,7 @@ module Json : sig
     body:('raw, 'input) json_body ->
     response:'output json_response ->
     string ->
-    ('context -> 'input -> Dream.request -> 'output result_lwt) ->
+    ('context, 'input, 'output) authenticated_body_handler ->
     t
 
   val patch_with_auth_request :
@@ -349,7 +370,7 @@ module Json : sig
     body:('raw, 'input) json_body ->
     response:'output json_response ->
     string ->
-    ('context -> 'request -> 'input -> Dream.request -> 'output result_lwt) ->
+    ('context, 'request, 'input, 'output) authenticated_request_body_handler ->
     t
 
   val delete_with_auth :
@@ -362,7 +383,7 @@ module Json : sig
     operation_id:string ->
     response:'output json_response ->
     string ->
-    ('context -> Dream.request -> 'output result_lwt) ->
+    ('context, 'output) authenticated_handler ->
     t
 
   val delete_with_auth_request :
@@ -376,7 +397,7 @@ module Json : sig
     operation_id:string ->
     response:'output json_response ->
     string ->
-    ('context -> 'request -> Dream.request -> 'output result_lwt) ->
+    ('context, 'request, 'output) authenticated_request_handler ->
     t
 end
 
@@ -390,7 +411,7 @@ module No_content : sig
     summary:string ->
     operation_id:string ->
     string ->
-    (Dream.request -> unit result_lwt) ->
+    unit handler ->
     t
 
   val delete_with_request :
@@ -403,7 +424,7 @@ module No_content : sig
     summary:string ->
     operation_id:string ->
     string ->
-    ('request -> Dream.request -> unit result_lwt) ->
+    ('request, unit) request_handler ->
     t
 
   val delete_with_auth :
@@ -415,7 +436,7 @@ module No_content : sig
     summary:string ->
     operation_id:string ->
     string ->
-    ('context -> Dream.request -> unit result_lwt) ->
+    ('context, unit) authenticated_handler ->
     t
 
   val delete_with_auth_request :
@@ -428,7 +449,7 @@ module No_content : sig
     summary:string ->
     operation_id:string ->
     string ->
-    ('context -> 'request -> Dream.request -> unit result_lwt) ->
+    ('context, 'request, unit) authenticated_request_handler ->
     t
 end
 

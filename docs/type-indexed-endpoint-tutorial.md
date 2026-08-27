@@ -141,6 +141,35 @@ The grouped builders are the only public route-building vocabulary. The grouping
 communicates the successful response shape without exposing the GADT or maintaining
 a second set of legacy aliases.
 
+## Reading handler types
+
+The public interface gives common handler shapes descriptive names. For example:
+
+```ocaml
+type 'output handler =
+  Dream.request -> 'output result_lwt
+
+type ('context, 'request, 'output) authenticated_request_handler =
+  'context -> 'request -> Dream.request -> 'output result_lwt
+
+type ('context, 'request, 'input, 'output)
+    authenticated_request_body_handler =
+  'context ->
+  'request ->
+  'input ->
+  Dream.request ->
+  'output result_lwt
+```
+
+Read the type arguments in processing order. An
+`('auth, 'params, 'body, 'response) authenticated_request_body_handler`
+receives authentication context, decoded path/query parameters, validated JSON body,
+and the original Dream request, then asynchronously returns the response value or an
+`App_error.t`.
+
+The shorter aliases do not wrap functions or add runtime work. They only make
+`endpoint.mli` and compiler messages easier to scan.
+
 ## What the five type indices mean
 
 Internally, an endpoint specification has five indices:

@@ -250,9 +250,7 @@ let test_request_decoder_precedes_body _ =
         operation_called := true;
         Lwt_result.return ())
   in
-  let request =
-    Dream.request ~headers:[ ("Content-Type", "application/json") ] "{"
-  in
+  let request = Dream.request ~headers:[ ("Content-Type", "application/json") ] "{" in
   let rendered = Endpoint.handler endpoint request |> Lwt_main.run in
   assert_equal 422 (Dream.status rendered |> Dream.status_to_int);
   assert_bool "operation must not run after request decoding fails"
