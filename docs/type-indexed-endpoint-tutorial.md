@@ -1,5 +1,8 @@
 # Type-indexed endpoint tutorial
 
+For a direct design comparison and a pointer to the preserved pre-GADT implementation,
+read [Endpoint implementation: without and with GADTs](endpoint-gadt-comparison.md).
+
 If syntax such as `type _ endpoint_method` or `type a.` is unfamiliar, read
 [Understanding OCaml GADT syntax](gadt-syntax-guide.md) first. It explains the
 underscore slots, constructor result types, type refinement, and locally
