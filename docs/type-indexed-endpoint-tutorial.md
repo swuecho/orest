@@ -15,13 +15,12 @@ but controllers should normally use the grouped public builders:
 
 ```ocaml
 Endpoint.Json.get
-Endpoint.Json.get_with_auth
 Endpoint.Json.post
-Endpoint.Json.post_with_auth
-Endpoint.Json.put_with_auth
-Endpoint.Json.patch_with_auth
-Endpoint.Json.delete_with_auth
-Endpoint.No_content.delete_with_auth
+Endpoint.Json.post_result
+Endpoint.Json.put
+Endpoint.Json.patch
+Endpoint.Json.delete
+Endpoint.No_content.delete
 ```
 
 These builders create the GADT values for you. To add an endpoint, choose a
@@ -62,14 +61,13 @@ let comment_response =
 ```
 
 The encoder and schema live in the same descriptor, so runtime JSON and the
-OpenAPI contract are selected together.
+OpenAPI contract are selected together. JSON responses accept only `OK`, `Created`,
+or `Accepted`; use `Endpoint.No_content` for a 204 response.
 
 The operation receives authentication evidence and the validated body:
 
 ```ocaml
-let create authenticated command request =
-  let open Lwt_result.Syntax in
-  let* slug = Realworld_http.path "slug" Slug.parse request in
+let create authenticated slug command _request =
   service.create
     ~user_id:(Realworld_auth.user_id authenticated)
     ~slug command
@@ -78,8 +76,9 @@ let create authenticated command request =
 Finally assemble the endpoint:
 
 ```ocaml
-Endpoint.Json.post_with_auth "/api/articles/:slug/comments" create
+Endpoint.Json.post "/api/articles/:slug/comments" create
   ~auth:(Realworld_auth.required authenticate)
+  ~request:slug_request
   ~body:create_body
   ~response:comment_response
   ~tags:[ "Comments" ]
@@ -102,17 +101,16 @@ OpenAPI security declaration from the same typed values used at runtime.
 
 | Route shape | Builder |
 | --- | --- |
-| Public GET returning JSON | `Endpoint.Json.get` |
-| Authenticated or optionally authenticated GET | `Endpoint.Json.get_with_auth` |
-| Public POST with JSON body | `Endpoint.Json.post` |
-| Authenticated POST with JSON body | `Endpoint.Json.post_with_auth` |
-| Authenticated PUT with JSON body | `Endpoint.Json.put_with_auth` |
-| Authenticated PATCH with JSON body | `Endpoint.Json.patch_with_auth` |
-| Authenticated DELETE returning JSON | `Endpoint.Json.delete_with_auth` |
-| Authenticated DELETE returning 204 | `Endpoint.No_content.delete_with_auth` |
+| GET returning JSON | `Endpoint.Json.get` |
+| POST returning JSON without a body | `Endpoint.Json.post_result` |
+| POST with JSON body | `Endpoint.Json.post` |
+| PUT with JSON body | `Endpoint.Json.put` |
+| PATCH with JSON body | `Endpoint.Json.patch` |
+| DELETE returning JSON | `Endpoint.Json.delete` |
+| DELETE returning 204 | `Endpoint.No_content.delete` |
 
-Use a `*_with_auth` builder even for optional authentication. The policy
-controls the precise handler context:
+Every typed builder takes an authentication policy. The policy controls the precise
+handler context:
 
 ```ocaml
 Realworld_auth.public
@@ -125,13 +123,9 @@ Realworld_auth.required authenticate
 (* handler receives Realworld_auth.authenticated *)
 ```
 
-The public policy is useful when a family of routes consistently uses typed
-authentication builders. Builders without `_with_auth` remain available for
-Todo and framework endpoints.
-
-Add `_request` when a route has typed path or query inputs. For example,
-`Endpoint.Json.get_with_auth_request` accepts a `Request_decoder.t`, supplies its
-decoded value to the handler, and adds its parameter metadata to OpenAPI.
+Every builder also takes a request decoder, supplies its decoded value to the handler,
+and derives its OpenAPI parameter metadata. Use `Endpoint.no_request` when there are no
+path, query, or header parameters.
 
 `Request_decoder` provides typed extractors for the common HTTP parameter shapes:
 
@@ -170,10 +164,10 @@ multiple `Validation.error` values.
 
 ## The public boundary
 
-`Endpoint.t`, JSON body descriptors, and JSON response descriptors are abstract in
-`endpoint.mli`. Normal controllers cannot construct inconsistent records directly.
-The indexed constructors are grouped under `Endpoint.Internal` for maintainers who
-extend the endpoint compiler and for compile-failure tests.
+`Endpoint.t`, JSON body descriptors, JSON response descriptors, and the indexed
+constructors are hidden by `endpoint.mli`. Normal controllers cannot construct
+inconsistent records directly. Non-typed handlers such as health checks use the
+explicit `Endpoint.Raw` escape hatch.
 
 The grouped builders are the only public route-building vocabulary. The grouping
 communicates the successful response shape without exposing the GADT or maintaining
@@ -184,14 +178,10 @@ a second set of legacy aliases.
 The public interface gives common handler shapes descriptive names. For example:
 
 ```ocaml
-type 'output handler =
-  Dream.request -> 'output result_lwt
-
-type ('context, 'request, 'output) authenticated_request_handler =
+type ('context, 'request, 'output) handler =
   'context -> 'request -> Dream.request -> 'output result_lwt
 
-type ('context, 'request, 'input, 'output)
-    authenticated_request_body_handler =
+type ('context, 'request, 'input, 'output) body_handler =
   'context ->
   'request ->
   'input ->
@@ -200,7 +190,7 @@ type ('context, 'request, 'input, 'output)
 ```
 
 Read the type arguments in processing order. An
-`('auth, 'params, 'body, 'response) authenticated_request_body_handler`
+`('auth, 'params, 'body, 'response) body_handler`
 receives authentication context, decoded path/query parameters, validated JSON body,
 and the original Dream request, then asynchronously returns the response value or an
 `App_error.t`.
@@ -271,13 +261,11 @@ Authentication is indexed by the value delivered to the operation:
 
 ```ocaml
 type _ authentication =
-  | Unchecked : security -> unit authentication
-  | Authenticated : 'context Realworld_auth.policy -> 'context authentication
+  | Policy : 'context Realworld_auth.policy -> 'context authentication
 ```
 
-`Unchecked` means no typed authentication context is produced, so the
-operation receives `unit`. `Authenticated policy` preserves the policy's
-context type. A required policy therefore forces the operation to accept an
+The policy preserves its context type. A public policy makes the operation receive
+`unit`; a required policy forces the operation to accept an
 `authenticated` value; an optional policy forces it to accept
 `authenticated option`.
 
@@ -383,14 +371,14 @@ returning it, or use the matching DTO encoder.
 
 ### `unit` was expected for a no-content endpoint
 
-`delete_no_content*` operations return `(unit, App_error.t) result Lwt.t`.
-Use `delete_json*` if the endpoint should return a resource representation.
+`Endpoint.No_content.delete` operations return `(unit, App_error.t) result Lwt.t`.
+Use `Endpoint.Json.delete` if the endpoint should return a resource representation.
 
 ## When extending `Endpoint`
 
-Prefer adding a small wrapper inside `Endpoint` rather than duplicating the
-authentication/decode/validate/encode pipeline. A new wrapper should construct one
-legal `Endpoint.Internal.specification` and leave execution to the private compiler.
+Prefer extending the small grouped API inside `Endpoint` rather than duplicating the
+authentication/decode/validate/encode pipeline. A new builder should construct one
+legal private specification and leave execution to the compiler.
 
 Only add a new GADT index or constructor when it rules out a meaningful invalid
 combination. Type-level distinctions have a learning cost; they should enforce

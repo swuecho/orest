@@ -119,11 +119,17 @@ let test_typed_endpoint_derives_security _ =
     Endpoint.json_response ~description:"test" ~schema:(`Assoc []) (fun () -> `Null)
   in
   let endpoint =
-    Endpoint.Json.get_with_auth ~auth:(Realworld_auth.required authenticate)
-      ~summary:"test" ~operation_id:"typedAuthTest" ~response "/test"
-      (fun _authenticated _request -> Lwt_result.return ())
+    Endpoint.Json.get ~auth:(Realworld_auth.required authenticate)
+      ~request:Endpoint.no_request ~summary:"test" ~operation_id:"typedAuthTest"
+      ~response "/test" (fun _authenticated () _request -> Lwt_result.return ())
   in
-  assert_equal Api_contract.Required_token (Endpoint.contract endpoint).security
+  assert_equal Api_contract.Required_token (Endpoint.contract endpoint).security;
+  let public_endpoint =
+    Endpoint.Json.get ~auth:Realworld_auth.public ~request:Endpoint.no_request
+      ~summary:"test" ~operation_id:"typedPublicTest" ~response "/public"
+      (fun () () _request -> Lwt_result.return ())
+  in
+  assert_equal Api_contract.No_security (Endpoint.contract public_endpoint).security
 
 let test_authenticated_patch_builder _ =
   let body = Endpoint.json_body ~schema:(`Assoc []) name_of_yojson in
@@ -132,9 +138,9 @@ let test_authenticated_patch_builder _ =
         `String name)
   in
   let endpoint =
-    Endpoint.Json.patch_with_auth ~auth:(Realworld_auth.required authenticate)
-      ~summary:"test" ~operation_id:"authenticatedPatch" ~body ~response "/test"
-      (fun authenticated name _request ->
+    Endpoint.Json.patch ~auth:(Realworld_auth.required authenticate)
+      ~request:Endpoint.no_request ~summary:"test" ~operation_id:"authenticatedPatch"
+      ~body ~response "/test" (fun authenticated () name _request ->
         assert_equal authenticated_user (Realworld_auth.user authenticated);
         Lwt_result.return name)
   in
@@ -174,9 +180,9 @@ let test_typed_authentication_precedes_body_error _ =
       "{"
   in
   let endpoint =
-    Endpoint.Json.post_with_auth ~auth:(Realworld_auth.required authenticate)
-      ~summary:"test" ~operation_id:"authBeforeBody" ~body ~response "/test"
-      (fun _authenticated _name _request -> Lwt_result.return ())
+    Endpoint.Json.post ~auth:(Realworld_auth.required authenticate)
+      ~request:Endpoint.no_request ~summary:"test" ~operation_id:"authBeforeBody" ~body
+      ~response "/test" (fun _authenticated () _name _request -> Lwt_result.return ())
   in
   let rendered = Endpoint.handler endpoint request |> Lwt_main.run in
   assert_equal 401 (Dream.status rendered |> Dream.status_to_int);
@@ -282,7 +288,7 @@ let test_authentication_precedes_request_decoder _ =
     Endpoint.json_response ~description:"test" ~schema:(`Assoc []) (fun () -> `Null)
   in
   let endpoint =
-    Endpoint.Json.get_with_auth_request ~auth:(Realworld_auth.required authenticate)
+    Endpoint.Json.get ~auth:(Realworld_auth.required authenticate)
       ~request:decoder ~summary:"test" ~operation_id:"authBeforeRequest" ~response
       "/test" (fun _authenticated () _request -> Lwt_result.return ())
   in
@@ -304,9 +310,9 @@ let test_request_decoder_precedes_body _ =
     Endpoint.json_response ~description:"test" ~schema:(`Assoc []) (fun () -> `Null)
   in
   let endpoint =
-    Endpoint.Json.post_with_auth_request ~auth:Realworld_auth.public
-      ~request:request_decoder ~summary:"test" ~operation_id:"requestBeforeBody" ~body
-      ~response "/test" (fun () () _name _request ->
+    Endpoint.Json.post ~auth:Realworld_auth.public ~request:request_decoder
+      ~summary:"test" ~operation_id:"requestBeforeBody" ~body ~response "/test"
+      (fun () () _name _request ->
         operation_called := true;
         Lwt_result.return ())
   in

@@ -254,7 +254,7 @@ used together:
 
 ## Applying this to endpoint methods
 
-The endpoint module declares the following under `Endpoint.Internal`:
+The endpoint module privately declares:
 
 ```ocaml
 type _ endpoint_method =

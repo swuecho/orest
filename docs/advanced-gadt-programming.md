@@ -92,11 +92,11 @@ branch. Prefer it to `assert false` when impossibility follows from types.
 
 ## Repository applications
 
-- `Endpoint.Internal.operation` proves compatible body, context, output, and
+- Endpoint's private `operation` type proves compatible body, context, output, and
   representation choices.
 - `Queries.query` fixes the cardinality index to `one`, `many`, `exec`, or
   `exec_rows`.
-- Matches in `Endpoint.Internal.to_handler` and `Database.execute` open those
+- Matches in the private endpoint compiler and `Database.execute` open those
   proofs and refine types branch by branch.
 
 ## Design test
@@ -105,4 +105,3 @@ Before introducing a GADT, ask whether an ordinary variant plus a phantom
 parameter already enforces the needed construction rules. Use a GADT when
 constructors must produce different indexed results or matching must reveal
 type equalities. Avoid indices that never participate in a useful constraint.
-

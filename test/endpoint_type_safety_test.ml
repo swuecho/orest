@@ -1,14 +1,14 @@
 open OUnit2
 
-let rec find_project_root directory remaining =
-  let marker = Filename.concat directory "_build/default/lib/web" in
+let rec find_build_root directory remaining =
+  let marker = Filename.concat directory "lib/web" in
   if Sys.file_exists marker then directory
   else if remaining = 0 then
     assert_failure "could not locate the Dune build root for compile-failure tests"
   else
     let parent = Filename.dirname directory in
     if String.equal parent directory then assert_failure "reached filesystem root"
-    else find_project_root parent (remaining - 1)
+    else find_build_root parent (remaining - 1)
 
 let read_all channel =
   let buffer = Buffer.create 512 in
@@ -20,8 +20,7 @@ let read_all channel =
    with End_of_file -> ());
   Buffer.contents buffer
 
-let compiler_command project_root source =
-  let build = Filename.concat project_root "_build/default" in
+let compiler_command build source =
   let include_directory relative =
     " -I " ^ Filename.quote (Filename.concat build relative)
   in
@@ -41,12 +40,12 @@ let compiler_command project_root source =
     ]
 
 let rejects name source expected_fragment =
-  let project_root = find_project_root (Sys.getcwd ()) 8 in
+  let build = find_build_root (Filename.dirname Sys.executable_name) 8 in
   let filename = Filename.temp_file ("endpoint_" ^ name) ".ml" in
   let output = open_out filename in
   output_string output source;
   close_out output;
-  let channel = Unix.open_process_in (compiler_command project_root filename) in
+  let channel = Unix.open_process_in (compiler_command build filename) in
   let diagnostic = read_all channel in
   let status = Unix.close_process_in channel in
   Sys.remove filename;
@@ -65,8 +64,6 @@ let rejects name source expected_fragment =
 
 let prelude =
   {|
-open Endpoint.Internal
-
 let response =
   Endpoint.json_response ~description:"test" ~schema:(`Assoc [])
     (fun (_ : string) -> `String "test")
@@ -74,74 +71,53 @@ let response =
 let request = Request_decoder.succeed ()
 |}
 
-let test_get_with_body _ =
-  rejects "get_with_body"
+let test_json_rejects_no_content _ =
+  rejects "json_no_content"
     (prelude
    ^ {|
-let bad body handler =
-  {
-    meth = Get_method;
-    authentication = Unchecked Endpoint.No_security;
-    operation = With_body (request, body, handler);
-    representation = Json_output response;
-  }
+let bad =
+  Endpoint.json_response ~status:`No_Content ~description:"bad"
+    ~schema:(`Assoc []) (fun () -> `Null)
 |}
     )
-    "has_body"
+    "No_Content"
 
-let test_json_with_empty_output _ =
-  rejects "json_with_empty_output"
+let test_typed_get_rejects_security_override _ =
+  rejects "typed_security_override"
     (prelude
    ^ {|
-let bad handler =
-  {
-    meth = Post_method;
-    authentication = Unchecked Endpoint.No_security;
-    operation = Without_body (request, handler);
-    representation = Empty_output;
-  }
+let bad =
+  Endpoint.Json.get ~security:Endpoint.Required_token
+    ~auth:Realworld_auth.public ~request ~summary:"bad" ~operation_id:"bad"
+    ~response "/bad" (fun () () _ -> Lwt_result.return "bad")
 |}
     )
-    "empty_output"
+    "security"
 
-let test_required_auth_with_optional_handler _ =
-  rejects "required_auth_with_optional_handler"
+let test_typed_get_rejects_manual_parameters _ =
+  rejects "typed_manual_parameters"
     (prelude
    ^ {|
-let bad
-    (auth : Realworld_auth.authenticated Realworld_auth.policy)
-    (handler :
-      Realworld_auth.authenticated option ->
-      unit ->
-      Dream.request ->
-      string Endpoint.result_lwt) =
-  {
-    meth = Get_method;
-    authentication = Authenticated auth;
-    operation = Without_body (request, handler);
-    representation = Json_output response;
-  }
+let bad =
+  Endpoint.Json.get ~parameters:[] ~auth:Realworld_auth.public ~request
+    ~summary:"bad" ~operation_id:"bad" ~response "/bad"
+    (fun () () _ -> Lwt_result.return "bad")
 |}
     )
-    "authenticated option"
+    "parameters"
 
-let test_no_content_returning_resource _ =
-  rejects "no_content_returning_resource"
-    {|
-open Endpoint.Internal
-
-let bad
-    (handler : unit -> unit -> Dream.request -> string Endpoint.result_lwt) =
-  Without_body_no_content (Request_decoder.succeed (), handler)
-|}
-    "string"
+let test_old_builder_is_not_exposed _ =
+  rejects "old_builder"
+    (prelude ^ {|let bad = Endpoint.Json.get_with_auth|})
+    "get_with_auth"
 
 let test_existential_request_must_match_handler _ =
   rejects "existential_request_mismatch"
     {|
-open Endpoint.Internal
-
 let decoder = Request_decoder.succeed 42L
+let response =
+  Endpoint.json_response ~description:"test" ~schema:(`Assoc [])
+    (fun (_ : string) -> `String "test")
 
 let handler
     (_context : unit)
@@ -149,18 +125,21 @@ let handler
     (_request : Dream.request) =
   Lwt_result.return "ok"
 
-let bad = Without_body (decoder, handler)
+let bad =
+  Endpoint.Json.get ~auth:Realworld_auth.public ~request:decoder ~summary:"bad"
+    ~operation_id:"bad" ~response "/bad" handler
 |}
     "string"
 
 let suite =
   "endpoint-type-safety"
   >::: [
-         "GET rejects a body" >:: test_get_with_body;
-         "JSON rejects an empty representation" >:: test_json_with_empty_output;
-         "required auth rejects optional handler"
-         >:: test_required_auth_with_optional_handler;
-         "no-content rejects a resource" >:: test_no_content_returning_resource;
+         "JSON rejects 204 status" >:: test_json_rejects_no_content;
+         "typed endpoint rejects security override"
+         >:: test_typed_get_rejects_security_override;
+         "typed endpoint rejects manual parameters"
+         >:: test_typed_get_rejects_manual_parameters;
+         "old builder matrix is hidden" >:: test_old_builder_is_not_exposed;
          "existential request matches handler"
          >:: test_existential_request_must_match_handler;
        ]

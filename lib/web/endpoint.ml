@@ -3,29 +3,15 @@ type parameter_location = Api_contract.parameter_location
 type parameter = Api_contract.parameter
 type response = Api_contract.response
 type security = Api_contract.security = No_security | Required_token | Optional_token
+type json_status = [ `OK | `Created | `Accepted ]
 type 'a result_lwt = ('a, App_error.t) result Lwt.t
 type error_responder = Dream.request -> App_error.t -> Dream.response Lwt.t
 type request_error_responder = Dream.request -> Request_error.t -> Dream.response Lwt.t
-type 'output handler = Dream.request -> 'output result_lwt
 
-type ('request, 'output) request_handler =
-  'request -> Dream.request -> 'output result_lwt
-
-type ('context, 'output) authenticated_handler =
-  'context -> Dream.request -> 'output result_lwt
-
-type ('context, 'request, 'output) authenticated_request_handler =
+type ('context, 'request, 'output) handler =
   'context -> 'request -> Dream.request -> 'output result_lwt
 
-type ('input, 'output) body_handler = 'input -> Dream.request -> 'output result_lwt
-
-type ('request, 'input, 'output) request_body_handler =
-  'request -> 'input -> Dream.request -> 'output result_lwt
-
-type ('context, 'input, 'output) authenticated_body_handler =
-  'context -> 'input -> Dream.request -> 'output result_lwt
-
-type ('context, 'request, 'input, 'output) authenticated_request_body_handler =
+type ('context, 'request, 'input, 'output) body_handler =
   'context -> 'request -> 'input -> Dream.request -> 'output result_lwt
 
 type ('raw, 'validated) json_body = {
@@ -61,8 +47,7 @@ module Internal = struct
     | Delete_method : no_body endpoint_method
 
   type _ authentication =
-    | Unchecked : security -> unit authentication
-    | Authenticated : 'context Realworld_auth.policy -> 'context authentication
+    | Policy : 'context Realworld_auth.policy -> 'context authentication
 
   type (_, _, _, _) operation =
     | Without_body :
@@ -142,7 +127,7 @@ let json_response ?(status = `OK) ~description ~schema encode =
   {
     encode;
     response_schema = schema;
-    response_status = status;
+    response_status = (status :> Dream.status);
     response_description = description;
   }
 
@@ -169,19 +154,14 @@ let make ?(tags = []) ?(parameters = []) ?request_schema
   in
   { contract; handler }
 
-let get = make ~meth:`GET
-
 let resolve_authentication : type context.
     context authentication -> Dream.request -> (context, App_error.t) result Lwt.t =
  fun authentication request ->
-  match authentication with
-  | Unchecked _ -> Lwt_result.return ()
-  | Authenticated policy -> Realworld_auth.resolve policy request
+  match authentication with Policy policy -> Realworld_auth.resolve policy request
 
 let authentication_security : type context. context authentication -> security =
   function
-  | Unchecked security -> security
-  | Authenticated policy -> Realworld_auth.security policy
+  | Policy policy -> Realworld_auth.security policy
 
 let method_value : type body. body endpoint_method -> http_method = function
   | Get_method -> `GET
@@ -190,8 +170,7 @@ let method_value : type body. body endpoint_method -> http_method = function
   | Patch_method -> `PATCH
   | Delete_method -> `DELETE
 
-let compile ?tags ?parameters ?(error_responses = [])
-    ?(respond_error = Http.respond_error)
+let compile ?tags ?(error_responses = []) ?(respond_error = Http.respond_error)
     ?(respond_request_error = Http.respond_request_error) ~summary ~operation_id path
     specification =
   let compile_specification : type body context output representation.
@@ -279,8 +258,7 @@ let compile ?tags ?parameters ?(error_responses = [])
             response ~status:"204" ~description:"No content" (),
             [] )
     in
-    let parameters = Option.value parameters ~default:[] @ decoder_parameters in
-    make ?tags ~parameters ~security
+    make ?tags ~parameters:decoder_parameters ~security
       ~meth:(method_value specification.meth)
       ~summary ~operation_id ?request_schema
       ~responses:((success_response :: error_responses) @ request_errors)
@@ -288,270 +266,81 @@ let compile ?tags ?parameters ?(error_responses = [])
   in
   compile_specification specification
 
-let unit_request = Request_decoder.succeed ()
+let no_request = Request_decoder.succeed ()
 
-let get_json ?tags ?parameters ?security ?(error_responses = []) ?respond_error ~summary
+let json_without_body meth ?tags ?error_responses ?respond_error ~auth ~request ~summary
     ~operation_id ~response path operation =
-  compile ?tags ?parameters ?respond_error ~error_responses ~summary ~operation_id path
+  compile ?tags ?error_responses ?respond_error ~summary ~operation_id path
     {
-      meth = Get_method;
-      authentication = Unchecked (Option.value security ~default:No_security);
-      operation = Without_body (unit_request, fun () () -> operation);
-      representation = Json_output response;
-    }
-
-let get_json_with_request ?tags ?parameters ?security ?(error_responses = [])
-    ?respond_error ~request ~summary ~operation_id ~response path operation =
-  compile ?tags ?parameters ?respond_error ~error_responses ~summary ~operation_id path
-    {
-      meth = Get_method;
-      authentication = Unchecked (Option.value security ~default:No_security);
-      operation = Without_body (request, fun () -> operation);
-      representation = Json_output response;
-    }
-
-let get_json_with_auth ?tags ?parameters ?(error_responses = []) ?respond_error ~auth
-    ~summary ~operation_id ~response path operation =
-  compile ?tags ?parameters ?respond_error ~error_responses ~summary ~operation_id path
-    {
-      meth = Get_method;
-      authentication = Authenticated auth;
-      operation = Without_body (unit_request, fun context () -> operation context);
-      representation = Json_output response;
-    }
-
-let get_json_with_auth_request ?tags ?parameters ?(error_responses = []) ?respond_error
-    ~auth ~request ~summary ~operation_id ~response path operation =
-  compile ?tags ?parameters ?respond_error ~error_responses ~summary ~operation_id path
-    {
-      meth = Get_method;
-      authentication = Authenticated auth;
+      meth;
+      authentication = Policy auth;
       operation = Without_body (request, operation);
       representation = Json_output response;
     }
 
-let post_result_json_with_auth_request ?tags ?parameters ?(error_responses = [])
-    ?respond_error ~auth ~request ~summary ~operation_id ~response path operation =
-  compile ?tags ?parameters ?respond_error ~error_responses ~summary ~operation_id path
+let json_with_body meth ?tags ?error_responses ?respond_error ?respond_request_error
+    ~auth ~request ~summary ~operation_id ~body ~response path operation =
+  compile ?tags ?error_responses ?respond_error ?respond_request_error ~summary
+    ~operation_id path
     {
-      meth = Post_method;
-      authentication = Authenticated auth;
-      operation = Without_body (request, operation);
-      representation = Json_output response;
-    }
-
-let delete_json_with_auth_request ?tags ?parameters ?(error_responses = [])
-    ?respond_error ~auth ~request ~summary ~operation_id ~response path operation =
-  compile ?tags ?parameters ?respond_error ~error_responses ~summary ~operation_id path
-    {
-      meth = Delete_method;
-      authentication = Authenticated auth;
-      operation = Without_body (request, operation);
-      representation = Json_output response;
-    }
-
-let post_result_json ?tags ?parameters ?security ?(error_responses = []) ?respond_error
-    ~summary ~operation_id ~response path operation =
-  compile ?tags ?parameters ?respond_error ~error_responses ~summary ~operation_id path
-    {
-      meth = Post_method;
-      authentication = Unchecked (Option.value security ~default:No_security);
-      operation = Without_body (unit_request, fun () () -> operation);
-      representation = Json_output response;
-    }
-
-let post_result_json_with_auth ?tags ?parameters ?(error_responses = []) ?respond_error
-    ~auth ~summary ~operation_id ~response path operation =
-  compile ?tags ?parameters ?respond_error ~error_responses ~summary ~operation_id path
-    {
-      meth = Post_method;
-      authentication = Authenticated auth;
-      operation = Without_body (unit_request, fun context () -> operation context);
-      representation = Json_output response;
-    }
-
-let delete_json_with_auth ?tags ?parameters ?(error_responses = []) ?respond_error ~auth
-    ~summary ~operation_id ~response path operation =
-  compile ?tags ?parameters ?respond_error ~error_responses ~summary ~operation_id path
-    {
-      meth = Delete_method;
-      authentication = Authenticated auth;
-      operation = Without_body (unit_request, fun context () -> operation context);
-      representation = Json_output response;
-    }
-
-let post_json ?tags ?parameters ?security ?(error_responses = []) ?respond_error
-    ?respond_request_error ~summary ~operation_id ~body ~response path operation =
-  compile ?tags ?parameters ?respond_error ?respond_request_error ~error_responses
-    ~summary ~operation_id path
-    {
-      meth = Post_method;
-      authentication = Unchecked (Option.value security ~default:No_security);
-      operation = With_body (unit_request, body, fun () () -> operation);
-      representation = Json_output response;
-    }
-
-let post_json_with_auth ?tags ?parameters ?(error_responses = []) ?respond_error
-    ?respond_request_error ~auth ~summary ~operation_id ~body ~response path operation =
-  compile ?tags ?parameters ?respond_error ?respond_request_error ~error_responses
-    ~summary ~operation_id path
-    {
-      meth = Post_method;
-      authentication = Authenticated auth;
-      operation = With_body (unit_request, body, fun context () -> operation context);
-      representation = Json_output response;
-    }
-
-let post_json_with_auth_request ?tags ?parameters ?error_responses ?respond_error
-    ?respond_request_error ~auth ~request ~summary ~operation_id ~body ~response path
-    operation =
-  compile ?tags ?parameters ?error_responses ?respond_error ?respond_request_error
-    ~summary ~operation_id path
-    {
-      meth = Post_method;
-      authentication = Authenticated auth;
+      meth;
+      authentication = Policy auth;
       operation = With_body (request, body, operation);
       representation = Json_output response;
     }
 
-let put_json_with_auth ?tags ?parameters ?(error_responses = []) ?respond_error
-    ?respond_request_error ~auth ~summary ~operation_id ~body ~response path operation =
-  compile ?tags ?parameters ?respond_error ?respond_request_error ~error_responses
-    ~summary ~operation_id path
-    {
-      meth = Put_method;
-      authentication = Authenticated auth;
-      operation = With_body (unit_request, body, fun context () -> operation context);
-      representation = Json_output response;
-    }
-
-let put_json_with_auth_request ?tags ?parameters ?error_responses ?respond_error
-    ?respond_request_error ~auth ~request ~summary ~operation_id ~body ~response path
-    operation =
-  compile ?tags ?parameters ?error_responses ?respond_error ?respond_request_error
-    ~summary ~operation_id path
-    {
-      meth = Put_method;
-      authentication = Authenticated auth;
-      operation = With_body (request, body, operation);
-      representation = Json_output response;
-    }
-
-let patch_json ?tags ?parameters ?security ?(error_responses = []) ?respond_error
-    ?respond_request_error ~summary ~operation_id ~body ~response path operation =
-  compile ?tags ?parameters ?respond_error ?respond_request_error ~error_responses
-    ~summary ~operation_id path
-    {
-      meth = Patch_method;
-      authentication = Unchecked (Option.value security ~default:No_security);
-      operation = With_body (unit_request, body, fun () () -> operation);
-      representation = Json_output response;
-    }
-
-let patch_json_with_auth ?tags ?parameters ?(error_responses = []) ?respond_error
-    ?respond_request_error ~auth ~summary ~operation_id ~body ~response path operation =
-  compile ?tags ?parameters ?respond_error ?respond_request_error ~error_responses
-    ~summary ~operation_id path
-    {
-      meth = Patch_method;
-      authentication = Authenticated auth;
-      operation = With_body (unit_request, body, fun context () -> operation context);
-      representation = Json_output response;
-    }
-
-let patch_json_with_request ?tags ?parameters ?security ?(error_responses = [])
-    ?respond_error ?respond_request_error ~request ~summary ~operation_id ~body
-    ~response path operation =
-  compile ?tags ?parameters ?respond_error ?respond_request_error ~error_responses
-    ~summary ~operation_id path
-    {
-      meth = Patch_method;
-      authentication = Unchecked (Option.value security ~default:No_security);
-      operation = With_body (request, body, fun () -> operation);
-      representation = Json_output response;
-    }
-
-let patch_json_with_auth_request ?tags ?parameters ?error_responses ?respond_error
-    ?respond_request_error ~auth ~request ~summary ~operation_id ~body ~response path
-    operation =
-  compile ?tags ?parameters ?error_responses ?respond_error ?respond_request_error
-    ~summary ~operation_id path
-    {
-      meth = Patch_method;
-      authentication = Authenticated auth;
-      operation = With_body (request, body, operation);
-      representation = Json_output response;
-    }
-
-let delete_no_content ?tags ?parameters ?security ?(error_responses = []) ?respond_error
-    ~summary ~operation_id path operation =
-  compile ?tags ?parameters ?respond_error ~error_responses ~summary ~operation_id path
-    {
-      meth = Delete_method;
-      authentication = Unchecked (Option.value security ~default:No_security);
-      operation = Without_body_no_content (unit_request, fun () () -> operation);
-      representation = Empty_output;
-    }
-
-let delete_no_content_with_auth ?tags ?parameters ?(error_responses = []) ?respond_error
-    ~auth ~summary ~operation_id path operation =
-  compile ?tags ?parameters ?respond_error ~error_responses ~summary ~operation_id path
-    {
-      meth = Delete_method;
-      authentication = Authenticated auth;
-      operation =
-        Without_body_no_content (unit_request, fun context () -> operation context);
-      representation = Empty_output;
-    }
-
-let delete_no_content_with_auth_request ?tags ?parameters ?(error_responses = [])
-    ?respond_error ~auth ~request ~summary ~operation_id path operation =
-  compile ?tags ?parameters ?respond_error ~error_responses ~summary ~operation_id path
-    {
-      meth = Delete_method;
-      authentication = Authenticated auth;
-      operation = Without_body_no_content (request, operation);
-      representation = Empty_output;
-    }
-
-let delete_no_content_with_request ?tags ?parameters ?security ?(error_responses = [])
-    ?respond_error ~request ~summary ~operation_id path operation =
-  compile ?tags ?parameters ?respond_error ~error_responses ~summary ~operation_id path
-    {
-      meth = Delete_method;
-      authentication = Unchecked (Option.value security ~default:No_security);
-      operation = Without_body_no_content (request, fun () -> operation);
-      representation = Empty_output;
-    }
-
-(** The grouped modules are the public route-building API. The functions they bind above
-    are private implementation helpers, hidden by [endpoint.mli]. *)
 module Json = struct
-  let get = get_json
-  let get_with_request = get_json_with_request
-  let get_with_auth = get_json_with_auth
-  let get_with_auth_request = get_json_with_auth_request
-  let post = post_json
-  let post_with_auth = post_json_with_auth
-  let post_with_auth_request = post_json_with_auth_request
-  let post_result = post_result_json
-  let post_result_with_auth = post_result_json_with_auth
-  let post_result_with_auth_request = post_result_json_with_auth_request
-  let put_with_auth = put_json_with_auth
-  let put_with_auth_request = put_json_with_auth_request
-  let patch = patch_json
-  let patch_with_request = patch_json_with_request
-  let patch_with_auth = patch_json_with_auth
-  let patch_with_auth_request = patch_json_with_auth_request
-  let delete_with_auth = delete_json_with_auth
-  let delete_with_auth_request = delete_json_with_auth_request
+  let get ?tags ?error_responses ?respond_error ~auth ~request ~summary ~operation_id
+      ~response path operation =
+    json_without_body Get_method ?tags ?error_responses ?respond_error ~auth ~request
+      ~summary ~operation_id ~response path operation
+
+  let post_result ?tags ?error_responses ?respond_error ~auth ~request ~summary
+      ~operation_id ~response path operation =
+    json_without_body Post_method ?tags ?error_responses ?respond_error ~auth ~request
+      ~summary ~operation_id ~response path operation
+
+  let post ?tags ?error_responses ?respond_error ?respond_request_error ~auth ~request
+      ~summary ~operation_id ~body ~response path operation =
+    json_with_body Post_method ?tags ?error_responses ?respond_error
+      ?respond_request_error ~auth ~request ~summary ~operation_id ~body ~response path
+      operation
+
+  let put ?tags ?error_responses ?respond_error ?respond_request_error ~auth ~request
+      ~summary ~operation_id ~body ~response path operation =
+    json_with_body Put_method ?tags ?error_responses ?respond_error
+      ?respond_request_error ~auth ~request ~summary ~operation_id ~body ~response path
+      operation
+
+  let patch ?tags ?error_responses ?respond_error ?respond_request_error ~auth ~request
+      ~summary ~operation_id ~body ~response path operation =
+    json_with_body Patch_method ?tags ?error_responses ?respond_error
+      ?respond_request_error ~auth ~request ~summary ~operation_id ~body ~response path
+      operation
+
+  let delete ?tags ?error_responses ?respond_error ~auth ~request ~summary ~operation_id
+      ~response path operation =
+    json_without_body Delete_method ?tags ?error_responses ?respond_error ~auth ~request
+      ~summary ~operation_id ~response path operation
 end
 
 module No_content = struct
-  let delete = delete_no_content
-  let delete_with_request = delete_no_content_with_request
-  let delete_with_auth = delete_no_content_with_auth
-  let delete_with_auth_request = delete_no_content_with_auth_request
+  let delete ?tags ?error_responses ?respond_error ~auth ~request ~summary ~operation_id
+      path operation =
+    compile ?tags ?error_responses ?respond_error ~summary ~operation_id path
+      {
+        meth = Delete_method;
+        authentication = Policy auth;
+        operation = Without_body_no_content (request, operation);
+        representation = Empty_output;
+      }
+end
+
+module Raw = struct
+  let make = make
+
+  let get ?tags ?parameters ?responses ~operation_id ~summary path handler =
+    make ?tags ?parameters ?responses ~meth:`GET ~operation_id ~summary path handler
 end
 
 let dream_route endpoint =

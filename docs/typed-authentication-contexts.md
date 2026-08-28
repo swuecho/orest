@@ -147,18 +147,19 @@ security cannot drift apart on a typed endpoint.
 
 ## Typed endpoint builders
 
-The pilot adds typed alternatives alongside the existing builders:
+Every typed builder requires an authentication policy and request decoder:
 
 ```ocaml
-Endpoint.Json.get_with_auth
-Endpoint.Json.post_with_auth
+Endpoint.Json.get
+Endpoint.Json.post
 ```
 
 Conceptually, the GET builder accepts:
 
 ```ocaml
 auth:'context Realworld_auth.policy ->
-('context -> Dream.request -> ('response, App_error.t) result Lwt.t) ->
+request:'request Request_decoder.t ->
+('context -> 'request -> Dream.request -> ('response, App_error.t) result Lwt.t) ->
 Endpoint.t
 ```
 
@@ -200,8 +201,9 @@ let feed authenticated request =
 And its endpoint declaration provides the proof:
 
 ```ocaml
-Endpoint.Json.get_with_auth "/api/articles/feed" feed
+Endpoint.Json.get "/api/articles/feed" feed
   ~auth:(Realworld_auth.required authenticate)
+  ~request:pagination_request
   ...
 ```
 
@@ -254,8 +256,9 @@ let list viewer request =
 The route declaration determines the context type:
 
 ```ocaml
-Endpoint.Json.get_with_auth "/api/articles" list
+Endpoint.Json.get "/api/articles" list
   ~auth:(Realworld_auth.optional authenticate)
+  ~request:list_request
   ...
 ```
 
@@ -267,10 +270,11 @@ decides how an optional authenticated identity affects the use case.
 Public handlers receive `unit`:
 
 ```ocaml
-let list () _request = service.list ()
+let list () () _request = service.list ()
 
-Endpoint.Json.get_with_auth "/api/tags" list
+Endpoint.Json.get "/api/tags" list
   ~auth:Realworld_auth.public
+  ~request:Endpoint.no_request
   ...
 ```
 
@@ -302,12 +306,10 @@ The manual `Realworld_http.optional_user` and `required_user` helpers were
 removed after the migration. Authentication now enters RealWorld controllers
 only through a typed endpoint policy.
 
-The original endpoint builders remain available for unrelated routes that do
-not need a RealWorld authentication context, including health, API
-documentation, and Todo endpoints. The important boundary is that every
-RealWorld controller uses a `*_with_auth` builder, even for public operations.
-This keeps its security contract explicit and prevents future routes from
-reintroducing manual token handling.
+Health and other handlers outside the typed JSON pipeline use the explicit
+`Endpoint.Raw` escape hatch. Todo and RealWorld routes use the same typed builders,
+including public operations. This keeps the security contract explicit and prevents
+future routes from reintroducing manual token handling.
 
 ## Adding or migrating a route
 
@@ -316,7 +318,7 @@ For a route without a JSON body:
 1. add a context argument before the Dream request argument;
 2. replace manual `required_user` or `optional_user` calls with context
    accessors;
-3. use `Endpoint.Json.get_with_auth`;
+3. use `Endpoint.Json.get` with the route's `Request_decoder.t`;
 4. pass exactly one of `public`, `optional authenticate`, or
    `required authenticate`;
 5. remove the separate `~security` argument.
@@ -324,12 +326,11 @@ For a route without a JSON body:
 For a route with a JSON body, the handler arguments are:
 
 ```ocaml
-context -> validated_body -> Dream.request -> result
+context -> decoded_request -> validated_body -> Dream.request -> result
 ```
 
-Use `Endpoint.Json.post_with_auth` and follow the same policy selection rules.
-Future typed PUT, PATCH, and DELETE builders should preserve the corresponding
-legacy builder's decoding and error-ordering behavior.
+Use `Endpoint.Json.post` and follow the same policy selection rules. Use
+`Endpoint.no_request` when the route has no decoded path, query, or header input.
 
 ## Testing the pattern
 
@@ -361,6 +362,6 @@ variants for:
 - DELETE operations returning no content.
 
 Together these builders cover public, optional, and required authentication
-for both bodyless and validated-JSON request flows. New RealWorld routes should
-use the matching `*_with_auth` builder rather than adding manual header or
-authentication logic to a controller.
+for both bodyless and validated-JSON request flows. New routes should use the matching
+`Json` or `No_content` builder rather than adding manual header or authentication logic
+to a controller.
