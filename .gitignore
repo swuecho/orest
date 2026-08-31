@@ -1,3 +1,6 @@
 _build/
 *.install
 hurl_*.deb
+openapi.json
+client/src/generated/
+client/node_modules/

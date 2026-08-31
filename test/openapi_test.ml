@@ -58,6 +58,16 @@ let test_request_body _ =
   let operation = document |> assoc "paths" |> assoc "/todos" |> assoc "post" in
   ignore (assoc "requestBody" operation)
 
+let test_servers _ =
+  let document =
+    Openapi_document.json
+      ~servers:[ "https://api.example.test" ]
+      (Endpoint.contracts [ endpoint ~meth:`GET "/health" ])
+  in
+  assert_equal
+    (`List [ `Assoc [ ("url", `String "https://api.example.test") ] ])
+    (assoc "servers" document)
+
 let test_typed_json_endpoint _ =
   let decode = function
     | `Assoc fields -> (
@@ -253,6 +263,7 @@ let suite =
          "derived schema" >:: test_schema_derivation;
          "nested RealWorld schema" >:: test_nested_realworld_schema_derivation;
          "request body" >:: test_request_body;
+         "servers" >:: test_servers;
          "typed JSON endpoint" >:: test_typed_json_endpoint;
          "validated JSON endpoint" >:: test_validated_json_endpoint;
          "RealWorld API documentation" >:: test_realworld_documentation;

@@ -131,12 +131,14 @@ let componentize endpoints =
   in
   (endpoints, schemas)
 
-let json ?(title = "OCaml Todo and RealWorld APIs") ?(version = "1.0.0") endpoints =
+let json ?(title = "OCaml Todo and RealWorld APIs") ?(version = "1.0.0") ?(servers = [])
+    endpoints =
   let endpoints, schemas = componentize endpoints in
   `Assoc
     [
       ("openapi", `String "3.1.1");
       ("info", `Assoc [ ("title", `String title); ("version", `String version) ]);
+      ("servers", `List (List.map (fun url -> `Assoc [ ("url", `String url) ]) servers));
       ("paths", `Assoc (paths_json endpoints));
       ( "components",
         `Assoc

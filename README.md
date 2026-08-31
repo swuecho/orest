@@ -48,6 +48,9 @@ and PostgreSQL boundaries.
 See [docs/dto-convention.md](docs/dto-convention.md) for the canonical DTO,
 endpoint-descriptor, validation, JSON codec, and OpenAPI component conventions.
 
+See [docs/typescript-client.md](docs/typescript-client.md) for offline OpenAPI export and
+generation of a typed Fetch client with Hey API.
+
 See [docs/dependency-and-directory-guide.md](docs/dependency-and-directory-guide.md)
 for package ownership, allowed dependencies, and where new code should live.
 
