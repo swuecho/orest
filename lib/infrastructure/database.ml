@@ -20,10 +20,7 @@ let with_connection ~operation database execute =
   Runtime.Database.use database execute |> Lwt.map (map_result ~operation)
 
 let execute : type params output cardinality.
-    t ->
-    (params, output, cardinality) Queries.query ->
-    params ->
-    (output, App_error.t) result Lwt.t =
+    t -> (params, output, cardinality) Queries.query -> params -> output App_effect.t =
  fun database query params ->
   match query with
   | Queries.One (operation, execute)
@@ -33,17 +30,17 @@ let execute : type params output cardinality.
       with_connection ~operation database (fun connection -> execute connection params)
 
 let execute_one database query params ~decode =
-  let open Lwt_result.Syntax in
+  let open App_effect.Syntax in
   let* row = execute database query params in
   decode row |> Lwt.return
 
 let execute_first database query params ~decode =
-  let open Lwt_result.Syntax in
+  let open App_effect.Syntax in
   let* rows = execute database query params in
   Stored_value.map_first decode rows |> Lwt.return
 
 let execute_list database query params ~decode =
-  let open Lwt_result.Syntax in
+  let open App_effect.Syntax in
   let* rows = execute database query params in
   Stored_value.map_list decode rows |> Lwt.return
 

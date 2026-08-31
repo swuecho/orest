@@ -3,4 +3,4 @@ let require resource = function
   | None -> Error (App_error.Not_found resource)
 
 let required ~resource operation =
-  Lwt_result.bind operation (fun found -> Lwt.return (require resource found))
+  App_effect.bind operation (fun found -> App_effect.of_result (require resource found))

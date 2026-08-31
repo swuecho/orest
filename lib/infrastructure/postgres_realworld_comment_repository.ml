@@ -26,7 +26,7 @@ let create (database : Database.t) : Realworld_comment_port.t =
         slug = Slug.to_string slug;
         body = Comment_body.to_string body;
       }
-    |> Lwt_result.map (fun (row : Queries.CreateComment.row) ->
+    |> App_effect.map (fun (row : Queries.CreateComment.row) ->
         Comment_id.of_int64 row.id)
   in
   let get ~viewer_id id =

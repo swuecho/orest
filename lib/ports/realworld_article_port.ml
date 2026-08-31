@@ -1,29 +1,27 @@
-type 'a result_lwt = ('a, App_error.t) result Lwt.t
-
 type t = {
   create :
     author_id:User_id.t ->
     slug:Slug.t ->
     Realworld.new_article ->
-    Article_id.t result_lwt;
+    Article_id.t App_effect.t;
   get :
-    viewer_id:User_id.t option -> Slug.t -> Realworld_article_view.t option result_lwt;
+    viewer_id:User_id.t option -> Slug.t -> Realworld_article_view.t option App_effect.t;
   list :
     viewer_id:User_id.t option ->
     Realworld.article_filters ->
-    (Realworld_article_view.t list * int64) result_lwt;
+    (Realworld_article_view.t list * int64) App_effect.t;
   feed :
     viewer_id:User_id.t ->
     limit:int32 ->
     offset:int32 ->
-    (Realworld_article_view.t list * int64) result_lwt;
+    (Realworld_article_view.t list * int64) App_effect.t;
   update :
     author_id:User_id.t ->
     slug:Slug.t ->
     new_slug:Slug.t option ->
     Realworld.article_update ->
-    Slug.t option result_lwt;
-  delete : author_id:User_id.t -> slug:Slug.t -> unit result_lwt;
-  favorite : user_id:User_id.t -> slug:Slug.t -> unit result_lwt;
-  unfavorite : user_id:User_id.t -> slug:Slug.t -> unit result_lwt;
+    Slug.t option App_effect.t;
+  delete : author_id:User_id.t -> slug:Slug.t -> unit App_effect.t;
+  favorite : user_id:User_id.t -> slug:Slug.t -> unit App_effect.t;
+  unfavorite : user_id:User_id.t -> slug:Slug.t -> unit App_effect.t;
 }

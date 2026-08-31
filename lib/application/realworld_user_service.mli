@@ -1,15 +1,10 @@
 type t = private {
   register :
-    Realworld_user_input.registration ->
-    (Realworld.user * string, App_error.t) result Lwt.t;
-  login :
-    Realworld_user_input.credentials ->
-    (Realworld.user * string, App_error.t) result Lwt.t;
-  authenticate : string -> (Realworld.user, App_error.t) result Lwt.t;
+    Realworld_user_input.registration -> (Realworld.user * string) App_effect.t;
+  login : Realworld_user_input.credentials -> (Realworld.user * string) App_effect.t;
+  authenticate : string -> Realworld.user App_effect.t;
   update :
-    User_id.t ->
-    Realworld_user_input.update ->
-    (Realworld.user * string, App_error.t) result Lwt.t;
+    User_id.t -> Realworld_user_input.update -> (Realworld.user * string) App_effect.t;
 }
 
 val create :

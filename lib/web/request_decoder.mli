@@ -3,7 +3,7 @@
 type 'a t
 
 val parameters : 'a t -> Api_contract.parameter list
-val decode : 'a t -> Dream.request -> ('a, App_error.t) result Lwt.t
+val decode : 'a t -> Dream.request -> 'a App_effect.t
 
 val succeed : 'a -> 'a t
 (** [succeed value] describes a request with no path or query inputs. *)

@@ -48,7 +48,7 @@ let create (database : Database.t) : Realworld_user_port.t =
         password_hash = Password_hash.to_string password_hash;
       }
       ~decode:(decode_user_row ~operation:Queries.CreateAppUser.operation)
-    |> Lwt_result.map_error known_user_conflict
+    |> App_effect.map_error known_user_conflict
   in
   let by_email email =
     Database.execute_first database Queries.FindAppUserByEmail.query
@@ -75,6 +75,6 @@ let create (database : Database.t) : Realworld_user_port.t =
     in
     Database.execute_first database Queries.UpdateAppUser.query params
       ~decode:decode_updated_user_row
-    |> Lwt_result.map_error known_user_conflict
+    |> App_effect.map_error known_user_conflict
   in
   { create; by_email; by_id; update }

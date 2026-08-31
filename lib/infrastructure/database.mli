@@ -11,34 +11,31 @@ val with_connection :
   operation:string ->
   t ->
   (connection -> ('a, Caqti_error.t) result Lwt.t) ->
-  ('a, App_error.t) result Lwt.t
+  'a App_effect.t
 
 val execute :
-  t ->
-  ('params, 'result, 'cardinality) Queries.query ->
-  'params ->
-  ('result, App_error.t) result Lwt.t
+  t -> ('params, 'result, 'cardinality) Queries.query -> 'params -> 'result App_effect.t
 
 val execute_one :
   t ->
   ('params, 'row, Queries.one) Queries.query ->
   'params ->
   decode:('row -> ('value, App_error.t) result) ->
-  ('value, App_error.t) result Lwt.t
+  'value App_effect.t
 (** [execute_one database query params ~decode] executes a query whose generated
     contract returns exactly one row, then decodes that row.
 
     Query failures are mapped before [decode] runs, and decoding failures are returned
     unchanged. Unlike [execute_first], this helper has no empty-result case: cardinality
     is enforced by the generated query contract. Use plain [execute] with
-    [Lwt_result.map] when conversion is total. *)
+    [App_effect.map] when conversion is total. *)
 
 val execute_first :
   t ->
   ('params, 'row list, Queries.many) Queries.query ->
   'params ->
   decode:('row -> ('value, App_error.t) result) ->
-  ('value option, App_error.t) result Lwt.t
+  'value option App_effect.t
 (** [execute_first database query params ~decode] executes a query that returns zero or
     more rows, decodes only its first row, and returns [None] when the query returns no
     rows.
@@ -49,7 +46,7 @@ val execute_first :
     allows at most one meaningful row, such as lookup by a primary key or unique field.
 
     [decode] is intended for persistence-boundary validation such as converting stored
-    strings into opaque domain values. Use plain [execute] followed by [Lwt_result.map]
+    strings into opaque domain values. Use plain [execute] followed by [App_effect.map]
     when row conversion is total and cannot fail. *)
 
 val execute_list :
@@ -57,7 +54,7 @@ val execute_list :
   ('params, 'row list, Queries.many) Queries.query ->
   'params ->
   decode:('row -> ('value, App_error.t) result) ->
-  ('value list, App_error.t) result Lwt.t
+  'value list App_effect.t
 (** [execute_list database query params ~decode] executes a list query and decodes every
     returned row in order.
 
@@ -74,6 +71,6 @@ val with_transaction :
   operation:string ->
   t ->
   (connection -> ('a, Caqti_error.t) result Lwt.t) ->
-  ('a, App_error.t) result Lwt.t
+  'a App_effect.t
 
-val readiness : t -> (unit, App_error.t) result Lwt.t
+val readiness : t -> unit App_effect.t

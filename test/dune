@@ -1,4 +1,8 @@
 (test
+ (name app_effect_test)
+ (libraries todo_backend_ports lwt.unix ounit2))
+
+(test
  (name security_test)
  (flags
   (:standard

@@ -1,18 +1,11 @@
-open Lwt_result.Syntax
+open App_effect.Syntax
 
 type t = {
   get :
-    viewer_id:User_id.t option ->
-    Username.t ->
-    (Realworld_profile_view.t, App_error.t) result Lwt.t;
-  follow :
-    follower_id:User_id.t ->
-    Username.t ->
-    (Realworld_profile_view.t, App_error.t) result Lwt.t;
+    viewer_id:User_id.t option -> Username.t -> Realworld_profile_view.t App_effect.t;
+  follow : follower_id:User_id.t -> Username.t -> Realworld_profile_view.t App_effect.t;
   unfollow :
-    follower_id:User_id.t ->
-    Username.t ->
-    (Realworld_profile_view.t, App_error.t) result Lwt.t;
+    follower_id:User_id.t -> Username.t -> Realworld_profile_view.t App_effect.t;
 }
 
 let create (repository : Realworld_profile_port.t) =
@@ -23,7 +16,7 @@ let create (repository : Realworld_profile_port.t) =
   let follow ~follower_id username =
     let* target = get ~viewer_id:(Some follower_id) username in
     if User_id.equal target.profile.id follower_id then
-      Lwt_result.fail (App_error.invalid "profile" "can't follow yourself")
+      App_effect.fail (App_error.invalid "profile" "can't follow yourself")
     else
       let* () = repository.follow ~follower_id username in
       get ~viewer_id:(Some follower_id) username

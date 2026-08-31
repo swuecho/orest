@@ -4,15 +4,14 @@ type parameter = Api_contract.parameter
 type response = Api_contract.response
 type security = Api_contract.security = No_security | Required_token | Optional_token
 type json_status = [ `OK | `Created | `Accepted ]
-type 'a result_lwt = ('a, App_error.t) result Lwt.t
 type error_responder = Dream.request -> App_error.t -> Dream.response Lwt.t
 type request_error_responder = Dream.request -> Request_error.t -> Dream.response Lwt.t
 
 type ('context, 'request, 'output) handler =
-  'context -> 'request -> Dream.request -> 'output result_lwt
+  'context -> 'request -> Dream.request -> 'output App_effect.t
 
 type ('context, 'request, 'input, 'output) body_handler =
-  'context -> 'request -> 'input -> Dream.request -> 'output result_lwt
+  'context -> 'request -> 'input -> Dream.request -> 'output App_effect.t
 
 type ('raw, 'validated) json_body = {
   decode : Yojson.Safe.t -> ('raw, string) result;
@@ -52,20 +51,16 @@ module Internal = struct
   type (_, _, _, _) operation =
     | Without_body :
         'request Request_decoder.t
-        * ('context -> 'request -> Dream.request -> ('output, App_error.t) result Lwt.t)
+        * ('context -> 'request -> Dream.request -> 'output App_effect.t)
         -> (no_body, 'context, 'output, json_output) operation
     | With_body :
         'request Request_decoder.t
         * ('raw, 'input) json_body
-        * ('context ->
-          'request ->
-          'input ->
-          Dream.request ->
-          ('output, App_error.t) result Lwt.t)
+        * ('context -> 'request -> 'input -> Dream.request -> 'output App_effect.t)
         -> (has_body, 'context, 'output, json_output) operation
     | Without_body_no_content :
         'request Request_decoder.t
-        * ('context -> 'request -> Dream.request -> (unit, App_error.t) result Lwt.t)
+        * ('context -> 'request -> Dream.request -> unit App_effect.t)
         -> (no_body, 'context, unit, empty_output) operation
 
   type (_, _) representation =
@@ -155,7 +150,7 @@ let make ?(tags = []) ?(parameters = []) ?request_schema
   { contract; handler }
 
 let resolve_authentication : type context.
-    context authentication -> Dream.request -> (context, App_error.t) result Lwt.t =
+    context authentication -> Dream.request -> context App_effect.t =
  fun authentication request ->
   match authentication with Policy policy -> Realworld_auth.resolve policy request
 

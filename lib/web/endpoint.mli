@@ -9,15 +9,14 @@ type json_status = [ `OK | `Created | `Accepted ]
 type ('raw, 'validated) json_body
 type 'output json_response
 type t
-type 'a result_lwt = ('a, App_error.t) result Lwt.t
 type error_responder = Dream.request -> App_error.t -> Dream.response Lwt.t
 type request_error_responder = Dream.request -> Request_error.t -> Dream.response Lwt.t
 
 type ('context, 'request, 'output) handler =
-  'context -> 'request -> Dream.request -> 'output result_lwt
+  'context -> 'request -> Dream.request -> 'output App_effect.t
 
 type ('context, 'request, 'input, 'output) body_handler =
-  'context -> 'request -> 'input -> Dream.request -> 'output result_lwt
+  'context -> 'request -> 'input -> Dream.request -> 'output App_effect.t
 
 val string_schema : Yojson.Safe.t
 val integer_schema : Yojson.Safe.t

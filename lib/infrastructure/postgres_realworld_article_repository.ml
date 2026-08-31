@@ -67,7 +67,7 @@ let create (database : Database.t) : Realworld_article_port.t =
         in
         let+ () = add_tags db ~article_id:row.id article.tag_list in
         Article_id.of_int64 row.id)
-    |> Lwt_result.map_error known_article_conflict
+    |> App_effect.map_error known_article_conflict
   in
   let get ~viewer_id slug =
     Database.execute_first database Queries.GetArticle.query
@@ -92,7 +92,7 @@ let create (database : Database.t) : Realworld_article_port.t =
         favorited_by = filters.favorited_by;
       }
     in
-    let open Lwt_result.Syntax in
+    let open App_effect.Syntax in
     let* rows, (count : Queries.CountArticles.row) =
       Database.with_connection ~operation:Queries.ListArticles.operation database
         (fun db ->
@@ -105,7 +105,7 @@ let create (database : Database.t) : Realworld_article_port.t =
     |> Lwt.return
   in
   let feed ~viewer_id ~limit ~offset =
-    let open Lwt_result.Syntax in
+    let open App_effect.Syntax in
     let* rows, (count : Queries.CountFeedArticles.row) =
       Database.with_connection ~operation:Queries.FeedArticles.operation database
         (fun db ->
@@ -138,7 +138,7 @@ let create (database : Database.t) : Realworld_article_port.t =
         body = Option.map Article_body.to_string update.body;
       }
     in
-    let open Lwt_result.Syntax in
+    let open App_effect.Syntax in
     let* slug =
       Database.with_transaction ~operation:Queries.UpdateArticle.operation database
         (fun db ->
@@ -157,7 +157,7 @@ let create (database : Database.t) : Realworld_article_port.t =
                     add_tags db ~article_id:row.id tags
               in
               Lwt_result.return (Some row.slug))
-      |> Lwt_result.map_error known_article_conflict
+      |> App_effect.map_error known_article_conflict
     in
     Stored_value.parse_option ~operation:Queries.UpdateArticle.operation ~field:"slug"
       Slug.parse slug

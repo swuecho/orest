@@ -7,7 +7,7 @@ let endpoints (service : Realworld_user_service.t) =
   let login () () credentials _request = service.login credentials in
   let register () () registration _request = service.register registration in
   let current authenticated _request =
-    Lwt_result.return
+    App_effect.return
       (Realworld_auth.user authenticated, Realworld_auth.encoded_token authenticated)
   in
   let update authenticated command _request =
