@@ -86,6 +86,18 @@ let validate_update (request : update_request) =
    }
     : Realworld_user_input.update)
 
+let login_codec =
+  Api_codec.Request.make ~schema:login_request_openapi_schema
+    ~decode:login_request_of_yojson ~validate:validate_login
+
+let registration_codec =
+  Api_codec.Request.make ~schema:registration_request_openapi_schema
+    ~decode:registration_request_of_yojson ~validate:validate_registration
+
+let update_codec =
+  Api_codec.Request.make ~schema:update_request_openapi_schema
+    ~decode:update_request_of_yojson ~validate:validate_update
+
 type user = {
   email : string;
   token : string;
@@ -112,3 +124,6 @@ let response (user : Realworld.user) token =
     }
 
 let response_with_token (user, token) = response user token
+
+let response_codec =
+  Api_codec.Response.make ~schema:response_openapi_schema ~encode:response_with_token

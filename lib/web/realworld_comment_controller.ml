@@ -1,8 +1,11 @@
 let slug_request =
-  Request_decoder.path ~name:"slug" ~schema:Endpoint.string_schema Slug.parse
+  Parameter.path ~name:"slug"
+    (Parameter.Codec.make ~schema:Endpoint.string_schema Slug.parse)
+  |> Request_decoder.parameter
 
 let comment_id_request =
-  Request_decoder.path ~name:"id" ~schema:Endpoint.integer_schema Request_decoder.int64
+  Parameter.path ~name:"id" Parameter.Codec.int64
+  |> Request_decoder.parameter
   |> Request_decoder.map Comment_id.of_int64
 
 let delete_request =
@@ -20,8 +23,8 @@ let endpoints ~authenticate (service : Realworld_comment_service.t) =
   let delete authenticated (slug, id) _request =
     service.delete ~user_id:(Realworld_auth.user_id authenticated) ~slug ~id
   in
-  let response ?status description schema encode =
-    Endpoint.json_response ?status ~description ~schema encode
+  let response ?status description codec =
+    Endpoint.json_response ?status ~description codec
   in
   let errors = Endpoint.standard_error_responses in
   let respond_error = Realworld_http.respond_error in
@@ -31,9 +34,7 @@ let endpoints ~authenticate (service : Realworld_comment_service.t) =
       ~summary:"List article comments" ~operation_id:"listComments"
       ~auth:(Realworld_auth.optional authenticate)
       ~request:slug_request
-      ~response:
-        (response "Comments" Realworld_comment_dto.list_response_openapi_schema
-           Realworld_comment_dto.list_response)
+      ~response:(response "Comments" Realworld_comment_dto.list_response_codec)
       ~error_responses:errors ~respond_error;
     Endpoint.Json.post "/api/articles/:slug/comments" create ~tags:[ "Comments" ]
       ~summary:"Create a comment" ~operation_id:"createComment"
@@ -41,7 +42,7 @@ let endpoints ~authenticate (service : Realworld_comment_service.t) =
       ~request:slug_request ~body:Realworld_comment_endpoint.create_body
       ~response:
         (response ~status:`Created "Created comment"
-           Realworld_comment_dto.response_openapi_schema Realworld_comment_dto.response)
+           Realworld_comment_dto.response_codec)
       ~error_responses:errors ~respond_error ~respond_request_error;
     Endpoint.No_content.delete "/api/articles/:slug/comments/:id" delete
       ~tags:[ "Comments" ] ~summary:"Delete a comment" ~operation_id:"deleteComment"

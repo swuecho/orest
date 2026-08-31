@@ -1,6 +1,6 @@
 let id_request =
-  Request_decoder.path ~name:"id" ~schema:Endpoint.integer_schema
-    ~description:"Todo identifier" Request_decoder.int64
+  Parameter.path ~name:"id" ~description:"Todo identifier" Parameter.Codec.int64
+  |> Request_decoder.parameter
 
 let endpoints ~(service : Todo_service.t) ~public_todos_url =
   let response_json = Todo_dto.response_json ~public_todos_url in
@@ -10,16 +10,19 @@ let endpoints ~(service : Todo_service.t) ~public_todos_url =
   let delete_one () id _request = service.delete id in
 
   let response_schema = Todo_dto.response_openapi_schema in
+  let response_codec =
+    Api_codec.Response.make ~schema:response_schema ~encode:response_json
+  in
   let todo_response ?status description =
-    Endpoint.json_response ?status ~description ~schema:response_schema response_json
+    Endpoint.json_response ?status ~description response_codec
   in
   let todo_body =
-    Endpoint.validated_json_body ~schema:Todo_dto.create_request_openapi_schema
-      ~validate:Todo_dto.validate_create Todo_dto.create_request_of_yojson
+    Api_codec.Request.make ~schema:Todo_dto.create_request_openapi_schema
+      ~validate:Todo_dto.validate_create ~decode:Todo_dto.create_request_of_yojson
   in
   let patch_body =
-    Endpoint.validated_json_body ~schema:Todo_dto.patch_request_openapi_schema
-      ~validate:Todo_dto.validate_patch Todo_dto.patch_request_of_yojson
+    Api_codec.Request.make ~schema:Todo_dto.patch_request_openapi_schema
+      ~validate:Todo_dto.validate_patch ~decode:Todo_dto.patch_request_of_yojson
   in
   [
     Endpoint.Json.get "/todos"
@@ -27,8 +30,7 @@ let endpoints ~(service : Todo_service.t) ~public_todos_url =
       ~auth:Realworld_auth.public ~request:Endpoint.no_request
       ~response:
         (Endpoint.json_response ~description:"Todos"
-           ~schema:(`Assoc [ ("type", `String "array"); ("items", response_schema) ])
-           (fun todos -> `List (List.map response_json todos)))
+           (Api_codec.Response.list response_codec))
       ~tags:[ "Todos" ] ~summary:"List todos" ~operation_id:"listTodos";
     Endpoint.Json.post "/todos" create ~auth:Realworld_auth.public
       ~request:Endpoint.no_request ~tags:[ "Todos" ] ~summary:"Create a todo"

@@ -65,8 +65,9 @@ let rejects name source expected_fragment =
 let prelude =
   {|
 let response =
-  Endpoint.json_response ~description:"test" ~schema:(`Assoc [])
-    (fun (_ : string) -> `String "test")
+  Endpoint.json_response ~description:"test"
+    (Api_codec.Response.make ~schema:(`Assoc [])
+      ~encode:(fun (_ : string) -> `String "test"))
 
 let request = Request_decoder.succeed ()
 |}
@@ -77,7 +78,7 @@ let test_json_rejects_no_content _ =
    ^ {|
 let bad =
   Endpoint.json_response ~status:`No_Content ~description:"bad"
-    ~schema:(`Assoc []) (fun () -> `Null)
+    (Api_codec.Response.make ~schema:(`Assoc []) ~encode:(fun () -> `Null))
 |}
     )
     "No_Content"
@@ -116,8 +117,9 @@ let test_existential_request_must_match_handler _ =
     {|
 let decoder = Request_decoder.succeed 42L
 let response =
-  Endpoint.json_response ~description:"test" ~schema:(`Assoc [])
-    (fun (_ : string) -> `String "test")
+  Endpoint.json_response ~description:"test"
+    (Api_codec.Response.make ~schema:(`Assoc [])
+      ~encode:(fun (_ : string) -> `String "test"))
 
 let handler
     (_context : unit)

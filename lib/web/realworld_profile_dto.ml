@@ -19,3 +19,6 @@ let of_view (view : Realworld_profile_view.t) =
   }
 
 let response profile = response_to_yojson { profile = of_view profile }
+
+let response_codec =
+  Api_codec.Response.make ~schema:response_openapi_schema ~encode:response

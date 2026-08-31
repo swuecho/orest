@@ -13,15 +13,10 @@ type ('context, 'request, 'output) handler =
 type ('context, 'request, 'input, 'output) body_handler =
   'context -> 'request -> 'input -> Dream.request -> 'output App_effect.t
 
-type ('raw, 'validated) json_body = {
-  decode : Yojson.Safe.t -> ('raw, string) result;
-  validate : 'raw -> 'validated Validation.t;
-  body_schema : Yojson.Safe.t;
-}
+type ('raw, 'validated) json_body = ('raw, 'validated) Api_codec.Request.t
 
 type 'a json_response = {
-  encode : 'a -> Yojson.Safe.t;
-  response_schema : Yojson.Safe.t;
+  codec : 'a Api_codec.Response.t;
   response_status : Dream.status;
   response_description : string;
 }
@@ -112,16 +107,9 @@ let json_request_error_responses =
       ~schema:Realworld_error_dto.response_openapi_schema ();
   ]
 
-let json_body ~schema decode =
-  { decode; validate = Validation.valid; body_schema = schema }
-
-let validated_json_body ~schema ~validate decode =
-  { decode; validate; body_schema = schema }
-
-let json_response ?(status = `OK) ~description ~schema encode =
+let json_response ?(status = `OK) ~description codec =
   {
-    encode;
-    response_schema = schema;
+    codec;
     response_status = (status :> Dream.status);
     response_description = description;
   }
@@ -129,7 +117,9 @@ let json_response ?(status = `OK) ~description ~schema encode =
 let documented_json_response json =
   response
     ~status:(string_of_int (Dream.status_to_int json.response_status))
-    ~description:json.response_description ~schema:json.response_schema ()
+    ~description:json.response_description
+    ~schema:(Api_codec.Response.schema json.codec)
+    ()
 
 let make ?(tags = []) ?(parameters = []) ?request_schema
     ?(responses = [ response ~status:"200" ~description:"Successful response" () ])
@@ -176,7 +166,9 @@ let compile ?tags ?(error_responses = []) ?(respond_error = Http.respond_error)
       let open Lwt.Syntax in
       let* result = operation request in
       match result with
-      | Ok value -> Http.json ~status:response.response_status (response.encode value)
+      | Ok value ->
+          Http.json ~status:response.response_status
+            (Api_codec.Response.encode response.codec value)
       | Error error -> respond_error request error
     in
     let execute_no_content operation request =
@@ -217,11 +209,13 @@ let compile ?tags ?(error_responses = []) ?(respond_error = Http.respond_error)
                   match Request_decoder.decode decoder request with
                   | Error error -> respond_error request error
                   | Ok decoded_request -> (
-                      let* decoded_body = Http.decode_body body.decode request in
+                      let* decoded_body =
+                        Http.decode_body (Api_codec.Request.decode body) request
+                      in
                       match decoded_body with
                       | Error error -> respond_request_error request error
                       | Ok raw -> (
-                          match body.validate raw with
+                          match Api_codec.Request.validate body raw with
                           | Error errors ->
                               respond_error request (App_error.Invalid_input errors)
                           | Ok input ->
@@ -229,7 +223,7 @@ let compile ?tags ?(error_responses = []) ?(respond_error = Http.respond_error)
                                 (operation context decoded_request input)
                                 request)))),
             Request_decoder.parameters decoder,
-            Some body.body_schema,
+            Some (Api_codec.Request.schema body),
             documented_json_response response,
             json_request_error_responses )
       | Without_body_no_content (decoder, operation), Empty_output ->

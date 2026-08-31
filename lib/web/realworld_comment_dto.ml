@@ -11,6 +11,10 @@ let validate_create (request : create_request) =
   let+ body = Validation.parsed ~field:"body" Comment_body.parse request.comment.body in
   body
 
+let create_codec =
+  Api_codec.Request.make ~schema:create_request_openapi_schema
+    ~decode:create_request_of_yojson ~validate:validate_create
+
 type comment = {
   id : int64; [@openapi.format "int64"]
   created_at : string; [@key "createdAt"] [@openapi.format "date-time"]
@@ -42,3 +46,9 @@ let response comment = response_to_yojson { comment = of_view comment }
 
 let list_response comments =
   list_response_to_yojson { comments = List.map of_view comments }
+
+let response_codec =
+  Api_codec.Response.make ~schema:response_openapi_schema ~encode:response
+
+let list_response_codec =
+  Api_codec.Response.make ~schema:list_response_openapi_schema ~encode:list_response

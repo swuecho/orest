@@ -82,6 +82,14 @@ let validate_update (request : update_request) =
   and+ tag_list = Validation.optional tags tag_list in
   ({ title; description; body; tag_list } : Realworld.article_update)
 
+let create_codec =
+  Api_codec.Request.make ~schema:create_request_openapi_schema
+    ~decode:create_request_of_yojson ~validate:validate_create
+
+let update_codec =
+  Api_codec.Request.make ~schema:update_request_openapi_schema
+    ~decode:update_request_of_yojson ~validate:validate_update
+
 type article = {
   slug : string;
   title : string;
@@ -154,3 +162,10 @@ let response article = response_to_yojson { article = of_view article }
 let list_response articles count =
   list_response_to_yojson
     { articles = List.map summary_of_view articles; articles_count = count }
+
+let response_codec =
+  Api_codec.Response.make ~schema:response_openapi_schema ~encode:response
+
+let list_response_codec =
+  Api_codec.Response.make ~schema:list_response_openapi_schema
+    ~encode:(fun (articles, count) -> list_response articles count)

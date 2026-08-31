@@ -6,7 +6,7 @@ type parameter = Api_contract.parameter
 type response = Api_contract.response
 type security = Api_contract.security = No_security | Required_token | Optional_token
 type json_status = [ `OK | `Created | `Accepted ]
-type ('raw, 'validated) json_body
+type ('raw, 'validated) json_body = ('raw, 'validated) Api_codec.Request.t
 type 'output json_response
 type t
 type error_responder = Dream.request -> App_error.t -> Dream.response Lwt.t
@@ -34,22 +34,10 @@ val response :
 
 val standard_error_responses : response list
 
-val json_body :
-  schema:Yojson.Safe.t ->
-  (Yojson.Safe.t -> ('raw, string) result) ->
-  ('raw, 'raw) json_body
-
-val validated_json_body :
-  schema:Yojson.Safe.t ->
-  validate:('raw -> 'validated Validation.t) ->
-  (Yojson.Safe.t -> ('raw, string) result) ->
-  ('raw, 'validated) json_body
-
 val json_response :
   ?status:json_status ->
   description:string ->
-  schema:Yojson.Safe.t ->
-  ('output -> Yojson.Safe.t) ->
+  'output Api_codec.Response.t ->
   'output json_response
 
 val no_request : unit Request_decoder.t

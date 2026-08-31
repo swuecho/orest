@@ -17,6 +17,13 @@ val validate_registration :
   registration_request -> Realworld_user_input.registration Validation.t
 
 val validate_update : update_request -> Realworld_user_input.update Validation.t
+val login_codec : (login_request, Realworld_user_input.credentials) Api_codec.Request.t
+
+val registration_codec :
+  (registration_request, Realworld_user_input.registration) Api_codec.Request.t
+
+val update_codec : (update_request, Realworld_user_input.update) Api_codec.Request.t
 val response_openapi_schema : Yojson.Safe.t
 val response : Realworld.user -> string -> Yojson.Safe.t
 val response_with_token : Realworld.user * string -> Yojson.Safe.t
+val response_codec : (Realworld.user * string) Api_codec.Response.t

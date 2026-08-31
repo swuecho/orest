@@ -1,5 +1,13 @@
 open OUnit2
 
+let json_body ~schema decode = Api_codec.Request.identity ~schema ~decode
+
+let json_response ?status ~description ~schema encode =
+  Endpoint.json_response ?status ~description (Api_codec.Response.make ~schema ~encode)
+
+let parameter descriptor = Request_decoder.parameter descriptor
+let custom_parameter_codec schema parse = Parameter.Codec.make ~schema parse
+
 let name_of_yojson = function
   | `Assoc fields -> (
       match List.assoc_opt "name" fields with
@@ -116,7 +124,7 @@ let test_typed_authentication_contexts _ =
 
 let test_typed_endpoint_derives_security _ =
   let response =
-    Endpoint.json_response ~description:"test" ~schema:(`Assoc []) (fun () -> `Null)
+    json_response ~description:"test" ~schema:(`Assoc []) (fun () -> `Null)
   in
   let endpoint =
     Endpoint.Json.get ~auth:(Realworld_auth.required authenticate)
@@ -132,10 +140,9 @@ let test_typed_endpoint_derives_security _ =
   assert_equal Api_contract.No_security (Endpoint.contract public_endpoint).security
 
 let test_authenticated_patch_builder _ =
-  let body = Endpoint.json_body ~schema:(`Assoc []) name_of_yojson in
+  let body = json_body ~schema:(`Assoc []) name_of_yojson in
   let response =
-    Endpoint.json_response ~description:"test" ~schema:(`Assoc []) (fun name ->
-        `String name)
+    json_response ~description:"test" ~schema:(`Assoc []) (fun name -> `String name)
   in
   let endpoint =
     Endpoint.Json.patch ~auth:(Realworld_auth.required authenticate)
@@ -165,11 +172,11 @@ let test_typed_authentication_precedes_body_error _ =
     Lwt_result.fail App_error.Unauthorized
   in
   let body =
-    Endpoint.validated_json_body ~schema:(`Assoc []) ~validate:validate_name
-      name_of_yojson
+    Api_codec.Request.make ~schema:(`Assoc []) ~validate:validate_name
+      ~decode:name_of_yojson
   in
   let response =
-    Endpoint.json_response ~description:"test" ~schema:(`Assoc []) (fun _ -> `Null)
+    json_response ~description:"test" ~schema:(`Assoc []) (fun _ -> `Null)
   in
   let request =
     Dream.request
@@ -191,11 +198,13 @@ let test_typed_authentication_precedes_body_error _ =
 let article_query_request =
   let open Request_decoder.Syntax in
   let+ limit =
-    Request_decoder.optional_query ~name:"limit" ~schema:Endpoint.integer_schema
-      Pagination.Limit.parse
+    Parameter.optional_query ~name:"limit"
+      (custom_parameter_codec Endpoint.integer_schema Pagination.Limit.parse)
+    |> parameter
   and+ offset =
-    Request_decoder.optional_query ~name:"offset" ~schema:Endpoint.integer_schema
-      Pagination.Offset.parse
+    Parameter.optional_query ~name:"offset"
+      (custom_parameter_codec Endpoint.integer_schema Pagination.Offset.parse)
+    |> parameter
   in
   Pagination.make
     ~limit:(Option.value ~default:Pagination.Limit.default limit)
@@ -225,11 +234,13 @@ let test_request_decoder_accumulates_errors _ =
   let open Request_decoder.Syntax in
   let decoder =
     let+ limit =
-      Request_decoder.required_query ~name:"limit" ~schema:Endpoint.integer_schema
-        Pagination.Limit.parse
+      Parameter.required_query ~name:"limit"
+        (custom_parameter_codec Endpoint.integer_schema Pagination.Limit.parse)
+      |> parameter
     and+ offset =
-      Request_decoder.required_query ~name:"offset" ~schema:Endpoint.integer_schema
-        Pagination.Offset.parse
+      Parameter.required_query ~name:"offset"
+        (custom_parameter_codec Endpoint.integer_schema Pagination.Offset.parse)
+      |> parameter
     in
     (limit, offset)
   in
@@ -247,12 +258,10 @@ let test_request_decoder_accumulates_errors _ =
 
 let test_required_and_repeated_query_decoders _ =
   let limit =
-    Request_decoder.required_query ~name:"limit" ~schema:Endpoint.integer_schema
-      Request_decoder.int32
+    Parameter.required_query ~name:"limit" Parameter.Codec.int32 |> parameter
   in
   let tags =
-    Request_decoder.repeated_query ~name:"tag" ~schema:Endpoint.string_schema
-      Request_decoder.nonempty_string
+    Parameter.repeated_query ~name:"tag" Parameter.Codec.nonempty_string |> parameter
   in
   let request = Dream.request ~target:"/?limit=12&tag=ocaml&tag=web" "" in
   assert_equal (Ok 12l) (Request_decoder.decode limit request);
@@ -264,12 +273,11 @@ let test_required_and_repeated_query_decoders _ =
 
 let test_header_decoders _ =
   let required =
-    Request_decoder.required_header ~name:"X-Request-Id" ~schema:Endpoint.integer_schema
-      Request_decoder.int64
+    Parameter.required_header ~name:"X-Request-Id" Parameter.Codec.int64 |> parameter
   in
   let optional =
-    Request_decoder.optional_header ~name:"X-Trace" ~schema:Endpoint.string_schema
-      Request_decoder.nonempty_string
+    Parameter.optional_header ~name:"X-Trace" Parameter.Codec.nonempty_string
+    |> parameter
   in
   let request =
     Dream.request ~headers:[ ("X-Request-Id", "42"); ("X-Trace", " trace ") ] ""
@@ -287,12 +295,14 @@ let test_header_decoders _ =
 let test_map_result_and_scalar_parsers _ =
   let decoder =
     Request_decoder.succeed "81"
-    |> Request_decoder.map_result ~field:"id" Request_decoder.int64
+    |> Request_decoder.map_result ~field:"id"
+         (Parameter.Codec.parse Parameter.Codec.int64)
   in
   assert_equal (Ok 81L) (Request_decoder.decode decoder (Dream.request ""));
   let invalid =
     Request_decoder.succeed "nope"
-    |> Request_decoder.map_result ~field:"id" Request_decoder.int64
+    |> Request_decoder.map_result ~field:"id"
+         (Parameter.Codec.parse Parameter.Codec.int64)
   in
   match Request_decoder.decode invalid (Dream.request "") with
   | Error (App_error.Invalid_input [ { field = "id"; message = "is invalid" } ]) -> ()
@@ -301,14 +311,14 @@ let test_map_result_and_scalar_parsers _ =
 let test_authentication_precedes_request_decoder _ =
   let decoder_called = ref false in
   let decoder =
-    Request_decoder.optional_query ~name:"value" ~schema:Endpoint.string_schema
-      Request_decoder.string
+    Parameter.optional_query ~name:"value" Parameter.Codec.string
+    |> parameter
     |> Request_decoder.validate (fun _ ->
         decoder_called := true;
         Validation.valid ())
   in
   let response =
-    Endpoint.json_response ~description:"test" ~schema:(`Assoc []) (fun () -> `Null)
+    json_response ~description:"test" ~schema:(`Assoc []) (fun () -> `Null)
   in
   let endpoint =
     Endpoint.Json.get ~auth:(Realworld_auth.required authenticate)
@@ -324,13 +334,13 @@ let test_authentication_precedes_request_decoder _ =
 let test_request_decoder_precedes_body _ =
   let operation_called = ref false in
   let request_decoder =
-    Request_decoder.optional_query ~name:"value" ~schema:Endpoint.string_schema
-      Request_decoder.string
+    Parameter.optional_query ~name:"value" Parameter.Codec.string
+    |> parameter
     |> Request_decoder.validate (fun _ -> Validation.invalid "value" "is invalid")
   in
-  let body = Endpoint.json_body ~schema:(`Assoc []) name_of_yojson in
+  let body = json_body ~schema:(`Assoc []) name_of_yojson in
   let response =
-    Endpoint.json_response ~description:"test" ~schema:(`Assoc []) (fun () -> `Null)
+    json_response ~description:"test" ~schema:(`Assoc []) (fun () -> `Null)
   in
   let endpoint =
     Endpoint.Json.post ~auth:Realworld_auth.public ~request:request_decoder

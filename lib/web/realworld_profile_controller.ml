@@ -1,5 +1,7 @@
 let username_request =
-  Request_decoder.path ~name:"username" ~schema:Endpoint.string_schema Username.parse
+  Parameter.path ~name:"username"
+    (Parameter.Codec.make ~schema:Endpoint.string_schema Username.parse)
+  |> Request_decoder.parameter
 
 let endpoints ~authenticate (service : Realworld_profile_service.t) =
   let get viewer username _request =
@@ -10,9 +12,7 @@ let endpoints ~authenticate (service : Realworld_profile_service.t) =
     operation ~follower_id:(Realworld_auth.user_id authenticated) username
   in
   let profile_response description =
-    Endpoint.json_response ~description
-      ~schema:Realworld_profile_dto.response_openapi_schema
-      Realworld_profile_dto.response
+    Endpoint.json_response ~description Realworld_profile_dto.response_codec
   in
   let errors = Endpoint.standard_error_responses in
   let respond_error = Realworld_http.respond_error in

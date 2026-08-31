@@ -1,5 +1,10 @@
 open OUnit2
 
+let json_body ~schema decode = Api_codec.Request.identity ~schema ~decode
+
+let json_response ?status ~description ~schema encode =
+  Endpoint.json_response ?status ~description (Api_codec.Response.make ~schema ~encode)
+
 let dummy _request = Dream.empty `No_Content
 
 let endpoint ?request_schema ?(parameters = []) ~meth path =
@@ -61,11 +66,9 @@ let test_typed_json_endpoint _ =
         | _ -> Error "value must be an integer")
     | _ -> Error "expected an object"
   in
-  let body =
-    Endpoint.json_body ~schema:(`Assoc [ ("type", `String "object") ]) decode
-  in
+  let body = json_body ~schema:(`Assoc [ ("type", `String "object") ]) decode in
   let response =
-    Endpoint.json_response ~status:`Created ~description:"Doubled"
+    json_response ~status:`Created ~description:"Doubled"
       ~schema:(`Assoc [ ("type", `String "object") ])
       (fun value -> `Assoc [ ("doubled", `Int value) ])
   in
@@ -104,12 +107,12 @@ let test_validated_json_endpoint _ =
       value
   in
   let body =
-    Endpoint.validated_json_body
+    Api_codec.Request.make
       ~schema:(`Assoc [ ("type", `String "object") ])
-      ~validate decode
+      ~validate ~decode
   in
   let response =
-    Endpoint.json_response ~description:"Name"
+    json_response ~description:"Name"
       ~schema:(`Assoc [ ("type", `String "string") ])
       (fun value -> `String value)
   in

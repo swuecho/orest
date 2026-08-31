@@ -1,8 +1,6 @@
 let endpoints (service : Realworld_user_service.t) =
   let user_response ?status description =
-    Endpoint.json_response ?status ~description
-      ~schema:Realworld_user_dto.response_openapi_schema
-      Realworld_user_dto.response_with_token
+    Endpoint.json_response ?status ~description Realworld_user_dto.response_codec
   in
   let login () () credentials _request = service.login credentials in
   let register () () registration _request = service.register registration in

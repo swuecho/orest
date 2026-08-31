@@ -1,5 +1,6 @@
 let query ?description ~schema ~parse name =
-  Request_decoder.optional_query ?description ~name ~schema parse
+  Parameter.optional_query ?description ~name (Parameter.Codec.make ~schema parse)
+  |> Request_decoder.parameter
 
 let pagination_request =
   let open Request_decoder.Syntax in
@@ -32,7 +33,9 @@ let list_request =
   ({ tag; author; favorited_by; pagination } : Realworld.article_filters)
 
 let slug_request =
-  Request_decoder.path ~name:"slug" ~schema:Endpoint.string_schema Slug.parse
+  Parameter.path ~name:"slug"
+    (Parameter.Codec.make ~schema:Endpoint.string_schema Slug.parse)
+  |> Request_decoder.parameter
 
 let endpoints ~authenticate (service : Realworld_article_service.t) =
   let list viewer filters _request =
@@ -58,14 +61,10 @@ let endpoints ~authenticate (service : Realworld_article_service.t) =
     operation ~user_id:(Realworld_auth.user_id authenticated) ~slug
   in
   let article_response ?status description =
-    Endpoint.json_response ?status ~description
-      ~schema:Realworld_article_dto.response_openapi_schema
-      Realworld_article_dto.response
+    Endpoint.json_response ?status ~description Realworld_article_dto.response_codec
   in
   let article_list_response description =
-    Endpoint.json_response ~description
-      ~schema:Realworld_article_dto.list_response_openapi_schema
-      (fun (articles, count) -> Realworld_article_dto.list_response articles count)
+    Endpoint.json_response ~description Realworld_article_dto.list_response_codec
   in
   let errors = Endpoint.standard_error_responses in
   let respond_error = Realworld_http.respond_error in
