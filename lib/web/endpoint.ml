@@ -197,8 +197,7 @@ let compile ?tags ?(error_responses = []) ?(respond_error = Http.respond_error)
               match context with
               | Error error -> respond_error request error
               | Ok context -> (
-                  let* decoded = Request_decoder.decode decoder request in
-                  match decoded with
+                  match Request_decoder.decode decoder request with
                   | Error error -> respond_error request error
                   | Ok decoded ->
                       execute_json response (operation context decoded) request)),
@@ -215,8 +214,7 @@ let compile ?tags ?(error_responses = []) ?(respond_error = Http.respond_error)
               match context with
               | Error error -> respond_error request error
               | Ok context -> (
-                  let* decoded_request = Request_decoder.decode decoder request in
-                  match decoded_request with
+                  match Request_decoder.decode decoder request with
                   | Error error -> respond_error request error
                   | Ok decoded_request -> (
                       let* decoded_body = Http.decode_body body.decode request in
@@ -243,8 +241,7 @@ let compile ?tags ?(error_responses = []) ?(respond_error = Http.respond_error)
               match context with
               | Error error -> respond_error request error
               | Ok context -> (
-                  let* decoded = Request_decoder.decode decoder request in
-                  match decoded with
+                  match Request_decoder.decode decoder request with
                   | Error error -> respond_error request error
                   | Ok decoded -> execute_no_content (operation context decoded) request
                   )),

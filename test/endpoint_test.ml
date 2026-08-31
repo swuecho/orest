@@ -204,16 +204,14 @@ let article_query_request =
 
 let test_request_decoder_composition _ =
   let request = Dream.request ~target:"/?limit=10&offset=4" "" in
-  assert_equal
-    (Ok (10l, 4l))
-    (Request_decoder.decode article_query_request request |> Lwt_main.run);
+  assert_equal (Ok (10l, 4l)) (Request_decoder.decode article_query_request request);
   assert_equal [ "limit"; "offset" ]
     (Request_decoder.parameters article_query_request
     |> List.map (fun (parameter : Api_contract.parameter) -> parameter.name))
 
 let test_request_decoder_validation _ =
   let request = Dream.request ~target:"/?limit=0" "" in
-  match Request_decoder.decode article_query_request request |> Lwt_main.run with
+  match Request_decoder.decode article_query_request request with
   | Error (App_error.Invalid_input [ { field = "limit"; message = "is invalid" } ]) ->
       ()
   | _ -> assert_failure "expected request validation failure"
@@ -228,11 +226,9 @@ let test_required_and_repeated_query_decoders _ =
       Request_decoder.nonempty_string
   in
   let request = Dream.request ~target:"/?limit=12&tag=ocaml&tag=web" "" in
-  assert_equal (Ok 12l) (Request_decoder.decode limit request |> Lwt_main.run);
-  assert_equal
-    (Ok [ "ocaml"; "web" ])
-    (Request_decoder.decode tags request |> Lwt_main.run);
-  match Request_decoder.decode limit (Dream.request "") |> Lwt_main.run with
+  assert_equal (Ok 12l) (Request_decoder.decode limit request);
+  assert_equal (Ok [ "ocaml"; "web" ]) (Request_decoder.decode tags request);
+  match Request_decoder.decode limit (Dream.request "") with
   | Error (App_error.Invalid_input [ { field = "limit"; message = "is required" } ]) ->
       ()
   | _ -> assert_failure "expected a missing required query error"
@@ -249,9 +245,8 @@ let test_header_decoders _ =
   let request =
     Dream.request ~headers:[ ("X-Request-Id", "42"); ("X-Trace", " trace ") ] ""
   in
-  assert_equal (Ok 42L) (Request_decoder.decode required request |> Lwt_main.run);
-  assert_equal (Ok (Some "trace"))
-    (Request_decoder.decode optional request |> Lwt_main.run);
+  assert_equal (Ok 42L) (Request_decoder.decode required request);
+  assert_equal (Ok (Some "trace")) (Request_decoder.decode optional request);
   let parameters = Request_decoder.parameters required in
   assert_equal
     [ (`Header, true) ]
@@ -265,13 +260,12 @@ let test_map_result_and_scalar_parsers _ =
     Request_decoder.succeed "81"
     |> Request_decoder.map_result ~field:"id" Request_decoder.int64
   in
-  assert_equal (Ok 81L)
-    (Request_decoder.decode decoder (Dream.request "") |> Lwt_main.run);
+  assert_equal (Ok 81L) (Request_decoder.decode decoder (Dream.request ""));
   let invalid =
     Request_decoder.succeed "nope"
     |> Request_decoder.map_result ~field:"id" Request_decoder.int64
   in
-  match Request_decoder.decode invalid (Dream.request "") |> Lwt_main.run with
+  match Request_decoder.decode invalid (Dream.request "") with
   | Error (App_error.Invalid_input [ { field = "id"; message = "is invalid" } ]) -> ()
   | _ -> assert_failure "expected map_result to preserve its error field"
 

@@ -3,7 +3,11 @@
 type 'a t
 
 val parameters : 'a t -> Api_contract.parameter list
-val decode : 'a t -> Dream.request -> 'a App_effect.t
+
+val decode : 'a t -> Dream.request -> ('a, App_error.t) result
+(** [decode decoder request] synchronously extracts and validates request metadata.
+    Reading a request body and performing authentication remain asynchronous endpoint
+    concerns. *)
 
 val succeed : 'a -> 'a t
 (** [succeed value] describes a request with no path or query inputs. *)
