@@ -35,12 +35,10 @@ let create ~find_article ~(comments : Realworld_comment_port.t) =
       comments.get ~viewer_id:(Some user_id) id
       |> Application_result.required ~resource:"comment"
     in
-    if
-      not
-        (Realworld_comment.belongs_to_article existing_article.article comment.comment)
-    then App_effect.fail (App_error.Not_found "comment")
-    else if not (Realworld_comment.can_be_deleted_by user_id comment.comment) then
-      App_effect.fail (App_error.Forbidden "comment")
-    else comments.delete ~author_id:user_id ~id
+    let* authorization =
+      Mutation_authorization.comment ~actor:user_id ~article:existing_article comment
+      |> App_effect.of_result
+    in
+    comments.delete ~author_id:(Mutation_authorization.comment_actor authorization) ~id
   in
   { create; list; delete }

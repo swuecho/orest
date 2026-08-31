@@ -62,6 +62,8 @@ val nonempty_string : string -> (string, string) result
 val int32 : string -> (int32, string) result
 val int64 : string -> (int64, string) result
 
+(** Independent decoders combined with [and+] are all evaluated. Validation errors are
+    accumulated in declaration order. *)
 module Syntax : sig
   val ( let+ ) : 'a t -> ('a -> 'b) -> 'b t
   val ( and+ ) : 'a t -> 'b t -> ('a * 'b) t

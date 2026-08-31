@@ -3,6 +3,27 @@
  (libraries todo_backend_ports lwt.unix ounit2))
 
 (test
+ (name config_test)
+ (libraries todo_backend_config ounit2))
+
+(test
+ (name mutation_authorization_test)
+ (flags
+  (:standard
+   -open
+   Todo_backend_domain
+   -open
+   Todo_backend_ports
+   -open
+   Todo_backend_application))
+ (libraries
+  todo_backend_domain
+  todo_backend_ports
+  todo_backend_application
+  ptime
+  ounit2))
+
+(test
  (name security_test)
  (flags
   (:standard

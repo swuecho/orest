@@ -82,17 +82,6 @@ let validate_update (request : update_request) =
   and+ tag_list = Validation.optional tags tag_list in
   ({ title; description; body; tag_list } : Realworld.article_update)
 
-let validate_pagination ~limit ~offset =
-  let open Result.Syntax in
-  let+ limit =
-    Validation.optional_int32 ~field:"limit" ~default:20l ~minimum:1l ~maximum:100l
-      limit
-  and+ offset =
-    Validation.optional_int32 ~field:"offset" ~default:0l ~minimum:0l
-      ~maximum:Int32.max_int offset
-  in
-  (limit, offset)
-
 type article = {
   slug : string;
   title : string;

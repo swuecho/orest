@@ -78,18 +78,18 @@ let create (database : Database.t) : Realworld_article_port.t =
     let params : Queries.ListArticles.params =
       {
         viewer_id = Option.map User_id.to_int64 viewer_id;
-        tag = filters.tag;
-        author = filters.author;
-        favorited_by = filters.favorited_by;
-        article_offset = filters.offset;
-        article_limit = filters.limit;
+        tag = Option.map Article_tag.to_string filters.tag;
+        author = Option.map Username.to_string filters.author;
+        favorited_by = Option.map Username.to_string filters.favorited_by;
+        article_offset = Pagination.offset filters.pagination;
+        article_limit = Pagination.limit filters.pagination;
       }
     in
     let count_params : Queries.CountArticles.params =
       {
-        tag = filters.tag;
-        author = filters.author;
-        favorited_by = filters.favorited_by;
+        tag = Option.map Article_tag.to_string filters.tag;
+        author = Option.map Username.to_string filters.author;
+        favorited_by = Option.map Username.to_string filters.favorited_by;
       }
     in
     let open App_effect.Syntax in
@@ -104,7 +104,7 @@ let create (database : Database.t) : Realworld_article_port.t =
     decode_article_page ~operation:Queries.ListArticles.operation rows count.count
     |> Lwt.return
   in
-  let feed ~viewer_id ~limit ~offset =
+  let feed ~viewer_id pagination =
     let open App_effect.Syntax in
     let* rows, (count : Queries.CountFeedArticles.row) =
       Database.with_connection ~operation:Queries.FeedArticles.operation database
@@ -114,8 +114,8 @@ let create (database : Database.t) : Realworld_article_port.t =
             Queries.FeedArticles.execute db
               {
                 viewer_id = User_id.to_int64 viewer_id;
-                article_offset = offset;
-                article_limit = limit;
+                article_offset = Pagination.offset pagination;
+                article_limit = Pagination.limit pagination;
               }
           in
           let+ count =
@@ -159,9 +159,13 @@ let create (database : Database.t) : Realworld_article_port.t =
               Lwt_result.return (Some row.slug))
       |> App_effect.map_error known_article_conflict
     in
-    Stored_value.parse_option ~operation:Queries.UpdateArticle.operation ~field:"slug"
-      Slug.parse slug
-    |> Lwt.return
+    match slug with
+    | None -> App_effect.return Realworld_article_port.Not_found
+    | Some slug ->
+        Stored_value.parse ~operation:Queries.UpdateArticle.operation ~field:"slug"
+          Slug.parse slug
+        |> Result.map (fun slug -> Realworld_article_port.Updated slug)
+        |> App_effect.of_result
   in
   let delete ~author_id ~slug =
     Database.execute database Queries.DeleteArticle.query

@@ -79,11 +79,11 @@ let test_valid_article _ =
       assert_equal [ "api"; "ocaml" ] (List.map Article_tag.to_string article.tag_list)
 
 let test_invalid_pagination _ =
-  assert_equal
-    [ ("limit", "is invalid") ]
-    (messages
-       (Realworld_article_dto.validate_pagination ~limit:(Some "101")
-          ~offset:(Some "-1")))
+  assert_equal (Error "must be between 1 and 100") (Pagination.Limit.parse "101");
+  assert_equal (Error "must be greater than or equal to 0")
+    (Pagination.Offset.parse "-1");
+  assert_equal 20l (Pagination.limit Pagination.default);
+  assert_equal 0l (Pagination.offset Pagination.default)
 
 let test_domain_parsing _ =
   assert_equal (Error "is invalid") (Email.parse "invalid");

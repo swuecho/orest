@@ -189,22 +189,25 @@ let test_typed_authentication_precedes_body_error _ =
   assert_bool "authentication must run before body decoding" !authentication_called
 
 let article_query_request =
-  let query name =
-    Request_decoder.optional_query ~name ~schema:Endpoint.string_schema
-      Request_decoder.string
-  in
   let open Request_decoder.Syntax in
-  let request =
-    let+ limit = query "limit" and+ offset = query "offset" in
-    (limit, offset)
+  let+ limit =
+    Request_decoder.optional_query ~name:"limit" ~schema:Endpoint.integer_schema
+      Pagination.Limit.parse
+  and+ offset =
+    Request_decoder.optional_query ~name:"offset" ~schema:Endpoint.integer_schema
+      Pagination.Offset.parse
   in
-  Request_decoder.validate
-    (fun (limit, offset) -> Realworld_article_dto.validate_pagination ~limit ~offset)
-    request
+  Pagination.make
+    ~limit:(Option.value ~default:Pagination.Limit.default limit)
+    ~offset:(Option.value ~default:Pagination.Offset.zero offset)
 
 let test_request_decoder_composition _ =
   let request = Dream.request ~target:"/?limit=10&offset=4" "" in
-  assert_equal (Ok (10l, 4l)) (Request_decoder.decode article_query_request request);
+  (match Request_decoder.decode article_query_request request with
+  | Ok pagination ->
+      assert_equal 10l (Pagination.limit pagination);
+      assert_equal 4l (Pagination.offset pagination)
+  | Error _ -> assert_failure "expected valid pagination");
   assert_equal [ "limit"; "offset" ]
     (Request_decoder.parameters article_query_request
     |> List.map (fun (parameter : Api_contract.parameter) -> parameter.name))
@@ -212,9 +215,35 @@ let test_request_decoder_composition _ =
 let test_request_decoder_validation _ =
   let request = Dream.request ~target:"/?limit=0" "" in
   match Request_decoder.decode article_query_request request with
-  | Error (App_error.Invalid_input [ { field = "limit"; message = "is invalid" } ]) ->
+  | Error
+      (App_error.Invalid_input
+         [ { field = "limit"; message = "must be between 1 and 100" } ]) ->
       ()
   | _ -> assert_failure "expected request validation failure"
+
+let test_request_decoder_accumulates_errors _ =
+  let open Request_decoder.Syntax in
+  let decoder =
+    let+ limit =
+      Request_decoder.required_query ~name:"limit" ~schema:Endpoint.integer_schema
+        Pagination.Limit.parse
+    and+ offset =
+      Request_decoder.required_query ~name:"offset" ~schema:Endpoint.integer_schema
+        Pagination.Offset.parse
+    in
+    (limit, offset)
+  in
+  match
+    Request_decoder.decode decoder (Dream.request ~target:"/?limit=101&offset=-1" "")
+  with
+  | Error
+      (App_error.Invalid_input
+         [
+           { field = "limit"; message = "must be between 1 and 100" };
+           { field = "offset"; message = "must be greater than or equal to 0" };
+         ]) ->
+      ()
+  | _ -> assert_failure "expected both request errors in declaration order"
 
 let test_required_and_repeated_query_decoders _ =
   let limit =
@@ -332,6 +361,8 @@ let suite =
          >:: test_typed_authentication_precedes_body_error;
          "request decoder composition" >:: test_request_decoder_composition;
          "request decoder validation" >:: test_request_decoder_validation;
+         "request decoder accumulates errors"
+         >:: test_request_decoder_accumulates_errors;
          "required and repeated queries" >:: test_required_and_repeated_query_decoders;
          "header decoders" >:: test_header_decoders;
          "map_result and scalar parsers" >:: test_map_result_and_scalar_parsers;

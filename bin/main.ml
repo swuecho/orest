@@ -32,7 +32,10 @@ let serve (config : Config.t) database stop =
   let article_repository = Postgres_realworld_article_repository.create database in
   let comment_repository = Postgres_realworld_comment_repository.create database in
   let tag_repository = Postgres_realworld_tag_repository.create database in
-  let tokens = Jwt_token_service.create ~now:Unix.time ~secret:config.jwt_secret in
+  let tokens =
+    Jwt_token_service.create ~now:Unix.time
+      ~secret:(Config.Jwt_secret.to_string config.jwt_secret)
+  in
   let users =
     Realworld_user_service.create ~tokens
       ~password_hasher:Argon2_password_hasher.service ~users:user_repository
@@ -46,7 +49,8 @@ let serve (config : Config.t) database stop =
   in
   let tags = Realworld_tag_service.create tag_repository in
   let todo_routes =
-    Todo_controller.endpoints ~service ~public_todos_url:config.public_todos_url
+    Todo_controller.endpoints ~service
+      ~public_todos_url:(Config.Public_url.to_string config.public_todos_url)
   in
 
   let realworld_endpoints =
@@ -66,7 +70,10 @@ let serve (config : Config.t) database stop =
          @ Endpoint.dream_routes documented_endpoints)
   in
   Lwt.finalize
-    (fun () -> Dream.serve ~interface:config.interface ~port:config.port ~stop handler)
+    (fun () ->
+      Dream.serve ~interface:config.interface
+        ~port:(Config.Port.to_int config.port)
+        ~stop handler)
     (fun () ->
       Server_shutdown.begin_shutdown shutdown;
       Server_shutdown.await_drained shutdown)
@@ -76,21 +83,37 @@ let database_resource database_url =
     ~acquire:(fun () -> Database.connect_uri database_url |> Lwt.return)
     ~release:Database.close
 
-let () =
-  let config = Config.load () in
+let run (config : Config.t) =
   let application =
-    Scoped_resource.use (database_resource config.database_url) (fun database ->
+    Scoped_resource.use
+      (database_resource (Config.Database_url.to_string config.database_url))
+      (fun database ->
         let open Lwt.Syntax in
         let+ () = stop_on_signals (serve config database) in
         Ok ())
   in
   match Lwt_main.run application with
-  | Ok () -> ()
+  | Ok () -> 0
   | Error
       (App_error.Infrastructure_failure (failure : App_error.infrastructure_failure)) ->
-      failwith
-        (Printf.sprintf "%s operation %s failed (%s): %s" failure.component
-           failure.operation
-           (App_error.infrastructure_kind_name failure.kind)
-           failure.diagnostic)
-  | Error _ -> failwith "application startup failed"
+      Printf.eprintf "%s operation %s failed (%s): %s\n%!" failure.component
+        failure.operation
+        (App_error.infrastructure_kind_name failure.kind)
+        failure.diagnostic;
+      1
+  | Error _ ->
+      prerr_endline "application startup failed";
+      1
+
+let () =
+  let exit_code =
+    match Config.load () with
+    | Ok config -> run config
+    | Error errors ->
+        List.iter
+          (fun error ->
+            Printf.eprintf "configuration error: %s\n" (Config.error_message error))
+          errors;
+        2
+  in
+  if exit_code <> 0 then exit exit_code

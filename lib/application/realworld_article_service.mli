@@ -10,8 +10,7 @@ type t = private {
     (Realworld_article_view.t list * int64) App_effect.t;
   feed :
     viewer_id:User_id.t ->
-    limit:int32 ->
-    offset:int32 ->
+    Pagination.t ->
     (Realworld_article_view.t list * int64) App_effect.t;
   update :
     user_id:User_id.t ->

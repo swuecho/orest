@@ -12,8 +12,7 @@ type t = {
     (Realworld_article_view.t list * int64) App_effect.t;
   feed :
     viewer_id:User_id.t ->
-    limit:int32 ->
-    offset:int32 ->
+    Pagination.t ->
     (Realworld_article_view.t list * int64) App_effect.t;
   update :
     user_id:User_id.t ->
@@ -40,25 +39,29 @@ let create ~(randomness : Runtime.Randomness.t) (repository : Realworld_article_
   in
   let update ~user_id ~slug (update : Realworld.article_update) =
     let* existing = get ~viewer_id:(Some user_id) slug in
-    if not (Realworld_article.can_be_modified_by user_id existing.article) then
-      App_effect.fail (App_error.Forbidden "article")
-    else
-      let new_slug =
-        Option.map
-          (fun title -> Slug.of_title (Article_title.to_string title))
-          update.Realworld_article.title
-      in
-      let* current_slug =
-        repository.update ~author_id:user_id ~slug ~new_slug update
-        |> Application_result.required ~resource:"article"
-      in
-      get ~viewer_id:(Some user_id) current_slug
+    let* authorization =
+      Mutation_authorization.article ~actor:user_id existing |> App_effect.of_result
+    in
+    let author_id = Mutation_authorization.article_actor authorization in
+    let new_slug =
+      Option.map
+        (fun title -> Slug.of_title (Article_title.to_string title))
+        update.Realworld_article.title
+    in
+    let* outcome = repository.update ~author_id ~slug ~new_slug update in
+    match outcome with
+    | Realworld_article_port.Not_found ->
+        App_effect.fail (App_error.Not_found "article")
+    | Updated current_slug -> get ~viewer_id:(Some user_id) current_slug
   in
   let delete ~user_id ~slug =
     let* existing = get ~viewer_id:(Some user_id) slug in
-    if not (Realworld_article.can_be_modified_by user_id existing.article) then
-      App_effect.fail (App_error.Forbidden "article")
-    else repository.delete ~author_id:user_id ~slug
+    let* authorization =
+      Mutation_authorization.article ~actor:user_id existing |> App_effect.of_result
+    in
+    repository.delete
+      ~author_id:(Mutation_authorization.article_actor authorization)
+      ~slug
   in
   let favorite ~user_id ~slug =
     let* _ = get ~viewer_id:(Some user_id) slug in

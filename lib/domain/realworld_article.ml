@@ -12,11 +12,10 @@ type t = {
 }
 
 type filters = {
-  tag : string option;
-  author : string option;
-  favorited_by : string option;
-  limit : int32;
-  offset : int32;
+  tag : Article_tag.t option;
+  author : Username.t option;
+  favorited_by : Username.t option;
+  pagination : Pagination.t;
 }
 
 type create = {

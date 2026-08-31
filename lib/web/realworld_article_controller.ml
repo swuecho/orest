@@ -1,25 +1,35 @@
-let query ?description name =
-  Request_decoder.optional_query ?description ~name ~schema:Endpoint.string_schema
-    Request_decoder.string
+let query ?description ~schema ~parse name =
+  Request_decoder.optional_query ?description ~name ~schema parse
 
 let pagination_request =
   let open Request_decoder.Syntax in
-  let request =
-    let+ limit = query ~description:"Maximum number of articles (1-100)" "limit"
-    and+ offset = query ~description:"Number of articles to skip" "offset" in
-    (limit, offset)
+  let+ limit =
+    query ~description:"Maximum number of articles (1-100)"
+      ~schema:Endpoint.integer_schema ~parse:Pagination.Limit.parse "limit"
+  and+ offset =
+    query ~description:"Number of articles to skip" ~schema:Endpoint.integer_schema
+      ~parse:Pagination.Offset.parse "offset"
   in
-  Request_decoder.validate
-    (fun (limit, offset) -> Realworld_article_dto.validate_pagination ~limit ~offset)
-    request
+  match (limit, offset) with
+  | None, None -> Pagination.default
+  | _ ->
+      Pagination.make
+        ~limit:(Option.value limit ~default:Pagination.Limit.default)
+        ~offset:(Option.value offset ~default:Pagination.Offset.zero)
 
 let list_request =
   let open Request_decoder.Syntax in
-  let+ tag = query ~description:"Filter by tag" "tag"
-  and+ author = query ~description:"Filter by author username" "author"
-  and+ favorited_by = query ~description:"Filter by favoriting username" "favorited"
-  and+ limit, offset = pagination_request in
-  ({ tag; author; favorited_by; limit; offset } : Realworld.article_filters)
+  let+ tag =
+    query ~description:"Filter by tag" ~schema:Endpoint.string_schema
+      ~parse:Article_tag.parse "tag"
+  and+ author =
+    query ~description:"Filter by author username" ~schema:Endpoint.string_schema
+      ~parse:Username.parse "author"
+  and+ favorited_by =
+    query ~description:"Filter by favoriting username" ~schema:Endpoint.string_schema
+      ~parse:Username.parse "favorited"
+  and+ pagination = pagination_request in
+  ({ tag; author; favorited_by; pagination } : Realworld.article_filters)
 
 let slug_request =
   Request_decoder.path ~name:"slug" ~schema:Endpoint.string_schema Slug.parse
@@ -28,8 +38,8 @@ let endpoints ~authenticate (service : Realworld_article_service.t) =
   let list viewer filters _request =
     service.list ~viewer_id:(Realworld_auth.optional_user_id viewer) filters
   in
-  let feed authenticated (limit, offset) _request =
-    service.feed ~viewer_id:(Realworld_auth.user_id authenticated) ~limit ~offset
+  let feed authenticated pagination _request =
+    service.feed ~viewer_id:(Realworld_auth.user_id authenticated) pagination
   in
   let create authenticated command _request =
     service.create ~author_id:(Realworld_auth.user_id authenticated) command

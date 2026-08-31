@@ -99,12 +99,18 @@ let map_result ~field f decoder =
   in
   { decoder with decode }
 
+let combine_errors left right =
+  match (left, right) with
+  | App_error.Invalid_input left, App_error.Invalid_input right ->
+      App_error.Invalid_input (left @ right)
+  | error, _ -> error
+
 let both left right =
   let decode request =
-    let open Result.Syntax in
-    let* left = left.decode request in
-    let+ right = right.decode request in
-    (left, right)
+    match (left.decode request, right.decode request) with
+    | Ok left, Ok right -> Ok (left, right)
+    | Error left, Error right -> Error (combine_errors left right)
+    | Error error, Ok _ | Ok _, Error error -> Error error
   in
   { parameters = left.parameters @ right.parameters; decode }
 
