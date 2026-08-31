@@ -90,7 +90,7 @@ let test_typed_get_rejects_security_override _ =
 let bad =
   Endpoint.Json.get ~security:Endpoint.Required_token
     ~auth:Realworld_auth.public ~request ~summary:"bad" ~operation_id:"bad"
-    ~response "/bad" (fun () () _ -> Lwt_result.return "bad")
+    ~response "/bad" (fun _context -> Lwt_result.return "bad")
 |}
     )
     "security"
@@ -102,7 +102,7 @@ let test_typed_get_rejects_manual_parameters _ =
 let bad =
   Endpoint.Json.get ~parameters:[] ~auth:Realworld_auth.public ~request
     ~summary:"bad" ~operation_id:"bad" ~response "/bad"
-    (fun () () _ -> Lwt_result.return "bad")
+    (fun _context -> Lwt_result.return "bad")
 |}
     )
     "parameters"
@@ -121,10 +121,7 @@ let response =
     (Api_codec.Response.make ~schema:(`Assoc [])
       ~encode:(fun (_ : string) -> `String "test"))
 
-let handler
-    (_context : unit)
-    (_decoded : string)
-    (_request : Dream.request) =
+let handler (_context : (unit, string, unit) Handler_context.t) =
   Lwt_result.return "ok"
 
 let bad =

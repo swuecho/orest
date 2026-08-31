@@ -13,10 +13,10 @@ type error_responder = Dream.request -> App_error.t -> Dream.response Lwt.t
 type request_error_responder = Dream.request -> Request_error.t -> Dream.response Lwt.t
 
 type ('context, 'request, 'output) handler =
-  'context -> 'request -> Dream.request -> 'output App_effect.t
+  ('context, 'request, unit) Handler_context.t -> 'output App_effect.t
 
 type ('context, 'request, 'input, 'output) body_handler =
-  'context -> 'request -> 'input -> Dream.request -> 'output App_effect.t
+  ('context, 'request, 'input) Handler_context.t -> 'output App_effect.t
 
 val string_schema : Yojson.Safe.t
 val integer_schema : Yojson.Safe.t

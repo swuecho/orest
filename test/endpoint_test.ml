@@ -129,13 +129,13 @@ let test_typed_endpoint_derives_security _ =
   let endpoint =
     Endpoint.Json.get ~auth:(Realworld_auth.required authenticate)
       ~request:Endpoint.no_request ~summary:"test" ~operation_id:"typedAuthTest"
-      ~response "/test" (fun _authenticated () _request -> Lwt_result.return ())
+      ~response "/test" (fun _context -> Lwt_result.return ())
   in
   assert_equal Api_contract.Required_token (Endpoint.contract endpoint).security;
   let public_endpoint =
     Endpoint.Json.get ~auth:Realworld_auth.public ~request:Endpoint.no_request
       ~summary:"test" ~operation_id:"typedPublicTest" ~response "/public"
-      (fun () () _request -> Lwt_result.return ())
+      (fun _context -> Lwt_result.return ())
   in
   assert_equal Api_contract.No_security (Endpoint.contract public_endpoint).security
 
@@ -147,8 +147,12 @@ let test_authenticated_patch_builder _ =
   let endpoint =
     Endpoint.Json.patch ~auth:(Realworld_auth.required authenticate)
       ~request:Endpoint.no_request ~summary:"test" ~operation_id:"authenticatedPatch"
-      ~body ~response "/test" (fun authenticated () name _request ->
+      ~body ~response "/test" (fun context ->
+        let authenticated = Handler_context.auth context in
+        let name = Handler_context.body context in
         assert_equal authenticated_user (Realworld_auth.user authenticated);
+        assert_equal () (Handler_context.params context);
+        assert_equal "/" (Dream.target (Handler_context.request context));
         Lwt_result.return name)
   in
   let contract = Endpoint.contract endpoint in
@@ -189,7 +193,7 @@ let test_typed_authentication_precedes_body_error _ =
   let endpoint =
     Endpoint.Json.post ~auth:(Realworld_auth.required authenticate)
       ~request:Endpoint.no_request ~summary:"test" ~operation_id:"authBeforeBody" ~body
-      ~response "/test" (fun _authenticated () _name _request -> Lwt_result.return ())
+      ~response "/test" (fun _context -> Lwt_result.return ())
   in
   let rendered = Endpoint.handler endpoint request |> Lwt_main.run in
   assert_equal 401 (Dream.status rendered |> Dream.status_to_int);
@@ -323,7 +327,7 @@ let test_authentication_precedes_request_decoder _ =
   let endpoint =
     Endpoint.Json.get ~auth:(Realworld_auth.required authenticate)
       ~request:decoder ~summary:"test" ~operation_id:"authBeforeRequest" ~response
-      "/test" (fun _authenticated () _request -> Lwt_result.return ())
+      "/test" (fun _context -> Lwt_result.return ())
   in
   let rendered =
     Endpoint.handler endpoint (authenticated_request "invalid-token") |> Lwt_main.run
@@ -345,7 +349,7 @@ let test_request_decoder_precedes_body _ =
   let endpoint =
     Endpoint.Json.post ~auth:Realworld_auth.public ~request:request_decoder
       ~summary:"test" ~operation_id:"requestBeforeBody" ~body ~response "/test"
-      (fun () () _name _request ->
+      (fun _context ->
         operation_called := true;
         Lwt_result.return ())
   in

@@ -74,8 +74,8 @@ let test_typed_json_endpoint _ =
   in
   let endpoint =
     Endpoint.Json.post "/double" ~summary:"Double" ~operation_id:"double" ~body
-      ~auth:Realworld_auth.public ~request:Endpoint.no_request ~response
-      (fun () () value _request -> Lwt.return (Ok (value * 2)))
+      ~auth:Realworld_auth.public ~request:Endpoint.no_request ~response (fun context ->
+        Lwt.return (Ok (Handler_context.body context * 2)))
   in
   let http_response =
     Dream.request ~headers:[ ("Content-Type", "application/json") ] {|{"value":3}|}
@@ -118,8 +118,8 @@ let test_validated_json_endpoint _ =
   in
   let endpoint =
     Endpoint.Json.post "/names" ~summary:"Name" ~operation_id:"name" ~body
-      ~auth:Realworld_auth.public ~request:Endpoint.no_request ~response
-      (fun () () name _request -> Lwt.return (Ok name))
+      ~auth:Realworld_auth.public ~request:Endpoint.no_request ~response (fun context ->
+        Lwt.return (Ok (Handler_context.body context)))
   in
   let run body =
     Dream.request ~headers:[ ("Content-Type", "application/json") ] body

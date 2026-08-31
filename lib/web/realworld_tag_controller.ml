@@ -1,5 +1,5 @@
 let endpoints (service : Realworld_tag_service.t) =
-  let list () () _request = service.list () in
+  let list _context = service.list () in
   let response =
     Endpoint.json_response ~description:"Available tags"
       Realworld_tag_dto.response_codec

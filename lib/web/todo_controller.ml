@@ -4,10 +4,12 @@ let id_request =
 
 let endpoints ~(service : Todo_service.t) ~public_todos_url =
   let response_json = Todo_dto.response_json ~public_todos_url in
-  let get_one () id _request = service.get id in
-  let create () () command _request = service.create command in
-  let patch () id command _request = service.patch id command in
-  let delete_one () id _request = service.delete id in
+  let get_one context = service.get (Handler_context.params context) in
+  let create context = service.create (Handler_context.body context) in
+  let patch context =
+    service.patch (Handler_context.params context) (Handler_context.body context)
+  in
+  let delete_one context = service.delete (Handler_context.params context) in
 
   let response_schema = Todo_dto.response_openapi_schema in
   let response_codec =
@@ -26,7 +28,7 @@ let endpoints ~(service : Todo_service.t) ~public_todos_url =
   in
   [
     Endpoint.Json.get "/todos"
-      (fun () () _request -> service.list ())
+      (fun _context -> service.list ())
       ~auth:Realworld_auth.public ~request:Endpoint.no_request
       ~response:
         (Endpoint.json_response ~description:"Todos"
@@ -37,7 +39,7 @@ let endpoints ~(service : Todo_service.t) ~public_todos_url =
       ~operation_id:"createTodo" ~body:todo_body
       ~response:(todo_response ~status:`Created "Todo created");
     Endpoint.No_content.delete "/todos"
-      (fun () () _request -> service.delete_all ())
+      (fun _context -> service.delete_all ())
       ~auth:Realworld_auth.public ~request:Endpoint.no_request ~tags:[ "Todos" ]
       ~summary:"Delete all todos" ~operation_id:"deleteAllTodos";
     Endpoint.Json.get "/todos/:id" get_one ~auth:Realworld_auth.public ~tags:[ "Todos" ]

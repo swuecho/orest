@@ -14,13 +14,20 @@ let delete_request =
   (slug, id)
 
 let endpoints ~authenticate (service : Realworld_comment_service.t) =
-  let list viewer slug _request =
+  let list context =
+    let viewer = Handler_context.auth context in
+    let slug = Handler_context.params context in
     service.list ~viewer_id:(Realworld_auth.optional_user_id viewer) ~slug
   in
-  let create authenticated slug body _request =
+  let create context =
+    let authenticated = Handler_context.auth context in
+    let slug = Handler_context.params context in
+    let body = Handler_context.body context in
     service.create ~user_id:(Realworld_auth.user_id authenticated) ~slug body
   in
-  let delete authenticated (slug, id) _request =
+  let delete context =
+    let authenticated = Handler_context.auth context in
+    let slug, id = Handler_context.params context in
     service.delete ~user_id:(Realworld_auth.user_id authenticated) ~slug ~id
   in
   let response ?status description codec =

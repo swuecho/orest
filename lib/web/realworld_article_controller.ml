@@ -38,25 +38,40 @@ let slug_request =
   |> Request_decoder.parameter
 
 let endpoints ~authenticate (service : Realworld_article_service.t) =
-  let list viewer filters _request =
+  let list context =
+    let viewer = Handler_context.auth context in
+    let filters = Handler_context.params context in
     service.list ~viewer_id:(Realworld_auth.optional_user_id viewer) filters
   in
-  let feed authenticated pagination _request =
+  let feed context =
+    let authenticated = Handler_context.auth context in
+    let pagination = Handler_context.params context in
     service.feed ~viewer_id:(Realworld_auth.user_id authenticated) pagination
   in
-  let create authenticated command _request =
+  let create context =
+    let authenticated = Handler_context.auth context in
+    let command = Handler_context.body context in
     service.create ~author_id:(Realworld_auth.user_id authenticated) command
   in
-  let get viewer slug _request =
+  let get context =
+    let viewer = Handler_context.auth context in
+    let slug = Handler_context.params context in
     service.get ~viewer_id:(Realworld_auth.optional_user_id viewer) slug
   in
-  let update authenticated slug command _request =
+  let update context =
+    let authenticated = Handler_context.auth context in
+    let slug = Handler_context.params context in
+    let command = Handler_context.body context in
     service.update ~user_id:(Realworld_auth.user_id authenticated) ~slug command
   in
-  let delete authenticated slug _request =
+  let delete context =
+    let authenticated = Handler_context.auth context in
+    let slug = Handler_context.params context in
     service.delete ~user_id:(Realworld_auth.user_id authenticated) ~slug
   in
-  let change_favorite favorite authenticated slug _request =
+  let change_favorite favorite context =
+    let authenticated = Handler_context.auth context in
+    let slug = Handler_context.params context in
     let operation = if favorite then service.favorite else service.unfavorite in
     operation ~user_id:(Realworld_auth.user_id authenticated) ~slug
   in
@@ -82,10 +97,8 @@ let endpoints ~authenticate (service : Realworld_article_service.t) =
       ~request:list_request
       ~response:(article_list_response "Articles")
       ~error_responses:errors ~respond_error;
-    Endpoint.Json.post "/api/articles"
-      (fun authenticated () -> create authenticated)
-      ~request:Endpoint.no_request ~tags:[ "Articles" ] ~summary:"Create an article"
-      ~operation_id:"createArticle"
+    Endpoint.Json.post "/api/articles" create ~request:Endpoint.no_request
+      ~tags:[ "Articles" ] ~summary:"Create an article" ~operation_id:"createArticle"
       ~auth:(Realworld_auth.required authenticate)
       ~body:Realworld_article_endpoint.create_body
       ~response:(article_response ~status:`Created "Created article")

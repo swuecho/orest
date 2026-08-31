@@ -4,10 +4,14 @@ let username_request =
   |> Request_decoder.parameter
 
 let endpoints ~authenticate (service : Realworld_profile_service.t) =
-  let get viewer username _request =
+  let get context =
+    let viewer = Handler_context.auth context in
+    let username = Handler_context.params context in
     service.get ~viewer_id:(Realworld_auth.optional_user_id viewer) username
   in
-  let change_follow follow authenticated username _request =
+  let change_follow follow context =
+    let authenticated = Handler_context.auth context in
+    let username = Handler_context.params context in
     let operation = if follow then service.follow else service.unfollow in
     operation ~follower_id:(Realworld_auth.user_id authenticated) username
   in

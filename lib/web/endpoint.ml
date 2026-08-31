@@ -8,10 +8,10 @@ type error_responder = Dream.request -> App_error.t -> Dream.response Lwt.t
 type request_error_responder = Dream.request -> Request_error.t -> Dream.response Lwt.t
 
 type ('context, 'request, 'output) handler =
-  'context -> 'request -> Dream.request -> 'output App_effect.t
+  ('context, 'request, unit) Handler_context.t -> 'output App_effect.t
 
 type ('context, 'request, 'input, 'output) body_handler =
-  'context -> 'request -> 'input -> Dream.request -> 'output App_effect.t
+  ('context, 'request, 'input) Handler_context.t -> 'output App_effect.t
 
 type ('raw, 'validated) json_body = ('raw, 'validated) Api_codec.Request.t
 
@@ -46,16 +46,16 @@ module Internal = struct
   type (_, _, _, _) operation =
     | Without_body :
         'request Request_decoder.t
-        * ('context -> 'request -> Dream.request -> 'output App_effect.t)
+        * (('context, 'request, unit) Handler_context.t -> 'output App_effect.t)
         -> (no_body, 'context, 'output, json_output) operation
     | With_body :
         'request Request_decoder.t
         * ('raw, 'input) json_body
-        * ('context -> 'request -> 'input -> Dream.request -> 'output App_effect.t)
+        * (('context, 'request, 'input) Handler_context.t -> 'output App_effect.t)
         -> (has_body, 'context, 'output, json_output) operation
     | Without_body_no_content :
         'request Request_decoder.t
-        * ('context -> 'request -> Dream.request -> unit App_effect.t)
+        * (('context, 'request, unit) Handler_context.t -> unit App_effect.t)
         -> (no_body, 'context, unit, empty_output) operation
 
   type (_, _) representation =
@@ -162,18 +162,18 @@ let compile ?tags ?(error_responses = []) ?(respond_error = Http.respond_error)
       (body, context, output, representation) specification -> t =
    fun specification ->
     let security = authentication_security specification.authentication in
-    let execute_json response operation request =
+    let execute_json response computation request =
       let open Lwt.Syntax in
-      let* result = operation request in
+      let* result = computation in
       match result with
       | Ok value ->
           Http.json ~status:response.response_status
             (Api_codec.Response.encode response.codec value)
       | Error error -> respond_error request error
     in
-    let execute_no_content operation request =
+    let execute_no_content computation request =
       let open Lwt.Syntax in
-      let* result = operation request in
+      let* result = computation in
       match result with
       | Ok () -> Dream.empty `No_Content
       | Error error -> respond_error request error
@@ -192,7 +192,11 @@ let compile ?tags ?(error_responses = []) ?(respond_error = Http.respond_error)
                   match Request_decoder.decode decoder request with
                   | Error error -> respond_error request error
                   | Ok decoded ->
-                      execute_json response (operation context decoded) request)),
+                      let handler_context =
+                        Handler_context.create ~auth:context ~params:decoded ~body:()
+                          ~request
+                      in
+                      execute_json response (operation handler_context) request)),
             Request_decoder.parameters decoder,
             None,
             documented_json_response response,
@@ -219,9 +223,12 @@ let compile ?tags ?(error_responses = []) ?(respond_error = Http.respond_error)
                           | Error errors ->
                               respond_error request (App_error.Invalid_input errors)
                           | Ok input ->
-                              execute_json response
-                                (operation context decoded_request input)
-                                request)))),
+                              let handler_context =
+                                Handler_context.create ~auth:context
+                                  ~params:decoded_request ~body:input ~request
+                              in
+                              execute_json response (operation handler_context) request)
+                      ))),
             Request_decoder.parameters decoder,
             Some (Api_codec.Request.schema body),
             documented_json_response response,
@@ -237,8 +244,12 @@ let compile ?tags ?(error_responses = []) ?(respond_error = Http.respond_error)
               | Ok context -> (
                   match Request_decoder.decode decoder request with
                   | Error error -> respond_error request error
-                  | Ok decoded -> execute_no_content (operation context decoded) request
-                  )),
+                  | Ok decoded ->
+                      let handler_context =
+                        Handler_context.create ~auth:context ~params:decoded ~body:()
+                          ~request
+                      in
+                      execute_no_content (operation handler_context) request)),
             Request_decoder.parameters decoder,
             None,
             response ~status:"204" ~description:"No content" (),
