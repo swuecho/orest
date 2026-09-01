@@ -57,4 +57,3 @@ module Array = struct
       ~decode:(fun value -> match decode value with Ok values -> decode_values [] values | Error error -> Error error)
       Caqti_type.string
 end
-

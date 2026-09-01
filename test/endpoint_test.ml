@@ -359,6 +359,74 @@ let test_request_decoder_precedes_body _ =
   assert_bool "operation must not run after request decoding fails"
     (not !operation_called)
 
+let test_body_validation_precedes_operation _ =
+  let operation_called = ref false in
+  let body =
+    Api_codec.Request.make ~schema:(`Assoc []) ~validate:validate_name
+      ~decode:name_of_yojson
+  in
+  let response =
+    json_response ~description:"test" ~schema:(`Assoc []) (fun () -> `Null)
+  in
+  let endpoint =
+    Endpoint.Json.post ~auth:Realworld_auth.public ~request:Endpoint.no_request
+      ~summary:"test" ~operation_id:"validationBeforeOperation" ~body ~response "/test"
+      (fun _context ->
+        operation_called := true;
+        Lwt_result.return ())
+  in
+  let request =
+    Dream.request ~headers:[ ("Content-Type", "application/json") ] {|{"name":"   "}|}
+  in
+  let rendered = Endpoint.handler endpoint request |> Lwt_main.run in
+  assert_equal 422 (Dream.status rendered |> Dream.status_to_int);
+  assert_bool "operation must not run after body validation fails"
+    (not !operation_called)
+
+let test_policy_drives_errors_and_documentation _ =
+  let responder_called = ref false in
+  let request_responder_called = ref false in
+  let respond_error _request _error =
+    responder_called := true;
+    Dream.empty (Dream.int_to_status 418)
+  in
+  let respond_request_error _request _error =
+    request_responder_called := true;
+    Dream.empty (Dream.int_to_status 419)
+  in
+  let documented_error =
+    Endpoint.response ~status:"418" ~description:"Policy error" ()
+  in
+  let policy =
+    Endpoint.policy ~error_responses:[ documented_error ] ~respond_error
+      ~respond_request_error ()
+  in
+  let response =
+    json_response ~description:"test" ~schema:(`Assoc []) (fun () -> `Null)
+  in
+  let endpoint =
+    Endpoint.Json.get ~policy ~auth:Realworld_auth.public ~request:Endpoint.no_request
+      ~summary:"test" ~operation_id:"policyTest" ~response "/test" (fun _context ->
+        Lwt_result.fail App_error.Unauthorized)
+  in
+  let rendered = Endpoint.handler endpoint (Dream.request "") |> Lwt_main.run in
+  assert_equal 418 (Dream.status rendered |> Dream.status_to_int);
+  assert_bool "policy responder must handle application errors" !responder_called;
+  assert_equal [ "200"; "418" ]
+    ((Endpoint.contract endpoint).responses
+    |> List.map (fun (response : Api_contract.response) -> response.status));
+  let body = json_body ~schema:(`Assoc []) name_of_yojson in
+  let body_endpoint =
+    Endpoint.Json.post ~policy ~auth:Realworld_auth.public ~request:Endpoint.no_request
+      ~summary:"test" ~operation_id:"requestPolicyTest" ~body ~response "/test"
+      (fun _context -> Lwt_result.return ())
+  in
+  let malformed = Dream.request ~headers:[ ("Content-Type", "application/json") ] "{" in
+  let rendered = Endpoint.handler body_endpoint malformed |> Lwt_main.run in
+  assert_equal 419 (Dream.status rendered |> Dream.status_to_int);
+  assert_bool "policy request responder must handle request errors"
+    !request_responder_called
+
 let suite =
   "endpoint"
   >::: [
@@ -383,6 +451,10 @@ let suite =
          "authentication precedes request decoder"
          >:: test_authentication_precedes_request_decoder;
          "request decoder precedes body" >:: test_request_decoder_precedes_body;
+         "body validation precedes operation"
+         >:: test_body_validation_precedes_operation;
+         "policy drives errors and documentation"
+         >:: test_policy_drives_errors_and_documentation;
        ]
 
 let () = run_test_tt_main suite

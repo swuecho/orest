@@ -11,6 +11,7 @@ type 'output json_response
 type t
 type error_responder = Dream.request -> App_error.t -> Dream.response Lwt.t
 type request_error_responder = Dream.request -> Request_error.t -> Dream.response Lwt.t
+type policy
 
 type ('context, 'request, 'output) handler =
   ('context, 'request, unit) Handler_context.t -> 'output App_effect.t
@@ -34,6 +35,15 @@ val response :
 
 val standard_error_responses : response list
 
+val policy :
+  ?error_responses:response list ->
+  ?respond_error:error_responder ->
+  ?respond_request_error:request_error_responder ->
+  unit ->
+  policy
+
+val realworld_policy : policy
+
 val json_response :
   ?status:json_status ->
   description:string ->
@@ -45,6 +55,7 @@ val no_request : unit Request_decoder.t
 module Json : sig
   val get :
     ?tags:string list ->
+    ?policy:policy ->
     ?error_responses:response list ->
     ?respond_error:error_responder ->
     auth:'context Realworld_auth.policy ->
@@ -58,6 +69,7 @@ module Json : sig
 
   val post_result :
     ?tags:string list ->
+    ?policy:policy ->
     ?error_responses:response list ->
     ?respond_error:error_responder ->
     auth:'context Realworld_auth.policy ->
@@ -71,6 +83,7 @@ module Json : sig
 
   val post :
     ?tags:string list ->
+    ?policy:policy ->
     ?error_responses:response list ->
     ?respond_error:error_responder ->
     ?respond_request_error:request_error_responder ->
@@ -86,6 +99,7 @@ module Json : sig
 
   val put :
     ?tags:string list ->
+    ?policy:policy ->
     ?error_responses:response list ->
     ?respond_error:error_responder ->
     ?respond_request_error:request_error_responder ->
@@ -101,6 +115,7 @@ module Json : sig
 
   val patch :
     ?tags:string list ->
+    ?policy:policy ->
     ?error_responses:response list ->
     ?respond_error:error_responder ->
     ?respond_request_error:request_error_responder ->
@@ -116,6 +131,7 @@ module Json : sig
 
   val delete :
     ?tags:string list ->
+    ?policy:policy ->
     ?error_responses:response list ->
     ?respond_error:error_responder ->
     auth:'context Realworld_auth.policy ->
@@ -131,6 +147,7 @@ end
 module No_content : sig
   val delete :
     ?tags:string list ->
+    ?policy:policy ->
     ?error_responses:response list ->
     ?respond_error:error_responder ->
     auth:'context Realworld_auth.policy ->

@@ -33,16 +33,14 @@ let endpoints ~authenticate (service : Realworld_comment_service.t) =
   let response ?status description codec =
     Endpoint.json_response ?status ~description codec
   in
-  let errors = Endpoint.standard_error_responses in
-  let respond_error = Realworld_http.respond_error in
-  let respond_request_error = Realworld_http.respond_request_error in
+  let policy = Endpoint.realworld_policy in
   [
     Endpoint.Json.get "/api/articles/:slug/comments" list ~tags:[ "Comments" ]
       ~summary:"List article comments" ~operation_id:"listComments"
       ~auth:(Realworld_auth.optional authenticate)
       ~request:slug_request
       ~response:(response "Comments" Realworld_comment_dto.list_response_codec)
-      ~error_responses:errors ~respond_error;
+      ~policy;
     Endpoint.Json.post "/api/articles/:slug/comments" create ~tags:[ "Comments" ]
       ~summary:"Create a comment" ~operation_id:"createComment"
       ~auth:(Realworld_auth.required authenticate)
@@ -50,9 +48,9 @@ let endpoints ~authenticate (service : Realworld_comment_service.t) =
       ~response:
         (response ~status:`Created "Created comment"
            Realworld_comment_dto.response_codec)
-      ~error_responses:errors ~respond_error ~respond_request_error;
+      ~policy;
     Endpoint.No_content.delete "/api/articles/:slug/comments/:id" delete
       ~tags:[ "Comments" ] ~summary:"Delete a comment" ~operation_id:"deleteComment"
       ~auth:(Realworld_auth.required authenticate)
-      ~request:delete_request ~error_responses:errors ~respond_error;
+      ~request:delete_request ~policy;
   ]
