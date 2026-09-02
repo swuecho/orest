@@ -58,8 +58,7 @@ important because the OPAM pin refers to that directory.
 
 ```sh
 cd ..
-git clone https://github.com/swuecho/sqlc-ocaml.git
-git -C sqlc-ocaml checkout 858a927643a48fcd17362056d2b3993ddeedd8de
+git clone --depth 1 --branch v0.0.2 https://github.com/swuecho/sqlc-ocaml.git
 cd orest
 opam pin add --no-action sqlc-ocaml-runtime-lwt ../sqlc-ocaml/runtime
 ```

@@ -13,7 +13,7 @@ permissions: read-all
 
 env:
   OCAML_COMPILER: "5.4"
-  SQLC_OCAML_REV: 858a927643a48fcd17362056d2b3993ddeedd8de
+  SQLC_OCAML_VERSION: v0.0.2
 
 jobs:
   build-and-unit-test:
@@ -32,11 +32,11 @@ jobs:
         uses: actions/cache@v4
         with:
           path: _opam
-          key: opam-${{ runner.os }}-${{ runner.arch }}-${{ env.OCAML_COMPILER }}-test-dev-${{ hashFiles('todo_backend.opam') }}-${{ env.SQLC_OCAML_REV }}
+          key: opam-${{ runner.os }}-${{ runner.arch }}-${{ env.OCAML_COMPILER }}-test-dev-${{ hashFiles('todo_backend.opam') }}-${{ env.SQLC_OCAML_VERSION }}
       - name: Pin the sqlc OCaml runtime
         run: |
-          git clone --quiet https://github.com/swuecho/sqlc-ocaml.git "$RUNNER_TEMP/sqlc-ocaml"
-          git -C "$RUNNER_TEMP/sqlc-ocaml" checkout --quiet "$SQLC_OCAML_REV"
+          git clone --quiet --depth 1 --branch "$SQLC_OCAML_VERSION" \
+            https://github.com/swuecho/sqlc-ocaml.git "$RUNNER_TEMP/sqlc-ocaml"
           opam pin add --no-action sqlc-ocaml-runtime-lwt "$RUNNER_TEMP/sqlc-ocaml/runtime"
       - run: opam install . --deps-only --with-test --with-dev-setup
       - run: opam exec -- dune fmt
@@ -80,11 +80,11 @@ jobs:
         uses: actions/cache@v4
         with:
           path: _opam
-          key: opam-${{ runner.os }}-${{ runner.arch }}-${{ env.OCAML_COMPILER }}-test-integration-${{ hashFiles('todo_backend.opam') }}-${{ env.SQLC_OCAML_REV }}
+          key: opam-${{ runner.os }}-${{ runner.arch }}-${{ env.OCAML_COMPILER }}-test-integration-${{ hashFiles('todo_backend.opam') }}-${{ env.SQLC_OCAML_VERSION }}
       - name: Pin the sqlc OCaml runtime
         run: |
-          git clone --quiet https://github.com/swuecho/sqlc-ocaml.git "$RUNNER_TEMP/sqlc-ocaml"
-          git -C "$RUNNER_TEMP/sqlc-ocaml" checkout --quiet "$SQLC_OCAML_REV"
+          git clone --quiet --depth 1 --branch "$SQLC_OCAML_VERSION" \
+            https://github.com/swuecho/sqlc-ocaml.git "$RUNNER_TEMP/sqlc-ocaml"
           opam pin add --no-action sqlc-ocaml-runtime-lwt "$RUNNER_TEMP/sqlc-ocaml/runtime"
       - run: opam install . --deps-only --with-test
       - run: opam install migra
