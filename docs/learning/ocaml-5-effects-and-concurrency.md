@@ -46,7 +46,8 @@ version before adopting a concrete handler API.
 
 ## Effects versus the application effect plan
 
-`docs/application-effect-plan.md` describes a Reader + Result + Lwt value built
+[`docs/product/application-effect-plan.md`](../product/application-effect-plan.md)
+describes a Reader + Result + Lwt value built
 from ordinary functions and promises. It does not use OCaml 5 algebraic
 effects. The shared word “effect” means “described computation” in the plan,
 not `Effect.perform`.
@@ -70,4 +71,3 @@ Within one domain, ordinary sequential reasoning still applies. Across
 domains, unsynchronized reads and writes are data races. `Atomic` establishes
 the required synchronization for simple shared values; larger invariants often
 need a mutex or ownership transfer.
-

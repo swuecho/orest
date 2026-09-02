@@ -11,76 +11,16 @@ The server also implements the [RealWorld API specification](https://github.com/
 under `http://localhost:8080/api`, including JWT authentication, users,
 profiles and follows, articles and feeds, comments, favorites, and tags.
 
-See [docs/realworld-hurl.md](docs/realworld-hurl.md) for instructions on running
-the official RealWorld Hurl specification tests locally.
+## Documentation
 
-See [docs/realworld-endpoint-pipeline.md](docs/realworld-endpoint-pipeline.md)
-for an explanation of the controller combinators, partial application, and the
-request flow through handlers such as login.
+Documentation is split by purpose so application guidance is not mixed with
+the OCaml curriculum:
 
-See [docs/endpoint-combinator-pattern.md](docs/endpoint-combinator-pattern.md)
-for a concise architectural summary and guidance for applying the pattern to
-new endpoints.
-
-See [docs/type-indexed-endpoint-tutorial.md](docs/type-indexed-endpoint-tutorial.md)
-for a step-by-step introduction to the endpoint GADT, normal builder usage,
-its four type indices, existential request type, and common compiler errors.
-
-See [docs/gadt-syntax-guide.md](docs/gadt-syntax-guide.md) for a focused guide
-to GADT underscores, constructor signatures, type refinement, locally abstract
-types, and the endpoint type slots.
-
-See [docs/endpoint-gadt-comparison.md](docs/endpoint-gadt-comparison.md) for a
-side-by-side comparison with the preserved non-GADT implementation and the trade-offs
-between the two designs.
-
-See [docs/advanced-ocaml-learning-path.md](docs/advanced-ocaml-learning-path.md)
-for the complete advanced-language curriculum, covering inference, modules,
-row types, GADTs, effects, concurrency, runtime behavior, and engineering tools.
-
-See [docs/feature-slice-architecture.md](docs/feature-slice-architecture.md)
-for the RealWorld feature boundaries, dependency rules, and extension guide.
-
-See [docs/opaque-domain-types.md](docs/opaque-domain-types.md) for the opaque
-identifier and validated-value pattern used across HTTP, application, domain,
-and PostgreSQL boundaries.
-
-See [docs/dto-convention.md](docs/dto-convention.md) for the canonical DTO,
-endpoint-descriptor, validation, JSON codec, and OpenAPI component conventions.
-
-See [docs/typescript-client.md](docs/typescript-client.md) for offline OpenAPI export and
-generation of a typed Fetch client with Hey API.
-
-See [docs/dependency-and-directory-guide.md](docs/dependency-and-directory-guide.md)
-for package ownership, allowed dependencies, and where new code should live.
-
-See [docs/ports-and-adapters.md](docs/ports-and-adapters.md) for how application
-services consume port contracts, infrastructure implements them, and the
-composition root connects the two.
-
-See [docs/application-effect-plan.md](docs/application-effect-plan.md) for the
-proposed incremental `Reader + Result + Lwt` application effect, its semantics,
-pilot migrations, tests, and adoption criteria.
-
-See [docs/scoped-resource-lifecycle.md](docs/scoped-resource-lifecycle.md) for
-the acquire-use-release resource model, graceful server shutdown sequence, and
-guidance for adding future process-lifetime resources.
-
-See [docs/structured-error-model.md](docs/structured-error-model.md) for typed
-infrastructure failure classification, database operation labels, constraint
-mapping, diagnostic redaction, and HTTP status policy.
-
-See [docs/first-class-modules.md](docs/first-class-modules.md) for a
-beginner-oriented explanation of the first-class connection modules used by
-Caqti and the database pool.
-
-See [docs/typed-query-cardinality.md](docs/typed-query-cardinality.md) for how
-sqlc `:one`, `:many`, and execution annotations become generated GADT tags that
-database helpers enforce at compile time.
-
-See [docs/typed-authentication-contexts.md](docs/typed-authentication-contexts.md)
-for how endpoint authentication policy, handler context types, token handling,
-and OpenAPI security metadata are kept in sync.
+- [Product documentation](docs/product/README.md) covers setup, architecture,
+  API conventions, database integration, testing, and operations.
+- [OCaml curriculum](docs/learning/README.md) covers the language, type system,
+  modules, GADTs, concurrency, runtime behavior, and engineering tools.
+- [Documentation index](docs/README.md) explains where new documents belong.
 
 ## Project layout
 
@@ -99,6 +39,8 @@ support/validation/          Framework- and domain-neutral validation primitives
 db/migrations/               Ordered, transactional SQL migrations
 lib/web/                     Dream controllers, DTOs, HTTP helpers, middleware
 db/                          PostgreSQL schema and source SQL queries
+docs/product/                Application setup, architecture, and operations
+docs/learning/               OCaml language and engineering curriculum
 ```
 
 Dependencies point inward: the web and infrastructure layers depend on the
@@ -123,7 +65,7 @@ The application recognizes these environment variables:
 
 For a complete machine setup, including native packages, the CI-pinned
 `sqlc-ocaml` runtime, OPAM dependencies, and troubleshooting, see
-[docs/setup.md](docs/setup.md).
+[docs/product/setup.md](docs/product/setup.md).
 
 The `sqlc-ocaml` repository is expected to be a sibling directory containing
 `bin/sqlc-gen-ocaml`:

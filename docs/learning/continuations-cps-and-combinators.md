@@ -69,4 +69,3 @@ Use explicit continuations when callers genuinely control the next step,
 multiple outcomes need separate handlers, or a library protocol is naturally
 callback-based. Prefer direct style, `result`, and `let*` when they express the
 same behavior more clearly.
-

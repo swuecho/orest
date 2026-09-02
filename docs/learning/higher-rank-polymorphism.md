@@ -68,4 +68,3 @@ for any resource identity,” preventing that resource from escaping its scope.
 Use them sparingly: annotations are explicit, inference is less automatic,
 and a first-class module may communicate a complex quantified interface more
 clearly.
-

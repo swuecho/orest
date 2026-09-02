@@ -109,4 +109,3 @@ substantial module API or dependent abstract types.
 Choose the least powerful packaging mechanism that preserves the identities
 and equalities your API needs. Functors are not inherently more type-safe than
 records; their advantage is module-level abstraction and type components.
-

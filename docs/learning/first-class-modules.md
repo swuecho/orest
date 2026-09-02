@@ -392,11 +392,11 @@ important when designing a new first-class-module API yourself.
 
 ## Related files
 
-- [`../lib/infrastructure/database.mli`](../lib/infrastructure/database.mli)
+- [`lib/infrastructure/database.mli`](../../lib/infrastructure/database.mli)
   exposes the packaged connection type and pool helpers.
-- [`../lib/infrastructure/database.ml`](../lib/infrastructure/database.ml)
+- [`lib/infrastructure/database.ml`](../../lib/infrastructure/database.ml)
   unpacks connections for transactions and readiness checks.
-- [`../lib/infrastructure/queries.ml`](../lib/infrastructure/queries.ml)
+- [`lib/infrastructure/queries.ml`](../../lib/infrastructure/queries.ml)
   contains generated query functions that consume packaged connections.
 - [`lwt.md`](./lwt.md) explains the asynchronous `result Lwt.t` types wrapped
   around database operations.

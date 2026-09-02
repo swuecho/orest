@@ -137,4 +137,3 @@ When a type unexpectedly becomes fixed, ask:
 3. Did an earlier use fix a weak variable?
 4. Does the parameter occur positively, negatively, or both?
 5. Does recursion require an explicit `type a.` annotation?
-

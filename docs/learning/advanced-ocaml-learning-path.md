@@ -67,4 +67,3 @@ For each feature:
 5. Write a small test proving both an accepted and rejected use.
 
 Documentation teaches the model; compiler-guided exercises make it durable.
-

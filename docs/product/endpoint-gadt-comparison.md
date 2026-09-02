@@ -2,7 +2,7 @@
 
 This note compares the two implementations of `Endpoint`. The complete non-GADT
 version is retained in
-[`docs/reference/endpoint_without_gadt.ml`](reference/endpoint_without_gadt.ml). It is
+[`docs/product/reference/endpoint_without_gadt.ml`](reference/endpoint_without_gadt.ml). It is
 an exact snapshot of `lib/web/endpoint.ml` at commit `022e755`, the parent of the
 initial GADT conversion. To verify its provenance from a local clone, run:
 
@@ -10,7 +10,7 @@ initial GADT conversion. To verify its provenance from a local clone, run:
 git show 022e75507aee8c54ed3e5e83bd47af9e4a31c2cf:lib/web/endpoint.ml
 ```
 
-The active implementation is [`lib/web/endpoint.ml`](../lib/web/endpoint.ml). It has
+The active implementation is [`lib/web/endpoint.ml`](../../lib/web/endpoint.ml). It has
 continued to evolve since the initial GADT conversion, notably by adding typed
 `Request_decoder` values. The comparison below focuses on the design change rather
 than incidental differences between the historical and current APIs.
@@ -114,7 +114,7 @@ Without_body_no_content (decoder, handler_returning_string)
 ```
 
 Compile-failure coverage for these invariants lives in
-[`test/endpoint_type_safety_test.ml`](../test/endpoint_type_safety_test.ml).
+[`test/endpoint_type_safety_test.ml`](../../test/endpoint_type_safety_test.ml).
 
 ## Trade-off and recommendation
 

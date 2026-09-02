@@ -1,0 +1,34 @@
+# Product documentation
+
+Use these guides to work on and operate the Todo and RealWorld APIs.
+
+## Start here
+
+- [Project setup](setup.md)
+- [Dependency and directory guide](dependency-and-directory-guide.md)
+- [Ports and infrastructure adapters](ports-and-adapters.md)
+- [RealWorld feature-slice architecture](feature-slice-architecture.md)
+
+## HTTP API and contracts
+
+- [Endpoint combinator pattern](endpoint-combinator-pattern.md)
+- [RealWorld endpoint pipeline](realworld-endpoint-pipeline.md)
+- [Type-indexed endpoint tutorial](type-indexed-endpoint-tutorial.md)
+- [Typed authentication contexts](typed-authentication-contexts.md)
+- [DTO convention](dto-convention.md)
+- [Generated TypeScript client](typescript-client.md)
+- [Running the RealWorld Hurl specification tests](realworld-hurl.md)
+
+## Domain, application, and infrastructure
+
+- [Opaque domain types](opaque-domain-types.md)
+- [Structured application error model](structured-error-model.md)
+- [Scoped application resource lifecycle](scoped-resource-lifecycle.md)
+- [Database query and row-decoding combinators](database-decoding-combinators.md)
+- [Typed sqlc query cardinality](typed-query-cardinality.md)
+- [Reader + Result + Lwt application effect plan](application-effect-plan.md)
+
+## Design background
+
+- [Endpoint implementation: without and with GADTs](endpoint-gadt-comparison.md)
+- [Why `request` seems to disappear](ocaml-hidden-request-parameter.md)

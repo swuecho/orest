@@ -72,4 +72,3 @@ alive. They are specialized tools and do not replace ordinary ownership.
 4. Can multiple Domains access it?
 5. Would an immutable state transition be clearer?
 6. Is explicit cleanup required independently of garbage collection?
-

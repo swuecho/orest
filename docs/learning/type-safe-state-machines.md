@@ -66,4 +66,3 @@ external resources.
 Encode a state when it changes which operations are legal and callers can
 reasonably follow the transitions. Avoid encoding incidental runtime details
 that cause large signatures without preventing meaningful mistakes.
-

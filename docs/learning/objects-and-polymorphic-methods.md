@@ -50,4 +50,3 @@ sets, self types, or inheritance are genuinely part of the problem.
 
 Do not introduce objects merely to imitate class-oriented dependency injection;
 private records and module signatures already enforce the required boundaries.
-

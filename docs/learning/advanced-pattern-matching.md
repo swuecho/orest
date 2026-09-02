@@ -66,4 +66,3 @@ Treat exhaustiveness and redundancy warnings as API feedback:
 
 Prefer small helper matches with precise input types over one large wildcard-
 heavy match.
-

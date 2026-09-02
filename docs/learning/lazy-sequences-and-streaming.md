@@ -53,4 +53,3 @@ than returning a lazy sequence that outlives its connection.
 Asynchronous streams must additionally define backpressure, cancellation,
 producer failure, and cleanup. Do not treat `Seq.t` as an asynchronous stream;
 its next step executes synchronously.
-

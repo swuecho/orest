@@ -87,4 +87,3 @@ The project's Dune libraries deliberately enforce acyclic architectural
 boundaries. Recursive modules would usually indicate that a shared domain type
 or port needs extraction. `include` should not be used merely to shorten names
 because it can obscure which layer owns an API.
-

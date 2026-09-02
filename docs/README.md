@@ -1,0 +1,13 @@
+# Documentation
+
+The documentation is organized by reader intent.
+
+- [Product documentation](product/README.md) explains how to build, run,
+  extend, test, and operate this application.
+- [OCaml curriculum](learning/README.md) teaches the language and engineering
+  concepts illustrated by the codebase.
+
+Put documentation about this application's behavior, boundaries, workflows,
+or operational practices in `product/`. Put reusable OCaml teaching material
+in `learning/`. A product guide may link to a curriculum chapter when a
+language concept deserves a deeper explanation.

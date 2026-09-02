@@ -79,4 +79,3 @@ Wrapped libraries, explicit dependencies, `.mli` files, and separate test
 executables are part of advanced type-driven design: they decide which names
 and representations clients can observe. The repository's layered Dune files
 enforce architecture at build time instead of relying only on conventions.
-

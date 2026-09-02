@@ -694,7 +694,7 @@ test/app_effect_test.ml
 test/realworld_user_service_test.ml
 test/realworld_article_service_test.ml
 test/dune
-docs/application-effect-plan.md
+docs/product/application-effect-plan.md
 README.md
 ```
 
