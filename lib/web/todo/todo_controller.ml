@@ -1,15 +1,11 @@
-let id_request =
-  Parameter.path ~name:"id" ~description:"Todo identifier" Parameter.Codec.int64
-  |> Request_decoder.parameter
+let id = Route.param ~name:"id" ~description:"Todo identifier" Parameter.Codec.int64
 
 let endpoints ~(service : Todo_service.t) ~public_todos_url =
   let response_json = Todo_dto.response_json ~public_todos_url in
-  let get_one context = service.get (Handler_context.params context) in
+  let get_one id _context = service.get id in
   let create context = service.create (Handler_context.body context) in
-  let patch context =
-    service.patch (Handler_context.params context) (Handler_context.body context)
-  in
-  let delete_one context = service.delete (Handler_context.params context) in
+  let patch id context = service.patch id (Handler_context.body context) in
+  let delete_one id _context = service.delete id in
 
   let response_schema = Todo_dto.response_openapi_schema in
   let response_codec =
@@ -27,31 +23,38 @@ let endpoints ~(service : Todo_service.t) ~public_todos_url =
       ~validate:Todo_dto.validate_patch ~decode:Todo_dto.patch_request_of_yojson
   in
   [
-    Endpoint.Json.get "/todos"
+    Endpoint.Json.get
+      Route.(root / "todos")
       (fun _context -> service.list ())
       ~auth:Authentication.public ~request:Endpoint.no_request
       ~response:
         (Endpoint.json_response ~description:"Todos"
            (Api_codec.Response.list response_codec))
       ~tags:[ "Todos" ] ~summary:"List todos" ~operation_id:"listTodos";
-    Endpoint.Json.post "/todos" create ~auth:Authentication.public
-      ~request:Endpoint.no_request ~tags:[ "Todos" ] ~summary:"Create a todo"
-      ~operation_id:"createTodo" ~body:todo_body
+    Endpoint.Json.post
+      Route.(root / "todos")
+      create ~auth:Authentication.public ~request:Endpoint.no_request ~tags:[ "Todos" ]
+      ~summary:"Create a todo" ~operation_id:"createTodo" ~body:todo_body
       ~response:(todo_response ~status:`Created "Todo created");
-    Endpoint.No_content.delete "/todos"
+    Endpoint.No_content.delete
+      Route.(root / "todos")
       (fun _context -> service.delete_all ())
       ~auth:Authentication.public ~request:Endpoint.no_request ~tags:[ "Todos" ]
       ~summary:"Delete all todos" ~operation_id:"deleteAllTodos";
-    Endpoint.Json.get "/todos/:id" get_one ~auth:Authentication.public ~tags:[ "Todos" ]
-      ~summary:"Get a todo" ~operation_id:"getTodo" ~request:id_request
+    Endpoint.Json.get
+      Route.(root / "todos" /: id)
+      get_one ~auth:Authentication.public ~tags:[ "Todos" ] ~summary:"Get a todo"
+      ~operation_id:"getTodo" ~request:Endpoint.no_request
       ~response:(todo_response "Todo");
-    Endpoint.Json.patch "/todos/:id" patch ~auth:Authentication.public ~tags:[ "Todos" ]
-      ~summary:"Update a todo" ~operation_id:"updateTodo" ~request:id_request
-      ~body:patch_body
+    Endpoint.Json.patch
+      Route.(root / "todos" /: id)
+      patch ~auth:Authentication.public ~tags:[ "Todos" ] ~summary:"Update a todo"
+      ~operation_id:"updateTodo" ~request:Endpoint.no_request ~body:patch_body
       ~response:(todo_response "Todo updated");
-    Endpoint.No_content.delete "/todos/:id" delete_one ~auth:Authentication.public
-      ~tags:[ "Todos" ] ~summary:"Delete a todo" ~operation_id:"deleteTodo"
-      ~request:id_request;
+    Endpoint.No_content.delete
+      Route.(root / "todos" /: id)
+      delete_one ~auth:Authentication.public ~tags:[ "Todos" ] ~summary:"Delete a todo"
+      ~operation_id:"deleteTodo" ~request:Endpoint.no_request;
   ]
 
 let routes ~service ~public_todos_url =

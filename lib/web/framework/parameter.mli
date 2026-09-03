@@ -9,11 +9,12 @@ module Codec : sig
   val int32 : int32 t
   val int64 : int64 t
   val parse : 'a t -> string -> ('a, string) result
+  val schema : 'a t -> Yojson.Safe.t
+  val map : ('a -> 'b) -> 'a t -> 'b t
 end
 
 type 'a t
 
-val path : ?description:string -> name:string -> 'a Codec.t -> 'a t
 val required_query : ?description:string -> name:string -> 'a Codec.t -> 'a t
 val optional_query : ?description:string -> name:string -> 'a Codec.t -> 'a option t
 val repeated_query : ?description:string -> name:string -> 'a Codec.t -> 'a list t

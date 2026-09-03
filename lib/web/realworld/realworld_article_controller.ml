@@ -32,11 +32,6 @@ let list_request =
   and+ pagination = pagination_request in
   ({ tag; author; favorited_by; pagination } : Realworld.article_filters)
 
-let slug_request =
-  Parameter.path ~name:"slug"
-    (Parameter.Codec.make ~schema:Endpoint.string_schema Slug.parse)
-  |> Request_decoder.parameter
-
 let endpoints ~authenticate (service : Realworld_article_service.t) =
   let list context =
     let viewer = Handler_context.auth context in
@@ -53,25 +48,21 @@ let endpoints ~authenticate (service : Realworld_article_service.t) =
     let command = Handler_context.body context in
     service.create ~author_id:(Realworld_endpoint.user_id authenticated) command
   in
-  let get context =
+  let get slug context =
     let viewer = Handler_context.auth context in
-    let slug = Handler_context.params context in
     service.get ~viewer_id:(Realworld_endpoint.optional_user_id viewer) slug
   in
-  let update context =
+  let update slug context =
     let authenticated = Handler_context.auth context in
-    let slug = Handler_context.params context in
     let command = Handler_context.body context in
     service.update ~user_id:(Realworld_endpoint.user_id authenticated) ~slug command
   in
-  let delete context =
+  let delete slug context =
     let authenticated = Handler_context.auth context in
-    let slug = Handler_context.params context in
     service.delete ~user_id:(Realworld_endpoint.user_id authenticated) ~slug
   in
-  let change_favorite favorite context =
+  let change_favorite favorite slug context =
     let authenticated = Handler_context.auth context in
-    let slug = Handler_context.params context in
     let operation = if favorite then service.favorite else service.unfavorite in
     operation ~user_id:(Realworld_endpoint.user_id authenticated) ~slug
   in
@@ -83,50 +74,62 @@ let endpoints ~authenticate (service : Realworld_article_service.t) =
   in
   let policy = Realworld_endpoint.policy in
   [
-    Endpoint.Json.get "/api/articles/feed" feed ~tags:[ "Articles" ]
-      ~summary:"Get the current user's feed" ~operation_id:"getArticleFeed"
+    Endpoint.Json.get
+      Route.(root / "api" / "articles" / "feed")
+      feed ~tags:[ "Articles" ] ~summary:"Get the current user's feed"
+      ~operation_id:"getArticleFeed"
       ~auth:(Realworld_endpoint.required authenticate)
       ~request:pagination_request
       ~response:(article_list_response "Article feed")
       ~policy;
-    Endpoint.Json.get "/api/articles" list ~tags:[ "Articles" ] ~summary:"List articles"
-      ~operation_id:"listArticles"
+    Endpoint.Json.get
+      Route.(root / "api" / "articles")
+      list ~tags:[ "Articles" ] ~summary:"List articles" ~operation_id:"listArticles"
       ~auth:(Realworld_endpoint.optional authenticate)
       ~request:list_request
       ~response:(article_list_response "Articles")
       ~policy;
-    Endpoint.Json.post "/api/articles" create ~request:Endpoint.no_request
-      ~tags:[ "Articles" ] ~summary:"Create an article" ~operation_id:"createArticle"
+    Endpoint.Json.post
+      Route.(root / "api" / "articles")
+      create ~request:Endpoint.no_request ~tags:[ "Articles" ]
+      ~summary:"Create an article" ~operation_id:"createArticle"
       ~auth:(Realworld_endpoint.required authenticate)
       ~body:Realworld_article_endpoint.create_body
       ~response:(article_response ~status:`Created "Created article")
       ~policy;
-    Endpoint.Json.get "/api/articles/:slug" get ~tags:[ "Articles" ]
-      ~summary:"Get an article" ~operation_id:"getArticle"
+    Endpoint.Json.get
+      Route.(root / "api" / "articles" /: Realworld_endpoint.slug)
+      get ~tags:[ "Articles" ] ~summary:"Get an article" ~operation_id:"getArticle"
       ~auth:(Realworld_endpoint.optional authenticate)
-      ~request:slug_request ~response:(article_response "Article") ~policy;
-    Endpoint.Json.put "/api/articles/:slug" update ~tags:[ "Articles" ]
-      ~summary:"Update an article" ~operation_id:"updateArticle"
+      ~request:Endpoint.no_request ~response:(article_response "Article") ~policy;
+    Endpoint.Json.put
+      Route.(root / "api" / "articles" /: Realworld_endpoint.slug)
+      update ~tags:[ "Articles" ] ~summary:"Update an article"
+      ~operation_id:"updateArticle"
       ~auth:(Realworld_endpoint.required authenticate)
-      ~request:slug_request ~body:Realworld_article_endpoint.update_body
+      ~request:Endpoint.no_request ~body:Realworld_article_endpoint.update_body
       ~response:(article_response "Updated article")
       ~policy;
-    Endpoint.No_content.delete "/api/articles/:slug" delete ~tags:[ "Articles" ]
-      ~summary:"Delete an article" ~operation_id:"deleteArticle"
+    Endpoint.No_content.delete
+      Route.(root / "api" / "articles" /: Realworld_endpoint.slug)
+      delete ~tags:[ "Articles" ] ~summary:"Delete an article"
+      ~operation_id:"deleteArticle"
       ~auth:(Realworld_endpoint.required authenticate)
-      ~request:slug_request ~policy;
-    Endpoint.Json.post_result "/api/articles/:slug/favorite" (change_favorite true)
-      ~tags:[ "Favorites" ] ~summary:"Favorite an article"
+      ~request:Endpoint.no_request ~policy;
+    Endpoint.Json.post_result
+      Route.(root / "api" / "articles" /: Realworld_endpoint.slug / "favorite")
+      (change_favorite true) ~tags:[ "Favorites" ] ~summary:"Favorite an article"
       ~operation_id:"favoriteArticle"
       ~auth:(Realworld_endpoint.required authenticate)
-      ~request:slug_request
+      ~request:Endpoint.no_request
       ~response:(article_response "Favorited article")
       ~policy;
-    Endpoint.Json.delete "/api/articles/:slug/favorite" (change_favorite false)
-      ~tags:[ "Favorites" ] ~summary:"Unfavorite an article"
+    Endpoint.Json.delete
+      Route.(root / "api" / "articles" /: Realworld_endpoint.slug / "favorite")
+      (change_favorite false) ~tags:[ "Favorites" ] ~summary:"Unfavorite an article"
       ~operation_id:"unfavoriteArticle"
       ~auth:(Realworld_endpoint.required authenticate)
-      ~request:slug_request
+      ~request:Endpoint.no_request
       ~response:(article_response "Unfavorited article")
       ~policy;
   ]

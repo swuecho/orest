@@ -162,14 +162,18 @@ let test_typed_endpoint_derives_security _ =
     json_response ~description:"test" ~schema:(`Assoc []) (fun () -> `Null)
   in
   let endpoint =
-    Endpoint.Json.get ~auth:(Realworld_endpoint.required authenticate)
+    Endpoint.Json.get
+      ~auth:(Realworld_endpoint.required authenticate)
       ~request:Endpoint.no_request ~summary:"test" ~operation_id:"typedAuthTest"
-      ~response "/test" (fun _context -> Lwt_result.return ())
+      ~response
+      Route.(root / "test")
+      (fun _context -> Lwt_result.return ())
   in
   assert_equal Api_contract.Required_token (Endpoint.contract endpoint).security;
   let public_endpoint =
     Endpoint.Json.get ~auth:Realworld_endpoint.public ~request:Endpoint.no_request
-      ~summary:"test" ~operation_id:"typedPublicTest" ~response "/public"
+      ~summary:"test" ~operation_id:"typedPublicTest" ~response
+      Route.(root / "public")
       (fun _context -> Lwt_result.return ())
   in
   assert_equal Api_contract.No_security (Endpoint.contract public_endpoint).security
@@ -180,9 +184,12 @@ let test_authenticated_patch_builder _ =
     json_response ~description:"test" ~schema:(`Assoc []) (fun name -> `String name)
   in
   let endpoint =
-    Endpoint.Json.patch ~auth:(Realworld_endpoint.required authenticate)
+    Endpoint.Json.patch
+      ~auth:(Realworld_endpoint.required authenticate)
       ~request:Endpoint.no_request ~summary:"test" ~operation_id:"authenticatedPatch"
-      ~body ~response "/test" (fun context ->
+      ~body ~response
+      Route.(root / "test")
+      (fun context ->
         let authenticated = Handler_context.auth context in
         let name = Handler_context.body context in
         assert_equal authenticated_user (Realworld_endpoint.user authenticated);
@@ -226,9 +233,12 @@ let test_typed_authentication_precedes_body_error _ =
       "{"
   in
   let endpoint =
-    Endpoint.Json.post ~auth:(Realworld_endpoint.required authenticate)
+    Endpoint.Json.post
+      ~auth:(Realworld_endpoint.required authenticate)
       ~request:Endpoint.no_request ~summary:"test" ~operation_id:"authBeforeBody" ~body
-      ~response "/test" (fun _context -> Lwt_result.return ())
+      ~response
+      Route.(root / "test")
+      (fun _context -> Lwt_result.return ())
   in
   let rendered = Endpoint.handler endpoint request |> Lwt_main.run in
   assert_equal 401 (Dream.status rendered |> Dream.status_to_int);
@@ -360,9 +370,11 @@ let test_authentication_precedes_request_decoder _ =
     json_response ~description:"test" ~schema:(`Assoc []) (fun () -> `Null)
   in
   let endpoint =
-    Endpoint.Json.get ~auth:(Realworld_endpoint.required authenticate)
+    Endpoint.Json.get
+      ~auth:(Realworld_endpoint.required authenticate)
       ~request:decoder ~summary:"test" ~operation_id:"authBeforeRequest" ~response
-      "/test" (fun _context -> Lwt_result.return ())
+      Route.(root / "test")
+      (fun _context -> Lwt_result.return ())
   in
   let rendered =
     Endpoint.handler endpoint (authenticated_request "invalid-token") |> Lwt_main.run
@@ -383,7 +395,8 @@ let test_request_decoder_precedes_body _ =
   in
   let endpoint =
     Endpoint.Json.post ~auth:Realworld_endpoint.public ~request:request_decoder
-      ~summary:"test" ~operation_id:"requestBeforeBody" ~body ~response "/test"
+      ~summary:"test" ~operation_id:"requestBeforeBody" ~body ~response
+      Route.(root / "test")
       (fun _context ->
         operation_called := true;
         Lwt_result.return ())
@@ -405,7 +418,8 @@ let test_body_validation_precedes_operation _ =
   in
   let endpoint =
     Endpoint.Json.post ~auth:Realworld_endpoint.public ~request:Endpoint.no_request
-      ~summary:"test" ~operation_id:"validationBeforeOperation" ~body ~response "/test"
+      ~summary:"test" ~operation_id:"validationBeforeOperation" ~body ~response
+      Route.(root / "test")
       (fun _context ->
         operation_called := true;
         Lwt_result.return ())
@@ -442,7 +456,8 @@ let test_policy_drives_errors_and_documentation _ =
   let endpoint =
     Endpoint.Json.get ~policy ~auth:Realworld_endpoint.public
       ~request:Endpoint.no_request ~summary:"test" ~operation_id:"policyTest" ~response
-      "/test" (fun _context -> Lwt_result.fail App_error.Unauthorized)
+      Route.(root / "test")
+      (fun _context -> Lwt_result.fail App_error.Unauthorized)
   in
   let rendered = Endpoint.handler endpoint (Dream.request "") |> Lwt_main.run in
   assert_equal 418 (Dream.status rendered |> Dream.status_to_int);
@@ -454,7 +469,9 @@ let test_policy_drives_errors_and_documentation _ =
   let body_endpoint =
     Endpoint.Json.post ~policy ~auth:Realworld_endpoint.public
       ~request:Endpoint.no_request ~summary:"test" ~operation_id:"requestPolicyTest"
-      ~body ~response "/test" (fun _context -> Lwt_result.return ())
+      ~body ~response
+      Route.(root / "test")
+      (fun _context -> Lwt_result.return ())
   in
   let malformed = Dream.request ~headers:[ ("Content-Type", "application/json") ] "{" in
   let rendered = Endpoint.handler body_endpoint malformed |> Lwt_main.run in
@@ -472,14 +489,16 @@ let test_handler_exception_uses_error_policy _ =
   in
   let raising =
     Endpoint.Json.get ~auth:Realworld_endpoint.public ~request:Endpoint.no_request
-      ~summary:"test" ~operation_id:"raisingHandler" ~response "/test" (fun _context ->
-        failwith "boom")
+      ~summary:"test" ~operation_id:"raisingHandler" ~response
+      Route.(root / "test")
+      (fun _context -> failwith "boom")
   in
   assert_equal (500, {|{"error":"internal server error"}|}) (status raising);
   (* A rejected promise is handled the same way as a synchronous exception. *)
   let rejecting =
     Endpoint.Json.get ~auth:Realworld_endpoint.public ~request:Endpoint.no_request
-      ~summary:"test" ~operation_id:"rejectingHandler" ~response "/test"
+      ~summary:"test" ~operation_id:"rejectingHandler" ~response
+      Route.(root / "test")
       (fun _context -> Lwt.fail (Failure "boom"))
   in
   assert_equal 500 (fst (status rejecting));
@@ -490,10 +509,12 @@ let test_handler_exception_uses_error_policy _ =
     Dream.empty (Dream.int_to_status 418)
   in
   let policy_endpoint =
-    Endpoint.Json.get ~policy:(Endpoint.policy ~respond_error ())
+    Endpoint.Json.get
+      ~policy:(Endpoint.policy ~respond_error ())
       ~auth:Realworld_endpoint.public ~request:Endpoint.no_request ~summary:"test"
-      ~operation_id:"policyRaisingHandler" ~response "/test" (fun _context ->
-        failwith "boom")
+      ~operation_id:"policyRaisingHandler" ~response
+      Route.(root / "test")
+      (fun _context -> failwith "boom")
   in
   assert_equal 418 (fst (status policy_endpoint));
   (match !captured with
@@ -511,15 +532,83 @@ let test_handler_exception_uses_error_policy _ =
   in
   assert_equal 500 (fst (status raw))
 
-let test_path_parameters_must_match_route _ =
+let test_typed_route_derives_pattern_and_parameters _ =
+  let id = Route.param ~name:"id" ~description:"Item" Parameter.Codec.int64 in
+  let note = Route.param ~name:"note" Parameter.Codec.int64 in
   let response =
-    json_response ~description:"test" ~schema:(`Assoc []) (fun () -> `Null)
+    json_response ~description:"test" ~schema:(`Assoc []) (fun value -> `String value)
   in
-  let id = parameter (Parameter.path ~name:"id" Parameter.Codec.int64) in
-  let build ~request path =
-    Endpoint.Json.get ~auth:Realworld_endpoint.public ~request ~summary:"test"
-      ~operation_id:"pathCheck" ~response path (fun _context -> Lwt_result.return ())
+  let endpoint =
+    Endpoint.Json.get
+      Route.(root / "items" /: id / "notes" /: note)
+      (fun id note _context -> Lwt_result.return (Printf.sprintf "%Ld:%Ld" id note))
+      ~auth:Realworld_endpoint.public ~request:Endpoint.no_request ~summary:"test"
+      ~operation_id:"typedRoute" ~response
   in
+  let contract = Endpoint.contract endpoint in
+  assert_equal "/items/:id/notes/:note" contract.path;
+  assert_equal
+    [ ("id", `Path, true, Some "Item"); ("note", `Path, true, None) ]
+    (List.map
+       (fun (parameter : Api_contract.parameter) ->
+         (parameter.name, parameter.location, parameter.required, parameter.description))
+       contract.parameters);
+  let router = Dream.router (Endpoint.dream_routes [ endpoint ]) in
+  let call target =
+    let rendered = router (Dream.request ~target "") |> Lwt_main.run in
+    (Dream.status rendered |> Dream.status_to_int, Dream.body rendered |> Lwt_main.run)
+  in
+  assert_equal (200, {|"42:7"|}) (call "/items/42/notes/7");
+  (* Every invalid path parameter is reported, labelled with its name. *)
+  assert_equal
+    (422, {|{"error":"id is invalid, note is invalid"}|})
+    (call "/items/nope/notes/nah")
+
+let test_route_and_query_errors_accumulate _ =
+  let id = Route.param ~name:"id" Parameter.Codec.int64 in
+  let limit =
+    parameter (Parameter.required_query ~name:"limit" Parameter.Codec.int32)
+  in
+  let response =
+    json_response ~description:"test" ~schema:(`Assoc []) (fun _ -> `Null)
+  in
+  let endpoint =
+    Endpoint.Json.get
+      Route.(root / "items" /: id)
+      (fun _id _context -> Lwt_result.return ())
+      ~auth:Realworld_endpoint.public ~request:limit ~summary:"test"
+      ~operation_id:"routeAndQuery" ~response
+  in
+  assert_equal [ "id"; "limit" ]
+    ((Endpoint.contract endpoint).parameters
+    |> List.map (fun (parameter : Api_contract.parameter) -> parameter.name));
+  let router = Dream.router (Endpoint.dream_routes [ endpoint ]) in
+  let rendered = router (Dream.request ~target:"/items/nope" "") |> Lwt_main.run in
+  assert_equal 422 (Dream.status rendered |> Dream.status_to_int);
+  assert_equal {|{"error":"id is invalid, limit is required"}|}
+    (Dream.body rendered |> Lwt_main.run)
+
+let test_route_segments_are_validated _ =
+  let rejected segment =
+    match Route.(root / segment) with
+    | exception Invalid_argument _ -> ()
+    | _ -> assert_failure (Printf.sprintf "segment %S should be rejected" segment)
+  in
+  rejected "";
+  rejected "a/b";
+  rejected ":slug";
+  assert_equal "/" (Route.pattern Route.root);
+  assert_equal "/api/tags" Route.(pattern (root / "api" / "tags"))
+
+let test_raw_path_parameters_must_match_route _ =
+  let raw ~parameters path =
+    Endpoint.Raw.get ~parameters ~operation_id:"rawPathCheck" ~summary:"test" path
+      (fun _request -> Dream.empty `OK)
+  in
+  let id =
+    Endpoint.parameter ~location:`Path ~required:true ~name:"id" Endpoint.integer_schema
+  in
+  ignore (raw ~parameters:[ id ] "/raw/:id");
   let rejected description construct =
     match construct () with
     | exception Invalid_argument message ->
@@ -528,30 +617,19 @@ let test_path_parameters_must_match_route _ =
           (String.starts_with ~prefix:"endpoint " message)
     | _ -> assert_failure (description ^ ": expected Invalid_argument")
   in
-  ignore (build ~request:id "/items/:id");
-  ignore
-    (build
-       ~request:(parameter (Parameter.optional_query ~name:"q" Parameter.Codec.string))
-       "/items");
-  rejected "undeclared route parameter" (fun () ->
-      build ~request:Endpoint.no_request "/items/:id");
+  rejected "undeclared route parameter" (fun () -> raw ~parameters:[] "/raw/:id");
   rejected "declared parameter missing from route" (fun () ->
-      build ~request:id "/items");
-  rejected "parameter name mismatch" (fun () -> build ~request:id "/items/:item_id");
-  rejected "raw endpoint" (fun () ->
-      Endpoint.Raw.get
-        ~parameters:
-          [
-            Endpoint.parameter ~location:`Path ~required:true ~name:"id"
-              Endpoint.integer_schema;
-          ]
-        ~operation_id:"rawPathCheck" ~summary:"test" "/raw"
-        (fun _request -> Dream.empty `OK))
+      raw ~parameters:[ id ] "/raw")
 
 let suite =
   "endpoint"
   >::: [
-         "path parameters must match route" >:: test_path_parameters_must_match_route;
+         "typed route derives pattern and parameters"
+         >:: test_typed_route_derives_pattern_and_parameters;
+         "route and query errors accumulate" >:: test_route_and_query_errors_accumulate;
+         "route segments are validated" >:: test_route_segments_are_validated;
+         "raw path parameters must match route"
+         >:: test_raw_path_parameters_must_match_route;
          "handler exception uses error policy"
          >:: test_handler_exception_uses_error_policy;
          "malformed JSON" >:: test_malformed_json;

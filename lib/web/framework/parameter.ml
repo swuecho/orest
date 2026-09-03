@@ -3,6 +3,11 @@ module Codec = struct
 
   let make ~schema parse = { schema; parse }
   let parse codec = codec.parse
+  let schema codec = codec.schema
+
+  let map f codec =
+    { codec with parse = (fun value -> Result.map f (codec.parse value)) }
+
   let string_schema = `Assoc [ ("type", `String "string") ]
   let integer_schema = `Assoc [ ("type", `String "integer") ]
   let string = make ~schema:string_schema Result.ok
@@ -38,11 +43,6 @@ let parse ~name codec value =
 
 let descriptor ?description ~required ~location ~name ~schema decode =
   { metadata = { Api_contract.name; location; required; description; schema }; decode }
-
-let path ?description ~name codec =
-  descriptor ?description ~required:true ~location:`Path ~name
-    ~schema:codec.Codec.schema (fun request ->
-      Dream.param request name |> parse ~name codec)
 
 let required_query ?description ~name codec =
   descriptor ?description ~required:true ~location:`Query ~name

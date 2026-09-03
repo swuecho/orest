@@ -50,19 +50,31 @@ module Internal = struct
   type _ authentication =
     | Policy : 'context Authentication.policy -> 'context authentication
 
+  (* Each operation carries its typed route together with the handler the route's
+     parameters are applied to. The route type is existential: only the compiled Dream
+     handler escapes. *)
   type (_, _, _, _) operation =
     | Without_body :
         'request Request_decoder.t
-        * (('context, 'request, unit) Handler_context.t -> 'output App_effect.t)
+        * ( 'route,
+            ('context, 'request, unit) Handler_context.t -> 'output App_effect.t )
+          Route.t
+        * 'route
         -> (no_body, 'context, 'output, json_output) operation
     | With_body :
         'request Request_decoder.t
         * ('raw, 'input) json_body
-        * (('context, 'request, 'input) Handler_context.t -> 'output App_effect.t)
+        * ( 'route,
+            ('context, 'request, 'input) Handler_context.t -> 'output App_effect.t )
+          Route.t
+        * 'route
         -> (has_body, 'context, 'output, json_output) operation
     | Without_body_no_content :
         'request Request_decoder.t
-        * (('context, 'request, unit) Handler_context.t -> unit App_effect.t)
+        * ( 'route,
+            ('context, 'request, unit) Handler_context.t -> unit App_effect.t )
+          Route.t
+        * 'route
         -> (no_body, 'context, unit, empty_output) operation
 
   type (_, _) representation =
@@ -138,10 +150,10 @@ let route_path_parameters path =
         Some (String.sub segment 1 (String.length segment - 1))
       else None)
 
-(* The route pattern and the declared path parameters are independent strings. Checking
-   them against each other at construction time turns a typo into a startup failure
-   instead of a runtime [Dream.param] exception or an OpenAPI document that omits a
-   required parameter. *)
+(* Typed builders derive the pattern and the parameters from one [Route.t], so this check
+   is trivially satisfied for them. It remains for [Raw] endpoints, whose pattern and
+   declared parameters are independent strings: a mismatch becomes a startup failure
+   instead of a runtime [Dream.param] exception or an incomplete OpenAPI document. *)
 let check_path_parameters ~operation_id path (parameters : parameter list) =
   let declared =
     List.filter_map
@@ -192,7 +204,22 @@ let method_value : type body. body endpoint_method -> http_method = function
   | Patch_method -> `PATCH
   | Delete_method -> `DELETE
 
-let compile ?tags ?(policy = default_policy) ~summary ~operation_id path specification =
+let combine_input_errors left right =
+  match (left, right) with
+  | App_error.Invalid_input left, App_error.Invalid_input right ->
+      App_error.Invalid_input (left @ right)
+  | error, _ -> error
+
+(* Path parameters and query/header parameters are decoded independently so that a
+   request with several invalid inputs reports all of them in one response. *)
+let decode_inputs route decoder handler request =
+  match (Route.apply route request handler, Request_decoder.decode decoder request) with
+  | Ok operation, Ok decoded -> Ok (operation, decoded)
+  | Error route_error, Error request_error ->
+      Error (combine_input_errors route_error request_error)
+  | Error error, Ok _ | Ok _, Error error -> Error error
+
+let compile ?tags ?(policy = default_policy) ~summary ~operation_id specification =
   let { error_responses; respond_error; respond_request_error; _ } = policy in
   let compile_specification : type body context output representation.
       (body, context, output, representation) specification -> t =
@@ -205,33 +232,33 @@ let compile ?tags ?(policy = default_policy) ~summary ~operation_id path specifi
       | Ok value -> on_success value
       | Error error -> respond_error request error
     in
-    let authenticate_and_decode decoder request =
+    let authenticate_and_decode route decoder handler request =
       let open Lwt.Syntax in
       let* context = resolve_authentication specification.authentication request in
       match context with
       | Error error -> Lwt.return (Error error)
       | Ok context ->
-          Request_decoder.decode decoder request
-          |> Result.map (fun decoded -> (context, decoded))
+          decode_inputs route decoder handler request
+          |> Result.map (fun (operation, decoded) -> (context, operation, decoded))
           |> Lwt.return
     in
-    let run_without_body decoder operation ~on_success request =
+    let run_without_body route decoder handler ~on_success request =
       let open Lwt.Syntax in
-      let* prepared = authenticate_and_decode decoder request in
+      let* prepared = authenticate_and_decode route decoder handler request in
       match prepared with
       | Error error -> respond_error request error
-      | Ok (context, decoded) ->
+      | Ok (context, operation, decoded) ->
           let handler_context =
             Handler_context.create ~auth:context ~params:decoded ~body:() ~request
           in
           execute (operation handler_context) ~on_success request
     in
-    let run_with_body decoder body operation ~on_success request =
+    let run_with_body route decoder body handler ~on_success request =
       let open Lwt.Syntax in
-      let* prepared = authenticate_and_decode decoder request in
+      let* prepared = authenticate_and_decode route decoder handler request in
       match prepared with
       | Error error -> respond_error request error
-      | Ok (context, decoded_request) -> (
+      | Ok (context, operation, decoded_request) -> (
           let* decoded_body =
             Http.decode_body (Api_codec.Request.decode body) request
           in
@@ -247,59 +274,62 @@ let compile ?tags ?(policy = default_policy) ~summary ~operation_id path specifi
                   in
                   execute (operation handler_context) ~on_success request))
     in
-    let handler, decoder_parameters, request_schema, success_response, request_errors =
+    let encode response value =
+      Http.json ~status:response.response_status
+        (Api_codec.Response.encode response.codec value)
+    in
+    let pattern, handler, parameters, request_schema, success_response, request_errors =
       match (specification.operation, specification.representation) with
-      | Without_body (decoder, operation), Json_output response ->
-          ( run_without_body decoder operation ~on_success:(fun value ->
-                Http.json ~status:response.response_status
-                  (Api_codec.Response.encode response.codec value)),
-            Request_decoder.parameters decoder,
+      | Without_body (decoder, route, operation), Json_output response ->
+          ( Route.pattern route,
+            run_without_body route decoder operation ~on_success:(encode response),
+            Route.parameters route @ Request_decoder.parameters decoder,
             None,
             documented_json_response response,
             [] )
-      | With_body (decoder, body, operation), Json_output response ->
-          ( run_with_body decoder body operation ~on_success:(fun value ->
-                Http.json ~status:response.response_status
-                  (Api_codec.Response.encode response.codec value)),
-            Request_decoder.parameters decoder,
+      | With_body (decoder, body, route, operation), Json_output response ->
+          ( Route.pattern route,
+            run_with_body route decoder body operation ~on_success:(encode response),
+            Route.parameters route @ Request_decoder.parameters decoder,
             Some (Api_codec.Request.schema body),
             documented_json_response response,
             policy.request_error_responses )
-      | Without_body_no_content (decoder, operation), Empty_output ->
-          ( run_without_body decoder operation ~on_success:(fun () ->
+      | Without_body_no_content (decoder, route, operation), Empty_output ->
+          ( Route.pattern route,
+            run_without_body route decoder operation ~on_success:(fun () ->
                 Dream.empty `No_Content),
-            Request_decoder.parameters decoder,
+            Route.parameters route @ Request_decoder.parameters decoder,
             None,
             response ~status:"204" ~description:"No content" (),
             [] )
     in
-    make ?tags ~parameters:decoder_parameters ~security ~respond_error
+    make ?tags ~parameters ~security ~respond_error
       ~meth:(method_value specification.meth)
       ~summary ~operation_id ?request_schema
       ~responses:((success_response :: error_responses) @ request_errors)
-      path handler
+      pattern handler
   in
   compile_specification specification
 
 let no_request = Request_decoder.succeed ()
 
 let json_without_body meth ?tags ?policy ~auth ~request ~summary ~operation_id ~response
-    path operation =
-  compile ?tags ?policy ~summary ~operation_id path
+    route operation =
+  compile ?tags ?policy ~summary ~operation_id
     {
       meth;
       authentication = Policy auth;
-      operation = Without_body (request, operation);
+      operation = Without_body (request, route, operation);
       representation = Json_output response;
     }
 
 let json_with_body meth ?tags ?policy ~auth ~request ~summary ~operation_id ~body
-    ~response path operation =
-  compile ?tags ?policy ~summary ~operation_id path
+    ~response route operation =
+  compile ?tags ?policy ~summary ~operation_id
     {
       meth;
       authentication = Policy auth;
-      operation = With_body (request, body, operation);
+      operation = With_body (request, body, route, operation);
       representation = Json_output response;
     }
 
@@ -335,12 +365,12 @@ module Json = struct
 end
 
 module No_content = struct
-  let delete ?tags ?policy ~auth ~request ~summary ~operation_id path operation =
-    compile ?tags ?policy ~summary ~operation_id path
+  let delete ?tags ?policy ~auth ~request ~summary ~operation_id route operation =
+    compile ?tags ?policy ~summary ~operation_id
       {
         meth = Delete_method;
         authentication = Policy auth;
-        operation = Without_body_no_content (request, operation);
+        operation = Without_body_no_content (request, route, operation);
         representation = Empty_output;
       }
 end

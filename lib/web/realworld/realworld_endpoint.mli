@@ -12,3 +12,9 @@ val encoded_token : authenticated -> string
 val optional_user_id : authenticated option -> User_id.t option
 val standard_error_responses : Endpoint.response list
 val policy : Endpoint.policy
+
+val slug : Slug.t Route.param
+(** The [:slug] path parameter shared by article and comment routes. *)
+
+val username : Username.t Route.param
+(** The [:username] path parameter of profile routes. *)

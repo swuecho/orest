@@ -17,23 +17,30 @@ let endpoints (service : Realworld_user_service.t) =
   in
   let policy = Realworld_endpoint.policy in
   [
-    Endpoint.Json.post "/api/users/login" login ~tags:[ "Users" ] ~summary:"Log in"
-      ~operation_id:"loginUser" ~auth:Realworld_endpoint.public
-      ~request:Endpoint.no_request ~body:Realworld_user_endpoint.login_body
+    Endpoint.Json.post
+      Route.(root / "api" / "users" / "login")
+      login ~tags:[ "Users" ] ~summary:"Log in" ~operation_id:"loginUser"
+      ~auth:Realworld_endpoint.public ~request:Endpoint.no_request
+      ~body:Realworld_user_endpoint.login_body
       ~response:(user_response "Authenticated user")
       ~policy;
-    Endpoint.Json.post "/api/users" register ~tags:[ "Users" ]
-      ~summary:"Register a user" ~operation_id:"registerUser"
+    Endpoint.Json.post
+      Route.(root / "api" / "users")
+      register ~tags:[ "Users" ] ~summary:"Register a user" ~operation_id:"registerUser"
       ~auth:Realworld_endpoint.public ~request:Endpoint.no_request
       ~body:Realworld_user_endpoint.registration_body
       ~response:(user_response ~status:`Created "Registered user")
       ~policy;
-    Endpoint.Json.get "/api/user" current ~request:Endpoint.no_request ~tags:[ "Users" ]
+    Endpoint.Json.get
+      Route.(root / "api" / "user")
+      current ~request:Endpoint.no_request ~tags:[ "Users" ]
       ~summary:"Get the current user" ~operation_id:"getCurrentUser"
       ~auth:(Realworld_endpoint.required service.authenticate)
       ~response:(user_response "Current user")
       ~policy;
-    Endpoint.Json.put "/api/user" update ~request:Endpoint.no_request ~tags:[ "Users" ]
+    Endpoint.Json.put
+      Route.(root / "api" / "user")
+      update ~request:Endpoint.no_request ~tags:[ "Users" ]
       ~summary:"Update the current user" ~operation_id:"updateCurrentUser"
       ~auth:(Realworld_endpoint.required service.authenticate)
       ~body:Realworld_user_endpoint.update_body

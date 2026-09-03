@@ -67,18 +67,22 @@ or `Accepted`; use `Endpoint.No_content` for a 204 response.
 The operation receives authentication evidence and the validated body:
 
 ```ocaml
-let create authenticated slug command _request =
+let create slug context =
+  let authenticated = Handler_context.auth context in
+  let command = Handler_context.body context in
   service.create
     ~user_id:(Realworld_endpoint.user_id authenticated)
     ~slug command
 ```
 
-Finally assemble the endpoint:
+The leading `slug` argument comes from the route. Finally assemble the endpoint:
 
 ```ocaml
-Endpoint.Json.post "/api/articles/:slug/comments" create
+Endpoint.Json.post
+  Route.(root / "api" / "articles" /: Realworld_endpoint.slug / "comments")
+  create
   ~auth:(Realworld_endpoint.required authenticate)
-  ~request:slug_request
+  ~request:Endpoint.no_request
   ~body:create_body
   ~response:comment_response
   ~tags:[ "Comments" ]
@@ -123,15 +127,35 @@ Realworld_endpoint.required authenticate
 (* handler receives Realworld_endpoint.authenticated *)
 ```
 
-Every builder also takes a request decoder, supplies its decoded value to the handler,
-and derives its OpenAPI parameter metadata. Use `Endpoint.no_request` when there are no
-path, query, or header parameters.
+## Typed routes
 
-`Request_decoder` provides typed extractors for the common HTTP parameter shapes:
+Every builder takes a `Route.t` instead of a path string. A route is written left to
+right from `Route.root`, and its type records the path parameters as leading curried
+arguments of the handler:
+
+```ocaml
+let id = Route.param ~name:"id" Parameter.Codec.int64
+
+Route.(root / "todos")        (* handler: context -> ...        *)
+Route.(root / "todos" /: id)  (* handler: id -> context -> ...  *)
+```
+
+The Dream pattern (`/todos/:id`), the OpenAPI path parameters, and the decoder that
+parses and applies the parameters all come from that one value, so they cannot
+disagree. A literal segment that is empty, contains `/`, or starts with `:` is rejected
+when the route is built. Invalid parameters are reported together as
+`App_error.Invalid_input`, labelled with their names, alongside any query or header
+errors from the request decoder.
+
+Every builder also takes a request decoder for query and header inputs, supplies its
+decoded value to the handler as `Handler_context.params`, and derives its OpenAPI
+parameter metadata. Use `Endpoint.no_request` when there are no query or header
+parameters.
+
+`Parameter` provides typed extractors for the common HTTP parameter shapes:
 
 | Input | Decoder |
 | --- | --- |
-| Path parameter | `path` |
 | Required query parameter | `required_query` |
 | Optional query parameter | `optional_query` |
 | Repeated query parameter | `repeated_query` |

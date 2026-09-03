@@ -91,9 +91,11 @@ let test_typed_json_endpoint _ =
       (fun value -> `Assoc [ ("doubled", `Int value) ])
   in
   let endpoint =
-    Endpoint.Json.post "/double" ~summary:"Double" ~operation_id:"double" ~body
-      ~auth:Authentication.public ~request:Endpoint.no_request ~response (fun context ->
-        Lwt.return (Ok (Handler_context.body context * 2)))
+    Endpoint.Json.post
+      Route.(root / "double")
+      ~summary:"Double" ~operation_id:"double" ~body ~auth:Authentication.public
+      ~request:Endpoint.no_request ~response
+      (fun context -> Lwt.return (Ok (Handler_context.body context * 2)))
   in
   let http_response =
     Dream.request ~headers:[ ("Content-Type", "application/json") ] {|{"value":3}|}
@@ -135,9 +137,11 @@ let test_validated_json_endpoint _ =
       (fun value -> `String value)
   in
   let endpoint =
-    Endpoint.Json.post "/names" ~summary:"Name" ~operation_id:"name" ~body
-      ~auth:Authentication.public ~request:Endpoint.no_request ~response (fun context ->
-        Lwt.return (Ok (Handler_context.body context)))
+    Endpoint.Json.post
+      Route.(root / "names")
+      ~summary:"Name" ~operation_id:"name" ~body ~auth:Authentication.public
+      ~request:Endpoint.no_request ~response
+      (fun context -> Lwt.return (Ok (Handler_context.body context)))
   in
   let run body =
     Dream.request ~headers:[ ("Content-Type", "application/json") ] body

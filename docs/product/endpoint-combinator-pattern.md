@@ -133,14 +133,16 @@ diagnostic. The endpoint's error responder then logs it and renders it in the
 same format as any other infrastructure failure, so clients never see Dream's
 default error page. Lwt cancellation is propagated unchanged.
 
-Constructing an endpoint also checks that the path parameters declared by its
-request decoder (or by `Raw`'s `parameters`) match the `:name` segments of the
-route exactly. A route such as `/api/articles/:slug` whose decoder declares no
-`slug`, or a decoder naming `id` where the route says `:item_id`, raises
-`Invalid_argument` when the controller builds its endpoint list. The
-application therefore fails at startup, with a message naming the operation,
-instead of raising from `Dream.param` on the first request or publishing an
-OpenAPI document that omits a required parameter.
+Typed builders take a `Route.t` such as
+`Route.(root / "api" / "articles" /: Realworld_endpoint.slug)`. The route's type
+lists its path parameters as leading arguments of the handler, and the Dream
+pattern, the OpenAPI parameters, and the parameter decoder are all derived from
+that one value, so a route and its parameters cannot disagree by construction.
+
+`Raw` endpoints keep a path string. For them, construction checks that the
+declared `Path` parameters match the `:name` segments exactly and raises
+`Invalid_argument` naming the operation, so a typo fails at startup rather than
+from `Dream.param` on the first request.
 
 ## Benefits
 

@@ -213,7 +213,7 @@ let feed authenticated request =
 And its endpoint declaration provides the proof:
 
 ```ocaml
-Endpoint.Json.get "/api/articles/feed" feed
+Endpoint.Json.get Route.(root / "api" / "articles" / "feed") feed
   ~auth:(Realworld_endpoint.required authenticate)
   ~request:pagination_request
   ...
@@ -268,7 +268,7 @@ let list viewer request =
 The route declaration determines the context type:
 
 ```ocaml
-Endpoint.Json.get "/api/articles" list
+Endpoint.Json.get Route.(root / "api" / "articles") list
   ~auth:(Realworld_endpoint.optional authenticate)
   ~request:list_request
   ...
@@ -284,7 +284,7 @@ Public handlers receive `unit`:
 ```ocaml
 let list () () _request = service.list ()
 
-Endpoint.Json.get "/api/tags" list
+Endpoint.Json.get Route.(root / "api" / "tags") list
   ~auth:Realworld_endpoint.public
   ~request:Endpoint.no_request
   ...
@@ -330,7 +330,8 @@ For a route without a JSON body:
 1. add a context argument before the Dream request argument;
 2. replace manual `required_user` or `optional_user` calls with context
    accessors;
-3. use `Endpoint.Json.get` with the route's `Request_decoder.t`;
+3. use `Endpoint.Json.get` with a typed `Route.t` and the route's `Request_decoder.t`
+   for query and header inputs;
 4. pass exactly one of `public`, `optional authenticate`, or
    `required authenticate`;
 5. remove the separate `~security` argument.

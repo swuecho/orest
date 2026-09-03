@@ -6,10 +6,16 @@
     the endpoint's documented error format rather than by Dream's default error page.
     Lwt cancellation is propagated unchanged.
 
-    Constructing an endpoint also checks that the path parameters it declares, through
-    its request decoder or through [Raw]'s [parameters], match the [:name] segments of
-    the route exactly. A mismatch raises [Invalid_argument] at construction time, so a
-    typo fails at startup rather than when the route is first requested. *)
+    Typed builders take a {!Route.t} rather than a path string. The route's type lists
+    its path parameters as leading curried arguments of the handler, so a route such as
+    [Route.(root / "api" / "articles" /: slug)] requires a handler
+    [fun slug context -> ...]; the Dream pattern, the OpenAPI parameters, and the
+    decoder all come from that one value. Query and header inputs still arrive through
+    the request decoder as [Handler_context.params].
+
+    [Raw] endpoints keep a path string. For them, construction checks that the declared
+    [`Path] parameters match the [:name] segments exactly and raises [Invalid_argument]
+    otherwise. *)
 
 type http_method = Api_contract.http_method
 type parameter_location = Api_contract.parameter_location
@@ -69,8 +75,8 @@ module Json : sig
     summary:string ->
     operation_id:string ->
     response:'output json_response ->
-    string ->
-    ('context, 'request, 'output) handler ->
+    ('route, ('context, 'request, 'output) handler) Route.t ->
+    'route ->
     t
 
   val post_result :
@@ -81,8 +87,8 @@ module Json : sig
     summary:string ->
     operation_id:string ->
     response:'output json_response ->
-    string ->
-    ('context, 'request, 'output) handler ->
+    ('route, ('context, 'request, 'output) handler) Route.t ->
+    'route ->
     t
 
   val post :
@@ -94,8 +100,8 @@ module Json : sig
     operation_id:string ->
     body:('raw, 'input) json_body ->
     response:'output json_response ->
-    string ->
-    ('context, 'request, 'input, 'output) body_handler ->
+    ('route, ('context, 'request, 'input, 'output) body_handler) Route.t ->
+    'route ->
     t
 
   val put :
@@ -107,8 +113,8 @@ module Json : sig
     operation_id:string ->
     body:('raw, 'input) json_body ->
     response:'output json_response ->
-    string ->
-    ('context, 'request, 'input, 'output) body_handler ->
+    ('route, ('context, 'request, 'input, 'output) body_handler) Route.t ->
+    'route ->
     t
 
   val patch :
@@ -120,8 +126,8 @@ module Json : sig
     operation_id:string ->
     body:('raw, 'input) json_body ->
     response:'output json_response ->
-    string ->
-    ('context, 'request, 'input, 'output) body_handler ->
+    ('route, ('context, 'request, 'input, 'output) body_handler) Route.t ->
+    'route ->
     t
 
   val delete :
@@ -132,8 +138,8 @@ module Json : sig
     summary:string ->
     operation_id:string ->
     response:'output json_response ->
-    string ->
-    ('context, 'request, 'output) handler ->
+    ('route, ('context, 'request, 'output) handler) Route.t ->
+    'route ->
     t
 end
 
@@ -145,8 +151,8 @@ module No_content : sig
     request:'request Request_decoder.t ->
     summary:string ->
     operation_id:string ->
-    string ->
-    ('context, 'request, unit) handler ->
+    ('route, ('context, 'request, unit) handler) Route.t ->
+    'route ->
     t
 end
 

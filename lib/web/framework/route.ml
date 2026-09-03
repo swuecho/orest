@@ -1,0 +1,73 @@
+type 'a param = {
+  name : string;
+  description : string option;
+  codec : 'a Parameter.Codec.t;
+}
+
+type ('handler, 'result) t =
+  | End : ('result, 'result) t
+  | Static : string * ('handler, 'result) t -> ('handler, 'result) t
+  | Param : 'a param * ('handler, 'result) t -> ('a -> 'handler, 'result) t
+
+let param ?description ~name codec = { name; description; codec }
+let root = End
+
+let rec concat : type h m r. (h, m) t -> (m, r) t -> (h, r) t =
+ fun left right ->
+  match left with
+  | End -> right
+  | Static (segment, rest) -> Static (segment, concat rest right)
+  | Param (param, rest) -> Param (param, concat rest right)
+
+let static segment =
+  if String.equal segment "" || String.contains segment '/' || segment.[0] = ':' then
+    invalid_arg
+      (Printf.sprintf "route segment %S must be one literal path segment" segment);
+  Static (segment, End)
+
+let ( / ) route segment = concat route (static segment)
+let ( /: ) route param = concat route (Param (param, End))
+
+let rec segments : type h r. (h, r) t -> string list = function
+  | End -> []
+  | Static (segment, rest) -> segment :: segments rest
+  | Param (param, rest) -> (":" ^ param.name) :: segments rest
+
+let pattern route = "/" ^ String.concat "/" (segments route)
+
+let rec parameters : type h r. (h, r) t -> Api_contract.parameter list = function
+  | End -> []
+  | Static (_, rest) -> parameters rest
+  | Param (param, rest) ->
+      {
+        Api_contract.name = param.name;
+        location = `Path;
+        required = true;
+        description = param.description;
+        schema = Parameter.Codec.schema param.codec;
+      }
+      :: parameters rest
+
+let decode param request =
+  Parameter.Codec.parse param.codec (Dream.param request param.name)
+  |> Result.map_error (fun message -> [ { Validation.field = param.name; message } ])
+
+let rec errors : type h r. (h, r) t -> Dream.request -> Validation.error list =
+ fun route request ->
+  match route with
+  | End -> []
+  | Static (_, rest) -> errors rest request
+  | Param (param, rest) ->
+      (match decode param request with Ok _ -> [] | Error invalid -> invalid)
+      @ errors rest request
+
+let rec apply : type h r. (h, r) t -> Dream.request -> h -> (r, App_error.t) result =
+ fun route request handler ->
+  match route with
+  | End -> Ok handler
+  | Static (_, rest) -> apply rest request handler
+  | Param (param, rest) -> (
+      match decode param request with
+      | Ok value -> apply rest request (handler value)
+      | Error invalid -> Error (App_error.Invalid_input (invalid @ errors rest request))
+      )

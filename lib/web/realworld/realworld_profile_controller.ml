@@ -1,17 +1,10 @@
-let username_request =
-  Parameter.path ~name:"username"
-    (Parameter.Codec.make ~schema:Endpoint.string_schema Username.parse)
-  |> Request_decoder.parameter
-
 let endpoints ~authenticate (service : Realworld_profile_service.t) =
-  let get context =
+  let get username context =
     let viewer = Handler_context.auth context in
-    let username = Handler_context.params context in
     service.get ~viewer_id:(Realworld_endpoint.optional_user_id viewer) username
   in
-  let change_follow follow context =
+  let change_follow follow username context =
     let authenticated = Handler_context.auth context in
-    let username = Handler_context.params context in
     let operation = if follow then service.follow else service.unfollow in
     operation ~follower_id:(Realworld_endpoint.user_id authenticated) username
   in
@@ -20,20 +13,25 @@ let endpoints ~authenticate (service : Realworld_profile_service.t) =
   in
   let policy = Realworld_endpoint.policy in
   [
-    Endpoint.Json.get "/api/profiles/:username" get ~tags:[ "Profiles" ]
-      ~summary:"Get a profile" ~operation_id:"getProfile"
+    Endpoint.Json.get
+      Route.(root / "api" / "profiles" /: Realworld_endpoint.username)
+      get ~tags:[ "Profiles" ] ~summary:"Get a profile" ~operation_id:"getProfile"
       ~auth:(Realworld_endpoint.optional authenticate)
-      ~request:username_request ~response:(profile_response "Profile") ~policy;
-    Endpoint.Json.post_result "/api/profiles/:username/follow" (change_follow true)
-      ~tags:[ "Profiles" ] ~summary:"Follow a user" ~operation_id:"followUser"
+      ~request:Endpoint.no_request ~response:(profile_response "Profile") ~policy;
+    Endpoint.Json.post_result
+      Route.(root / "api" / "profiles" /: Realworld_endpoint.username / "follow")
+      (change_follow true) ~tags:[ "Profiles" ] ~summary:"Follow a user"
+      ~operation_id:"followUser"
       ~auth:(Realworld_endpoint.required authenticate)
-      ~request:username_request
+      ~request:Endpoint.no_request
       ~response:(profile_response "Followed profile")
       ~policy;
-    Endpoint.Json.delete "/api/profiles/:username/follow" (change_follow false)
-      ~tags:[ "Profiles" ] ~summary:"Unfollow a user" ~operation_id:"unfollowUser"
+    Endpoint.Json.delete
+      Route.(root / "api" / "profiles" /: Realworld_endpoint.username / "follow")
+      (change_follow false) ~tags:[ "Profiles" ] ~summary:"Unfollow a user"
+      ~operation_id:"unfollowUser"
       ~auth:(Realworld_endpoint.required authenticate)
-      ~request:username_request
+      ~request:Endpoint.no_request
       ~response:(profile_response "Unfollowed profile")
       ~policy;
   ]
