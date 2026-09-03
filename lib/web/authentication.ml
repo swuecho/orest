@@ -1,15 +1,19 @@
-type authenticate = string -> Realworld.user App_effect.t
-type authenticated = { user : Realworld.user; encoded_token : string }
+type 'principal authenticate = string -> 'principal App_effect.t
+type 'principal authenticated = { principal : 'principal; encoded_token : string }
 
 type 'context policy = {
   security : Api_contract.security;
   resolve : Dream.request -> 'context App_effect.t;
 }
 
-let request_token request =
+let request_token ~scheme request =
+  let prefix = scheme ^ " " in
+  let prefix_length = String.length prefix in
   match Dream.header request "Authorization" with
-  | Some value when String.length value > 6 && String.sub value 0 6 = "Token " ->
-      Some (String.sub value 6 (String.length value - 6))
+  | Some value
+    when String.length value > prefix_length
+         && String.sub value 0 prefix_length = prefix ->
+      Some (String.sub value prefix_length (String.length value - prefix_length))
   | _ -> None
 
 let public =
@@ -19,20 +23,21 @@ let public =
   }
 
 let authenticate_token authenticate encoded_token =
-  authenticate encoded_token |> App_effect.map (fun user -> { user; encoded_token })
+  authenticate encoded_token
+  |> App_effect.map (fun principal -> { principal; encoded_token })
 
-let optional authenticate =
+let optional ~scheme authenticate =
   let resolve request =
-    match request_token request with
+    match request_token ~scheme request with
     | None -> App_effect.return None
     | Some encoded_token ->
         authenticate_token authenticate encoded_token |> App_effect.map Option.some
   in
   { security = Api_contract.Optional_token; resolve }
 
-let required authenticate =
+let required ~scheme authenticate =
   let resolve request =
-    match request_token request with
+    match request_token ~scheme request with
     | None -> App_effect.fail App_error.Missing_token
     | Some encoded_token -> authenticate_token authenticate encoded_token
   in
@@ -40,7 +45,5 @@ let required authenticate =
 
 let security policy = policy.security
 let resolve policy = policy.resolve
-let user authenticated = authenticated.user
-let user_id authenticated = authenticated.user.id
+let principal authenticated = authenticated.principal
 let encoded_token authenticated = authenticated.encoded_token
-let optional_user_id authenticated = Option.map user_id authenticated

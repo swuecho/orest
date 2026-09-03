@@ -67,7 +67,7 @@ let test_missing_token _ =
   let request = Dream.request "" in
   let authenticate _ = assert_failure "authentication should not run" in
   assert_equal (Error App_error.Missing_token)
-    (Realworld_auth.resolve (Realworld_auth.required authenticate) request
+    (Authentication.resolve (Realworld_endpoint.required authenticate) request
     |> Lwt_main.run);
   let response =
     Realworld_http.respond_error request App_error.Missing_token |> Lwt_main.run
@@ -94,32 +94,48 @@ let authenticate encoded =
 let authenticated_request encoded =
   Dream.request ~headers:[ ("Authorization", "Token " ^ encoded) ] ""
 
+let test_configurable_authentication_scheme _ =
+  let authenticate encoded = App_effect.return encoded in
+  let resolve request =
+    Authentication.required ~scheme:"Bearer" authenticate
+    |> fun policy -> Authentication.resolve policy request |> Lwt_main.run
+  in
+  let bearer =
+    Dream.request ~headers:[ ("Authorization", "Bearer credential") ] ""
+  in
+  let token = Dream.request ~headers:[ ("Authorization", "Token credential") ] "" in
+  (match resolve bearer with
+  | Ok authenticated ->
+      assert_equal "credential" (Authentication.principal authenticated)
+  | Error _ -> assert_failure "expected the configured Bearer scheme to resolve");
+  assert_equal (Error App_error.Missing_token) (resolve token)
+
 let test_typed_authentication_contexts _ =
-  let resolve policy request = Realworld_auth.resolve policy request |> Lwt_main.run in
-  assert_equal (Ok ()) (resolve Realworld_auth.public (Dream.request ""));
+  let resolve policy request = Authentication.resolve policy request |> Lwt_main.run in
+  assert_equal (Ok ()) (resolve Realworld_endpoint.public (Dream.request ""));
   assert_equal (Ok None)
-    (resolve (Realworld_auth.optional authenticate) (Dream.request ""));
+    (resolve (Realworld_endpoint.optional authenticate) (Dream.request ""));
   (match
      resolve
-       (Realworld_auth.optional authenticate)
+       (Realworld_endpoint.optional authenticate)
        (authenticated_request "valid-token")
    with
   | Ok (Some context) ->
-      assert_equal (User_id.of_int64 42L) (Realworld_auth.user_id context);
-      assert_equal "valid-token" (Realworld_auth.encoded_token context)
+      assert_equal (User_id.of_int64 42L) (Realworld_endpoint.user_id context);
+      assert_equal "valid-token" (Realworld_endpoint.encoded_token context)
   | _ -> assert_failure "expected a valid optional authentication context");
   assert_equal (Error App_error.Unauthorized)
     (resolve
-       (Realworld_auth.optional authenticate)
+       (Realworld_endpoint.optional authenticate)
        (authenticated_request "invalid-token"));
   assert_equal (Error App_error.Missing_token)
-    (resolve (Realworld_auth.required authenticate) (Dream.request ""));
+    (resolve (Realworld_endpoint.required authenticate) (Dream.request ""));
   match
-    resolve (Realworld_auth.required authenticate) (authenticated_request "valid-token")
+    resolve (Realworld_endpoint.required authenticate) (authenticated_request "valid-token")
   with
   | Ok context ->
-      assert_equal authenticated_user (Realworld_auth.user context);
-      assert_equal "valid-token" (Realworld_auth.encoded_token context)
+      assert_equal authenticated_user (Realworld_endpoint.user context);
+      assert_equal "valid-token" (Realworld_endpoint.encoded_token context)
   | Error _ -> assert_failure "expected a required authentication context"
 
 let test_typed_endpoint_derives_security _ =
@@ -127,13 +143,13 @@ let test_typed_endpoint_derives_security _ =
     json_response ~description:"test" ~schema:(`Assoc []) (fun () -> `Null)
   in
   let endpoint =
-    Endpoint.Json.get ~auth:(Realworld_auth.required authenticate)
+    Endpoint.Json.get ~auth:(Realworld_endpoint.required authenticate)
       ~request:Endpoint.no_request ~summary:"test" ~operation_id:"typedAuthTest"
       ~response "/test" (fun _context -> Lwt_result.return ())
   in
   assert_equal Api_contract.Required_token (Endpoint.contract endpoint).security;
   let public_endpoint =
-    Endpoint.Json.get ~auth:Realworld_auth.public ~request:Endpoint.no_request
+    Endpoint.Json.get ~auth:Realworld_endpoint.public ~request:Endpoint.no_request
       ~summary:"test" ~operation_id:"typedPublicTest" ~response "/public"
       (fun _context -> Lwt_result.return ())
   in
@@ -145,12 +161,12 @@ let test_authenticated_patch_builder _ =
     json_response ~description:"test" ~schema:(`Assoc []) (fun name -> `String name)
   in
   let endpoint =
-    Endpoint.Json.patch ~auth:(Realworld_auth.required authenticate)
+    Endpoint.Json.patch ~auth:(Realworld_endpoint.required authenticate)
       ~request:Endpoint.no_request ~summary:"test" ~operation_id:"authenticatedPatch"
       ~body ~response "/test" (fun context ->
         let authenticated = Handler_context.auth context in
         let name = Handler_context.body context in
-        assert_equal authenticated_user (Realworld_auth.user authenticated);
+        assert_equal authenticated_user (Realworld_endpoint.user authenticated);
         assert_equal () (Handler_context.params context);
         assert_equal "/" (Dream.target (Handler_context.request context));
         Lwt_result.return name)
@@ -191,7 +207,7 @@ let test_typed_authentication_precedes_body_error _ =
       "{"
   in
   let endpoint =
-    Endpoint.Json.post ~auth:(Realworld_auth.required authenticate)
+    Endpoint.Json.post ~auth:(Realworld_endpoint.required authenticate)
       ~request:Endpoint.no_request ~summary:"test" ~operation_id:"authBeforeBody" ~body
       ~response "/test" (fun _context -> Lwt_result.return ())
   in
@@ -325,7 +341,7 @@ let test_authentication_precedes_request_decoder _ =
     json_response ~description:"test" ~schema:(`Assoc []) (fun () -> `Null)
   in
   let endpoint =
-    Endpoint.Json.get ~auth:(Realworld_auth.required authenticate)
+    Endpoint.Json.get ~auth:(Realworld_endpoint.required authenticate)
       ~request:decoder ~summary:"test" ~operation_id:"authBeforeRequest" ~response
       "/test" (fun _context -> Lwt_result.return ())
   in
@@ -347,7 +363,7 @@ let test_request_decoder_precedes_body _ =
     json_response ~description:"test" ~schema:(`Assoc []) (fun () -> `Null)
   in
   let endpoint =
-    Endpoint.Json.post ~auth:Realworld_auth.public ~request:request_decoder
+    Endpoint.Json.post ~auth:Realworld_endpoint.public ~request:request_decoder
       ~summary:"test" ~operation_id:"requestBeforeBody" ~body ~response "/test"
       (fun _context ->
         operation_called := true;
@@ -369,7 +385,7 @@ let test_body_validation_precedes_operation _ =
     json_response ~description:"test" ~schema:(`Assoc []) (fun () -> `Null)
   in
   let endpoint =
-    Endpoint.Json.post ~auth:Realworld_auth.public ~request:Endpoint.no_request
+    Endpoint.Json.post ~auth:Realworld_endpoint.public ~request:Endpoint.no_request
       ~summary:"test" ~operation_id:"validationBeforeOperation" ~body ~response "/test"
       (fun _context ->
         operation_called := true;
@@ -405,7 +421,7 @@ let test_policy_drives_errors_and_documentation _ =
     json_response ~description:"test" ~schema:(`Assoc []) (fun () -> `Null)
   in
   let endpoint =
-    Endpoint.Json.get ~policy ~auth:Realworld_auth.public ~request:Endpoint.no_request
+    Endpoint.Json.get ~policy ~auth:Realworld_endpoint.public ~request:Endpoint.no_request
       ~summary:"test" ~operation_id:"policyTest" ~response "/test" (fun _context ->
         Lwt_result.fail App_error.Unauthorized)
   in
@@ -417,7 +433,7 @@ let test_policy_drives_errors_and_documentation _ =
     |> List.map (fun (response : Api_contract.response) -> response.status));
   let body = json_body ~schema:(`Assoc []) name_of_yojson in
   let body_endpoint =
-    Endpoint.Json.post ~policy ~auth:Realworld_auth.public ~request:Endpoint.no_request
+    Endpoint.Json.post ~policy ~auth:Realworld_endpoint.public ~request:Endpoint.no_request
       ~summary:"test" ~operation_id:"requestPolicyTest" ~body ~response "/test"
       (fun _context -> Lwt_result.return ())
   in
@@ -436,6 +452,8 @@ let suite =
          "unsupported media type" >:: test_unsupported_media_type;
          "payload too large" >:: test_payload_too_large;
          "missing token" >:: test_missing_token;
+         "configurable authentication scheme"
+         >:: test_configurable_authentication_scheme;
          "typed authentication contexts" >:: test_typed_authentication_contexts;
          "typed endpoint derives security" >:: test_typed_endpoint_derives_security;
          "authenticated PATCH builder" >:: test_authenticated_patch_builder;

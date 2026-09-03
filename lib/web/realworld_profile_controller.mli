@@ -1,4 +1,4 @@
 val endpoints :
-  authenticate:Realworld_auth.authenticate ->
+  authenticate:Realworld_endpoint.authenticate ->
   Realworld_profile_service.t ->
   Endpoint.t list

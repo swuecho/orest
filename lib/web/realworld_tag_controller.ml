@@ -4,9 +4,9 @@ let endpoints (service : Realworld_tag_service.t) =
     Endpoint.json_response ~description:"Available tags"
       Realworld_tag_dto.response_codec
   in
-  let policy = Endpoint.realworld_policy in
+  let policy = Realworld_endpoint.policy in
   [
     Endpoint.Json.get "/api/tags" list ~tags:[ "Tags" ] ~summary:"List tags"
-      ~operation_id:"listTags" ~auth:Realworld_auth.public ~request:Endpoint.no_request
+      ~operation_id:"listTags" ~auth:Realworld_endpoint.public ~request:Endpoint.no_request
       ~response ~policy;
   ]

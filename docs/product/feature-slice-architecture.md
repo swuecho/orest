@@ -65,21 +65,27 @@ instead of repeating an error adapter at every call site.
 
 ## Enforced build boundaries
 
-Each architectural layer is a separate wrapped Dune library:
+Each inward architectural layer is a separate wrapped Dune library, while the
+web adapter is split into unwrapped libraries with explicit module ownership:
 
 ```text
 todo_backend_domain
 todo_backend_ports
 todo_backend_application
 todo_backend_infrastructure
-todo_backend_web
+todo_backend_web_framework
+todo_backend_todo_web
+todo_backend_realworld_web
+todo_backend_health_web
 todo_backend_config
 ```
 
-Wrapping keeps each layer's modules under its generated namespace
+Wrapping keeps the inward layers' modules under their generated namespace
 (`Todo_backend_domain`, `Todo_backend_ports`, and so on), preventing unrelated
-libraries from contributing ambiguous global module names. Dependent build
-targets explicitly open only the layer namespaces they consume.
+libraries from contributing ambiguous global module names. The web libraries
+remain unwrapped so framework and feature modules keep their existing public
+names, but Dune still assigns every module to exactly one library. Dependent
+build targets explicitly link only the libraries they consume.
 
 Their declared dependencies enforce this graph during compilation:
 

@@ -30,11 +30,11 @@ let compiler_command build source =
       include_directory "lib/domain/.todo_backend_domain.objs/byte";
       include_directory "lib/ports/.todo_backend_ports.objs/byte";
       include_directory "lib/application/.todo_backend_application.objs/byte";
-      include_directory "lib/web/.todo_backend_web.objs/byte";
+      include_directory "lib/web/.todo_backend_web_framework.objs/byte";
       include_directory "support/api_contract/.api_contract.objs/byte";
       include_directory "support/validation/.validation_support.objs/byte";
       " -open Todo_backend_domain -open Todo_backend_ports";
-      " -open Todo_backend_application -open Todo_backend_web ";
+      " -open Todo_backend_application ";
       Filename.quote source;
       " 2>&1";
     ]
@@ -89,7 +89,7 @@ let test_typed_get_rejects_security_override _ =
    ^ {|
 let bad =
   Endpoint.Json.get ~security:Endpoint.Required_token
-    ~auth:Realworld_auth.public ~request ~summary:"bad" ~operation_id:"bad"
+    ~auth:Authentication.public ~request ~summary:"bad" ~operation_id:"bad"
     ~response "/bad" (fun _context -> Lwt_result.return "bad")
 |}
     )
@@ -100,7 +100,7 @@ let test_typed_get_rejects_manual_parameters _ =
     (prelude
    ^ {|
 let bad =
-  Endpoint.Json.get ~parameters:[] ~auth:Realworld_auth.public ~request
+  Endpoint.Json.get ~parameters:[] ~auth:Authentication.public ~request
     ~summary:"bad" ~operation_id:"bad" ~response "/bad"
     (fun _context -> Lwt_result.return "bad")
 |}
@@ -125,7 +125,7 @@ let handler (_context : (unit, string, unit) Handler_context.t) =
   Lwt_result.return "ok"
 
 let bad =
-  Endpoint.Json.get ~auth:Realworld_auth.public ~request:decoder ~summary:"bad"
+  Endpoint.Json.get ~auth:Authentication.public ~request:decoder ~summary:"bad"
     ~operation_id:"bad" ~response "/bad" handler
 |}
     "string"

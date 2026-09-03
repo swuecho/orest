@@ -40,17 +40,18 @@ perform it inconsistently. Every handler also repeated token plumbing.
 
 ## The core types
 
-`Realworld_auth` defines the authentication function used by the application:
+The framework-level `Authentication` module defines authentication generically
+over the principal returned by the application:
 
 ```ocaml
-type authenticate =
-  string -> (Realworld.user, App_error.t) result Lwt.t
+type 'principal authenticate =
+  string -> ('principal, App_error.t) result Lwt.t
 ```
 
 It also exposes two abstract types:
 
 ```ocaml
-type authenticated
+type 'principal authenticated
 type 'context policy
 ```
 
@@ -63,9 +64,20 @@ The three policy constructors have different context types:
 
 ```ocaml
 val public : unit policy
-val optional : authenticate -> authenticated option policy
-val required : authenticate -> authenticated policy
+val optional :
+  scheme:string ->
+  'principal authenticate ->
+  'principal authenticated option policy
+
+val required :
+  scheme:string ->
+  'principal authenticate ->
+  'principal authenticated policy
 ```
+
+The RealWorld-specific `Realworld_endpoint` module fixes `scheme` to `"Token"`
+and specializes the principal to `Realworld.user`, so its controllers retain
+the concise `optional authenticate` and `required authenticate` calls.
 
 The mapping is therefore:
 
@@ -84,8 +96,8 @@ Internally, a successful context stores both the authenticated user and the
 original encoded token:
 
 ```ocaml
-type authenticated = {
-  user : Realworld.user;
+type 'principal authenticated = {
+  principal : 'principal;
   encoded_token : string;
 }
 ```
@@ -108,8 +120,8 @@ For example, the current-user route now returns its token safely:
 ```ocaml
 let current authenticated _request =
   Lwt_result.return
-    ( Realworld_auth.user authenticated,
-      Realworld_auth.encoded_token authenticated )
+    ( Realworld_endpoint.user authenticated,
+      Realworld_endpoint.encoded_token authenticated )
 ```
 
 There is no `string option` and no empty-string fallback because the context
@@ -128,7 +140,7 @@ type 'context policy = {
 ```
 
 Its phantom-like type parameter connects its resolver to the handler context.
-The record is abstract outside `Realworld_auth`, so only the module's smart
+The record is abstract outside `Authentication`, so only the module's smart
 constructors can pair a resolver with security metadata.
 
 The endpoint layer uses two operations:
@@ -157,7 +169,7 @@ Endpoint.Json.post
 Conceptually, the GET builder accepts:
 
 ```ocaml
-auth:'context Realworld_auth.policy ->
+auth:'context Authentication.policy ->
 request:'request Request_decoder.t ->
 ('context -> 'request -> Dream.request -> ('response, App_error.t) result Lwt.t) ->
 Endpoint.t
@@ -170,7 +182,7 @@ value. Passing an optional policy forces it to be `authenticated option`.
 The builder derives the endpoint contract automatically:
 
 ```ocaml
-~security:(Realworld_auth.security auth)
+~security:(Authentication.security auth)
 ```
 
 Call sites no longer provide a separate `~security` argument.
@@ -194,7 +206,7 @@ let feed authenticated request =
   let open Lwt_result.Syntax in
   let* limit, offset = Realworld_http.validation (pagination request) in
   service.feed
-    ~viewer_id:(Realworld_auth.user_id authenticated)
+    ~viewer_id:(Realworld_endpoint.user_id authenticated)
     ~limit ~offset
 ```
 
@@ -202,7 +214,7 @@ And its endpoint declaration provides the proof:
 
 ```ocaml
 Endpoint.Json.get "/api/articles/feed" feed
-  ~auth:(Realworld_auth.required authenticate)
+  ~auth:(Realworld_endpoint.required authenticate)
   ~request:pagination_request
   ...
 ```
@@ -233,7 +245,7 @@ The resulting handler shape is:
 ```ocaml
 let create authenticated command _request =
   service.create
-    ~author_id:(Realworld_auth.user_id authenticated)
+    ~author_id:(Realworld_endpoint.user_id authenticated)
     command
 ```
 
@@ -249,7 +261,7 @@ let list viewer request =
   let open Lwt_result.Syntax in
   let* limit, offset = Realworld_http.validation (pagination request) in
   service.list
-    ~viewer_id:(Realworld_auth.optional_user_id viewer)
+    ~viewer_id:(Realworld_endpoint.optional_user_id viewer)
     { ... }
 ```
 
@@ -257,7 +269,7 @@ The route declaration determines the context type:
 
 ```ocaml
 Endpoint.Json.get "/api/articles" list
-  ~auth:(Realworld_auth.optional authenticate)
+  ~auth:(Realworld_endpoint.optional authenticate)
   ~request:list_request
   ...
 ```
@@ -273,7 +285,7 @@ Public handlers receive `unit`:
 let list () () _request = service.list ()
 
 Endpoint.Json.get "/api/tags" list
-  ~auth:Realworld_auth.public
+  ~auth:Realworld_endpoint.public
   ~request:Endpoint.no_request
   ...
 ```

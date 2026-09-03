@@ -33,16 +33,13 @@ val parameter :
 val response :
   ?schema:Yojson.Safe.t -> status:string -> description:string -> unit -> response
 
-val standard_error_responses : response list
-
 val policy :
   ?error_responses:response list ->
+  ?request_error_responses:response list ->
   ?respond_error:error_responder ->
   ?respond_request_error:request_error_responder ->
   unit ->
   policy
-
-val realworld_policy : policy
 
 val json_response :
   ?status:json_status ->
@@ -58,7 +55,7 @@ module Json : sig
     ?policy:policy ->
     ?error_responses:response list ->
     ?respond_error:error_responder ->
-    auth:'context Realworld_auth.policy ->
+    auth:'context Authentication.policy ->
     request:'request Request_decoder.t ->
     summary:string ->
     operation_id:string ->
@@ -72,7 +69,7 @@ module Json : sig
     ?policy:policy ->
     ?error_responses:response list ->
     ?respond_error:error_responder ->
-    auth:'context Realworld_auth.policy ->
+    auth:'context Authentication.policy ->
     request:'request Request_decoder.t ->
     summary:string ->
     operation_id:string ->
@@ -87,7 +84,7 @@ module Json : sig
     ?error_responses:response list ->
     ?respond_error:error_responder ->
     ?respond_request_error:request_error_responder ->
-    auth:'context Realworld_auth.policy ->
+    auth:'context Authentication.policy ->
     request:'request Request_decoder.t ->
     summary:string ->
     operation_id:string ->
@@ -103,7 +100,7 @@ module Json : sig
     ?error_responses:response list ->
     ?respond_error:error_responder ->
     ?respond_request_error:request_error_responder ->
-    auth:'context Realworld_auth.policy ->
+    auth:'context Authentication.policy ->
     request:'request Request_decoder.t ->
     summary:string ->
     operation_id:string ->
@@ -119,7 +116,7 @@ module Json : sig
     ?error_responses:response list ->
     ?respond_error:error_responder ->
     ?respond_request_error:request_error_responder ->
-    auth:'context Realworld_auth.policy ->
+    auth:'context Authentication.policy ->
     request:'request Request_decoder.t ->
     summary:string ->
     operation_id:string ->
@@ -134,7 +131,7 @@ module Json : sig
     ?policy:policy ->
     ?error_responses:response list ->
     ?respond_error:error_responder ->
-    auth:'context Realworld_auth.policy ->
+    auth:'context Authentication.policy ->
     request:'request Request_decoder.t ->
     summary:string ->
     operation_id:string ->
@@ -150,7 +147,7 @@ module No_content : sig
     ?policy:policy ->
     ?error_responses:response list ->
     ?respond_error:error_responder ->
-    auth:'context Realworld_auth.policy ->
+    auth:'context Authentication.policy ->
     request:'request Request_decoder.t ->
     summary:string ->
     operation_id:string ->

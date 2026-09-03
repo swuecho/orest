@@ -43,7 +43,7 @@ let post_json_with_auth ~auth ~body ~response path operation =
     with_json_body_and_auth auth body response operation request
   in
   post
-    ~security:(Realworld_auth.security auth)
+    ~security:(Authentication.security auth)
     ~request_schema:body.body_schema
     ~responses:[ documented_json_response response ]
     path handler

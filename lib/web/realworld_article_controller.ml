@@ -41,39 +41,39 @@ let endpoints ~authenticate (service : Realworld_article_service.t) =
   let list context =
     let viewer = Handler_context.auth context in
     let filters = Handler_context.params context in
-    service.list ~viewer_id:(Realworld_auth.optional_user_id viewer) filters
+    service.list ~viewer_id:(Realworld_endpoint.optional_user_id viewer) filters
   in
   let feed context =
     let authenticated = Handler_context.auth context in
     let pagination = Handler_context.params context in
-    service.feed ~viewer_id:(Realworld_auth.user_id authenticated) pagination
+    service.feed ~viewer_id:(Realworld_endpoint.user_id authenticated) pagination
   in
   let create context =
     let authenticated = Handler_context.auth context in
     let command = Handler_context.body context in
-    service.create ~author_id:(Realworld_auth.user_id authenticated) command
+    service.create ~author_id:(Realworld_endpoint.user_id authenticated) command
   in
   let get context =
     let viewer = Handler_context.auth context in
     let slug = Handler_context.params context in
-    service.get ~viewer_id:(Realworld_auth.optional_user_id viewer) slug
+    service.get ~viewer_id:(Realworld_endpoint.optional_user_id viewer) slug
   in
   let update context =
     let authenticated = Handler_context.auth context in
     let slug = Handler_context.params context in
     let command = Handler_context.body context in
-    service.update ~user_id:(Realworld_auth.user_id authenticated) ~slug command
+    service.update ~user_id:(Realworld_endpoint.user_id authenticated) ~slug command
   in
   let delete context =
     let authenticated = Handler_context.auth context in
     let slug = Handler_context.params context in
-    service.delete ~user_id:(Realworld_auth.user_id authenticated) ~slug
+    service.delete ~user_id:(Realworld_endpoint.user_id authenticated) ~slug
   in
   let change_favorite favorite context =
     let authenticated = Handler_context.auth context in
     let slug = Handler_context.params context in
     let operation = if favorite then service.favorite else service.unfavorite in
-    operation ~user_id:(Realworld_auth.user_id authenticated) ~slug
+    operation ~user_id:(Realworld_endpoint.user_id authenticated) ~slug
   in
   let article_response ?status description =
     Endpoint.json_response ?status ~description Realworld_article_dto.response_codec
@@ -81,51 +81,51 @@ let endpoints ~authenticate (service : Realworld_article_service.t) =
   let article_list_response description =
     Endpoint.json_response ~description Realworld_article_dto.list_response_codec
   in
-  let policy = Endpoint.realworld_policy in
+  let policy = Realworld_endpoint.policy in
   [
     Endpoint.Json.get "/api/articles/feed" feed ~tags:[ "Articles" ]
       ~summary:"Get the current user's feed" ~operation_id:"getArticleFeed"
-      ~auth:(Realworld_auth.required authenticate)
+      ~auth:(Realworld_endpoint.required authenticate)
       ~request:pagination_request
       ~response:(article_list_response "Article feed")
       ~policy;
     Endpoint.Json.get "/api/articles" list ~tags:[ "Articles" ] ~summary:"List articles"
       ~operation_id:"listArticles"
-      ~auth:(Realworld_auth.optional authenticate)
+      ~auth:(Realworld_endpoint.optional authenticate)
       ~request:list_request
       ~response:(article_list_response "Articles")
       ~policy;
     Endpoint.Json.post "/api/articles" create ~request:Endpoint.no_request
       ~tags:[ "Articles" ] ~summary:"Create an article" ~operation_id:"createArticle"
-      ~auth:(Realworld_auth.required authenticate)
+      ~auth:(Realworld_endpoint.required authenticate)
       ~body:Realworld_article_endpoint.create_body
       ~response:(article_response ~status:`Created "Created article")
       ~policy;
     Endpoint.Json.get "/api/articles/:slug" get ~tags:[ "Articles" ]
       ~summary:"Get an article" ~operation_id:"getArticle"
-      ~auth:(Realworld_auth.optional authenticate)
+      ~auth:(Realworld_endpoint.optional authenticate)
       ~request:slug_request ~response:(article_response "Article") ~policy;
     Endpoint.Json.put "/api/articles/:slug" update ~tags:[ "Articles" ]
       ~summary:"Update an article" ~operation_id:"updateArticle"
-      ~auth:(Realworld_auth.required authenticate)
+      ~auth:(Realworld_endpoint.required authenticate)
       ~request:slug_request ~body:Realworld_article_endpoint.update_body
       ~response:(article_response "Updated article")
       ~policy;
     Endpoint.No_content.delete "/api/articles/:slug" delete ~tags:[ "Articles" ]
       ~summary:"Delete an article" ~operation_id:"deleteArticle"
-      ~auth:(Realworld_auth.required authenticate)
+      ~auth:(Realworld_endpoint.required authenticate)
       ~request:slug_request ~policy;
     Endpoint.Json.post_result "/api/articles/:slug/favorite" (change_favorite true)
       ~tags:[ "Favorites" ] ~summary:"Favorite an article"
       ~operation_id:"favoriteArticle"
-      ~auth:(Realworld_auth.required authenticate)
+      ~auth:(Realworld_endpoint.required authenticate)
       ~request:slug_request
       ~response:(article_response "Favorited article")
       ~policy;
     Endpoint.Json.delete "/api/articles/:slug/favorite" (change_favorite false)
       ~tags:[ "Favorites" ] ~summary:"Unfavorite an article"
       ~operation_id:"unfavoriteArticle"
-      ~auth:(Realworld_auth.required authenticate)
+      ~auth:(Realworld_endpoint.required authenticate)
       ~request:slug_request
       ~response:(article_response "Unfavorited article")
       ~policy;

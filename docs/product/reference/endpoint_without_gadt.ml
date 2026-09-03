@@ -132,7 +132,7 @@ let get_json ?tags ?parameters ?security ?(error_responses = []) ?respond_error 
 let respond_json_with_auth ?(respond_error = Http.respond_error) auth response request
     operation =
   let open Lwt.Syntax in
-  let* context = Realworld_auth.resolve auth request in
+  let* context = Authentication.resolve auth request in
   match context with
   | Error error -> respond_error request error
   | Ok context -> respond_json ~respond_error response request (operation context)
@@ -143,7 +143,7 @@ let get_json_with_auth ?tags ?parameters ?(error_responses = []) ?respond_error 
     respond_json_with_auth ?respond_error auth response request operation
   in
   get ?tags ?parameters
-    ~security:(Realworld_auth.security auth)
+    ~security:(Authentication.security auth)
     ~summary ~operation_id
     ~responses:(documented_json_response response :: error_responses)
     path handler
@@ -161,7 +161,7 @@ let post_result_json_with_auth ?tags ?parameters ?(error_responses = []) ?respon
     respond_json_with_auth ?respond_error auth response request operation
   in
   post ?tags ?parameters
-    ~security:(Realworld_auth.security auth)
+    ~security:(Authentication.security auth)
     ~summary ~operation_id
     ~responses:(documented_json_response response :: error_responses)
     path handler
@@ -179,7 +179,7 @@ let delete_json_with_auth ?tags ?parameters ?(error_responses = []) ?respond_err
     respond_json_with_auth ?respond_error auth response request operation
   in
   delete ?tags ?parameters
-    ~security:(Realworld_auth.security auth)
+    ~security:(Authentication.security auth)
     ~summary ~operation_id
     ~responses:(documented_json_response response :: error_responses)
     path handler
@@ -201,7 +201,7 @@ let with_json_body_and_auth ?(respond_error = Http.respond_error)
     ?(respond_request_error = Http.respond_request_error) auth body response operation
     request =
   let open Lwt.Syntax in
-  let* context = Realworld_auth.resolve auth request in
+  let* context = Authentication.resolve auth request in
   match context with
   | Error error -> respond_error request error
   | Ok context -> (
@@ -234,7 +234,7 @@ let post_json_with_auth ?tags ?parameters ?(error_responses = []) ?respond_error
       operation request
   in
   post ?tags ?parameters
-    ~security:(Realworld_auth.security auth)
+    ~security:(Authentication.security auth)
     ~summary ~operation_id ~request_schema:body.body_schema
     ~responses:
       ((documented_json_response response :: error_responses)
@@ -260,7 +260,7 @@ let put_json_with_auth ?tags ?parameters ?(error_responses = []) ?respond_error
       operation request
   in
   put ?tags ?parameters
-    ~security:(Realworld_auth.security auth)
+    ~security:(Authentication.security auth)
     ~summary ~operation_id ~request_schema:body.body_schema
     ~responses:
       ((documented_json_response response :: error_responses)
@@ -289,7 +289,7 @@ let no_content_handler ?(respond_error = Http.respond_error) operation request =
 let no_content_handler_with_auth ?(respond_error = Http.respond_error) auth operation
     request =
   let open Lwt.Syntax in
-  let* context = Realworld_auth.resolve auth request in
+  let* context = Authentication.resolve auth request in
   match context with
   | Error error -> respond_error request error
   | Ok context -> no_content_handler ~respond_error (operation context) request
@@ -304,7 +304,7 @@ let delete_no_content ?tags ?parameters ?security ?(error_responses = []) ?respo
 let delete_no_content_with_auth ?tags ?parameters ?(error_responses = []) ?respond_error
     ~auth ~summary ~operation_id path operation =
   delete ?tags ?parameters
-    ~security:(Realworld_auth.security auth)
+    ~security:(Authentication.security auth)
     ~summary ~operation_id
     ~responses:(response ~status:"204" ~description:"No content" () :: error_responses)
     path

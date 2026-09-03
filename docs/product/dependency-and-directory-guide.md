@@ -6,24 +6,26 @@ while executable HTTP and PostgreSQL adapters remain at the outside.
 ## Dependency map
 
 ```text
-                         bin/main
-                        /        \
-                       v          v
-                 lib/web      lib/infrastructure
-                    |               |
-                    v               |
-               lib/application     |
-                    |               |
-                    +-----> lib/ports
-                              |
-                              v
-                         lib/domain
+                            bin/main
+                   /            |             \
+                  v             v              v
+        web feature libs  web framework  infrastructure
+                  |             |              |
+                  +-------------+              |
+                  |                            |
+                  v                            |
+             application                      |
+                  |                            |
+                  +-----------> ports <--------+
+                                  |
+                                  v
+                               domain
 
-lib/web/endpoint ──> support/api_contract
-lib/web/api_docs ──> support/openapi_document ──> support/api_contract
-DTO schema code ───> support/openapi_schema
-schema compilation ─> support/ppx_openapi_schema
-input validation ────> support/validation
+web framework/endpoint ──> support/api_contract
+web framework/api_docs ──> support/openapi_document ──> support/api_contract
+feature DTO schemas ─────> support/openapi_schema
+schema compilation ──────> support/ppx_openapi_schema
+input validation ────────> support/validation
 ```
 
 Arrows mean “may depend on.” A lower-level package must not import a package
@@ -80,13 +82,28 @@ Do not place business validation or HTTP response decisions here.
 
 ### `lib/web`
 
-Dream-specific delivery code:
+Dream-specific delivery code is divided into separately compiled libraries:
+
+- `todo_backend_web_framework` owns business-neutral request decoding,
+  authentication policies, endpoint compilation, middleware, and API docs.
+- `todo_backend_todo_web` owns the Todo DTO and controller.
+- `todo_backend_realworld_web` owns RealWorld DTOs, controllers, its `Token`
+  authentication convention, and its error response policy.
+- `todo_backend_health_web` owns health-check delivery.
+
+This split is enforced by Dune: the framework cannot import a feature module,
+while each feature explicitly depends on the framework. In particular,
+`Endpoint` depends on the generic `Authentication` policy and has no knowledge
+of RealWorld principals, token syntax, error schemas, or responders.
+
+Within the feature libraries:
 
 - `*_dto` owns wire types, codecs, schemas, and DTO conversions.
 - `*_endpoint` assembles typed endpoint body descriptors.
 - `*_controller` authenticates/parses request inputs and invokes services.
 - `endpoint.ml` pairs `Api_contract.operation` metadata with a Dream handler.
-- `realworld_http.ml` owns RealWorld HTTP authentication and error mapping.
+- `realworld_endpoint.ml` owns the RealWorld token scheme and endpoint policy.
+- `realworld_http.ml` owns RealWorld error mapping.
 
 DTOs must remain independent from Dream and `Endpoint`. See
 [dto-convention.md](dto-convention.md) for the complete boundary convention.

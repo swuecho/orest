@@ -49,9 +49,15 @@
 
 (test
  (name server_shutdown_test)
- (flags
-  (:standard -open Todo_backend_web))
- (libraries todo_backend_web lwt.unix dream ounit2))
+ (flags (:standard))
+ (libraries
+  todo_backend_web_framework
+  todo_backend_todo_web
+  todo_backend_realworld_web
+  todo_backend_health_web
+  lwt.unix
+  dream
+  ounit2))
 
 (test
  (name error_model_test)
@@ -62,14 +68,15 @@
    -open
    Todo_backend_ports
    -open
-   Todo_backend_infrastructure
-   -open
-   Todo_backend_web))
+   Todo_backend_infrastructure))
  (libraries
   todo_backend_domain
   todo_backend_ports
   todo_backend_infrastructure
-  todo_backend_web
+  todo_backend_web_framework
+  todo_backend_todo_web
+  todo_backend_realworld_web
+  todo_backend_health_web
   caqti
   caqti-driver-postgresql
   uri
@@ -80,17 +87,14 @@
 (test
  (name validation_test)
  (flags
-  (:standard
-   -open
-   Todo_backend_domain
-   -open
-   Todo_backend_application
-   -open
-   Todo_backend_web))
+  (:standard -open Todo_backend_domain -open Todo_backend_application))
  (libraries
   todo_backend_domain
   todo_backend_application
-  todo_backend_web
+  todo_backend_web_framework
+  todo_backend_todo_web
+  todo_backend_realworld_web
+  todo_backend_health_web
   ounit2))
 
 (test
@@ -102,14 +106,15 @@
    -open
    Todo_backend_ports
    -open
-   Todo_backend_application
-   -open
-   Todo_backend_web))
+   Todo_backend_application))
  (libraries
   todo_backend_domain
   todo_backend_ports
   todo_backend_application
-  todo_backend_web
+  todo_backend_web_framework
+  todo_backend_todo_web
+  todo_backend_realworld_web
+  todo_backend_health_web
   ounit2
   lwt.unix
   dream))
@@ -123,14 +128,15 @@
    -open
    Todo_backend_ports
    -open
-   Todo_backend_application
-   -open
-   Todo_backend_web))
+   Todo_backend_application))
  (libraries
   todo_backend_domain
   todo_backend_ports
   todo_backend_application
-  todo_backend_web
+  todo_backend_web_framework
+  todo_backend_todo_web
+  todo_backend_realworld_web
+  todo_backend_health_web
   ounit2
   unix
   str))
@@ -144,14 +150,15 @@
    -open
    Todo_backend_ports
    -open
-   Todo_backend_application
-   -open
-   Todo_backend_web))
+   Todo_backend_application))
  (libraries
   todo_backend_domain
   todo_backend_ports
   todo_backend_application
-  todo_backend_web
+  todo_backend_web_framework
+  todo_backend_todo_web
+  todo_backend_realworld_web
+  todo_backend_health_web
   ounit2
   lwt.unix
   dream))
@@ -175,13 +182,14 @@
    -open
    Todo_backend_ports
    -open
-   Todo_backend_application
-   -open
-   Todo_backend_web))
+   Todo_backend_application))
  (libraries
   todo_backend_domain
   todo_backend_ports
   todo_backend_application
-  todo_backend_web
+  todo_backend_web_framework
+  todo_backend_todo_web
+  todo_backend_realworld_web
+  todo_backend_health_web
   ounit2
   ptime))

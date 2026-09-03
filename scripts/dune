@@ -10,14 +10,15 @@
    -open
    Todo_backend_ports
    -open
-   Todo_backend_application
-   -open
-   Todo_backend_web))
+   Todo_backend_application))
  (libraries
   todo_backend_domain
   todo_backend_ports
   todo_backend_application
-  todo_backend_web
+  todo_backend_web_framework
+  todo_backend_todo_web
+  todo_backend_realworld_web
+  todo_backend_health_web
   openapi_document
   yojson
   lwt))

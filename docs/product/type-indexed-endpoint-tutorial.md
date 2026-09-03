@@ -69,7 +69,7 @@ The operation receives authentication evidence and the validated body:
 ```ocaml
 let create authenticated slug command _request =
   service.create
-    ~user_id:(Realworld_auth.user_id authenticated)
+    ~user_id:(Realworld_endpoint.user_id authenticated)
     ~slug command
 ```
 
@@ -77,14 +77,14 @@ Finally assemble the endpoint:
 
 ```ocaml
 Endpoint.Json.post "/api/articles/:slug/comments" create
-  ~auth:(Realworld_auth.required authenticate)
+  ~auth:(Realworld_endpoint.required authenticate)
   ~request:slug_request
   ~body:create_body
   ~response:comment_response
   ~tags:[ "Comments" ]
   ~summary:"Create a comment"
   ~operation_id:"createComment"
-  ~error_responses:Endpoint.standard_error_responses
+  ~error_responses:Realworld_endpoint.standard_error_responses
 ```
 
 The builder guarantees the processing order:
@@ -113,14 +113,14 @@ Every typed builder takes an authentication policy. The policy controls the prec
 handler context:
 
 ```ocaml
-Realworld_auth.public
+Realworld_endpoint.public
 (* handler receives unit *)
 
-Realworld_auth.optional authenticate
-(* handler receives Realworld_auth.authenticated option *)
+Realworld_endpoint.optional authenticate
+(* handler receives Realworld_endpoint.authenticated option *)
 
-Realworld_auth.required authenticate
-(* handler receives Realworld_auth.authenticated *)
+Realworld_endpoint.required authenticate
+(* handler receives Realworld_endpoint.authenticated *)
 ```
 
 Every builder also takes a request decoder, supplies its decoded value to the handler,
@@ -261,7 +261,7 @@ Authentication is indexed by the value delivered to the operation:
 
 ```ocaml
 type _ authentication =
-  | Policy : 'context Realworld_auth.policy -> 'context authentication
+  | Policy : 'context Authentication.policy -> 'context authentication
 ```
 
 The policy preserves its context type. A public policy makes the operation receive
@@ -359,7 +359,7 @@ that a GET or DELETE uses a bodyless builder and that PATCH uses `patch_json`.
 
 ### `authenticated option` was expected
 
-The route uses `Realworld_auth.optional`, but its operation is written as if a
+The route uses `Realworld_endpoint.optional`, but its operation is written as if a
 user is always present. Handle `None`, or change the policy to `required` if
 the API contract requires a user.
 

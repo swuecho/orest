@@ -9,6 +9,7 @@ type request_error_responder = Dream.request -> Request_error.t -> Dream.respons
 
 type policy = {
   error_responses : response list;
+  request_error_responses : response list;
   respond_error : error_responder;
   respond_request_error : request_error_responder;
 }
@@ -47,7 +48,7 @@ module Internal = struct
     | Delete_method : no_body endpoint_method
 
   type _ authentication =
-    | Policy : 'context Realworld_auth.policy -> 'context authentication
+    | Policy : 'context Authentication.policy -> 'context authentication
 
   type (_, _, _, _) operation =
     | Without_body :
@@ -87,42 +88,21 @@ let parameter ?description ?(required = false) ~location ~name schema =
 let response ?schema ~status ~description () =
   ({ status; description; schema } : response)
 
-let standard_error_responses =
-  [
-    response ~status:"401" ~description:"Authentication failed"
-      ~schema:Realworld_error_dto.response_openapi_schema ();
-    response ~status:"403" ~description:"Operation is forbidden"
-      ~schema:Realworld_error_dto.response_openapi_schema ();
-    response ~status:"404" ~description:"Resource was not found"
-      ~schema:Realworld_error_dto.response_openapi_schema ();
-    response ~status:"409" ~description:"Resource already exists"
-      ~schema:Realworld_error_dto.response_openapi_schema ();
-    response ~status:"422" ~description:"Request validation failed"
-      ~schema:Realworld_error_dto.response_openapi_schema ();
-    response ~status:"500" ~description:"Internal server error"
-      ~schema:Realworld_error_dto.response_openapi_schema ();
-    response ~status:"503" ~description:"Infrastructure is unavailable"
-      ~schema:Realworld_error_dto.response_openapi_schema ();
-  ]
-
 let json_request_error_responses =
   [
     response ~status:"413" ~description:"Request body is too large"
-      ~schema:Realworld_error_dto.response_openapi_schema ();
+      ();
     response ~status:"415" ~description:"Content type is not application/json"
-      ~schema:Realworld_error_dto.response_openapi_schema ();
+      ();
   ]
 
-let policy ?(error_responses = []) ?(respond_error = Http.respond_error)
+let policy ?(error_responses = [])
+    ?(request_error_responses = json_request_error_responses)
+    ?(respond_error = Http.respond_error)
     ?(respond_request_error = Http.respond_request_error) () =
-  { error_responses; respond_error; respond_request_error }
+  { error_responses; request_error_responses; respond_error; respond_request_error }
 
 let default_policy = policy ()
-
-let realworld_policy =
-  policy ~error_responses:standard_error_responses
-    ~respond_error:Realworld_http.respond_error
-    ~respond_request_error:Realworld_http.respond_request_error ()
 
 let json_response ?(status = `OK) ~description codec =
   {
@@ -159,11 +139,11 @@ let make ?(tags = []) ?(parameters = []) ?request_schema
 let resolve_authentication : type context.
     context authentication -> Dream.request -> context App_effect.t =
  fun authentication request ->
-  match authentication with Policy policy -> Realworld_auth.resolve policy request
+  match authentication with Policy policy -> Authentication.resolve policy request
 
 let authentication_security : type context. context authentication -> security =
   function
-  | Policy policy -> Realworld_auth.security policy
+  | Policy policy -> Authentication.security policy
 
 let method_value : type body. body endpoint_method -> http_method = function
   | Get_method -> `GET
@@ -249,7 +229,7 @@ let compile ?tags ?(policy = default_policy) ?error_responses ?respond_error
             Request_decoder.parameters decoder,
             Some (Api_codec.Request.schema body),
             documented_json_response response,
-            json_request_error_responses )
+            policy.request_error_responses )
       | Without_body_no_content (decoder, operation), Empty_output ->
           ( run_without_body decoder operation ~on_success:(fun () ->
                 Dream.empty `No_Content),

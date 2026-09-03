@@ -29,27 +29,27 @@ let endpoints ~(service : Todo_service.t) ~public_todos_url =
   [
     Endpoint.Json.get "/todos"
       (fun _context -> service.list ())
-      ~auth:Realworld_auth.public ~request:Endpoint.no_request
+      ~auth:Authentication.public ~request:Endpoint.no_request
       ~response:
         (Endpoint.json_response ~description:"Todos"
            (Api_codec.Response.list response_codec))
       ~tags:[ "Todos" ] ~summary:"List todos" ~operation_id:"listTodos";
-    Endpoint.Json.post "/todos" create ~auth:Realworld_auth.public
+    Endpoint.Json.post "/todos" create ~auth:Authentication.public
       ~request:Endpoint.no_request ~tags:[ "Todos" ] ~summary:"Create a todo"
       ~operation_id:"createTodo" ~body:todo_body
       ~response:(todo_response ~status:`Created "Todo created");
     Endpoint.No_content.delete "/todos"
       (fun _context -> service.delete_all ())
-      ~auth:Realworld_auth.public ~request:Endpoint.no_request ~tags:[ "Todos" ]
+      ~auth:Authentication.public ~request:Endpoint.no_request ~tags:[ "Todos" ]
       ~summary:"Delete all todos" ~operation_id:"deleteAllTodos";
-    Endpoint.Json.get "/todos/:id" get_one ~auth:Realworld_auth.public ~tags:[ "Todos" ]
+    Endpoint.Json.get "/todos/:id" get_one ~auth:Authentication.public ~tags:[ "Todos" ]
       ~summary:"Get a todo" ~operation_id:"getTodo" ~request:id_request
       ~response:(todo_response "Todo");
-    Endpoint.Json.patch "/todos/:id" patch ~auth:Realworld_auth.public ~tags:[ "Todos" ]
+    Endpoint.Json.patch "/todos/:id" patch ~auth:Authentication.public ~tags:[ "Todos" ]
       ~summary:"Update a todo" ~operation_id:"updateTodo" ~request:id_request
       ~body:patch_body
       ~response:(todo_response "Todo updated");
-    Endpoint.No_content.delete "/todos/:id" delete_one ~auth:Realworld_auth.public
+    Endpoint.No_content.delete "/todos/:id" delete_one ~auth:Authentication.public
       ~tags:[ "Todos" ] ~summary:"Delete a todo" ~operation_id:"deleteTodo"
       ~request:id_request;
   ]
