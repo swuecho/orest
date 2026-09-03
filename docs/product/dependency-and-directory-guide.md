@@ -85,11 +85,11 @@ Do not place business validation or HTTP response decisions here.
 
 Dream-specific delivery code is divided into separately compiled libraries:
 
-- `todo_backend_web_framework` owns business-neutral request decoding,
+- `orest_web` owns business-neutral request decoding,
   authentication policies, endpoint compilation, middleware, API docs, health
   probes, and the `Server` module: the standard middleware stack, the listening
   socket, and drained shutdown on `SIGINT`/`SIGTERM`.
-- `todo_backend_web_framework_testing` owns `Http_harness`, in-process requests
+- `orest_web_testing` owns `Http_harness`, in-process requests
   against any Dream handler for test suites; the application harness under
   `test/support` builds on it.
 - `todo_backend_todo_web` owns the Todo DTO and controller.

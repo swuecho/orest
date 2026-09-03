@@ -4,6 +4,10 @@
  (flags
   (:standard
    -open
+   Orest_web
+   -open
+   Orest_web_testing
+   -open
    Todo_backend_config
    -open
    Todo_backend_domain
@@ -20,8 +24,8 @@
   todo_backend_ports
   todo_backend_application
   todo_backend_infrastructure
-  todo_backend_web_framework
-  todo_backend_web_framework_testing
+  orest_web
+  orest_web_testing
   todo_backend_realworld_web
   todo_backend_app
   dream

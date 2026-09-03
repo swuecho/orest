@@ -73,8 +73,8 @@ todo_backend_domain
 todo_backend_ports
 todo_backend_application
 todo_backend_infrastructure
-todo_backend_web_framework
-todo_backend_web_framework_testing
+orest_web
+orest_web_testing
 todo_backend_todo_web
 todo_backend_realworld_web
 todo_backend_config

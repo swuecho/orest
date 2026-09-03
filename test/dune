@@ -59,9 +59,10 @@
 
 (test
  (name server_shutdown_test)
- (flags (:standard))
+ (flags
+  (:standard -open Orest_web))
  (libraries
-  todo_backend_web_framework
+  orest_web
   todo_backend_todo_web
   todo_backend_realworld_web
   lwt.unix
@@ -72,6 +73,8 @@
  (name error_model_test)
  (flags
   (:standard
+   -open
+   Orest_web
    -open
    Todo_backend_domain
    -open
@@ -84,7 +87,7 @@
   app_kernel
   todo_backend_infrastructure
   postgres_support
-  todo_backend_web_framework
+  orest_web
   todo_backend_todo_web
   todo_backend_realworld_web
   caqti
@@ -97,11 +100,17 @@
 (test
  (name validation_test)
  (flags
-  (:standard -open Todo_backend_domain -open Todo_backend_application))
+  (:standard
+   -open
+   Orest_web
+   -open
+   Todo_backend_domain
+   -open
+   Todo_backend_application))
  (libraries
   todo_backend_domain
   todo_backend_application
-  todo_backend_web_framework
+  orest_web
   todo_backend_todo_web
   todo_backend_realworld_web
   ounit2))
@@ -110,6 +119,8 @@
  (name endpoint_test)
  (flags
   (:standard
+   -open
+   Orest_web
    -open
    Todo_backend_domain
    -open
@@ -121,7 +132,7 @@
   todo_backend_ports
   app_kernel
   todo_backend_application
-  todo_backend_web_framework
+  orest_web
   todo_backend_todo_web
   todo_backend_realworld_web
   ounit2
@@ -134,6 +145,8 @@
  (flags
   (:standard
    -open
+   Orest_web
+   -open
    Todo_backend_domain
    -open
    Todo_backend_ports
@@ -144,7 +157,7 @@
   todo_backend_ports
   app_kernel
   todo_backend_application
-  todo_backend_web_framework
+  orest_web
   todo_backend_todo_web
   todo_backend_realworld_web
   ounit2
@@ -156,6 +169,8 @@
  (flags
   (:standard
    -open
+   Orest_web
+   -open
    Todo_backend_domain
    -open
    Todo_backend_ports
@@ -166,7 +181,7 @@
   todo_backend_ports
   app_kernel
   todo_backend_application
-  todo_backend_web_framework
+  orest_web
   todo_backend_todo_web
   todo_backend_realworld_web
   ounit2
@@ -188,6 +203,8 @@
  (flags
   (:standard
    -open
+   Orest_web
+   -open
    Todo_backend_domain
    -open
    Todo_backend_ports
@@ -198,7 +215,7 @@
   todo_backend_ports
   app_kernel
   todo_backend_application
-  todo_backend_web_framework
+  orest_web
   todo_backend_todo_web
   todo_backend_realworld_web
   ounit2
@@ -209,6 +226,8 @@
  (flags
   (:standard
    -open
+   Orest_web
+   -open
    Todo_backend_domain
    -open
    Todo_backend_ports
@@ -219,7 +238,7 @@
   todo_backend_ports
   app_kernel
   todo_backend_application
-  todo_backend_web_framework
+  orest_web
   todo_backend_app
   todo_backend_test_support
   ounit2

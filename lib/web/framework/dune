@@ -1,6 +1,5 @@
 (library
- (name todo_backend_web_framework)
- (wrapped false)
+ (name orest_web)
  (preprocess
   (pps ppx_deriving_yojson ppx_openapi_schema))
  (libraries

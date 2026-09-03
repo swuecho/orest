@@ -30,10 +30,11 @@ let compiler_command build source =
       include_directory "lib/domain/.todo_backend_domain.objs/byte";
       include_directory "lib/ports/.todo_backend_ports.objs/byte";
       include_directory "lib/application/.todo_backend_application.objs/byte";
-      include_directory "lib/web/framework/.todo_backend_web_framework.objs/byte";
+      include_directory "lib/web/framework/.orest_web.objs/byte";
+      include_directory "support/app_kernel/.app_kernel.objs/byte";
       include_directory "support/api_contract/.api_contract.objs/byte";
       include_directory "support/validation/.validation_support.objs/byte";
-      " -open Todo_backend_domain -open Todo_backend_ports";
+      " -open Orest_web -open Todo_backend_domain -open Todo_backend_ports";
       " -open Todo_backend_application ";
       Filename.quote source;
       " 2>&1";

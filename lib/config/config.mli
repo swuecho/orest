@@ -23,8 +23,9 @@ type t = private {
   public_todos_url : Public_url.t;
   jwt_secret : Jwt_secret.t;
   jwt_lifetime_seconds : int;  (** [JWT_LIFETIME_SECONDS], default seven days. *)
-  server : Server.settings;
-      (** Listening, CORS, body limit, and shutdown settings; see {!Server.settings}. *)
+  server : Orest_web.Server.settings;
+      (** Listening, CORS, body limit, and shutdown settings; see
+          {!Orest_web.Server.settings}. *)
 }
 
 val load : unit -> (t, error list) result
