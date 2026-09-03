@@ -12,6 +12,7 @@
    -open
    Todo_backend_application))
  (libraries
+  app_kernel
   todo_backend_config
   todo_backend_domain
   todo_backend_ports

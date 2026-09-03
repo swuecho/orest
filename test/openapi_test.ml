@@ -252,6 +252,56 @@ let test_realworld_documentation _ =
   assert_equal 5
     (list_articles |> assoc "parameters" |> Yojson.Safe.Util.to_list |> List.length)
 
+let response_statuses operation =
+  match assoc "responses" operation with
+  | `Assoc responses -> List.map fst responses
+  | _ -> assert_failure "responses is not an object"
+
+let count status statuses = List.length (List.filter (String.equal status) statuses)
+
+(* The default policy documents every status the shared error policy can answer with,
+   in the framework's error body; public endpoints omit 401 and 403. *)
+let test_default_error_catalogue _ =
+  let service : Todo_service.t =
+    {
+      list = unavailable;
+      get = (fun _ -> unavailable ());
+      create = (fun _ -> unavailable ());
+      patch = (fun _ _ -> unavailable ());
+      delete = (fun _ -> unavailable ());
+      delete_all = unavailable;
+    }
+  in
+  let document =
+    Todo_controller.endpoints ~service ~public_todos_url:"http://localhost/todos"
+    |> Endpoint.contracts |> Openapi_document.json
+  in
+  let paths = assoc "paths" document in
+  let get_todo = paths |> assoc "/todos/{id}" |> assoc "get" |> response_statuses in
+  assert_equal ~printer:(String.concat ",")
+    [ "200"; "404"; "409"; "422"; "500"; "503" ]
+    get_todo;
+  let create_todo = paths |> assoc "/todos" |> assoc "post" |> response_statuses in
+  assert_equal ~printer:(String.concat ",")
+    [ "201"; "404"; "409"; "422"; "500"; "503"; "400"; "413"; "415" ]
+    create_todo;
+  let schemas = document |> assoc "components" |> assoc "schemas" in
+  ignore (assoc "ErrorMessage" schemas)
+
+(* RealWorld answers malformed JSON with 422, which the application catalogue already
+   documents, so the request-error catalogue adds no 400 and no second 422. *)
+let test_realworld_request_errors_deduplicated _ =
+  let document =
+    realworld_endpoints () |> Endpoint.contracts |> Openapi_document.json
+  in
+  let statuses =
+    document |> assoc "paths" |> assoc "/api/articles" |> assoc "post"
+    |> response_statuses
+  in
+  assert_equal ~printer:string_of_int 1 (count "422" statuses);
+  assert_equal ~printer:string_of_int 0 (count "400" statuses);
+  assert_equal ~printer:string_of_int 1 (count "413" statuses)
+
 let test_realworld_components _ =
   let document =
     realworld_endpoints () |> Endpoint.contracts |> Openapi_document.json
@@ -280,6 +330,9 @@ let suite =
          "validated JSON endpoint" >:: test_validated_json_endpoint;
          "RealWorld API documentation" >:: test_realworld_documentation;
          "RealWorld components" >:: test_realworld_components;
+         "default error catalogue" >:: test_default_error_catalogue;
+         "RealWorld request errors deduplicated"
+         >:: test_realworld_request_errors_deduplicated;
        ]
 
 let () = run_test_tt_main suite

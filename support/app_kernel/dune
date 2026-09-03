@@ -1,0 +1,4 @@
+(library
+ (name app_kernel)
+ (wrapped false)
+ (libraries validation_support lwt))

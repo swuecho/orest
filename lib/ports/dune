@@ -3,4 +3,4 @@
  (wrapped true)
  (flags
   (:standard -open Todo_backend_domain))
- (libraries todo_backend_domain validation_support lwt))
+ (libraries todo_backend_domain app_kernel validation_support lwt))

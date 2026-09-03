@@ -6,6 +6,7 @@
  (preprocess
   (pps ppx_deriving_yojson))
  (libraries
+  app_kernel
   todo_backend_domain
   todo_backend_ports
   validation_support
