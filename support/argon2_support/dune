@@ -1,0 +1,4 @@
+(library
+ (name argon2_support)
+ (wrapped false)
+ (libraries passe))

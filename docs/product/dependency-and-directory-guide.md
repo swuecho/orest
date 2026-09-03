@@ -69,11 +69,12 @@ Must not expose Caqti connections, SQL rows, Dream requests, or DTOs.
 
 ### `lib/infrastructure`
 
-Concrete adapters for PostgreSQL, connection management, transactions,
-sqlc-generated queries, token signing, and password hashing. Translate database
-rows into domain values and driver failures into application errors at this
-boundary. Cryptographic libraries and secrets also remain here, behind narrow
-ports consumed by application services.
+Concrete adapters for PostgreSQL, sqlc-generated queries, token signing, and
+password hashing. Translate database rows into domain values at this boundary.
+The business-neutral mechanics live in `support`: `Database` is
+`Postgres_database.Make (Queries)`, and the token and password adapters map
+domain identifiers and opaque strings onto `Jwt_hs256` and `Argon2id`.
+Secrets stay here, behind narrow ports consumed by application services.
 
 Allowed dependencies: domain, ports, application errors, Caqti, and generated
 query/runtime packages.
@@ -120,6 +121,11 @@ First-party, business-neutral packages that could be reused by another API:
   invalid variable together.
 - `dto_support`: wire-level field types shared by DTOs, such as the tri-state
   `Json_field` for PATCH semantics and the RFC 3339 `Timestamp`.
+- `postgres_support`: the connection pool, typed query execution, transactions,
+  readiness, Caqti error classification, and stored-value decoding, as a
+  functor over any sqlc-generated query module.
+- `jwt_support`: HS256 tokens with a subject and expiry.
+- `argon2_support`: Argon2id hashing in PHC string format.
 - `api_contract`: framework-neutral HTTP operation metadata.
 - `openapi_schema`: runtime constructors used by generated schemas.
 - `openapi_document`: renders API contracts as OpenAPI documents.

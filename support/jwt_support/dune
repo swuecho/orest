@@ -1,0 +1,6 @@
+(library
+ (name jwt_support)
+ (wrapped false)
+ (preprocess
+  (pps ppx_deriving_yojson))
+ (libraries base64 digestif yojson))

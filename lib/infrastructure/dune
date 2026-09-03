@@ -3,17 +3,14 @@
  (wrapped true)
  (flags
   (:standard -open Todo_backend_domain -open Todo_backend_ports))
- (preprocess
-  (pps ppx_deriving_yojson))
  (libraries
   app_kernel
   todo_backend_domain
   todo_backend_ports
+  postgres_support
+  jwt_support
+  argon2_support
   validation_support
-  passe
-  base64
-  digestif
-  yojson
   lwt.unix
   ptime
   sqlc-ocaml-runtime-lwt

@@ -83,6 +83,7 @@
   todo_backend_ports
   app_kernel
   todo_backend_infrastructure
+  postgres_support
   todo_backend_web_framework
   todo_backend_todo_web
   todo_backend_realworld_web

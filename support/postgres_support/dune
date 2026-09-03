@@ -1,0 +1,10 @@
+(library
+ (name postgres_support)
+ (wrapped false)
+ (libraries
+  app_kernel
+  validation_support
+  lwt.unix
+  sqlc-ocaml-runtime-lwt
+  caqti-lwt.unix
+  caqti-driver-postgresql))
