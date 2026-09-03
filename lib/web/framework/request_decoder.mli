@@ -32,7 +32,6 @@ val optional_header :
   ?description:string -> name:string -> 'a Parameter.Codec.t -> 'a option t
 
 val map : ('a -> 'b) -> 'a t -> 'b t
-val map_result : field:string -> ('a -> ('b, string) result) -> 'a t -> 'b t
 val validate : ('a -> 'b Validation.t) -> 'a t -> 'b t
 
 (** Independent decoders combined with [and+] are all evaluated. Validation errors are

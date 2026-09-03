@@ -25,7 +25,7 @@ request pipeline. A simplified decoder looks like this:
 
 ```ocaml
 let decode decoder next request =
-  let* decoded = Http.decode_body decoder request in
+  let* decoded = Request_body.decode_body decoder request in
   match decoded with
   | Ok body -> next body request
   | Error error -> respond_error request error

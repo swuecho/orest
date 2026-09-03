@@ -13,7 +13,7 @@ let settings =
   and+ cors_allow_origin = Env_config.string "CORS_ALLOW_ORIGIN" ~default:"*"
   and+ max_json_body_bytes =
     Env_config.variable "MAX_JSON_BODY_BYTES"
-      ~default:(string_of_int Http.default_max_json_body_bytes)
+      ~default:(string_of_int Request_body.default_max_json_body_bytes)
       Env_config.Parse.positive_int
   and+ shutdown_timeout_seconds =
     Env_config.variable "SHUTDOWN_TIMEOUT_SECONDS" ~default:"30"
@@ -21,14 +21,26 @@ let settings =
   in
   { interface; port; cors_allow_origin; max_json_body_bytes; shutdown_timeout_seconds }
 
+open Lwt.Syntax
+
+let cors ~allow_origin inner request =
+  let* response = inner request in
+  [
+    ("Access-Control-Allow-Origin", allow_origin);
+    ("Access-Control-Allow-Headers", "Accept, Authorization, Content-Type");
+    ("Access-Control-Allow-Methods", "GET, HEAD, POST, DELETE, OPTIONS, PUT, PATCH");
+  ]
+  |> List.iter (fun (name, value) -> Dream.add_header response name value);
+  Lwt.return response
+
 let preflight _request = Dream.empty `No_Content
 
 let handler ?(logger = true) ~title settings ~shutdown endpoints =
   let log = if logger then Dream.logger else Fun.id in
   Server_shutdown.middleware shutdown
-  @@ Http.correlate @@ log
-  @@ Middleware.cors ~allow_origin:settings.cors_allow_origin
-  @@ Http.limit_json_body ~max_bytes:settings.max_json_body_bytes
+  @@ Request_id.correlate @@ log
+  @@ cors ~allow_origin:settings.cors_allow_origin
+  @@ Request_body.limit_json_body ~max_bytes:settings.max_json_body_bytes
   @@ Dream.router
        ((Dream.options "/**" preflight :: Api_docs.routes ~title endpoints)
        @ Endpoint.dream_routes endpoints)

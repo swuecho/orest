@@ -54,7 +54,7 @@ control flow.
 
 ```ocaml
 let decode decoder next request =
-  let* decoded = Http.decode_body decoder request in
+  let* decoded = Request_body.decode_body decoder request in
   match decoded with
   | Ok body -> next body request
   | Error error -> Realworld_http.respond_error request error

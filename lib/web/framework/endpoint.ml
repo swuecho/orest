@@ -1,5 +1,4 @@
 type http_method = Api_contract.http_method
-type parameter_location = Api_contract.parameter_location
 type parameter = Api_contract.parameter
 type response = Api_contract.response
 type security = Api_contract.security = No_security | Required_token | Optional_token
@@ -91,12 +90,6 @@ end
 
 open Internal
 
-let string_schema = `Assoc [ ("type", `String "string") ]
-let integer_schema = `Assoc [ ("type", `String "integer") ]
-
-let parameter ?description ?(required = false) ~location ~name schema =
-  ({ name; location; required; description; schema } : parameter)
-
 let response ?schema ~status ~description () =
   ({ status; description; schema } : response)
 
@@ -108,16 +101,16 @@ let documented_responses ?schema catalogue =
       response ?schema ~status:(status_string status) ~description ())
     catalogue
 
-let error_responses ?(schema = Http.error_schema) () =
-  documented_responses ~schema Http.error_catalogue
+let error_responses ?(schema = Error_policy.error_schema) () =
+  documented_responses ~schema Error_policy.error_catalogue
 
-let request_error_responses ?(schema = Http.error_schema) ?status () =
-  documented_responses ~schema (Http.request_error_catalogue ?status ())
+let request_error_responses ?(schema = Error_policy.error_schema) ?status () =
+  documented_responses ~schema (Error_policy.request_error_catalogue ?status ())
 
 let policy ?(error_responses = error_responses ())
     ?(request_error_responses = request_error_responses ())
-    ?(respond_error = Http.respond_error)
-    ?(respond_request_error = Http.respond_request_error) () =
+    ?(respond_error = Error_policy.respond_error)
+    ?(respond_request_error = Error_policy.respond_request_error) () =
   { error_responses; request_error_responses; respond_error; respond_request_error }
 
 let default_policy = policy ()
@@ -151,10 +144,8 @@ let guard ~operation_id ~respond_error handler request =
       | Lwt.Canceled -> raise Lwt.Canceled
       | exn -> respond_error request (unexpected_exception ~operation_id exn))
 
-let make ?(tags = []) ?(parameters = []) ?request_schema
-    ?(responses = [ response ~status:"200" ~description:"Successful response" () ])
-    ?(security = No_security) ?(respond_error = Http.respond_error) ~meth ~operation_id
-    ~summary path handler =
+let make ~tags ~parameters ~request_schema ~responses ~security ~respond_error ~meth
+    ~operation_id ~summary path handler =
   let contract : Api_contract.operation =
     {
       meth;
@@ -254,7 +245,7 @@ let compile ?tags ?(policy = default_policy) ~summary ~operation_id specificatio
       | Error error -> respond_error request error
       | Ok (context, operation, decoded_request) -> (
           let* decoded_body =
-            Http.decode_body (Api_codec.Request.decode body) request
+            Request_body.decode_body (Api_codec.Request.decode body) request
           in
           match decoded_body with
           | Error error -> respond_request_error request error
@@ -269,8 +260,8 @@ let compile ?tags ?(policy = default_policy) ~summary ~operation_id specificatio
                   execute (operation handler_context) ~on_success request))
     in
     let encode response value =
-      Http.json ~status:response.response_status
-        (Api_codec.Response.encode response.codec value)
+      Dream.json ~status:response.response_status
+        (Yojson.Safe.to_string (Api_codec.Response.encode response.codec value))
     in
     let pattern, handler, parameters, request_schema, success_response, request_errors =
       match (specification.operation, specification.representation) with
@@ -307,9 +298,11 @@ let compile ?tags ?(policy = default_policy) ~summary ~operation_id specificatio
     in
     let responses = success_response :: error_responses in
     let request_errors = List.filter (documented responses) request_errors in
-    make ?tags ~parameters ~security ~respond_error
+    make
+      ~tags:(Option.value tags ~default:[])
+      ~parameters ~security ~respond_error
       ~meth:(method_value specification.meth)
-      ~summary ~operation_id ?request_schema ~responses:(responses @ request_errors)
+      ~summary ~operation_id ~request_schema ~responses:(responses @ request_errors)
       pattern handler
   in
   compile_specification specification

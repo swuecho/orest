@@ -175,8 +175,8 @@ let test_default_error_catalogue _ =
    application catalogue, so it is documented once and no 400 appears. *)
 let test_request_error_statuses_are_documented_once _ =
   let status = function
-    | Request_error.Malformed_body _ -> Http.unprocessable_entity
-    | error -> Http.status_of_request_error error
+    | Request_error.Malformed_body _ -> Error_policy.unprocessable_entity
+    | error -> Error_policy.status_of_request_error error
   in
   let policy =
     Endpoint.policy

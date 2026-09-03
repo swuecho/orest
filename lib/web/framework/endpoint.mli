@@ -14,7 +14,6 @@
     inputs still arrive through the request decoder as [Handler_context.params]. *)
 
 type http_method = Api_contract.http_method
-type parameter_location = Api_contract.parameter_location
 type parameter = Api_contract.parameter
 type response = Api_contract.response
 type security = Api_contract.security = No_security | Required_token | Optional_token
@@ -32,24 +31,13 @@ type ('context, 'request, 'output) handler =
 type ('context, 'request, 'input, 'output) body_handler =
   ('context, 'request, 'input) Handler_context.t -> 'output App_effect.t
 
-val string_schema : Yojson.Safe.t
-val integer_schema : Yojson.Safe.t
-
-val parameter :
-  ?description:string ->
-  ?required:bool ->
-  location:parameter_location ->
-  name:string ->
-  Yojson.Safe.t ->
-  parameter
-
 val response :
   ?schema:Yojson.Safe.t -> status:string -> description:string -> unit -> response
 
 val error_responses : ?schema:Yojson.Safe.t -> unit -> response list
 (** Every status an application error can be answered with, derived from the shared
-    status policy in {!Http}, each documented with [schema] (default: the framework's
-    [{"error": string}] body). *)
+    status policy in {!Error_policy}, each documented with [schema] (default: the
+    framework's [{"error": string}] body). *)
 
 val request_error_responses :
   ?schema:Yojson.Safe.t ->
@@ -173,8 +161,6 @@ module No_content : sig
     t
 end
 
-val dream_route : t -> Dream.route
-
 val dream_routes : t list -> Dream.route list
 (** Raises [Invalid_argument] if two endpoints share a method and path, or share an
     [operation_id]. Both would otherwise fail silently: a shadowed route and a corrupt
@@ -186,3 +172,4 @@ val contracts : t list -> Api_contract.operation list
 (** Performs the same uniqueness check as [dream_routes]. *)
 
 val handler : t -> Dream.handler
+(** The compiled handler alone, for exercising one endpoint without a router. *)

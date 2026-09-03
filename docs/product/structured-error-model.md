@@ -144,9 +144,9 @@ When adding a database constraint that represents a public domain conflict:
 ## HTTP mapping
 
 Both the Todo and RealWorld response boundaries apply the same status policy.
-It is implemented once, in `Http.status_of_error` and
-`Http.status_of_request_error`; each API supplies only a body renderer to
-`Http.error_responder` and `Http.request_error_responder`, which also perform
+It is implemented once, in `Error_policy.status_of_error` and
+`Error_policy.status_of_request_error`; each API supplies only a body renderer to
+`Error_policy.error_responder` and `Error_policy.request_error_responder`, which also perform
 the infrastructure-failure logging described below. The one documented
 deviation is that the RealWorld renderer answers unparseable JSON with 422, as
 its specification requires, where the generic renderer answers 400.

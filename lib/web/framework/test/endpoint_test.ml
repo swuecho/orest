@@ -49,7 +49,7 @@ let run body =
   let operation =
     let* decoded =
       Dream.request ~headers:[ ("Content-Type", "application/json") ] body
-      |> Http.decode_body name_of_yojson
+      |> Request_body.decode_body name_of_yojson
       |> Lwt.map (Result.map_error (fun error -> Request error))
     in
     validate_name decoded
@@ -73,7 +73,7 @@ let test_valid_input _ = assert_equal (Ok "Alice") (run {|{"name":" Alice "}|})
 
 let test_unsupported_media_type _ =
   let request = Dream.request ~headers:[ ("Content-Type", "text/plain") ] "{}" in
-  match Http.decode_body name_of_yojson request |> Lwt_main.run with
+  match Request_body.decode_body name_of_yojson request |> Lwt_main.run with
   | Error Request_error.Unsupported_media_type -> ()
   | _ -> assert_failure "expected Unsupported_media_type"
 
@@ -81,14 +81,16 @@ let test_payload_too_large _ =
   let request =
     Dream.request ~headers:[ ("Content-Type", "application/json") ] {|{"name":"x"}|}
   in
-  match Http.decode_body ~max_bytes:4 name_of_yojson request |> Lwt_main.run with
+  match
+    Request_body.decode_body ~max_bytes:4 name_of_yojson request |> Lwt_main.run
+  with
   | Error Request_error.Payload_too_large -> ()
   | _ -> assert_failure "expected Payload_too_large"
 
 let test_configured_body_limit _ =
   let handler request =
     let open Lwt.Syntax in
-    let* decoded = Http.decode_body name_of_yojson request in
+    let* decoded = Request_body.decode_body name_of_yojson request in
     match decoded with
     | Error Request_error.Payload_too_large -> Dream.empty `Payload_Too_Large
     | Error _ -> Dream.empty `Bad_Request
@@ -101,15 +103,17 @@ let test_configured_body_limit _ =
     handler (request ()) |> Lwt_main.run |> Dream.status |> Dream.status_to_int
   in
   assert_equal 200 (status handler);
-  assert_equal 413 (status (Http.limit_json_body ~max_bytes:4 handler));
-  assert_equal 200 (status (Http.limit_json_body ~max_bytes:64 handler))
+  assert_equal 413 (status (Request_body.limit_json_body ~max_bytes:4 handler));
+  assert_equal 200 (status (Request_body.limit_json_body ~max_bytes:64 handler))
 
 let test_missing_token _ =
   let request = Dream.request "" in
   let authenticate _ = assert_failure "authentication should not run" in
   assert_equal (Error App_error.Missing_token)
     (Authentication.resolve (token authenticate).required request |> Lwt_main.run);
-  let response = Http.respond_error request App_error.Missing_token |> Lwt_main.run in
+  let response =
+    Error_policy.respond_error request App_error.Missing_token |> Lwt_main.run
+  in
   assert_equal 401 (Dream.status response |> Dream.status_to_int);
   assert_equal
     (`Assoc [ ("error", `String "unauthorized") ])
@@ -320,21 +324,21 @@ let test_header_decoders _ =
          (parameter.location, parameter.required))
        parameters)
 
-let test_map_result_and_scalar_parsers _ =
+let test_validate_with_scalar_parsers _ =
   let decoder =
     Request_decoder.succeed "81"
-    |> Request_decoder.map_result ~field:"id"
-         (Parameter.Codec.parse Parameter.Codec.int64)
+    |> Request_decoder.validate
+         (Validation.parsed ~field:"id" (Parameter.Codec.parse Parameter.Codec.int64))
   in
   assert_equal (Ok 81L) (Request_decoder.decode decoder (Dream.request ""));
   let invalid =
     Request_decoder.succeed "nope"
-    |> Request_decoder.map_result ~field:"id"
-         (Parameter.Codec.parse Parameter.Codec.int64)
+    |> Request_decoder.validate
+         (Validation.parsed ~field:"id" (Parameter.Codec.parse Parameter.Codec.int64))
   in
   match Request_decoder.decode invalid (Dream.request "") with
   | Error (App_error.Invalid_input [ { field = "id"; message = "is invalid" } ]) -> ()
-  | _ -> assert_failure "expected map_result to preserve its error field"
+  | _ -> assert_failure "expected validate to preserve its error field"
 
 let test_authentication_precedes_request_decoder _ =
   let decoder_called = ref false in
@@ -673,7 +677,7 @@ let suite =
          >:: test_request_decoder_accumulates_errors;
          "required and repeated queries" >:: test_required_and_repeated_query_decoders;
          "header decoders" >:: test_header_decoders;
-         "map_result and scalar parsers" >:: test_map_result_and_scalar_parsers;
+         "validate with scalar parsers" >:: test_validate_with_scalar_parsers;
          "authentication precedes request decoder"
          >:: test_authentication_precedes_request_decoder;
          "request decoder precedes body" >:: test_request_decoder_precedes_body;

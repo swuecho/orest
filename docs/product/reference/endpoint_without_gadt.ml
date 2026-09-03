@@ -115,7 +115,8 @@ let put_with_body ?tags ?parameters ?security ~summary ~operation_id ~body ~resp
     ~responses:(responses @ json_request_error_responses)
     path handler
 
-let respond_json ?(respond_error = Http.respond_error) response request operation =
+let respond_json ?(respond_error = Error_policy.respond_error) response request
+    operation =
   let open Lwt.Syntax in
   let* result = operation request in
   match result with
@@ -129,8 +130,8 @@ let get_json ?tags ?parameters ?security ?(error_responses = []) ?respond_error 
     ~responses:(documented_json_response response :: error_responses)
     path handler
 
-let respond_json_with_auth ?(respond_error = Http.respond_error) auth response request
-    operation =
+let respond_json_with_auth ?(respond_error = Error_policy.respond_error) auth response
+    request operation =
   let open Lwt.Syntax in
   let* context = Authentication.resolve auth request in
   match context with
@@ -184,11 +185,11 @@ let delete_json_with_auth ?tags ?parameters ?(error_responses = []) ?respond_err
     ~responses:(documented_json_response response :: error_responses)
     path handler
 
-let with_json_body ?(respond_error = Http.respond_error)
-    ?(respond_request_error = Http.respond_request_error) body response operation
-    request =
+let with_json_body ?(respond_error = Error_policy.respond_error)
+    ?(respond_request_error = Error_policy.respond_request_error) body response
+    operation request =
   let open Lwt.Syntax in
-  let* decoded = Http.decode_body body.decode request in
+  let* decoded = Request_body.decode_body body.decode request in
   match decoded with
   | Error error -> respond_request_error request error
   | Ok raw -> (
@@ -197,15 +198,15 @@ let with_json_body ?(respond_error = Http.respond_error)
       | Ok validated ->
           respond_json ~respond_error response request (operation validated))
 
-let with_json_body_and_auth ?(respond_error = Http.respond_error)
-    ?(respond_request_error = Http.respond_request_error) auth body response operation
-    request =
+let with_json_body_and_auth ?(respond_error = Error_policy.respond_error)
+    ?(respond_request_error = Error_policy.respond_request_error) auth body response
+    operation request =
   let open Lwt.Syntax in
   let* context = Authentication.resolve auth request in
   match context with
   | Error error -> respond_error request error
   | Ok context -> (
-      let* decoded = Http.decode_body body.decode request in
+      let* decoded = Request_body.decode_body body.decode request in
       match decoded with
       | Error error -> respond_request_error request error
       | Ok raw -> (
@@ -279,15 +280,15 @@ let patch_json ?tags ?parameters ?security ?(error_responses = []) ?respond_erro
       @ json_request_error_responses)
     path handler
 
-let no_content_handler ?(respond_error = Http.respond_error) operation request =
+let no_content_handler ?(respond_error = Error_policy.respond_error) operation request =
   let open Lwt.Syntax in
   let* result = operation request in
   match result with
   | Ok () -> Dream.empty `No_Content
   | Error error -> respond_error request error
 
-let no_content_handler_with_auth ?(respond_error = Http.respond_error) auth operation
-    request =
+let no_content_handler_with_auth ?(respond_error = Error_policy.respond_error) auth
+    operation request =
   let open Lwt.Syntax in
   let* context = Authentication.resolve auth request in
   match context with

@@ -98,9 +98,11 @@ let assert_redacted_response renderer expected_status kind =
     (not (contains ~substring:diagnostic body))
 
 let test_generic_http_status_and_redaction _ =
-  assert_redacted_response Http.respond_error `Service_Unavailable App_error.Unavailable;
-  assert_redacted_response Http.respond_error `Service_Unavailable App_error.Timeout;
-  assert_redacted_response Http.respond_error `Internal_Server_Error
+  assert_redacted_response Error_policy.respond_error `Service_Unavailable
+    App_error.Unavailable;
+  assert_redacted_response Error_policy.respond_error `Service_Unavailable
+    App_error.Timeout;
+  assert_redacted_response Error_policy.respond_error `Internal_Server_Error
     App_error.Unexpected
 
 let test_realworld_http_status_and_redaction _ =
@@ -129,30 +131,31 @@ let test_status_policy_is_shared _ =
   in
   List.iter
     (fun error ->
-      let expected = Dream.status_to_int (Http.status_of_error error) in
-      assert_equal ~printer:string_of_int expected (status Http.respond_error error);
+      let expected = Dream.status_to_int (Error_policy.status_of_error error) in
+      assert_equal ~printer:string_of_int expected
+        (status Error_policy.respond_error error);
       assert_equal ~printer:string_of_int expected
         (status Realworld_http.respond_error error))
     application_errors;
   assert_equal
     [ 422; 401; 401; 401; 403; 409; 404; 503 ]
     (List.map
-       (fun error -> Dream.status_to_int (Http.status_of_error error))
+       (fun error -> Dream.status_to_int (Error_policy.status_of_error error))
        application_errors);
   let request_errors =
     [ Request_error.Payload_too_large; Request_error.Unsupported_media_type ]
   in
   List.iter
     (fun error ->
-      let expected = Dream.status_to_int (Http.status_of_request_error error) in
+      let expected = Dream.status_to_int (Error_policy.status_of_request_error error) in
       assert_equal ~printer:string_of_int expected
-        (status Http.respond_request_error error);
+        (status Error_policy.respond_request_error error);
       assert_equal ~printer:string_of_int expected
         (status Realworld_http.respond_request_error error))
     request_errors;
   (* The RealWorld specification is the one documented deviation: 422 for bad JSON. *)
   let malformed = Request_error.Malformed_body "unexpected end of input" in
-  assert_equal 400 (status Http.respond_request_error malformed);
+  assert_equal 400 (status Error_policy.respond_request_error malformed);
   assert_equal 422 (status Realworld_http.respond_request_error malformed)
 
 let suite =

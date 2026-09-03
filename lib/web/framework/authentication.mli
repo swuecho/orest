@@ -29,7 +29,3 @@ val security : 'context policy -> Api_contract.security
 val resolve : 'context policy -> Dream.request -> 'context App_effect.t
 val principal : 'principal authenticated -> 'principal
 val encoded_token : 'principal authenticated -> string
-
-val request_token : scheme:string -> Dream.request -> string option
-(** [request_token ~scheme request] extracts the credential from an
-    [Authorization: <scheme> <credential>] header without authenticating it. *)
