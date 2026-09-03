@@ -621,9 +621,55 @@ let test_raw_path_parameters_must_match_route _ =
   rejected "declared parameter missing from route" (fun () ->
       raw ~parameters:[ id ] "/raw")
 
+let test_duplicate_routes_and_operation_ids_are_rejected _ =
+  let response =
+    json_response ~description:"test" ~schema:(`Assoc []) (fun () -> `Null)
+  in
+  let endpoint ~operation_id route =
+    Endpoint.Json.get route
+      (fun _context -> Lwt_result.return ())
+      ~auth:Realworld_endpoint.public ~request:Endpoint.no_request ~summary:"test"
+      ~operation_id ~response
+  in
+  let rejected fragment endpoints =
+    match Endpoint.dream_routes endpoints with
+    | exception Invalid_argument message ->
+        assert_bool
+          (Printf.sprintf "expected %S in %S" fragment message)
+          (Str.string_match (Str.regexp_string fragment) message 0)
+    | _ -> assert_failure ("expected rejection for " ^ fragment)
+  in
+  ignore
+    (Endpoint.dream_routes
+       [
+         endpoint ~operation_id:"a" Route.(root / "a");
+         endpoint ~operation_id:"b" Route.(root / "b");
+       ]);
+  rejected "duplicate route"
+    [
+      endpoint ~operation_id:"a" Route.(root / "same");
+      endpoint ~operation_id:"b" Route.(root / "same");
+    ];
+  rejected "duplicate operation id"
+    [
+      endpoint ~operation_id:"same" Route.(root / "a");
+      endpoint ~operation_id:"same" Route.(root / "b");
+    ];
+  match
+    Endpoint.contracts
+      [
+        endpoint ~operation_id:"same" Route.(root / "a");
+        endpoint ~operation_id:"same" Route.(root / "b");
+      ]
+  with
+  | exception Invalid_argument _ -> ()
+  | _ -> assert_failure "contracts must apply the same uniqueness check"
+
 let suite =
   "endpoint"
   >::: [
+         "duplicate routes and operation ids are rejected"
+         >:: test_duplicate_routes_and_operation_ids_are_rejected;
          "typed route derives pattern and parameters"
          >:: test_typed_route_derives_pattern_and_parameters;
          "route and query errors accumulate" >:: test_route_and_query_errors_accumulate;

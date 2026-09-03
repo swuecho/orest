@@ -184,7 +184,15 @@ module Raw : sig
 end
 
 val dream_route : t -> Dream.route
+
 val dream_routes : t list -> Dream.route list
+(** Raises [Invalid_argument] if two endpoints share a method and path, or share an
+    [operation_id]. Both would otherwise fail silently: a shadowed route and a corrupt
+    OpenAPI document. *)
+
 val contract : t -> Api_contract.operation
+
 val contracts : t list -> Api_contract.operation list
+(** Performs the same uniqueness check as [dream_routes]. *)
+
 val handler : t -> Dream.handler

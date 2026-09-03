@@ -117,6 +117,7 @@
   todo_backend_health_web
   ounit2
   lwt.unix
+  str
   dream))
 
 (test

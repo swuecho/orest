@@ -139,6 +139,10 @@ lists its path parameters as leading arguments of the handler, and the Dream
 pattern, the OpenAPI parameters, and the parameter decoder are all derived from
 that one value, so a route and its parameters cannot disagree by construction.
 
+Assembling an endpoint list into routes or contracts rejects two endpoints
+that share a method and path, or that share an `operation_id`. Either would
+otherwise fail silently, as a shadowed route or a corrupt OpenAPI document.
+
 `Raw` endpoints keep a path string. For them, construction checks that the
 declared `Path` parameters match the `:name` segments exactly and raises
 `Invalid_argument` naming the operation, so a typo fails at startup rather than

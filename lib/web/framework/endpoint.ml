@@ -393,7 +393,42 @@ let dream_route endpoint =
   | `PATCH -> Dream.patch endpoint.contract.path endpoint.handler
   | `DELETE -> Dream.delete endpoint.contract.path endpoint.handler
 
-let dream_routes endpoints = List.map dream_route endpoints
+(* Two endpoints on one method and path shadow each other in the router, and two sharing
+   an operation id collide in the OpenAPI document. Both are silent at runtime, so they
+   are rejected whenever an endpoint list is assembled into routes or contracts. *)
+let check_unique endpoints =
+  let describe (endpoint : t) =
+    Printf.sprintf "%s %s (%s)"
+      (String.uppercase_ascii (Openapi_document.method_name endpoint.contract.meth))
+      endpoint.contract.path endpoint.contract.operation_id
+  in
+  let conflict kind endpoint previous =
+    invalid_arg
+      (Printf.sprintf "duplicate %s: %s conflicts with %s" kind (describe endpoint)
+         (describe previous))
+  in
+  let rec loop routes operation_ids = function
+    | [] -> ()
+    | (endpoint : t) :: rest ->
+        let route = (endpoint.contract.meth, endpoint.contract.path) in
+        Option.iter (conflict "route" endpoint) (List.assoc_opt route routes);
+        Option.iter
+          (conflict "operation id" endpoint)
+          (List.assoc_opt endpoint.contract.operation_id operation_ids);
+        loop ((route, endpoint) :: routes)
+          ((endpoint.contract.operation_id, endpoint) :: operation_ids)
+          rest
+  in
+  loop [] [] endpoints
+
+let dream_routes endpoints =
+  check_unique endpoints;
+  List.map dream_route endpoints
+
 let contract endpoint = endpoint.contract
-let contracts endpoints = List.map contract endpoints
+
+let contracts endpoints =
+  check_unique endpoints;
+  List.map contract endpoints
+
 let handler endpoint = endpoint.handler
