@@ -105,9 +105,43 @@ let test_todo_request_validation _ =
     [ ("title", "can't be blank") ]
     (messages (Todo_dto.validate_patch patch))
 
+let test_traverse _ =
+  let parse value = if value >= 0 then Ok (value * 2) else Error value in
+  assert_equal (Ok []) (Validation.traverse parse []);
+  assert_equal (Ok [ 2; 4; 6 ]) (Validation.traverse parse [ 1; 2; 3 ]);
+  (* Fail-fast: the first error is returned unchanged and later elements are skipped. *)
+  let visited = ref [] in
+  let tracking value =
+    visited := value :: !visited;
+    parse value
+  in
+  assert_equal (Error (-1)) (Validation.traverse tracking [ 1; -1; -2 ]);
+  assert_equal [ 1; -1 ] (List.rev !visited);
+  assert_equal
+    [ ("tags[1]", "is invalid") ]
+    (messages
+       (Validation.parsed_list ~field:"tags"
+          (fun value -> if value = "" then Error "is invalid" else Ok value)
+          [ "ocaml"; ""; "" ]));
+  let update tags =
+    decode Realworld_article_dto.update_request_of_yojson
+      (`Assoc [ ("article", `Assoc [ ("tagList", `List tags) ]) ])
+    |> Realworld_article_dto.validate_update
+  in
+  (match update [ `String "b"; `String "a" ] with
+  | Ok update ->
+      assert_equal
+        (Some [ "a"; "b" ])
+        (Option.map (List.map Article_tag.to_string) update.tag_list)
+  | Error _ -> assert_failure "expected tag list update to be valid");
+  assert_equal (Error "tagList must contain only strings")
+    (Realworld_article_dto.update_request_of_yojson
+       (`Assoc [ ("article", `Assoc [ ("tagList", `List [ `String "a"; `Int 1 ]) ]) ]))
+
 let suite =
   "validation"
   >::: [
+         "traverse" >:: test_traverse;
          "invalid registration" >:: test_invalid_registration;
          "valid registration" >:: test_valid_registration;
          "empty update" >:: test_empty_update;

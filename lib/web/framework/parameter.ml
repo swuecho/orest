@@ -61,14 +61,7 @@ let optional_query ?description ~name codec =
 let repeated_query ?description ~name codec =
   let schema = `Assoc [ ("type", `String "array"); ("items", codec.Codec.schema) ] in
   descriptor ?description ~required:false ~location:`Query ~name ~schema (fun request ->
-      let rec loop parsed = function
-        | [] -> Ok (List.rev parsed)
-        | value :: rest -> (
-            match parse ~name codec value with
-            | Ok value -> loop (value :: parsed) rest
-            | Error _ as error -> error)
-      in
-      loop [] (Dream.queries request name))
+      Dream.queries request name |> Validation.traverse (parse ~name codec))
 
 let required_header ?description ~name codec =
   descriptor ?description ~required:true ~location:`Header ~name

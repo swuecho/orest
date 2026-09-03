@@ -8,6 +8,7 @@
  (libraries
   todo_backend_domain
   todo_backend_ports
+  validation_support
   passe
   base64
   digestif

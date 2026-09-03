@@ -18,12 +18,11 @@ type tag_list_update = Tags_absent | Tags_present of string list
    decoder would collapse those two wire states. *)
 let tag_list_update_of_yojson = function
   | `List values ->
-      let rec strings accumulated = function
-        | [] -> Ok (Tags_present (List.rev accumulated))
-        | `String value :: rest -> strings (value :: accumulated) rest
-        | _ -> Error "tagList must contain only strings"
-      in
-      strings [] values
+      values
+      |> Validation.traverse (function
+        | `String value -> Ok value
+        | _ -> Error "tagList must contain only strings")
+      |> Result.map (fun tags -> Tags_present tags)
   | `Null -> Error "tagList must be an array"
   | _ -> Error "tagList must be an array"
 

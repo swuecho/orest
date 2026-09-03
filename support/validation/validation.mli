@@ -27,6 +27,12 @@ val optional_parsed :
 
 val parsed_list : field:string -> ('a -> ('b, string) result) -> 'a list -> 'b list t
 
+val traverse : ('a -> ('b, 'e) result) -> 'a list -> ('b list, 'e) result
+(** [traverse f values] applies [f] to each element in order and collects the results.
+    It stops at the first [Error] and returns it unchanged; an empty list is [Ok []].
+    The error type is unconstrained so the same helper serves validation, request
+    parameter, and stored-value decoding. *)
+
 val optional_int32 :
   field:string ->
   default:int32 ->

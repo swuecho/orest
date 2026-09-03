@@ -39,15 +39,20 @@ let parsed ~field parse value =
 
 let optional_parsed ~field parse = optional (parsed ~field parse)
 
-let parsed_list ~field parse values =
+let traverse f values =
   let open Result.Syntax in
-  let rec loop index parsed_values = function
-    | [] -> Ok (List.rev parsed_values)
+  let rec loop decoded = function
+    | [] -> Ok (List.rev decoded)
     | value :: rest ->
-        let* value = parsed ~field:(Printf.sprintf "%s[%d]" field index) parse value in
-        loop (index + 1) (value :: parsed_values) rest
+        let* value = f value in
+        loop (value :: decoded) rest
   in
-  loop 0 [] values
+  loop [] values
+
+let parsed_list ~field parse values =
+  List.mapi (fun index value -> (index, value)) values
+  |> traverse (fun (index, value) ->
+      parsed ~field:(Printf.sprintf "%s[%d]" field index) parse value)
 
 let optional_int32 ~field ~default ~minimum ~maximum = function
   | None -> Ok default
