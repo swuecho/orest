@@ -1,0 +1,208 @@
+open OUnit2
+
+let json_body ~schema decode = Api_codec.Request.identity ~schema ~decode
+
+let json_response ?status ~description ~schema encode =
+  Endpoint.json_response ?status ~description (Api_codec.Response.make ~schema ~encode)
+
+let empty_response =
+  json_response ~description:"Test response" ~schema:(`Assoc []) (fun () -> `Null)
+
+let get ?policy route =
+  Endpoint.Json.get ?policy route ~operation_id:"testOperation"
+    ~summary:"Test operation" ~auth:Authentication.public ~request:Endpoint.no_request
+    ~response:empty_response
+
+let object_schema = `Assoc [ ("type", `String "object") ]
+
+let name_of_yojson = function
+  | `Assoc fields -> (
+      match List.assoc_opt "name" fields with
+      | Some (`String value) -> Ok value
+      | _ -> Error "name must be a string")
+  | _ -> Error "expected an object"
+
+let post ?policy ~operation_id route =
+  Endpoint.Json.post ?policy route
+    (fun context -> Lwt_result.return (Handler_context.body context))
+    ~operation_id ~summary:"Test operation" ~auth:Authentication.public
+    ~request:Endpoint.no_request
+    ~body:(json_body ~schema:object_schema name_of_yojson)
+    ~response:
+      (json_response ~status:`Created ~description:"Created"
+         ~schema:(`Assoc [ ("type", `String "string") ])
+         (fun name -> `String name))
+
+let assoc name = function
+  | `Assoc fields -> List.assoc name fields
+  | _ -> assert_failure (name ^ " is not an object")
+
+let response_statuses operation =
+  match assoc "responses" operation with
+  | `Assoc responses -> List.map fst responses
+  | _ -> assert_failure "responses is not an object"
+
+let count status statuses = List.length (List.filter (String.equal status) statuses)
+
+let test_path_and_method _ =
+  let id = Route.param ~name:"id" Parameter.Codec.int64 in
+  let document =
+    [ get Route.(root / "todos" /: id) (fun _id _context -> Lwt_result.return ()) ]
+    |> Endpoint.contracts |> Openapi_document.json
+  in
+  let paths = assoc "paths" document in
+  let item = assoc "/todos/{id}" paths in
+  let operation = assoc "get" item in
+  match assoc "parameters" operation with
+  | `List [ parameter ] ->
+      assert_equal (`String "id") (assoc "name" parameter);
+      assert_equal (`String "path") (assoc "in" parameter)
+  | _ -> assert_failure "expected one path parameter"
+
+let test_request_body _ =
+  let document =
+    [ post ~operation_id:"create" Route.(root / "todos") ]
+    |> Endpoint.contracts |> Openapi_document.json
+  in
+  let operation = document |> assoc "paths" |> assoc "/todos" |> assoc "post" in
+  let body = assoc "requestBody" operation in
+  assert_equal (`Bool true) (assoc "required" body);
+  ignore (body |> assoc "content" |> assoc "application/json" |> assoc "schema")
+
+let test_servers_and_title _ =
+  let document =
+    Openapi_document.json ~title:"Test API"
+      ~servers:[ "https://api.example.test" ]
+      (Endpoint.contracts
+         [ get Route.(root / "health") (fun _context -> Lwt_result.return ()) ])
+  in
+  assert_equal
+    (`List [ `Assoc [ ("url", `String "https://api.example.test") ] ])
+    (assoc "servers" document);
+  assert_equal (`String "Test API") (document |> assoc "info" |> assoc "title")
+
+let test_typed_json_endpoint _ =
+  let decode = function
+    | `Assoc fields -> (
+        match List.assoc_opt "value" fields with
+        | Some (`Int value) -> Ok value
+        | _ -> Error "value must be an integer")
+    | _ -> Error "expected an object"
+  in
+  let body = json_body ~schema:object_schema decode in
+  let response =
+    json_response ~status:`Created ~description:"Doubled" ~schema:object_schema
+      (fun value -> `Assoc [ ("doubled", `Int value) ])
+  in
+  let endpoint =
+    Endpoint.Json.post
+      Route.(root / "double")
+      ~summary:"Double" ~operation_id:"double" ~body ~auth:Authentication.public
+      ~request:Endpoint.no_request ~response
+      (fun context -> Lwt.return (Ok (Handler_context.body context * 2)))
+  in
+  let http_response =
+    Dream.request ~headers:[ ("Content-Type", "application/json") ] {|{"value":3}|}
+    |> Endpoint.handler endpoint |> Lwt_main.run
+  in
+  assert_equal `Created (Dream.status http_response);
+  assert_equal {|{"doubled":6}|} (Lwt_main.run (Dream.body http_response));
+  let operation =
+    Openapi_document.json [ Endpoint.contract endpoint ]
+    |> assoc "paths" |> assoc "/double" |> assoc "post"
+  in
+  ignore (assoc "requestBody" operation);
+  let responses = assoc "responses" operation in
+  ignore (assoc "201" responses);
+  ignore (assoc "413" responses);
+  ignore (assoc "415" responses)
+
+let test_validated_json_endpoint _ =
+  let validate value =
+    Validation.string ~field:"name"
+      [ ((fun name -> name <> ""), "can't be blank") ]
+      value
+  in
+  let body =
+    Api_codec.Request.make ~schema:object_schema ~validate ~decode:name_of_yojson
+  in
+  let response =
+    json_response ~description:"Name"
+      ~schema:(`Assoc [ ("type", `String "string") ])
+      (fun value -> `String value)
+  in
+  let endpoint =
+    Endpoint.Json.post
+      Route.(root / "names")
+      ~summary:"Name" ~operation_id:"name" ~body ~auth:Authentication.public
+      ~request:Endpoint.no_request ~response
+      (fun context -> Lwt.return (Ok (Handler_context.body context)))
+  in
+  let run body =
+    Dream.request ~headers:[ ("Content-Type", "application/json") ] body
+    |> Endpoint.handler endpoint |> Lwt_main.run
+  in
+  let malformed = run {|{"name":1}|} in
+  assert_equal `Bad_Request (Dream.status malformed);
+  let invalid = run {|{"name":"   "}|} in
+  assert_equal 422 (Dream.status invalid |> Dream.status_to_int);
+  let valid = run {|{"name":" Alice "}|} in
+  assert_equal `OK (Dream.status valid);
+  assert_equal {|"Alice"|} (Lwt_main.run (Dream.body valid))
+
+(* The default policy documents every status the shared error policy can answer with,
+   in the framework's error body; public endpoints omit 401 and 403, and request errors
+   are documented only where a body is read. *)
+let test_default_error_catalogue _ =
+  let id = Route.param ~name:"id" Parameter.Codec.int64 in
+  let document =
+    [
+      get Route.(root / "items" /: id) (fun _id _context -> Lwt_result.return ());
+      post ~operation_id:"create" Route.(root / "items");
+    ]
+    |> Endpoint.contracts |> Openapi_document.json
+  in
+  let paths = assoc "paths" document in
+  assert_equal ~printer:(String.concat ",")
+    [ "200"; "404"; "409"; "422"; "500"; "503" ]
+    (paths |> assoc "/items/{id}" |> assoc "get" |> response_statuses);
+  assert_equal ~printer:(String.concat ",")
+    [ "201"; "404"; "409"; "422"; "500"; "503"; "400"; "413"; "415" ]
+    (paths |> assoc "/items" |> assoc "post" |> response_statuses);
+  ignore (document |> assoc "components" |> assoc "schemas" |> assoc "ErrorMessage")
+
+(* A policy that answers malformed JSON with 422 shares that status with the
+   application catalogue, so it is documented once and no 400 appears. *)
+let test_request_error_statuses_are_documented_once _ =
+  let status = function
+    | Request_error.Malformed_body _ -> Http.unprocessable_entity
+    | error -> Http.status_of_request_error error
+  in
+  let policy =
+    Endpoint.policy
+      ~request_error_responses:(Endpoint.request_error_responses ~status ())
+      ()
+  in
+  let statuses =
+    [ post ~policy ~operation_id:"create" Route.(root / "items") ]
+    |> Endpoint.contracts |> Openapi_document.json |> assoc "paths" |> assoc "/items"
+    |> assoc "post" |> response_statuses
+  in
+  assert_equal ~printer:string_of_int 1 (count "422" statuses);
+  assert_equal ~printer:string_of_int 0 (count "400" statuses);
+  assert_equal ~printer:string_of_int 1 (count "413" statuses)
+
+let suite =
+  "openapi"
+  >::: [
+         "path and method" >:: test_path_and_method;
+         "request body" >:: test_request_body;
+         "servers and title" >:: test_servers_and_title;
+         "typed JSON endpoint" >:: test_typed_json_endpoint;
+         "validated JSON endpoint" >:: test_validated_json_endpoint;
+         "default error catalogue" >:: test_default_error_catalogue;
+         "request error statuses are documented once"
+         >:: test_request_error_statuses_are_documented_once;
+       ]
+
+let () = run_test_tt_main suite

@@ -58,18 +58,6 @@
  (libraries lifecycle_support lwt.unix ounit2))
 
 (test
- (name server_shutdown_test)
- (flags
-  (:standard -open Orest_web))
- (libraries
-  orest_web
-  todo_backend_todo_web
-  todo_backend_realworld_web
-  lwt.unix
-  dream
-  ounit2))
-
-(test
  (name error_model_test)
  (flags
   (:standard
@@ -116,56 +104,7 @@
   ounit2))
 
 (test
- (name endpoint_test)
- (flags
-  (:standard
-   -open
-   Orest_web
-   -open
-   Todo_backend_domain
-   -open
-   Todo_backend_ports
-   -open
-   Todo_backend_application))
- (libraries
-  todo_backend_domain
-  todo_backend_ports
-  app_kernel
-  todo_backend_application
-  orest_web
-  todo_backend_todo_web
-  todo_backend_realworld_web
-  ounit2
-  lwt.unix
-  str
-  dream))
-
-(test
- (name endpoint_type_safety_test)
- (flags
-  (:standard
-   -open
-   Orest_web
-   -open
-   Todo_backend_domain
-   -open
-   Todo_backend_ports
-   -open
-   Todo_backend_application))
- (libraries
-  todo_backend_domain
-  todo_backend_ports
-  app_kernel
-  todo_backend_application
-  orest_web
-  todo_backend_todo_web
-  todo_backend_realworld_web
-  ounit2
-  unix
-  str))
-
-(test
- (name openapi_test)
+ (name app_openapi_test)
  (flags
   (:standard
    -open
@@ -219,6 +158,9 @@
   todo_backend_todo_web
   todo_backend_realworld_web
   ounit2
+  lwt.unix
+  dream
+  yojson
   ptime))
 
 (test

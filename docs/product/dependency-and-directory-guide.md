@@ -156,7 +156,9 @@ inputs, and `migrations/` contains immutable runtime database changes.
 
 ### `test`
 
-Fast tests live directly under `test/`. PostgreSQL and external contract flows
+The framework's own tests live in `lib/web/framework/test/` and depend on
+nothing from the application: fixtures use a local principal type and inline
+codecs. Fast application tests live directly under `test/`. PostgreSQL and external contract flows
 live under `test/integration/`. Shared fixtures should model domain inputs,
 not expose repository implementation details unnecessarily.
 

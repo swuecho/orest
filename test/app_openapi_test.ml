@@ -1,35 +1,8 @@
 open OUnit2
 
-let json_body ~schema decode = Api_codec.Request.identity ~schema ~decode
-
-let json_response ?status ~description ~schema encode =
-  Endpoint.json_response ?status ~description (Api_codec.Response.make ~schema ~encode)
-
-let empty_response =
-  json_response ~description:"Test response" ~schema:(`Assoc []) (fun () -> `Null)
-
-let get route =
-  Endpoint.Json.get route ~operation_id:"testOperation" ~summary:"Test operation"
-    ~auth:Authentication.public ~request:Endpoint.no_request ~response:empty_response
-
 let assoc name = function
   | `Assoc fields -> List.assoc name fields
   | _ -> assert_failure (name ^ " is not an object")
-
-let test_path_and_method _ =
-  let id = Route.param ~name:"id" Parameter.Codec.int64 in
-  let document =
-    [ get Route.(root / "todos" /: id) (fun _id _context -> Lwt_result.return ()) ]
-    |> Endpoint.contracts |> Openapi_document.json
-  in
-  let paths = assoc "paths" document in
-  let item = assoc "/todos/{id}" paths in
-  let operation = assoc "get" item in
-  match assoc "parameters" operation with
-  | `List [ parameter ] ->
-      assert_equal (`String "id") (assoc "name" parameter);
-      assert_equal (`String "path") (assoc "in" parameter)
-  | _ -> assert_failure "expected one path parameter"
 
 let test_schema_derivation _ =
   let required = assoc "required" Todo_dto.create_request_openapi_schema in
@@ -54,115 +27,6 @@ let test_nested_realworld_schema_derivation _ =
   assert_equal
     (`List [ `String "title"; `String "description"; `String "body" ])
     (assoc "required" create_article)
-
-let test_request_body _ =
-  let body =
-    json_body ~schema:Todo_dto.create_request_openapi_schema
-      Todo_dto.create_request_of_yojson
-  in
-  let document =
-    [
-      Endpoint.Json.post
-        Route.(root / "todos")
-        (fun _context -> Lwt_result.return ())
-        ~operation_id:"testOperation" ~summary:"Test operation"
-        ~auth:Authentication.public ~request:Endpoint.no_request ~body
-        ~response:empty_response;
-    ]
-    |> Endpoint.contracts |> Openapi_document.json
-  in
-  let operation = document |> assoc "paths" |> assoc "/todos" |> assoc "post" in
-  ignore (assoc "requestBody" operation)
-
-let test_servers _ =
-  let document =
-    Openapi_document.json
-      ~servers:[ "https://api.example.test" ]
-      (Endpoint.contracts
-         [ get Route.(root / "health") (fun _context -> Lwt_result.return ()) ])
-  in
-  assert_equal
-    (`List [ `Assoc [ ("url", `String "https://api.example.test") ] ])
-    (assoc "servers" document)
-
-let test_typed_json_endpoint _ =
-  let decode = function
-    | `Assoc fields -> (
-        match List.assoc_opt "value" fields with
-        | Some (`Int value) -> Ok value
-        | _ -> Error "value must be an integer")
-    | _ -> Error "expected an object"
-  in
-  let body = json_body ~schema:(`Assoc [ ("type", `String "object") ]) decode in
-  let response =
-    json_response ~status:`Created ~description:"Doubled"
-      ~schema:(`Assoc [ ("type", `String "object") ])
-      (fun value -> `Assoc [ ("doubled", `Int value) ])
-  in
-  let endpoint =
-    Endpoint.Json.post
-      Route.(root / "double")
-      ~summary:"Double" ~operation_id:"double" ~body ~auth:Authentication.public
-      ~request:Endpoint.no_request ~response
-      (fun context -> Lwt.return (Ok (Handler_context.body context * 2)))
-  in
-  let http_response =
-    Dream.request ~headers:[ ("Content-Type", "application/json") ] {|{"value":3}|}
-    |> Endpoint.handler endpoint |> Lwt_main.run
-  in
-  assert_equal `Created (Dream.status http_response);
-  assert_equal {|{"doubled":6}|} (Lwt_main.run (Dream.body http_response));
-  let operation =
-    Openapi_document.json [ Endpoint.contract endpoint ]
-    |> assoc "paths" |> assoc "/double" |> assoc "post"
-  in
-  ignore (assoc "requestBody" operation);
-  let responses = assoc "responses" operation in
-  ignore (assoc "201" responses);
-  ignore (assoc "413" responses);
-  ignore (assoc "415" responses)
-
-let test_validated_json_endpoint _ =
-  let decode = function
-    | `Assoc fields -> (
-        match List.assoc_opt "name" fields with
-        | Some (`String value) -> Ok value
-        | _ -> Error "name must be a string")
-    | _ -> Error "expected an object"
-  in
-  let validate value =
-    Validation.string ~field:"name"
-      [ ((fun name -> name <> ""), "can't be blank") ]
-      value
-  in
-  let body =
-    Api_codec.Request.make
-      ~schema:(`Assoc [ ("type", `String "object") ])
-      ~validate ~decode
-  in
-  let response =
-    json_response ~description:"Name"
-      ~schema:(`Assoc [ ("type", `String "string") ])
-      (fun value -> `String value)
-  in
-  let endpoint =
-    Endpoint.Json.post
-      Route.(root / "names")
-      ~summary:"Name" ~operation_id:"name" ~body ~auth:Authentication.public
-      ~request:Endpoint.no_request ~response
-      (fun context -> Lwt.return (Ok (Handler_context.body context)))
-  in
-  let run body =
-    Dream.request ~headers:[ ("Content-Type", "application/json") ] body
-    |> Endpoint.handler endpoint |> Lwt_main.run
-  in
-  let malformed = run {|{"name":1}|} in
-  assert_equal `Bad_Request (Dream.status malformed);
-  let invalid = run {|{"name":"   "}|} in
-  assert_equal 422 (Dream.status invalid |> Dream.status_to_int);
-  let valid = run {|{"name":" Alice "}|} in
-  assert_equal `OK (Dream.status valid);
-  assert_equal {|"Alice"|} (Lwt_main.run (Dream.body valid))
 
 let unavailable () =
   Lwt.return
@@ -328,15 +192,10 @@ let test_realworld_components _ =
     (assoc "$ref" response_schema)
 
 let suite =
-  "openapi"
+  "application openapi"
   >::: [
-         "path and method" >:: test_path_and_method;
          "derived schema" >:: test_schema_derivation;
          "nested RealWorld schema" >:: test_nested_realworld_schema_derivation;
-         "request body" >:: test_request_body;
-         "servers" >:: test_servers;
-         "typed JSON endpoint" >:: test_typed_json_endpoint;
-         "validated JSON endpoint" >:: test_validated_json_endpoint;
          "RealWorld API documentation" >:: test_realworld_documentation;
          "RealWorld components" >:: test_realworld_components;
          "default error catalogue" >:: test_default_error_catalogue;

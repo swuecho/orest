@@ -1,0 +1,25 @@
+; The framework's own tests. They depend on nothing from the application, so the
+; library can be exercised and moved independently.
+
+(tests
+ (names
+  endpoint_test
+  endpoint_type_safety_test
+  openapi_test
+  server_test
+  server_shutdown_test)
+ (flags
+  (:standard -open Orest_web -open Orest_web_testing))
+ (libraries
+  orest_web
+  orest_web_testing
+  app_kernel
+  env_config
+  api_contract
+  validation_support
+  openapi_document
+  ounit2
+  lwt.unix
+  dream
+  str
+  unix))
