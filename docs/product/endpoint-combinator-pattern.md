@@ -139,6 +139,11 @@ lists its path parameters as leading arguments of the handler, and the Dream
 pattern, the OpenAPI parameters, and the parameter decoder are all derived from
 that one value, so a route and its parameters cannot disagree by construction.
 
+The documented error responses follow the endpoint's shape. A policy's
+`error_responses` is a catalogue; the compiler drops 401 and 403 for public
+endpoints, which never authenticate and have no principal to refuse, and adds
+the 413 and 415 request errors only when the endpoint reads a JSON body.
+
 Assembling an endpoint list into routes or contracts rejects two endpoints
 that share a method and path, or that share an `operation_id`. Either would
 otherwise fail silently, as a shadowed route or a corrupt OpenAPI document.

@@ -57,6 +57,11 @@ val policy :
   ?respond_request_error:request_error_responder ->
   unit ->
   policy
+(** [policy ~error_responses ~request_error_responses ~respond_error
+     ~respond_request_error ()] bundles how an API surface documents and renders errors.
+    [error_responses] is the catalogue of application-error responses; the compiler
+    drops 401 and 403 from it for public endpoints, which cannot produce them.
+    [request_error_responses] are documented only for endpoints with a JSON body. *)
 
 val json_response :
   ?status:json_status ->

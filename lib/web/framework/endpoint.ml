@@ -225,6 +225,18 @@ let compile ?tags ?(policy = default_policy) ~summary ~operation_id specificatio
       (body, context, output, representation) specification -> t =
    fun specification ->
     let security = authentication_security specification.authentication in
+    (* A public endpoint never authenticates, so it cannot answer 401, and it has no
+       principal to refuse, so it cannot answer 403. Documenting them anyway would tell
+       clients to handle states the endpoint cannot produce. *)
+    let error_responses =
+      match security with
+      | No_security ->
+          List.filter
+            (fun (response : response) ->
+              not (List.mem response.status [ "401"; "403" ]))
+            error_responses
+      | Required_token | Optional_token -> error_responses
+    in
     let execute computation ~on_success request =
       let open Lwt.Syntax in
       let* result = computation in

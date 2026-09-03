@@ -665,9 +665,38 @@ let test_duplicate_routes_and_operation_ids_are_rejected _ =
   | exception Invalid_argument _ -> ()
   | _ -> assert_failure "contracts must apply the same uniqueness check"
 
+let test_public_endpoints_do_not_document_authentication_errors _ =
+  let response =
+    json_response ~description:"test" ~schema:(`Assoc []) (fun () -> `Null)
+  in
+  let statuses endpoint =
+    (Endpoint.contract endpoint).responses
+    |> List.map (fun (response : Api_contract.response) -> response.status)
+  in
+  let build ~auth ~operation_id =
+    Endpoint.Json.get
+      Route.(root / "test")
+      (fun _context -> Lwt_result.return ())
+      ~auth ~request:Endpoint.no_request ~summary:"test" ~operation_id ~response
+      ~policy:Realworld_endpoint.policy
+  in
+  assert_equal
+    [ "200"; "404"; "409"; "422"; "500"; "503" ]
+    (statuses (build ~auth:Realworld_endpoint.public ~operation_id:"public"));
+  assert_equal
+    [ "200"; "401"; "403"; "404"; "409"; "422"; "500"; "503" ]
+    (statuses
+       (build ~auth:(Realworld_endpoint.required authenticate) ~operation_id:"required"));
+  assert_equal
+    [ "200"; "401"; "403"; "404"; "409"; "422"; "500"; "503" ]
+    (statuses
+       (build ~auth:(Realworld_endpoint.optional authenticate) ~operation_id:"optional"))
+
 let suite =
   "endpoint"
   >::: [
+         "public endpoints do not document authentication errors"
+         >:: test_public_endpoints_do_not_document_authentication_errors;
          "duplicate routes and operation ids are rejected"
          >:: test_duplicate_routes_and_operation_ids_are_rejected;
          "typed route derives pattern and parameters"
