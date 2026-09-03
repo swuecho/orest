@@ -239,12 +239,14 @@ Lwt.finalize
   (fun () -> Dream.serve ~stop handler)
   (fun () ->
     Server_shutdown.begin_shutdown shutdown;
-    Server_shutdown.await_drained shutdown)
+    Server_shutdown.await_drained_within
+      ~timeout:config.shutdown_timeout_seconds shutdown
+    (* `Drained, or `Timed_out with a warning naming the active count *))
 ```
 
 Consequently, the database resource is released only after `Dream.serve` has
-stopped listening and `Server_shutdown` has observed no active application
-requests.
+stopped listening and `Server_shutdown` has either observed no active
+application requests or waited `SHUTDOWN_TIMEOUT_SECONDS` (default 30).
 
 ## Failure paths
 
@@ -385,18 +387,18 @@ dune runtest
 
 ### Long-running requests
 
-Graceful shutdown currently waits without a deadline for active requests. This
-protects in-progress work, but one request that never finishes can prevent the
-process from exiting.
+Graceful shutdown waits for active requests, but not without a deadline. The
+composition root uses `Server_shutdown.await_drained_within` with
+`SHUTDOWN_TIMEOUT_SECONDS` (default 30). When the deadline passes it logs a
+warning with the number of requests still active and continues releasing
+resources. Those requests are abandoned rather than cancelled: their next
+database operation fails once the pool has drained, and the connection is
+closed when the process exits.
 
-If deployment requirements call for a bounded shutdown period, add an explicit
-grace timeout around `Server_shutdown.await_drained`. After that timeout, the
-application should log the number of unfinished requests and cancel or abandon
-them according to a documented policy.
-
-Do not introduce a timeout silently: forced termination changes the guarantee
-from "active requests finish" to "active requests have an opportunity to
-finish."
+The guarantee is therefore "active requests have up to the configured grace
+period to finish", not "active requests finish". Deployments that need the
+stronger guarantee should raise the timeout and ensure their orchestrator's
+termination grace period exceeds it.
 
 ### Readiness during shutdown
 

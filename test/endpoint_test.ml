@@ -63,6 +63,25 @@ let test_payload_too_large _ =
   | Error Request_error.Payload_too_large -> ()
   | _ -> assert_failure "expected Payload_too_large"
 
+let test_configured_body_limit _ =
+  let handler request =
+    let open Lwt.Syntax in
+    let* decoded = Http.decode_body name_of_yojson request in
+    match decoded with
+    | Error Request_error.Payload_too_large -> Dream.empty `Payload_Too_Large
+    | Error _ -> Dream.empty `Bad_Request
+    | Ok _ -> Dream.empty `OK
+  in
+  let request () =
+    Dream.request ~headers:[ ("Content-Type", "application/json") ] {|{"name":"x"}|}
+  in
+  let status handler =
+    handler (request ()) |> Lwt_main.run |> Dream.status |> Dream.status_to_int
+  in
+  assert_equal 200 (status handler);
+  assert_equal 413 (status (Http.limit_json_body ~max_bytes:4 handler));
+  assert_equal 200 (status (Http.limit_json_body ~max_bytes:64 handler))
+
 let test_missing_token _ =
   let request = Dream.request "" in
   let authenticate _ = assert_failure "authentication should not run" in
@@ -540,6 +559,7 @@ let suite =
          "valid input" >:: test_valid_input;
          "unsupported media type" >:: test_unsupported_media_type;
          "payload too large" >:: test_payload_too_large;
+         "configured body limit" >:: test_configured_body_limit;
          "missing token" >:: test_missing_token;
          "configurable authentication scheme"
          >:: test_configurable_authentication_scheme;

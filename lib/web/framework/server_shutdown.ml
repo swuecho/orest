@@ -29,3 +29,11 @@ let begin_shutdown tracker =
   notify_if_drained tracker
 
 let await_drained tracker = tracker.drained
+let active_requests tracker = tracker.active_requests
+
+let await_drained_within ~timeout tracker =
+  Lwt.pick
+    [
+      Lwt.map (fun () -> `Drained) tracker.drained;
+      Lwt.map (fun () -> `Timed_out) (Lwt_unix.sleep timeout);
+    ]

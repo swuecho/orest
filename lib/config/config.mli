@@ -31,6 +31,11 @@ type t = private {
   port : Port.t;
   cors_allow_origin : string;
   jwt_secret : Jwt_secret.t;
+  jwt_lifetime_seconds : int;  (** [JWT_LIFETIME_SECONDS], default seven days. *)
+  max_json_body_bytes : int;  (** [MAX_JSON_BODY_BYTES], default 1 MiB. *)
+  shutdown_timeout_seconds : float;
+      (** [SHUTDOWN_TIMEOUT_SECONDS], default 30. Longest wait for in-flight requests.
+      *)
 }
 
 val load : unit -> (t, error list) result

@@ -48,13 +48,22 @@ let error_responder ?(status = status_of_error) ~body request error =
 let request_error_responder ?(status = status_of_request_error) ~body _request error =
   json ~status:(status error) (body error)
 
-let max_json_body_bytes =
-  match Sys.getenv_opt "MAX_JSON_BODY_BYTES" with
-  | None -> 1_048_576
-  | Some value -> (
-      match int_of_string_opt value with
-      | Some bytes when bytes > 0 -> bytes
-      | _ -> invalid_arg "MAX_JSON_BODY_BYTES must be a positive integer")
+let default_max_json_body_bytes = 1_048_576
+
+let json_body_limit : int Dream.field =
+  Dream.new_field ~name:"json_body_limit" ~show_value:string_of_int ()
+
+(* Installed once in the composition root, so the configured limit reaches every endpoint
+   without being threaded through each builder. Endpoints built without it fall back to
+   [default_max_json_body_bytes]. *)
+let limit_json_body ~max_bytes inner request =
+  Dream.set_field request json_body_limit max_bytes;
+  inner request
+
+let json_body_limit_for request =
+  Option.value
+    (Dream.field request json_body_limit)
+    ~default:default_max_json_body_bytes
 
 let error_message = function
   | App_error.Invalid_input errors ->
@@ -119,7 +128,10 @@ let read_body ~max_bytes request =
   in
   read 0
 
-let decode_body ?(max_bytes = max_json_body_bytes) decoder request =
+let decode_body ?max_bytes decoder request =
+  let max_bytes =
+    match max_bytes with Some bytes -> bytes | None -> json_body_limit_for request
+  in
   if not (is_json_content_type request) then
     Lwt.return (Error Request_error.Unsupported_media_type)
   else if content_length_exceeds ~max_bytes request then

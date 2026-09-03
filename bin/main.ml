@@ -35,6 +35,7 @@ let serve (config : Config.t) database stop =
   let tokens =
     Jwt_token_service.create ~now:Unix.time
       ~secret:(Config.Jwt_secret.to_string config.jwt_secret)
+      ~lifetime:(float_of_int config.jwt_lifetime_seconds)
   in
   let users =
     Realworld_user_service.create ~tokens
@@ -65,6 +66,7 @@ let serve (config : Config.t) database stop =
     Server_shutdown.middleware shutdown
     @@ Dream.logger
     @@ Middleware.cors ~allow_origin:config.cors_allow_origin
+    @@ Http.limit_json_body ~max_bytes:config.max_json_body_bytes
     @@ Dream.router
          ((Dream.options "/**" options :: Api_docs.routes documented_endpoints)
          @ Endpoint.dream_routes documented_endpoints)
@@ -76,7 +78,18 @@ let serve (config : Config.t) database stop =
         ~stop handler)
     (fun () ->
       Server_shutdown.begin_shutdown shutdown;
-      Server_shutdown.await_drained shutdown)
+      let open Lwt.Syntax in
+      let+ outcome =
+        Server_shutdown.await_drained_within ~timeout:config.shutdown_timeout_seconds
+          shutdown
+      in
+      match outcome with
+      | `Drained -> ()
+      | `Timed_out ->
+          Dream.warning (fun log ->
+              log "shutdown timed out after %.0fs with %d requests still active"
+                config.shutdown_timeout_seconds
+                (Server_shutdown.active_requests shutdown)))
 
 let database_resource database_url =
   Scoped_resource.make

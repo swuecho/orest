@@ -59,7 +59,13 @@ The application recognizes these environment variables:
 - `PORT`
 - `CORS_ALLOW_ORIGIN`
 - `JWT_SECRET` (set this to a strong secret outside local development)
+- `JWT_LIFETIME_SECONDS` (defaults to 604800, seven days)
 - `MAX_JSON_BODY_BYTES` (defaults to 1048576 bytes)
+- `SHUTDOWN_TIMEOUT_SECONDS` (defaults to 30; longest wait for in-flight
+  requests before the database pool is released)
+
+Invalid values for any of these are reported together at startup and the
+process exits with status 2.
 
 ## Local development
 
