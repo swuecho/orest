@@ -109,9 +109,56 @@ let test_realworld_http_status_and_redaction _ =
   assert_redacted_response Realworld_http.respond_error `Internal_Server_Error
     (App_error.Constraint_violation None)
 
+let test_status_policy_is_shared _ =
+  let request = Dream.request "" in
+  let status responder error =
+    responder request error |> Lwt_main.run |> Dream.status |> Dream.status_to_int
+  in
+  let application_errors =
+    [
+      App_error.invalid "field" "is invalid";
+      App_error.Missing_token;
+      App_error.Unauthorized;
+      App_error.Invalid_credentials;
+      App_error.Forbidden "article";
+      App_error.Conflict "email";
+      App_error.Not_found "article";
+      App_error.infrastructure_failure ~component:"postgresql"
+        ~operation:"articles.list" ~kind:App_error.Timeout ~diagnostic:"private";
+    ]
+  in
+  List.iter
+    (fun error ->
+      let expected = Dream.status_to_int (Http.status_of_error error) in
+      assert_equal ~printer:string_of_int expected (status Http.respond_error error);
+      assert_equal ~printer:string_of_int expected
+        (status Realworld_http.respond_error error))
+    application_errors;
+  assert_equal
+    [ 422; 401; 401; 401; 403; 409; 404; 503 ]
+    (List.map
+       (fun error -> Dream.status_to_int (Http.status_of_error error))
+       application_errors);
+  let request_errors =
+    [ Request_error.Payload_too_large; Request_error.Unsupported_media_type ]
+  in
+  List.iter
+    (fun error ->
+      let expected = Dream.status_to_int (Http.status_of_request_error error) in
+      assert_equal ~printer:string_of_int expected
+        (status Http.respond_request_error error);
+      assert_equal ~printer:string_of_int expected
+        (status Realworld_http.respond_request_error error))
+    request_errors;
+  (* The RealWorld specification is the one documented deviation: 422 for bad JSON. *)
+  let malformed = Request_error.Malformed_body "unexpected end of input" in
+  assert_equal 400 (status Http.respond_request_error malformed);
+  assert_equal 422 (status Realworld_http.respond_request_error malformed)
+
 let suite =
   "structured error model"
   >::: [
+         "status policy is shared" >:: test_status_policy_is_shared;
          "connect failure is unavailable" >:: test_connect_failure_is_unavailable;
          "query cancellation is timeout" >:: test_query_cancellation_is_timeout;
          "unique constraint is preserved" >:: test_unique_violation_preserves_constraint;

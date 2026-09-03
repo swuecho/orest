@@ -64,8 +64,6 @@ module Json : sig
   val get :
     ?tags:string list ->
     ?policy:policy ->
-    ?error_responses:response list ->
-    ?respond_error:error_responder ->
     auth:'context Authentication.policy ->
     request:'request Request_decoder.t ->
     summary:string ->
@@ -78,8 +76,6 @@ module Json : sig
   val post_result :
     ?tags:string list ->
     ?policy:policy ->
-    ?error_responses:response list ->
-    ?respond_error:error_responder ->
     auth:'context Authentication.policy ->
     request:'request Request_decoder.t ->
     summary:string ->
@@ -92,9 +88,6 @@ module Json : sig
   val post :
     ?tags:string list ->
     ?policy:policy ->
-    ?error_responses:response list ->
-    ?respond_error:error_responder ->
-    ?respond_request_error:request_error_responder ->
     auth:'context Authentication.policy ->
     request:'request Request_decoder.t ->
     summary:string ->
@@ -108,9 +101,6 @@ module Json : sig
   val put :
     ?tags:string list ->
     ?policy:policy ->
-    ?error_responses:response list ->
-    ?respond_error:error_responder ->
-    ?respond_request_error:request_error_responder ->
     auth:'context Authentication.policy ->
     request:'request Request_decoder.t ->
     summary:string ->
@@ -124,9 +114,6 @@ module Json : sig
   val patch :
     ?tags:string list ->
     ?policy:policy ->
-    ?error_responses:response list ->
-    ?respond_error:error_responder ->
-    ?respond_request_error:request_error_responder ->
     auth:'context Authentication.policy ->
     request:'request Request_decoder.t ->
     summary:string ->
@@ -140,8 +127,6 @@ module Json : sig
   val delete :
     ?tags:string list ->
     ?policy:policy ->
-    ?error_responses:response list ->
-    ?respond_error:error_responder ->
     auth:'context Authentication.policy ->
     request:'request Request_decoder.t ->
     summary:string ->
@@ -156,8 +141,6 @@ module No_content : sig
   val delete :
     ?tags:string list ->
     ?policy:policy ->
-    ?error_responses:response list ->
-    ?respond_error:error_responder ->
     auth:'context Authentication.policy ->
     request:'request Request_decoder.t ->
     summary:string ->

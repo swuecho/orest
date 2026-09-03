@@ -1,42 +1,29 @@
-let unprocessable_entity = Dream.int_to_status 422
 let error_json = Realworld_error_dto.one
 
-let infrastructure_status = function
-  | App_error.Unavailable | App_error.Timeout -> `Service_Unavailable
-  | App_error.Constraint_violation _ | App_error.Unexpected -> `Internal_Server_Error
+let error_body = function
+  | App_error.Invalid_input errors -> Realworld_error_dto.validation errors
+  | App_error.Missing_token -> error_json "token" "is missing"
+  | App_error.Unauthorized -> error_json "token" "is invalid or missing"
+  | App_error.Invalid_credentials -> error_json "credentials" "invalid"
+  | App_error.Forbidden resource -> error_json resource "forbidden"
+  | App_error.Conflict resource -> error_json resource "has already been taken"
+  | App_error.Not_found resource -> error_json resource "not found"
+  | App_error.Infrastructure_failure _ -> error_json "server" "internal server error"
 
-let log_infrastructure_failure request (failure : App_error.infrastructure_failure) =
-  Dream.error (fun log ->
-      log ~request "%s operation %s failed (%s): %s" failure.component failure.operation
-        (App_error.infrastructure_kind_name failure.kind)
-        failure.diagnostic)
-
-let respond_error request = function
-  | App_error.Invalid_input errors ->
-      Http.json ~status:unprocessable_entity (Realworld_error_dto.validation errors)
-  | App_error.Missing_token ->
-      Http.json ~status:`Unauthorized (error_json "token" "is missing")
-  | App_error.Unauthorized ->
-      Http.json ~status:`Unauthorized (error_json "token" "is invalid or missing")
-  | App_error.Invalid_credentials ->
-      Http.json ~status:`Unauthorized (error_json "credentials" "invalid")
-  | App_error.Forbidden resource ->
-      Http.json ~status:`Forbidden (error_json resource "forbidden")
-  | App_error.Conflict resource ->
-      Http.json ~status:`Conflict (error_json resource "has already been taken")
-  | App_error.Not_found resource ->
-      Http.json ~status:`Not_Found (error_json resource "not found")
-  | App_error.Infrastructure_failure failure ->
-      log_infrastructure_failure request failure;
-      Http.json
-        ~status:(infrastructure_status failure.kind)
-        (error_json "server" "internal server error")
-
-let respond_request_error _request = function
-  | Request_error.Malformed_body message ->
-      Http.json ~status:unprocessable_entity (error_json "body" message)
-  | Request_error.Payload_too_large ->
-      Http.json ~status:`Payload_Too_Large (error_json "body" "is too large")
+let request_error_body = function
+  | Request_error.Malformed_body message -> error_json "body" message
+  | Request_error.Payload_too_large -> error_json "body" "is too large"
   | Request_error.Unsupported_media_type ->
-      Http.json ~status:`Unsupported_Media_Type
-        (error_json "contentType" "must be application/json")
+      error_json "contentType" "must be application/json"
+
+(* The RealWorld specification answers unparseable JSON with 422 rather than 400. Every
+   other status comes from the shared framework policy. *)
+let request_error_status = function
+  | Request_error.Malformed_body _ -> Http.unprocessable_entity
+  | error -> Http.status_of_request_error error
+
+let respond_error request error = Http.error_responder ~body:error_body request error
+
+let respond_request_error request error =
+  Http.request_error_responder ~status:request_error_status ~body:request_error_body
+    request error

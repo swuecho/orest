@@ -192,13 +192,8 @@ let method_value : type body. body endpoint_method -> http_method = function
   | Patch_method -> `PATCH
   | Delete_method -> `DELETE
 
-let compile ?tags ?(policy = default_policy) ?error_responses ?respond_error
-    ?respond_request_error ~summary ~operation_id path specification =
-  let error_responses = Option.value error_responses ~default:policy.error_responses in
-  let respond_error = Option.value respond_error ~default:policy.respond_error in
-  let respond_request_error =
-    Option.value respond_request_error ~default:policy.respond_request_error
-  in
+let compile ?tags ?(policy = default_policy) ~summary ~operation_id path specification =
+  let { error_responses; respond_error; respond_request_error; _ } = policy in
   let compile_specification : type body context output representation.
       (body, context, output, representation) specification -> t =
    fun specification ->
@@ -288,9 +283,9 @@ let compile ?tags ?(policy = default_policy) ?error_responses ?respond_error
 
 let no_request = Request_decoder.succeed ()
 
-let json_without_body meth ?tags ?policy ?error_responses ?respond_error ~auth ~request
-    ~summary ~operation_id ~response path operation =
-  compile ?tags ?policy ?error_responses ?respond_error ~summary ~operation_id path
+let json_without_body meth ?tags ?policy ~auth ~request ~summary ~operation_id ~response
+    path operation =
+  compile ?tags ?policy ~summary ~operation_id path
     {
       meth;
       authentication = Policy auth;
@@ -298,11 +293,9 @@ let json_without_body meth ?tags ?policy ?error_responses ?respond_error ~auth ~
       representation = Json_output response;
     }
 
-let json_with_body meth ?tags ?policy ?error_responses ?respond_error
-    ?respond_request_error ~auth ~request ~summary ~operation_id ~body ~response path
-    operation =
-  compile ?tags ?policy ?error_responses ?respond_error ?respond_request_error ~summary
-    ~operation_id path
+let json_with_body meth ?tags ?policy ~auth ~request ~summary ~operation_id ~body
+    ~response path operation =
+  compile ?tags ?policy ~summary ~operation_id path
     {
       meth;
       authentication = Policy auth;
@@ -311,44 +304,39 @@ let json_with_body meth ?tags ?policy ?error_responses ?respond_error
     }
 
 module Json = struct
-  let get ?tags ?policy ?error_responses ?respond_error ~auth ~request ~summary
-      ~operation_id ~response path operation =
-    json_without_body Get_method ?tags ?policy ?error_responses ?respond_error ~auth
-      ~request ~summary ~operation_id ~response path operation
+  let get ?tags ?policy ~auth ~request ~summary ~operation_id ~response path operation =
+    json_without_body Get_method ?tags ?policy ~auth ~request ~summary ~operation_id
+      ~response path operation
 
-  let post_result ?tags ?policy ?error_responses ?respond_error ~auth ~request ~summary
-      ~operation_id ~response path operation =
-    json_without_body Post_method ?tags ?policy ?error_responses ?respond_error ~auth
-      ~request ~summary ~operation_id ~response path operation
+  let post_result ?tags ?policy ~auth ~request ~summary ~operation_id ~response path
+      operation =
+    json_without_body Post_method ?tags ?policy ~auth ~request ~summary ~operation_id
+      ~response path operation
 
-  let post ?tags ?policy ?error_responses ?respond_error ?respond_request_error ~auth
-      ~request ~summary ~operation_id ~body ~response path operation =
-    json_with_body Post_method ?tags ?policy ?error_responses ?respond_error
-      ?respond_request_error ~auth ~request ~summary ~operation_id ~body ~response path
-      operation
+  let post ?tags ?policy ~auth ~request ~summary ~operation_id ~body ~response path
+      operation =
+    json_with_body Post_method ?tags ?policy ~auth ~request ~summary ~operation_id ~body
+      ~response path operation
 
-  let put ?tags ?policy ?error_responses ?respond_error ?respond_request_error ~auth
-      ~request ~summary ~operation_id ~body ~response path operation =
-    json_with_body Put_method ?tags ?policy ?error_responses ?respond_error
-      ?respond_request_error ~auth ~request ~summary ~operation_id ~body ~response path
-      operation
+  let put ?tags ?policy ~auth ~request ~summary ~operation_id ~body ~response path
+      operation =
+    json_with_body Put_method ?tags ?policy ~auth ~request ~summary ~operation_id ~body
+      ~response path operation
 
-  let patch ?tags ?policy ?error_responses ?respond_error ?respond_request_error ~auth
-      ~request ~summary ~operation_id ~body ~response path operation =
-    json_with_body Patch_method ?tags ?policy ?error_responses ?respond_error
-      ?respond_request_error ~auth ~request ~summary ~operation_id ~body ~response path
-      operation
+  let patch ?tags ?policy ~auth ~request ~summary ~operation_id ~body ~response path
+      operation =
+    json_with_body Patch_method ?tags ?policy ~auth ~request ~summary ~operation_id
+      ~body ~response path operation
 
-  let delete ?tags ?policy ?error_responses ?respond_error ~auth ~request ~summary
-      ~operation_id ~response path operation =
-    json_without_body Delete_method ?tags ?policy ?error_responses ?respond_error ~auth
-      ~request ~summary ~operation_id ~response path operation
+  let delete ?tags ?policy ~auth ~request ~summary ~operation_id ~response path
+      operation =
+    json_without_body Delete_method ?tags ?policy ~auth ~request ~summary ~operation_id
+      ~response path operation
 end
 
 module No_content = struct
-  let delete ?tags ?policy ?error_responses ?respond_error ~auth ~request ~summary
-      ~operation_id path operation =
-    compile ?tags ?policy ?error_responses ?respond_error ~summary ~operation_id path
+  let delete ?tags ?policy ~auth ~request ~summary ~operation_id path operation =
+    compile ?tags ?policy ~summary ~operation_id path
       {
         meth = Delete_method;
         authentication = Policy auth;
