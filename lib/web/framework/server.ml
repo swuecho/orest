@@ -23,13 +23,16 @@ let settings =
 
 open Lwt.Syntax
 
+(* A response that depends on the origin must say so, or a shared cache may serve one
+   origin's answer to another. *)
 let cors ~allow_origin inner request =
   let* response = inner request in
-  [
-    ("Access-Control-Allow-Origin", allow_origin);
-    ("Access-Control-Allow-Headers", "Accept, Authorization, Content-Type");
-    ("Access-Control-Allow-Methods", "GET, HEAD, POST, DELETE, OPTIONS, PUT, PATCH");
-  ]
+  ([
+     ("Access-Control-Allow-Origin", allow_origin);
+     ("Access-Control-Allow-Headers", "Accept, Authorization, Content-Type");
+     ("Access-Control-Allow-Methods", "GET, HEAD, POST, DELETE, OPTIONS, PUT, PATCH");
+   ]
+  @ if String.equal allow_origin "*" then [] else [ ("Vary", "Origin") ])
   |> List.iter (fun (name, value) -> Dream.add_header response name value);
   Lwt.return response
 

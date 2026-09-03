@@ -11,7 +11,10 @@
     [Route.(root / "api" / "articles" /: slug)] requires a handler
     [fun slug context -> ...]; the Dream pattern, the OpenAPI parameters, and the
     decoder all come from that one value, so they cannot disagree. Query and header
-    inputs still arrive through the request decoder as [Handler_context.params]. *)
+    inputs still arrive through the request decoder as [Handler_context.params].
+
+    Construction raises [Invalid_argument] if two parameters of one endpoint share a
+    name and location, which OpenAPI forbids and which would decode ambiguously. *)
 
 type http_method = Api_contract.http_method
 type parameter = Api_contract.parameter

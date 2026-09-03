@@ -144,8 +144,28 @@ let guard ~operation_id ~respond_error handler request =
       | Lwt.Canceled -> raise Lwt.Canceled
       | exn -> respond_error request (unexpected_exception ~operation_id exn))
 
+let location_name = function `Path -> "path" | `Query -> "query" | `Header -> "header"
+
+(* OpenAPI requires (name, in) to be unique per operation, and two query parameters of
+   one name would be decoded twice with the second silently winning. *)
+let check_unique_parameters ~operation_id (parameters : parameter list) =
+  let rec loop seen = function
+    | [] -> ()
+    | (parameter : parameter) :: rest ->
+        let key = (parameter.name, parameter.location) in
+        if List.mem key seen then
+          invalid_arg
+            (Printf.sprintf "endpoint %s: %s parameter %S is declared twice"
+               operation_id
+               (location_name parameter.location)
+               parameter.name);
+        loop (key :: seen) rest
+  in
+  loop [] parameters
+
 let make ~tags ~parameters ~request_schema ~responses ~security ~respond_error ~meth
     ~operation_id ~summary path handler =
+  check_unique_parameters ~operation_id parameters;
   let contract : Api_contract.operation =
     {
       meth;

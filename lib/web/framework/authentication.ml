@@ -6,15 +6,20 @@ type 'context policy = {
   resolve : Dream.request -> 'context App_effect.t;
 }
 
+(* RFC 7235 makes the auth-scheme token case-insensitive and allows more than one space
+   before the credentials. *)
 let request_token ~scheme request =
-  let prefix = scheme ^ " " in
-  let prefix_length = String.length prefix in
   match Dream.header request "Authorization" with
-  | Some value
-    when String.length value > prefix_length
-         && String.sub value 0 prefix_length = prefix ->
-      Some (String.sub value prefix_length (String.length value - prefix_length))
-  | _ -> None
+  | None -> None
+  | Some value -> (
+      match String.index_opt value ' ' with
+      | Some space
+        when String.equal
+               (String.lowercase_ascii (String.sub value 0 space))
+               (String.lowercase_ascii scheme) -> (
+          let rest = String.sub value (space + 1) (String.length value - space - 1) in
+          match String.trim rest with "" -> None | credential -> Some credential)
+      | _ -> None)
 
 let public =
   {

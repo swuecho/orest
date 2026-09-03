@@ -30,7 +30,8 @@ val ( / ) : ('handler, 'result) t -> string -> ('handler, 'result) t
     contains ['/'], or starts with [':']. *)
 
 val ( /: ) : ('handler, 'a -> 'result) t -> 'a param -> ('handler, 'result) t
-(** Appends a parameter segment. *)
+(** Appends a parameter segment. Raises [Invalid_argument] if the route already has a
+    parameter of the same name, which would otherwise shadow it. *)
 
 val pattern : ('handler, 'result) t -> string
 (** The Dream route pattern, such as ["/api/articles/:slug"]. *)

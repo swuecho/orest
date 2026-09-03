@@ -45,6 +45,7 @@ val error_message : App_error.t -> string
 val request_error_message : Request_error.t -> string
 
 val respond_error : Dream.request -> App_error.t -> Dream.response Lwt.t
-(** The default responder: [{"error": message}] at {!status_of_error}. *)
+(** The default responder: [{"error": message}] at {!status_of_error}, with a [details]
+    array of [{field, message}] objects for validation failures. *)
 
 val respond_request_error : Dream.request -> Request_error.t -> Dream.response Lwt.t

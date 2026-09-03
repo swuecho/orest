@@ -140,7 +140,17 @@ let test_configurable_authentication_scheme _ =
   | Ok authenticated ->
       assert_equal "credential" (Authentication.principal authenticated)
   | Error _ -> assert_failure "expected the configured Bearer scheme to resolve");
-  assert_equal (Error App_error.Missing_token) (resolve token)
+  assert_equal (Error App_error.Missing_token) (resolve token);
+  (* The scheme token is case-insensitive and may be followed by several spaces. *)
+  let lowercase =
+    Dream.request ~headers:[ ("Authorization", "bearer  credential") ] ""
+  in
+  (match resolve lowercase with
+  | Ok authenticated ->
+      assert_equal "credential" (Authentication.principal authenticated)
+  | Error _ -> assert_failure "expected a lowercase scheme to resolve");
+  let empty = Dream.request ~headers:[ ("Authorization", "Bearer ") ] "" in
+  assert_equal (Error App_error.Missing_token) (resolve empty)
 
 let test_typed_authentication_contexts _ =
   let resolve policy request = Authentication.resolve policy request |> Lwt_main.run in
@@ -536,7 +546,9 @@ let test_typed_route_derives_pattern_and_parameters _ =
   assert_equal (200, {|"42:7"|}) (call "/items/42/notes/7");
   (* Every invalid path parameter is reported, labelled with its name. *)
   assert_equal
-    (422, {|{"error":"id is invalid, note is invalid"}|})
+    ( 422,
+      {|{"error":"id is invalid, note is invalid","details":[{"field":"id","message":"is invalid"},{"field":"note","message":"is invalid"}]}|}
+    )
     (call "/items/nope/notes/nah")
 
 let test_route_and_query_errors_accumulate _ =
@@ -560,7 +572,8 @@ let test_route_and_query_errors_accumulate _ =
   let router = Dream.router (Endpoint.dream_routes [ endpoint ]) in
   let rendered = router (Dream.request ~target:"/items/nope" "") |> Lwt_main.run in
   assert_equal 422 (Dream.status rendered |> Dream.status_to_int);
-  assert_equal {|{"error":"id is invalid, limit is required"}|}
+  assert_equal
+    {|{"error":"id is invalid, limit is required","details":[{"field":"id","message":"is invalid"},{"field":"limit","message":"is required"}]}|}
     (Dream.body rendered |> Lwt_main.run)
 
 let test_route_segments_are_validated _ =
@@ -572,6 +585,10 @@ let test_route_segments_are_validated _ =
   rejected "";
   rejected "a/b";
   rejected ":slug";
+  let id = Route.param ~name:"id" Parameter.Codec.int64 in
+  (match Route.(root / "a" /: id / "b" /: id) with
+  | exception Invalid_argument _ -> ()
+  | _ -> assert_failure "a repeated route parameter name should be rejected");
   assert_equal "/" (Route.pattern Route.root);
   assert_equal "/api/tags" Route.(pattern (root / "api" / "tags"))
 
@@ -619,6 +636,38 @@ let test_duplicate_routes_and_operation_ids_are_rejected _ =
   | exception Invalid_argument _ -> ()
   | _ -> assert_failure "contracts must apply the same uniqueness check"
 
+let test_duplicate_parameters_are_rejected _ =
+  let response =
+    json_response ~description:"test" ~schema:(`Assoc []) (fun () -> `Null)
+  in
+  let id = Route.param ~name:"id" Parameter.Codec.int64 in
+  let query_id =
+    parameter (Parameter.optional_query ~name:"id" Parameter.Codec.int64)
+  in
+  (* The same name in two locations is legal. *)
+  ignore
+    (Endpoint.Json.get
+       Route.(root / "items" /: id)
+       (fun _id _context -> Lwt_result.return ())
+       ~auth:Authentication.public ~request:query_id ~summary:"test"
+       ~operation_id:"distinctLocations" ~response);
+  let twice =
+    let open Request_decoder.Syntax in
+    let+ _ = query_id and+ _ = query_id in
+    ()
+  in
+  match
+    Endpoint.Json.get
+      Route.(root / "items")
+      (fun _context -> Lwt_result.return ())
+      ~auth:Authentication.public ~request:twice ~summary:"test"
+      ~operation_id:"sameLocation" ~response
+  with
+  | exception Invalid_argument message ->
+      assert_bool "message names the endpoint"
+        (String.starts_with ~prefix:"endpoint sameLocation" message)
+  | _ -> assert_failure "two query parameters of one name should be rejected"
+
 let test_public_endpoints_do_not_document_authentication_errors _ =
   let response =
     json_response ~description:"test" ~schema:(`Assoc []) (fun () -> `Null)
@@ -649,6 +698,7 @@ let suite =
   >::: [
          "public endpoints do not document authentication errors"
          >:: test_public_endpoints_do_not_document_authentication_errors;
+         "duplicate parameters are rejected" >:: test_duplicate_parameters_are_rejected;
          "duplicate routes and operation ids are rejected"
          >:: test_duplicate_routes_and_operation_ids_are_rejected;
          "typed route derives pattern and parameters"

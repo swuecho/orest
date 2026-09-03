@@ -115,7 +115,18 @@ let request_error_message = function
   | Request_error.Payload_too_large -> "request body is too large"
   | Request_error.Unsupported_media_type -> "content type must be application/json"
 
-let error_body message = `Assoc [ ("error", `String message) ]
+let detail ({ Validation.field; message } : Validation.error) =
+  `Assoc [ ("field", `String field); ("message", `String message) ]
+
+(* Validation failures keep their structure under [details] so clients can attach each
+   message to its field; [error] stays a single readable summary. *)
+let error_body ?(details = []) message =
+  `Assoc
+    (("error", `String message)
+    ::
+    (match details with
+    | [] -> []
+    | details -> [ ("details", `List (List.map detail details)) ]))
 
 (* The schema of the default error body, for the OpenAPI catalogue of endpoints that keep
    the default policy. *)
@@ -123,14 +134,41 @@ let error_schema =
   `Assoc
     [
       ("type", `String "object");
-      ("properties", `Assoc [ ("error", `Assoc [ ("type", `String "string") ]) ]);
+      ( "properties",
+        `Assoc
+          [
+            ("error", `Assoc [ ("type", `String "string") ]);
+            ( "details",
+              `Assoc
+                [
+                  ("type", `String "array");
+                  ( "items",
+                    `Assoc
+                      [
+                        ("type", `String "object");
+                        ( "properties",
+                          `Assoc
+                            [
+                              ("field", `Assoc [ ("type", `String "string") ]);
+                              ("message", `Assoc [ ("type", `String "string") ]);
+                            ] );
+                        ("required", `List [ `String "field"; `String "message" ]);
+                        ("additionalProperties", `Bool false);
+                      ] );
+                ] );
+          ] );
       ("required", `List [ `String "error" ]);
       ("additionalProperties", `Bool false);
       ("x-component-name", `String "ErrorMessage");
     ]
 
 let respond_error request error =
-  error_responder ~body:(fun error -> error_body (error_message error)) request error
+  let body = function
+    | App_error.Invalid_input details as error ->
+        error_body ~details (error_message error)
+    | error -> error_body (error_message error)
+  in
+  error_responder ~body request error
 
 let respond_request_error request error =
   request_error_responder
