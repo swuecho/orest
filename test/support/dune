@@ -1,0 +1,27 @@
+(library
+ (name todo_backend_test_support)
+ (wrapped false)
+ (flags
+  (:standard
+   -open
+   Todo_backend_config
+   -open
+   Todo_backend_domain
+   -open
+   Todo_backend_ports
+   -open
+   Todo_backend_application
+   -open
+   Todo_backend_infrastructure))
+ (libraries
+  todo_backend_config
+  todo_backend_domain
+  todo_backend_ports
+  todo_backend_application
+  todo_backend_infrastructure
+  todo_backend_web_framework
+  todo_backend_app
+  dream
+  lwt.unix
+  ptime
+  yojson))
