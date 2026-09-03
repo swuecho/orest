@@ -33,5 +33,6 @@ val handler :
   ports ->
   Dream.handler
 (** The complete HTTP handler served by the executable: shutdown tracking, request
-    logging (unless [logger] is [false]), CORS, the configured JSON body limit, OPTIONS
-    handling, API documentation, and every route. *)
+    correlation via [X-Request-Id], request logging (unless [logger] is [false]), CORS,
+    the configured JSON body limit, OPTIONS handling, API documentation, and every
+    route. *)

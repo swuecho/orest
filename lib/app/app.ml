@@ -41,7 +41,7 @@ let handler ?(logger = true) ~(config : Config.t) ~shutdown ~runtime ports =
   let endpoints = endpoints ~config ~runtime ports in
   let log = if logger then Dream.logger else Fun.id in
   Server_shutdown.middleware shutdown
-  @@ log
+  @@ Http.correlate @@ log
   @@ Middleware.cors ~allow_origin:config.cors_allow_origin
   @@ Http.limit_json_body ~max_bytes:config.max_json_body_bytes
   @@ Dream.router

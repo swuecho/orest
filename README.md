@@ -129,6 +129,10 @@ The server exposes two operational endpoints:
 - `GET /health/ready` validates a pooled database connection and returns 503
   when PostgreSQL is unavailable.
 
+Every response carries an `X-Request-Id` header. A client-supplied id is
+echoed when it is a short printable token; otherwise one is generated. Logged
+infrastructure failures are prefixed with the same id.
+
 ## API documentation
 
 The server generates an OpenAPI 3.1 document from the same endpoint
