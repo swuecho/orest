@@ -42,6 +42,16 @@ module Jwt_secret = struct
   let to_string value = value
 end
 
+let positive_int value =
+  match int_of_string_opt value with
+  | Some count when count > 0 -> Ok count
+  | _ -> Error "must be a positive integer"
+
+let positive_seconds value =
+  match float_of_string_opt value with
+  | Some seconds when seconds > 0. -> Ok seconds
+  | _ -> Error "must be a positive number of seconds"
+
 type error = { variable : string; message : string }
 
 type t = {
@@ -51,6 +61,9 @@ type t = {
   port : Port.t;
   cors_allow_origin : string;
   jwt_secret : Jwt_secret.t;
+  jwt_lifetime_seconds : int;
+  max_json_body_bytes : int;
+  shutdown_timeout_seconds : float;
 }
 
 let error_message error = Printf.sprintf "%s %s" error.variable error.message
@@ -73,26 +86,46 @@ let load_from lookup =
     env "JWT_SECRET" ~default:"development-only-change-me"
     |> parse "JWT_SECRET" Jwt_secret.parse
   in
-  let errors =
-    [
-      Result.fold ~ok:(fun _ -> None) ~error:Option.some database_url;
-      Result.fold ~ok:(fun _ -> None) ~error:Option.some public_todos_url;
-      Result.fold ~ok:(fun _ -> None) ~error:Option.some port;
-      Result.fold ~ok:(fun _ -> None) ~error:Option.some jwt_secret;
-    ]
-    |> List.filter_map Fun.id
+  let jwt_lifetime_seconds =
+    env "JWT_LIFETIME_SECONDS" ~default:"604800"
+    |> parse "JWT_LIFETIME_SECONDS" positive_int
   in
-  match (errors, database_url, public_todos_url, port, jwt_secret) with
-  | [], Ok database_url, Ok public_todos_url, Ok port, Ok jwt_secret ->
+  let max_json_body_bytes =
+    env "MAX_JSON_BODY_BYTES" ~default:"1048576"
+    |> parse "MAX_JSON_BODY_BYTES" positive_int
+  in
+  let shutdown_timeout_seconds =
+    env "SHUTDOWN_TIMEOUT_SECONDS" ~default:"30"
+    |> parse "SHUTDOWN_TIMEOUT_SECONDS" positive_seconds
+  in
+  let failure result = Result.fold ~ok:(fun _ -> None) ~error:Option.some result in
+  let errors =
+    List.filter_map Fun.id
+      [
+        failure database_url;
+        failure public_todos_url;
+        failure port;
+        failure jwt_secret;
+        failure jwt_lifetime_seconds;
+        failure max_json_body_bytes;
+        failure shutdown_timeout_seconds;
+      ]
+  in
+  match errors with
+  | [] ->
+      (* Every result is [Ok] when no failure was collected. *)
       Ok
         {
-          database_url;
-          public_todos_url;
+          database_url = Result.get_ok database_url;
+          public_todos_url = Result.get_ok public_todos_url;
           interface = env "INTERFACE" ~default:"0.0.0.0";
-          port;
+          port = Result.get_ok port;
           cors_allow_origin = env "CORS_ALLOW_ORIGIN" ~default:"*";
-          jwt_secret;
+          jwt_secret = Result.get_ok jwt_secret;
+          jwt_lifetime_seconds = Result.get_ok jwt_lifetime_seconds;
+          max_json_body_bytes = Result.get_ok max_json_body_bytes;
+          shutdown_timeout_seconds = Result.get_ok shutdown_timeout_seconds;
         }
-  | errors, _, _, _, _ -> Error errors
+  | errors -> Error errors
 
 let load () = load_from Sys.getenv_opt

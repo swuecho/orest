@@ -84,7 +84,7 @@ Endpoint.Json.post "/api/articles/:slug/comments" create
   ~tags:[ "Comments" ]
   ~summary:"Create a comment"
   ~operation_id:"createComment"
-  ~error_responses:Realworld_endpoint.standard_error_responses
+  ~policy:Realworld_endpoint.policy
 ```
 
 The builder guarantees the processing order:

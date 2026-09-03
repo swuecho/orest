@@ -6,15 +6,7 @@ let decoding_failure ~operation ~field message =
 let parse ~operation ~field parser value =
   parser value |> Result.map_error (decoding_failure ~operation ~field)
 
-let map_list decode values =
-  let open Result.Syntax in
-  let rec loop decoded = function
-    | [] -> Ok (List.rev decoded)
-    | value :: rest ->
-        let* value = decode value in
-        loop (value :: decoded) rest
-  in
-  loop [] values
+let map_list decode values = Validation.traverse decode values
 
 let map_first decode = function
   | [] -> Ok None

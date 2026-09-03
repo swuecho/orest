@@ -63,6 +63,25 @@ let test_payload_too_large _ =
   | Error Request_error.Payload_too_large -> ()
   | _ -> assert_failure "expected Payload_too_large"
 
+let test_configured_body_limit _ =
+  let handler request =
+    let open Lwt.Syntax in
+    let* decoded = Http.decode_body name_of_yojson request in
+    match decoded with
+    | Error Request_error.Payload_too_large -> Dream.empty `Payload_Too_Large
+    | Error _ -> Dream.empty `Bad_Request
+    | Ok _ -> Dream.empty `OK
+  in
+  let request () =
+    Dream.request ~headers:[ ("Content-Type", "application/json") ] {|{"name":"x"}|}
+  in
+  let status handler =
+    handler (request ()) |> Lwt_main.run |> Dream.status |> Dream.status_to_int
+  in
+  assert_equal 200 (status handler);
+  assert_equal 413 (status (Http.limit_json_body ~max_bytes:4 handler));
+  assert_equal 200 (status (Http.limit_json_body ~max_bytes:64 handler))
+
 let test_missing_token _ =
   let request = Dream.request "" in
   let authenticate _ = assert_failure "authentication should not run" in
@@ -97,12 +116,10 @@ let authenticated_request encoded =
 let test_configurable_authentication_scheme _ =
   let authenticate encoded = App_effect.return encoded in
   let resolve request =
-    Authentication.required ~scheme:"Bearer" authenticate
-    |> fun policy -> Authentication.resolve policy request |> Lwt_main.run
+    Authentication.required ~scheme:"Bearer" authenticate |> fun policy ->
+    Authentication.resolve policy request |> Lwt_main.run
   in
-  let bearer =
-    Dream.request ~headers:[ ("Authorization", "Bearer credential") ] ""
-  in
+  let bearer = Dream.request ~headers:[ ("Authorization", "Bearer credential") ] "" in
   let token = Dream.request ~headers:[ ("Authorization", "Token credential") ] "" in
   (match resolve bearer with
   | Ok authenticated ->
@@ -131,7 +148,9 @@ let test_typed_authentication_contexts _ =
   assert_equal (Error App_error.Missing_token)
     (resolve (Realworld_endpoint.required authenticate) (Dream.request ""));
   match
-    resolve (Realworld_endpoint.required authenticate) (authenticated_request "valid-token")
+    resolve
+      (Realworld_endpoint.required authenticate)
+      (authenticated_request "valid-token")
   with
   | Ok context ->
       assert_equal authenticated_user (Realworld_endpoint.user context);
@@ -421,9 +440,9 @@ let test_policy_drives_errors_and_documentation _ =
     json_response ~description:"test" ~schema:(`Assoc []) (fun () -> `Null)
   in
   let endpoint =
-    Endpoint.Json.get ~policy ~auth:Realworld_endpoint.public ~request:Endpoint.no_request
-      ~summary:"test" ~operation_id:"policyTest" ~response "/test" (fun _context ->
-        Lwt_result.fail App_error.Unauthorized)
+    Endpoint.Json.get ~policy ~auth:Realworld_endpoint.public
+      ~request:Endpoint.no_request ~summary:"test" ~operation_id:"policyTest" ~response
+      "/test" (fun _context -> Lwt_result.fail App_error.Unauthorized)
   in
   let rendered = Endpoint.handler endpoint (Dream.request "") |> Lwt_main.run in
   assert_equal 418 (Dream.status rendered |> Dream.status_to_int);
@@ -433,9 +452,9 @@ let test_policy_drives_errors_and_documentation _ =
     |> List.map (fun (response : Api_contract.response) -> response.status));
   let body = json_body ~schema:(`Assoc []) name_of_yojson in
   let body_endpoint =
-    Endpoint.Json.post ~policy ~auth:Realworld_endpoint.public ~request:Endpoint.no_request
-      ~summary:"test" ~operation_id:"requestPolicyTest" ~body ~response "/test"
-      (fun _context -> Lwt_result.return ())
+    Endpoint.Json.post ~policy ~auth:Realworld_endpoint.public
+      ~request:Endpoint.no_request ~summary:"test" ~operation_id:"requestPolicyTest"
+      ~body ~response "/test" (fun _context -> Lwt_result.return ())
   in
   let malformed = Dream.request ~headers:[ ("Content-Type", "application/json") ] "{" in
   let rendered = Endpoint.handler body_endpoint malformed |> Lwt_main.run in
@@ -443,14 +462,104 @@ let test_policy_drives_errors_and_documentation _ =
   assert_bool "policy request responder must handle request errors"
     !request_responder_called
 
+let test_handler_exception_uses_error_policy _ =
+  let response =
+    json_response ~description:"test" ~schema:(`Assoc []) (fun () -> `Null)
+  in
+  let status endpoint =
+    Endpoint.handler endpoint (Dream.request "") |> Lwt_main.run |> fun rendered ->
+    (Dream.status rendered |> Dream.status_to_int, Dream.body rendered |> Lwt_main.run)
+  in
+  let raising =
+    Endpoint.Json.get ~auth:Realworld_endpoint.public ~request:Endpoint.no_request
+      ~summary:"test" ~operation_id:"raisingHandler" ~response "/test" (fun _context ->
+        failwith "boom")
+  in
+  assert_equal (500, {|{"error":"internal server error"}|}) (status raising);
+  (* A rejected promise is handled the same way as a synchronous exception. *)
+  let rejecting =
+    Endpoint.Json.get ~auth:Realworld_endpoint.public ~request:Endpoint.no_request
+      ~summary:"test" ~operation_id:"rejectingHandler" ~response "/test"
+      (fun _context -> Lwt.fail (Failure "boom"))
+  in
+  assert_equal 500 (fst (status rejecting));
+  (* The endpoint's own policy renders the failure and sees the operation label. *)
+  let captured = ref None in
+  let respond_error _request error =
+    captured := Some error;
+    Dream.empty (Dream.int_to_status 418)
+  in
+  let policy_endpoint =
+    Endpoint.Json.get ~policy:(Endpoint.policy ~respond_error ())
+      ~auth:Realworld_endpoint.public ~request:Endpoint.no_request ~summary:"test"
+      ~operation_id:"policyRaisingHandler" ~response "/test" (fun _context ->
+        failwith "boom")
+  in
+  assert_equal 418 (fst (status policy_endpoint));
+  (match !captured with
+  | Some
+      (App_error.Infrastructure_failure
+         { component = "handler"; operation = "policyRaisingHandler"; kind; diagnostic })
+    ->
+      assert_equal App_error.Unexpected kind;
+      assert_equal {|Failure("boom")|} diagnostic
+  | _ -> assert_failure "expected the policy responder to receive the failure");
+  (* Raw endpoints are guarded with the default responder. *)
+  let raw =
+    Endpoint.Raw.get ~operation_id:"rawRaisingHandler" ~summary:"test" "/raw"
+      (fun _request -> failwith "boom")
+  in
+  assert_equal 500 (fst (status raw))
+
+let test_path_parameters_must_match_route _ =
+  let response =
+    json_response ~description:"test" ~schema:(`Assoc []) (fun () -> `Null)
+  in
+  let id = parameter (Parameter.path ~name:"id" Parameter.Codec.int64) in
+  let build ~request path =
+    Endpoint.Json.get ~auth:Realworld_endpoint.public ~request ~summary:"test"
+      ~operation_id:"pathCheck" ~response path (fun _context -> Lwt_result.return ())
+  in
+  let rejected description construct =
+    match construct () with
+    | exception Invalid_argument message ->
+        assert_bool
+          (description ^ ": message must name the endpoint")
+          (String.starts_with ~prefix:"endpoint " message)
+    | _ -> assert_failure (description ^ ": expected Invalid_argument")
+  in
+  ignore (build ~request:id "/items/:id");
+  ignore
+    (build
+       ~request:(parameter (Parameter.optional_query ~name:"q" Parameter.Codec.string))
+       "/items");
+  rejected "undeclared route parameter" (fun () ->
+      build ~request:Endpoint.no_request "/items/:id");
+  rejected "declared parameter missing from route" (fun () ->
+      build ~request:id "/items");
+  rejected "parameter name mismatch" (fun () -> build ~request:id "/items/:item_id");
+  rejected "raw endpoint" (fun () ->
+      Endpoint.Raw.get
+        ~parameters:
+          [
+            Endpoint.parameter ~location:`Path ~required:true ~name:"id"
+              Endpoint.integer_schema;
+          ]
+        ~operation_id:"rawPathCheck" ~summary:"test" "/raw"
+        (fun _request -> Dream.empty `OK))
+
 let suite =
   "endpoint"
   >::: [
+         "path parameters must match route" >:: test_path_parameters_must_match_route;
+         "handler exception uses error policy"
+         >:: test_handler_exception_uses_error_policy;
          "malformed JSON" >:: test_malformed_json;
          "invalid input" >:: test_invalid_input;
          "valid input" >:: test_valid_input;
          "unsupported media type" >:: test_unsupported_media_type;
          "payload too large" >:: test_payload_too_large;
+         "configured body limit" >:: test_configured_body_limit;
          "missing token" >:: test_missing_token;
          "configurable authentication scheme"
          >:: test_configurable_authentication_scheme;

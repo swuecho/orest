@@ -41,8 +41,7 @@ let postgres_metadata (error : Caqti_error.t) =
 
 let query_cause (error : Caqti_error.t) =
   match error with
-  | (`Request_failed _ | `Response_failed _) as error ->
-      Some (Caqti_error.cause error)
+  | (`Request_failed _ | `Response_failed _) as error -> Some (Caqti_error.cause error)
   | _ -> None
 
 let rec classify (error : Caqti_error.t) =
@@ -51,13 +50,12 @@ let rec classify (error : Caqti_error.t) =
   | Some (`Result ("57014", _)) -> App_error.Timeout
   | Some (`Result (sqlstate, _)) when starts_with ~prefix:"08" sqlstate ->
       App_error.Unavailable
-  | Some (`Result (("57P01" | "57P02" | "57P03"), _)) ->
-      App_error.Unavailable
+  | Some (`Result (("57P01" | "57P02" | "57P03"), _)) -> App_error.Unavailable
   | Some (`Result (_, message)) -> (
       match query_cause error with
-      | Some (#Caqti_error.integrity_constraint_violation) ->
+      | Some #Caqti_error.integrity_constraint_violation ->
           App_error.Constraint_violation (constraint_name message)
-      | Some (#Caqti_error.insufficient_resources) -> App_error.Unavailable
+      | Some #Caqti_error.insufficient_resources -> App_error.Unavailable
       | Some `Unspecified__don't_match | None -> App_error.Unexpected)
   | None -> (
       match error with
@@ -69,13 +67,8 @@ let rec classify (error : Caqti_error.t) =
               App_error.Constraint_violation None
           | #Caqti_error.insufficient_resources -> App_error.Unavailable
           | `Unspecified__don't_match -> App_error.Unexpected)
-      | `Load_rejected _
-      | `Load_failed _
-      | `Connect_rejected _
-      | `Encode_rejected _
-      | `Encode_failed _
-      | `Decode_rejected _
-      | `Response_rejected _ ->
+      | `Load_rejected _ | `Load_failed _ | `Connect_rejected _ | `Encode_rejected _
+      | `Encode_failed _ | `Decode_rejected _ | `Response_rejected _ ->
           App_error.Unexpected)
 
 let to_app_error ~operation (error : Caqti_error.t) =

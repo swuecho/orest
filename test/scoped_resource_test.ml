@@ -79,9 +79,7 @@ let test_failed_acquisition_is_not_released _ =
         released := true;
         Lwt.return_unit)
   in
-  let result =
-    Scoped_resource.use resource (fun () -> Lwt.return (Ok ())) |> run
-  in
+  let result = Scoped_resource.use resource (fun () -> Lwt.return (Ok ())) |> run in
   assert_equal (Error "unavailable") result;
   assert_bool "a resource that was not acquired must not be released" (not !released)
 

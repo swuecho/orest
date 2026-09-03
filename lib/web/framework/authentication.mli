@@ -10,10 +10,9 @@ type 'context policy
     endpoint handler. *)
 
 val public : unit policy
+
 val optional :
-  scheme:string ->
-  'principal authenticate ->
-  'principal authenticated option policy
+  scheme:string -> 'principal authenticate -> 'principal authenticated option policy
 
 val required :
   scheme:string -> 'principal authenticate -> 'principal authenticated policy

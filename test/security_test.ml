@@ -33,20 +33,18 @@ let test_existing_argon2_hash _ =
 
 let test_tokens _ =
   let issued_at = 1_000. in
-  let tokens =
-    Jwt_token_service.create ~now:(fun () -> issued_at) ~secret:"test-secret"
-  in
+  let lifetime = 60. in
+  let service ~now ~secret = Jwt_token_service.create ~now ~secret ~lifetime in
+  let tokens = service ~now:(fun () -> issued_at) ~secret:"test-secret" in
   let token = tokens.issue (User_id.of_int64 42L) in
   assert_equal (Some (User_id.of_int64 42L)) (tokens.verify token);
-  let wrong =
-    Jwt_token_service.create ~now:(fun () -> issued_at) ~secret:"wrong-secret"
-  in
+  let wrong = service ~now:(fun () -> issued_at) ~secret:"wrong-secret" in
   assert_equal None (wrong.verify token);
-  let expired =
-    Jwt_token_service.create
-      ~now:(fun () -> issued_at +. (8. *. 24. *. 60. *. 60.))
-      ~secret:"test-secret"
+  let still_valid =
+    service ~now:(fun () -> issued_at +. lifetime -. 1.) ~secret:"test-secret"
   in
+  assert_equal (Some (User_id.of_int64 42L)) (still_valid.verify token);
+  let expired = service ~now:(fun () -> issued_at +. lifetime) ~secret:"test-secret" in
   assert_equal None (expired.verify token)
 
 let suite =

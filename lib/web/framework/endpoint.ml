@@ -90,10 +90,8 @@ let response ?schema ~status ~description () =
 
 let json_request_error_responses =
   [
-    response ~status:"413" ~description:"Request body is too large"
-      ();
-    response ~status:"415" ~description:"Content type is not application/json"
-      ();
+    response ~status:"413" ~description:"Request body is too large" ();
+    response ~status:"415" ~description:"Content type is not application/json" ();
   ]
 
 let policy ?(error_responses = [])
@@ -118,9 +116,51 @@ let documented_json_response json =
     ~schema:(Api_codec.Response.schema json.codec)
     ()
 
+let unexpected_exception ~operation_id exn =
+  App_error.infrastructure_failure ~component:"handler" ~operation:operation_id
+    ~kind:App_error.Unexpected ~diagnostic:(Printexc.to_string exn)
+
+(* Exceptions escaping a handler never reach Dream's default error page. They are
+   rendered by the endpoint's own error responder as an unexpected infrastructure
+   failure, which logs the diagnostic and keeps the documented error format. Lwt
+   cancellation is not an application failure and is propagated unchanged. *)
+let guard ~operation_id ~respond_error handler request =
+  Lwt.catch
+    (fun () -> handler request)
+    (function
+      | Lwt.Canceled -> raise Lwt.Canceled
+      | exn -> respond_error request (unexpected_exception ~operation_id exn))
+
+let route_path_parameters path =
+  String.split_on_char '/' path
+  |> List.filter_map (fun segment ->
+      if String.length segment > 1 && segment.[0] = ':' then
+        Some (String.sub segment 1 (String.length segment - 1))
+      else None)
+
+(* The route pattern and the declared path parameters are independent strings. Checking
+   them against each other at construction time turns a typo into a startup failure
+   instead of a runtime [Dream.param] exception or an OpenAPI document that omits a
+   required parameter. *)
+let check_path_parameters ~operation_id path (parameters : parameter list) =
+  let declared =
+    List.filter_map
+      (fun (parameter : parameter) ->
+        match parameter.location with `Path -> Some parameter.name | _ -> None)
+      parameters
+  in
+  let route = route_path_parameters path in
+  if List.sort compare declared <> List.sort compare route then
+    invalid_arg
+      (Printf.sprintf
+         "endpoint %s: route %S has path parameters [%s] but the endpoint declares [%s]"
+         operation_id path (String.concat "; " route) (String.concat "; " declared))
+
 let make ?(tags = []) ?(parameters = []) ?request_schema
     ?(responses = [ response ~status:"200" ~description:"Successful response" () ])
-    ?(security = No_security) ~meth ~operation_id ~summary path handler =
+    ?(security = No_security) ?(respond_error = Http.respond_error) ~meth ~operation_id
+    ~summary path handler =
+  check_path_parameters ~operation_id path parameters;
   let contract : Api_contract.operation =
     {
       meth;
@@ -134,7 +174,7 @@ let make ?(tags = []) ?(parameters = []) ?request_schema
       security;
     }
   in
-  { contract; handler }
+  { contract; handler = guard ~operation_id ~respond_error handler }
 
 let resolve_authentication : type context.
     context authentication -> Dream.request -> context App_effect.t =
@@ -152,13 +192,8 @@ let method_value : type body. body endpoint_method -> http_method = function
   | Patch_method -> `PATCH
   | Delete_method -> `DELETE
 
-let compile ?tags ?(policy = default_policy) ?error_responses ?respond_error
-    ?respond_request_error ~summary ~operation_id path specification =
-  let error_responses = Option.value error_responses ~default:policy.error_responses in
-  let respond_error = Option.value respond_error ~default:policy.respond_error in
-  let respond_request_error =
-    Option.value respond_request_error ~default:policy.respond_request_error
-  in
+let compile ?tags ?(policy = default_policy) ~summary ~operation_id path specification =
+  let { error_responses; respond_error; respond_request_error; _ } = policy in
   let compile_specification : type body context output representation.
       (body, context, output, representation) specification -> t =
    fun specification ->
@@ -238,7 +273,7 @@ let compile ?tags ?(policy = default_policy) ?error_responses ?respond_error
             response ~status:"204" ~description:"No content" (),
             [] )
     in
-    make ?tags ~parameters:decoder_parameters ~security
+    make ?tags ~parameters:decoder_parameters ~security ~respond_error
       ~meth:(method_value specification.meth)
       ~summary ~operation_id ?request_schema
       ~responses:((success_response :: error_responses) @ request_errors)
@@ -248,9 +283,9 @@ let compile ?tags ?(policy = default_policy) ?error_responses ?respond_error
 
 let no_request = Request_decoder.succeed ()
 
-let json_without_body meth ?tags ?policy ?error_responses ?respond_error ~auth ~request
-    ~summary ~operation_id ~response path operation =
-  compile ?tags ?policy ?error_responses ?respond_error ~summary ~operation_id path
+let json_without_body meth ?tags ?policy ~auth ~request ~summary ~operation_id ~response
+    path operation =
+  compile ?tags ?policy ~summary ~operation_id path
     {
       meth;
       authentication = Policy auth;
@@ -258,11 +293,9 @@ let json_without_body meth ?tags ?policy ?error_responses ?respond_error ~auth ~
       representation = Json_output response;
     }
 
-let json_with_body meth ?tags ?policy ?error_responses ?respond_error
-    ?respond_request_error ~auth ~request ~summary ~operation_id ~body ~response path
-    operation =
-  compile ?tags ?policy ?error_responses ?respond_error ?respond_request_error ~summary
-    ~operation_id path
+let json_with_body meth ?tags ?policy ~auth ~request ~summary ~operation_id ~body
+    ~response path operation =
+  compile ?tags ?policy ~summary ~operation_id path
     {
       meth;
       authentication = Policy auth;
@@ -271,44 +304,39 @@ let json_with_body meth ?tags ?policy ?error_responses ?respond_error
     }
 
 module Json = struct
-  let get ?tags ?policy ?error_responses ?respond_error ~auth ~request ~summary
-      ~operation_id ~response path operation =
-    json_without_body Get_method ?tags ?policy ?error_responses ?respond_error ~auth
-      ~request ~summary ~operation_id ~response path operation
+  let get ?tags ?policy ~auth ~request ~summary ~operation_id ~response path operation =
+    json_without_body Get_method ?tags ?policy ~auth ~request ~summary ~operation_id
+      ~response path operation
 
-  let post_result ?tags ?policy ?error_responses ?respond_error ~auth ~request ~summary
-      ~operation_id ~response path operation =
-    json_without_body Post_method ?tags ?policy ?error_responses ?respond_error ~auth
-      ~request ~summary ~operation_id ~response path operation
+  let post_result ?tags ?policy ~auth ~request ~summary ~operation_id ~response path
+      operation =
+    json_without_body Post_method ?tags ?policy ~auth ~request ~summary ~operation_id
+      ~response path operation
 
-  let post ?tags ?policy ?error_responses ?respond_error ?respond_request_error ~auth
-      ~request ~summary ~operation_id ~body ~response path operation =
-    json_with_body Post_method ?tags ?policy ?error_responses ?respond_error
-      ?respond_request_error ~auth ~request ~summary ~operation_id ~body ~response path
-      operation
+  let post ?tags ?policy ~auth ~request ~summary ~operation_id ~body ~response path
+      operation =
+    json_with_body Post_method ?tags ?policy ~auth ~request ~summary ~operation_id ~body
+      ~response path operation
 
-  let put ?tags ?policy ?error_responses ?respond_error ?respond_request_error ~auth
-      ~request ~summary ~operation_id ~body ~response path operation =
-    json_with_body Put_method ?tags ?policy ?error_responses ?respond_error
-      ?respond_request_error ~auth ~request ~summary ~operation_id ~body ~response path
-      operation
+  let put ?tags ?policy ~auth ~request ~summary ~operation_id ~body ~response path
+      operation =
+    json_with_body Put_method ?tags ?policy ~auth ~request ~summary ~operation_id ~body
+      ~response path operation
 
-  let patch ?tags ?policy ?error_responses ?respond_error ?respond_request_error ~auth
-      ~request ~summary ~operation_id ~body ~response path operation =
-    json_with_body Patch_method ?tags ?policy ?error_responses ?respond_error
-      ?respond_request_error ~auth ~request ~summary ~operation_id ~body ~response path
-      operation
+  let patch ?tags ?policy ~auth ~request ~summary ~operation_id ~body ~response path
+      operation =
+    json_with_body Patch_method ?tags ?policy ~auth ~request ~summary ~operation_id
+      ~body ~response path operation
 
-  let delete ?tags ?policy ?error_responses ?respond_error ~auth ~request ~summary
-      ~operation_id ~response path operation =
-    json_without_body Delete_method ?tags ?policy ?error_responses ?respond_error ~auth
-      ~request ~summary ~operation_id ~response path operation
+  let delete ?tags ?policy ~auth ~request ~summary ~operation_id ~response path
+      operation =
+    json_without_body Delete_method ?tags ?policy ~auth ~request ~summary ~operation_id
+      ~response path operation
 end
 
 module No_content = struct
-  let delete ?tags ?policy ?error_responses ?respond_error ~auth ~request ~summary
-      ~operation_id path operation =
-    compile ?tags ?policy ?error_responses ?respond_error ~summary ~operation_id path
+  let delete ?tags ?policy ~auth ~request ~summary ~operation_id path operation =
+    compile ?tags ?policy ~summary ~operation_id path
       {
         meth = Delete_method;
         authentication = Policy auth;
@@ -318,7 +346,10 @@ module No_content = struct
 end
 
 module Raw = struct
-  let make = make
+  let make ?tags ?parameters ?request_schema ?responses ?security ~meth ~operation_id
+      ~summary path handler =
+    make ?tags ?parameters ?request_schema ?responses ?security ~meth ~operation_id
+      ~summary path handler
 
   let get ?tags ?parameters ?responses ~operation_id ~summary path handler =
     make ?tags ?parameters ?responses ~meth:`GET ~operation_id ~summary path handler

@@ -122,6 +122,26 @@ let tags request =
 Do not add a combinator for behavior used by only one simple endpoint. Extract
 one when it represents repeated control flow or enforces a cross-cutting rule.
 
+## Runtime guarantees
+
+Every endpoint constructed through `Endpoint`, including `Endpoint.Raw`, is
+wrapped in an exception boundary. An exception that escapes a handler, whether
+raised synchronously or as a rejected Lwt promise, is converted into an
+`App_error.Infrastructure_failure` with component `handler`, the endpoint's
+`operation_id` as the operation label, and the exception text as the private
+diagnostic. The endpoint's error responder then logs it and renders it in the
+same format as any other infrastructure failure, so clients never see Dream's
+default error page. Lwt cancellation is propagated unchanged.
+
+Constructing an endpoint also checks that the path parameters declared by its
+request decoder (or by `Raw`'s `parameters`) match the `:name` segments of the
+route exactly. A route such as `/api/articles/:slug` whose decoder declares no
+`slug`, or a decoder naming `id` where the route says `:item_id`, raises
+`Invalid_argument` when the controller builds its endpoint list. The
+application therefore fails at startup, with a message naming the operation,
+instead of raising from `Dream.param` on the first request or publishing an
+OpenAPI document that omits a required parameter.
+
 ## Benefits
 
 - The successful request path is visible from top to bottom.

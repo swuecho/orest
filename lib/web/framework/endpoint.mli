@@ -1,4 +1,15 @@
-(** Type-safe HTTP endpoint construction. *)
+(** Type-safe HTTP endpoint construction.
+
+    Every endpoint built by this module, including [Raw] ones, has an exception
+    boundary: an exception escaping the handler is rendered by the endpoint's error
+    responder as an unexpected infrastructure failure, so it is logged and answered in
+    the endpoint's documented error format rather than by Dream's default error page.
+    Lwt cancellation is propagated unchanged.
+
+    Constructing an endpoint also checks that the path parameters it declares, through
+    its request decoder or through [Raw]'s [parameters], match the [:name] segments of
+    the route exactly. A mismatch raises [Invalid_argument] at construction time, so a
+    typo fails at startup rather than when the route is first requested. *)
 
 type http_method = Api_contract.http_method
 type parameter_location = Api_contract.parameter_location
@@ -53,8 +64,6 @@ module Json : sig
   val get :
     ?tags:string list ->
     ?policy:policy ->
-    ?error_responses:response list ->
-    ?respond_error:error_responder ->
     auth:'context Authentication.policy ->
     request:'request Request_decoder.t ->
     summary:string ->
@@ -67,8 +76,6 @@ module Json : sig
   val post_result :
     ?tags:string list ->
     ?policy:policy ->
-    ?error_responses:response list ->
-    ?respond_error:error_responder ->
     auth:'context Authentication.policy ->
     request:'request Request_decoder.t ->
     summary:string ->
@@ -81,9 +88,6 @@ module Json : sig
   val post :
     ?tags:string list ->
     ?policy:policy ->
-    ?error_responses:response list ->
-    ?respond_error:error_responder ->
-    ?respond_request_error:request_error_responder ->
     auth:'context Authentication.policy ->
     request:'request Request_decoder.t ->
     summary:string ->
@@ -97,9 +101,6 @@ module Json : sig
   val put :
     ?tags:string list ->
     ?policy:policy ->
-    ?error_responses:response list ->
-    ?respond_error:error_responder ->
-    ?respond_request_error:request_error_responder ->
     auth:'context Authentication.policy ->
     request:'request Request_decoder.t ->
     summary:string ->
@@ -113,9 +114,6 @@ module Json : sig
   val patch :
     ?tags:string list ->
     ?policy:policy ->
-    ?error_responses:response list ->
-    ?respond_error:error_responder ->
-    ?respond_request_error:request_error_responder ->
     auth:'context Authentication.policy ->
     request:'request Request_decoder.t ->
     summary:string ->
@@ -129,8 +127,6 @@ module Json : sig
   val delete :
     ?tags:string list ->
     ?policy:policy ->
-    ?error_responses:response list ->
-    ?respond_error:error_responder ->
     auth:'context Authentication.policy ->
     request:'request Request_decoder.t ->
     summary:string ->
@@ -145,8 +141,6 @@ module No_content : sig
   val delete :
     ?tags:string list ->
     ?policy:policy ->
-    ?error_responses:response list ->
-    ?respond_error:error_responder ->
     auth:'context Authentication.policy ->
     request:'request Request_decoder.t ->
     summary:string ->

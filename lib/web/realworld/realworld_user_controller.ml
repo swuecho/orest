@@ -7,7 +7,8 @@ let endpoints (service : Realworld_user_service.t) =
   let current context =
     let authenticated = Handler_context.auth context in
     App_effect.return
-      (Realworld_endpoint.user authenticated, Realworld_endpoint.encoded_token authenticated)
+      ( Realworld_endpoint.user authenticated,
+        Realworld_endpoint.encoded_token authenticated )
   in
   let update context =
     let authenticated = Handler_context.auth context in
@@ -17,8 +18,8 @@ let endpoints (service : Realworld_user_service.t) =
   let policy = Realworld_endpoint.policy in
   [
     Endpoint.Json.post "/api/users/login" login ~tags:[ "Users" ] ~summary:"Log in"
-      ~operation_id:"loginUser" ~auth:Realworld_endpoint.public ~request:Endpoint.no_request
-      ~body:Realworld_user_endpoint.login_body
+      ~operation_id:"loginUser" ~auth:Realworld_endpoint.public
+      ~request:Endpoint.no_request ~body:Realworld_user_endpoint.login_body
       ~response:(user_response "Authenticated user")
       ~policy;
     Endpoint.Json.post "/api/users" register ~tags:[ "Users" ]

@@ -10,4 +10,5 @@ let use resource operation =
   let* acquired = resource.acquire () in
   match acquired with
   | Error _ as error -> Lwt.return error
-  | Ok value -> Lwt.finalize (fun () -> operation value) (fun () -> resource.release value)
+  | Ok value ->
+      Lwt.finalize (fun () -> operation value) (fun () -> resource.release value)

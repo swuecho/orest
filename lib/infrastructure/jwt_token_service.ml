@@ -21,12 +21,12 @@ let secure_equal left right =
 let sign ~secret value =
   Sha256.hmac_string ~key:secret value |> Sha256.to_raw_string |> base64url
 
-let issue ~now ~secret user_id =
+let issue ~now ~lifetime ~secret user_id =
   let header =
     header_to_yojson { alg = "HS256"; typ = "JWT" }
     |> Yojson.Safe.to_string |> base64url
   in
-  let expires = Int64.of_float (now () +. (7. *. 24. *. 60. *. 60.)) in
+  let expires = Int64.of_float (now () +. lifetime) in
   let payload =
     payload_to_yojson
       { sub = User_id.to_int64 user_id |> Int64.to_string; exp = expires }
@@ -52,5 +52,7 @@ let verify ~now ~secret token =
             with Yojson.Json_error _ -> None))
   | _ -> None
 
-let create ~now ~secret =
-  Token_service.create ~issue:(issue ~now ~secret) ~verify:(verify ~now ~secret)
+let create ~now ~secret ~lifetime =
+  Token_service.create
+    ~issue:(issue ~now ~lifetime ~secret)
+    ~verify:(verify ~now ~secret)

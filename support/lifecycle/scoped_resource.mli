@@ -11,6 +11,6 @@ val use :
   ('resource, 'error) t ->
   ('resource -> ('value, 'error) result Lwt.t) ->
   ('value, 'error) result Lwt.t
-(** [use resource operation] releases an acquired resource after [operation]
-    succeeds, returns a typed error, raises, or is cancelled. A failed
-    acquisition is returned without running the release action. *)
+(** [use resource operation] releases an acquired resource after [operation] succeeds,
+    returns a typed error, raises, or is cancelled. A failed acquisition is returned
+    without running the release action. *)

@@ -28,8 +28,7 @@ let standard_error_responses =
 let request_error_responses =
   [
     error_response ~status:"413" ~description:"Request body is too large";
-    error_response ~status:"415"
-      ~description:"Content type is not application/json";
+    error_response ~status:"415" ~description:"Content type is not application/json";
   ]
 
 let policy =

@@ -11,45 +11,87 @@ let infrastructure_status = function
   | App_error.Unavailable | App_error.Timeout -> `Service_Unavailable
   | App_error.Constraint_violation _ | App_error.Unexpected -> `Internal_Server_Error
 
+(* The HTTP status of an application error is a framework decision shared by every API
+   surface. Individual APIs choose only how the error body is rendered. *)
+let status_of_error = function
+  | App_error.Invalid_input _ -> unprocessable_entity
+  | App_error.Missing_token | App_error.Unauthorized | App_error.Invalid_credentials ->
+      `Unauthorized
+  | App_error.Forbidden _ -> `Forbidden
+  | App_error.Conflict _ -> `Conflict
+  | App_error.Not_found _ -> `Not_Found
+  | App_error.Infrastructure_failure failure -> infrastructure_status failure.kind
+
+let status_of_request_error = function
+  | Request_error.Malformed_body _ -> `Bad_Request
+  | Request_error.Payload_too_large -> `Payload_Too_Large
+  | Request_error.Unsupported_media_type -> `Unsupported_Media_Type
+
 let log_infrastructure_failure request (failure : App_error.infrastructure_failure) =
   Dream.error (fun log ->
       log ~request "%s operation %s failed (%s): %s" failure.component failure.operation
         (App_error.infrastructure_kind_name failure.kind)
         failure.diagnostic)
 
-let max_json_body_bytes =
-  match Sys.getenv_opt "MAX_JSON_BODY_BYTES" with
-  | None -> 1_048_576
-  | Some value -> (
-      match int_of_string_opt value with
-      | Some bytes when bytes > 0 -> bytes
-      | _ -> invalid_arg "MAX_JSON_BODY_BYTES must be a positive integer")
-
-let respond_error request = function
-  | App_error.Invalid_input errors ->
-      let message =
-        errors
-        |> List.map (fun ({ Validation.field; message } : Validation.error) ->
-            field ^ " " ^ message)
-        |> String.concat ", "
-      in
-      error ~status:unprocessable_entity message
-  | App_error.Missing_token | App_error.Unauthorized ->
-      error ~status:`Unauthorized "unauthorized"
-  | App_error.Invalid_credentials -> error ~status:`Unauthorized "invalid credentials"
-  | App_error.Forbidden resource -> error ~status:`Forbidden (resource ^ " forbidden")
-  | App_error.Conflict resource -> error ~status:`Conflict (resource ^ " conflict")
-  | App_error.Not_found message -> error ~status:`Not_Found message
+let log_error request = function
   | App_error.Infrastructure_failure failure ->
-      log_infrastructure_failure request failure;
-      error ~status:(infrastructure_status failure.kind) "internal server error"
+      log_infrastructure_failure request failure
+  | App_error.Invalid_input _ | App_error.Missing_token | App_error.Unauthorized
+  | App_error.Invalid_credentials | App_error.Forbidden _ | App_error.Conflict _
+  | App_error.Not_found _ ->
+      ()
 
-let respond_request_error _request = function
-  | Request_error.Malformed_body message -> error message
-  | Request_error.Payload_too_large ->
-      error ~status:`Payload_Too_Large "request body is too large"
-  | Request_error.Unsupported_media_type ->
-      error ~status:`Unsupported_Media_Type "content type must be application/json"
+let error_responder ?(status = status_of_error) ~body request error =
+  log_error request error;
+  json ~status:(status error) (body error)
+
+let request_error_responder ?(status = status_of_request_error) ~body _request error =
+  json ~status:(status error) (body error)
+
+let default_max_json_body_bytes = 1_048_576
+
+let json_body_limit : int Dream.field =
+  Dream.new_field ~name:"json_body_limit" ~show_value:string_of_int ()
+
+(* Installed once in the composition root, so the configured limit reaches every endpoint
+   without being threaded through each builder. Endpoints built without it fall back to
+   [default_max_json_body_bytes]. *)
+let limit_json_body ~max_bytes inner request =
+  Dream.set_field request json_body_limit max_bytes;
+  inner request
+
+let json_body_limit_for request =
+  Option.value
+    (Dream.field request json_body_limit)
+    ~default:default_max_json_body_bytes
+
+let error_message = function
+  | App_error.Invalid_input errors ->
+      errors
+      |> List.map (fun ({ Validation.field; message } : Validation.error) ->
+          field ^ " " ^ message)
+      |> String.concat ", "
+  | App_error.Missing_token | App_error.Unauthorized -> "unauthorized"
+  | App_error.Invalid_credentials -> "invalid credentials"
+  | App_error.Forbidden resource -> resource ^ " forbidden"
+  | App_error.Conflict resource -> resource ^ " conflict"
+  | App_error.Not_found message -> message
+  | App_error.Infrastructure_failure _ -> "internal server error"
+
+let request_error_message = function
+  | Request_error.Malformed_body message -> message
+  | Request_error.Payload_too_large -> "request body is too large"
+  | Request_error.Unsupported_media_type -> "content type must be application/json"
+
+let error_body message = `Assoc [ ("error", `String message) ]
+
+let respond_error request error =
+  error_responder ~body:(fun error -> error_body (error_message error)) request error
+
+let respond_request_error request error =
+  request_error_responder
+    ~body:(fun error -> error_body (request_error_message error))
+    request error
 
 let is_json_content_type request =
   match Dream.header request "Content-Type" with
@@ -86,7 +128,10 @@ let read_body ~max_bytes request =
   in
   read 0
 
-let decode_body ?(max_bytes = max_json_body_bytes) decoder request =
+let decode_body ?max_bytes decoder request =
+  let max_bytes =
+    match max_bytes with Some bytes -> bytes | None -> json_body_limit_for request
+  in
   if not (is_json_content_type request) then
     Lwt.return (Error Request_error.Unsupported_media_type)
   else if content_length_exceeds ~max_bytes request then
