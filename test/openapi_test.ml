@@ -17,7 +17,15 @@ let assoc name = function
 
 let test_path_and_method _ =
   let document =
-    [ endpoint ~meth:`GET "/todos/:id" ] |> Endpoint.contracts |> Openapi_document.json
+    [
+      endpoint ~meth:`GET "/todos/:id"
+        ~parameters:
+          [
+            Endpoint.parameter ~location:`Path ~required:true ~name:"id"
+              Endpoint.integer_schema;
+          ];
+    ]
+    |> Endpoint.contracts |> Openapi_document.json
   in
   let paths = assoc "paths" document in
   let item = assoc "/todos/{id}" paths in

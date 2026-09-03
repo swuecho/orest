@@ -492,9 +492,47 @@ let test_handler_exception_uses_error_policy _ =
   in
   assert_equal 500 (fst (status raw))
 
+let test_path_parameters_must_match_route _ =
+  let response =
+    json_response ~description:"test" ~schema:(`Assoc []) (fun () -> `Null)
+  in
+  let id = parameter (Parameter.path ~name:"id" Parameter.Codec.int64) in
+  let build ~request path =
+    Endpoint.Json.get ~auth:Realworld_endpoint.public ~request ~summary:"test"
+      ~operation_id:"pathCheck" ~response path (fun _context -> Lwt_result.return ())
+  in
+  let rejected description construct =
+    match construct () with
+    | exception Invalid_argument message ->
+        assert_bool
+          (description ^ ": message must name the endpoint")
+          (String.starts_with ~prefix:"endpoint " message)
+    | _ -> assert_failure (description ^ ": expected Invalid_argument")
+  in
+  ignore (build ~request:id "/items/:id");
+  ignore
+    (build
+       ~request:(parameter (Parameter.optional_query ~name:"q" Parameter.Codec.string))
+       "/items");
+  rejected "undeclared route parameter" (fun () ->
+      build ~request:Endpoint.no_request "/items/:id");
+  rejected "declared parameter missing from route" (fun () ->
+      build ~request:id "/items");
+  rejected "parameter name mismatch" (fun () -> build ~request:id "/items/:item_id");
+  rejected "raw endpoint" (fun () ->
+      Endpoint.Raw.get
+        ~parameters:
+          [
+            Endpoint.parameter ~location:`Path ~required:true ~name:"id"
+              Endpoint.integer_schema;
+          ]
+        ~operation_id:"rawPathCheck" ~summary:"test" "/raw"
+        (fun _request -> Dream.empty `OK))
+
 let suite =
   "endpoint"
   >::: [
+         "path parameters must match route" >:: test_path_parameters_must_match_route;
          "handler exception uses error policy"
          >:: test_handler_exception_uses_error_policy;
          "malformed JSON" >:: test_malformed_json;

@@ -4,7 +4,12 @@
     boundary: an exception escaping the handler is rendered by the endpoint's error
     responder as an unexpected infrastructure failure, so it is logged and answered in
     the endpoint's documented error format rather than by Dream's default error page.
-    Lwt cancellation is propagated unchanged. *)
+    Lwt cancellation is propagated unchanged.
+
+    Constructing an endpoint also checks that the path parameters it declares, through
+    its request decoder or through [Raw]'s [parameters], match the [:name] segments of
+    the route exactly. A mismatch raises [Invalid_argument] at construction time, so a
+    typo fails at startup rather than when the route is first requested. *)
 
 type http_method = Api_contract.http_method
 type parameter_location = Api_contract.parameter_location

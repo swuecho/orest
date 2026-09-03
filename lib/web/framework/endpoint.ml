@@ -131,10 +131,36 @@ let guard ~operation_id ~respond_error handler request =
       | Lwt.Canceled -> raise Lwt.Canceled
       | exn -> respond_error request (unexpected_exception ~operation_id exn))
 
+let route_path_parameters path =
+  String.split_on_char '/' path
+  |> List.filter_map (fun segment ->
+      if String.length segment > 1 && segment.[0] = ':' then
+        Some (String.sub segment 1 (String.length segment - 1))
+      else None)
+
+(* The route pattern and the declared path parameters are independent strings. Checking
+   them against each other at construction time turns a typo into a startup failure
+   instead of a runtime [Dream.param] exception or an OpenAPI document that omits a
+   required parameter. *)
+let check_path_parameters ~operation_id path (parameters : parameter list) =
+  let declared =
+    List.filter_map
+      (fun (parameter : parameter) ->
+        match parameter.location with `Path -> Some parameter.name | _ -> None)
+      parameters
+  in
+  let route = route_path_parameters path in
+  if List.sort compare declared <> List.sort compare route then
+    invalid_arg
+      (Printf.sprintf
+         "endpoint %s: route %S has path parameters [%s] but the endpoint declares [%s]"
+         operation_id path (String.concat "; " route) (String.concat "; " declared))
+
 let make ?(tags = []) ?(parameters = []) ?request_schema
     ?(responses = [ response ~status:"200" ~description:"Successful response" () ])
     ?(security = No_security) ?(respond_error = Http.respond_error) ~meth ~operation_id
     ~summary path handler =
+  check_path_parameters ~operation_id path parameters;
   let contract : Api_contract.operation =
     {
       meth;
