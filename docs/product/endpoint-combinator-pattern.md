@@ -54,17 +54,15 @@ type ('raw, 'validated) json_body =
 ```
 
 `Endpoint.Json.post` performs bounded body reading, decoding, validation,
-service-result handling, and response encoding. `Realworld_http` contains the
-small path/query conversion helpers needed inside RealWorld controllers.
+service-result handling, and response encoding. `Realworld_endpoint` owns the
+RealWorld token scheme, path parameters, and error policy.
 
 ## Example
 
 ```ocaml
-let create_body =
-  Endpoint.validated_json_body
-    ~schema:Realworld_comment_dto.create_request_openapi_schema
-    ~validate:Realworld_comment_dto.validate_create
-    Realworld_comment_dto.create_request_of_yojson
+let create_codec =
+  Api_codec.Request.make ~schema:create_request_openapi_schema
+    ~decode:create_request_of_yojson ~validate:validate_create
 ```
 
 This reads as:
@@ -97,18 +95,21 @@ repository logic.
 
 ## Adding a new endpoint
 
-Use only the stages needed by the route:
+Choose the builder for the route's shape and let the compiler assemble the
+stages:
 
 ```ocaml
-let handler =
-  Endpoint.required_user service
-  @@ fun user ->
-  Endpoint.decode request_decoder
-  @@ fun dto ->
-  Endpoint.validate (validate dto)
-  @@ fun command request ->
-  Endpoint.respond request response_encoder
-    (service.operation ~user_id:user.id command)
+Endpoint.Json.post
+  Route.(root / "api" / "articles" /: slug / "comments")
+  (fun slug context ->
+    let user = Handler_context.auth context in
+    service.create ~user_id:(Realworld_endpoint.user_id user) ~slug
+      (Handler_context.body context))
+  ~auth:auth.required ~request:Endpoint.no_request
+  ~body:Realworld_comment_dto.create_codec
+  ~response:(Endpoint.json_response ~status:`Created ~description:"Created comment"
+               Realworld_comment_dto.response_codec)
+  ~summary:"Create a comment" ~operation_id:"createComment" ~policy
 ```
 
 For a read-only public endpoint, authentication, decoding, and validation may

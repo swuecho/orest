@@ -45,11 +45,9 @@ HTTP request
 For example, an article creation endpoint combines the three DTO-owned parts:
 
 ```ocaml
-let create_body =
-  Endpoint.validated_json_body
-    ~schema:Realworld_article_dto.create_request_openapi_schema
-    ~validate:Realworld_article_dto.validate_create
-    Realworld_article_dto.create_request_of_yojson
+let create_codec =
+  Api_codec.Request.make ~schema:create_request_openapi_schema
+    ~decode:create_request_of_yojson ~validate:validate_create
 ```
 
 The descriptor belongs in `Realworld_article_endpoint`, not in the DTO. The

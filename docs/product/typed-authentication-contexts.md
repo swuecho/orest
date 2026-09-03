@@ -11,9 +11,10 @@ The pattern makes it impossible for a migrated endpoint to advertise required
 authentication while invoking its handler with an optional user, or to invoke
 a required handler before authentication has succeeded.
 
-All RealWorld routes use typed policies. The general untyped endpoint builders
-remain useful for framework-level and Todo endpoints that do not participate
-in RealWorld authentication.
+Every route uses typed policies. Public endpoints, Todo and health included,
+declare `Authentication.public`; RealWorld builds its `Token` scheme once with
+`Realworld_endpoint.authentication` and hands the resulting `auth.optional` and
+`auth.required` policies to its controllers.
 
 ## The problem
 

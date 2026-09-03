@@ -11,6 +11,7 @@ Use these guides to work on and operate the Todo and RealWorld APIs.
 
 ## HTTP API and contracts
 
+- [Framework README (`orest_web`)](../../lib/web/framework/README.md)
 - [Endpoint combinator pattern](endpoint-combinator-pattern.md)
 - [RealWorld endpoint pipeline](realworld-endpoint-pipeline.md)
 - [Type-indexed endpoint tutorial](type-indexed-endpoint-tutorial.md)

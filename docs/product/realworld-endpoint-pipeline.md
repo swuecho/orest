@@ -1,12 +1,22 @@
 # RealWorld endpoint pipeline
 
+> **Historical note.** This document explains the continuation-passing
+> combinators (`Endpoint.decode`, `Endpoint.validate`, `Endpoint.respond`, and
+> `@@`) that RealWorld controllers used before the typed builders. The current
+> pipeline is assembled once by `Endpoint`'s compiler from a `Route.t`, an
+> `Authentication` policy, a `Request_decoder`, an `Api_codec.Request`, and an
+> `Api_codec.Response`; see the
+> [type-indexed endpoint tutorial](type-indexed-endpoint-tutorial.md) and the
+> [framework README](../../lib/web/framework/README.md). The explanation below
+> is kept because the partial-application reasoning it teaches still applies to
+> OCaml code in general. The step-by-step login implementations it refers to
+> are no longer in the controller.
+
 For a focused explanation of why `request` is absent from `fun body ->` and
 then appears in a later continuation, see
 [Why `request` seems to disappear](ocaml-hidden-request-parameter.md).
 
-The RealWorld controller uses small endpoint combinators to handle decoding,
-validation, authentication, and response encoding. For example, the login
-handler is defined as:
+In the historical design the login handler was built from small combinators:
 
 ```ocaml
 let login_body =
@@ -15,6 +25,9 @@ let login_body =
     ~validate:Realworld_user_dto.validate_login
     Realworld_user_dto.login_request_of_yojson
 ```
+
+Today the same three pieces are one request codec,
+`Realworld_user_dto.login_codec`, passed as `~body` to `Endpoint.Json.post`.
 
 ## The `@@` operator
 
@@ -271,7 +284,7 @@ If successful, receive credentials and request.
 Call the login service and encode its result.
 ```
 
-The current implementation expresses this flow through a typed
-`Endpoint.json_body` descriptor and `Endpoint.Json.post`. This keeps decoding,
-validation, schemas, response encoding, and repeated error handling consistent,
-while controllers contain authentication, path parsing, and service calls.
+The current implementation expresses this flow through an `Api_codec.Request`
+codec passed to `Endpoint.Json.post`. The compiler performs the same decode,
+validate, execute, and encode steps in the same order, so this reading still
+describes what happens; only the combinators are no longer written by hand.
