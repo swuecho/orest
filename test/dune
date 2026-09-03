@@ -1,6 +1,6 @@
 (test
  (name app_effect_test)
- (libraries todo_backend_ports lwt.unix ounit2))
+ (libraries app_kernel lwt.unix ounit2))
 
 (test
  (name config_test)
@@ -19,6 +19,7 @@
  (libraries
   todo_backend_domain
   todo_backend_ports
+  app_kernel
   todo_backend_application
   ptime
   ounit2))
@@ -36,6 +37,7 @@
  (libraries
   todo_backend_domain
   todo_backend_ports
+  app_kernel
   todo_backend_infrastructure
   ounit2))
 
@@ -72,6 +74,7 @@
  (libraries
   todo_backend_domain
   todo_backend_ports
+  app_kernel
   todo_backend_infrastructure
   todo_backend_web_framework
   todo_backend_todo_web
@@ -110,6 +113,7 @@
  (libraries
   todo_backend_domain
   todo_backend_ports
+  app_kernel
   todo_backend_application
   todo_backend_web_framework
   todo_backend_todo_web
@@ -133,6 +137,7 @@
  (libraries
   todo_backend_domain
   todo_backend_ports
+  app_kernel
   todo_backend_application
   todo_backend_web_framework
   todo_backend_todo_web
@@ -155,6 +160,7 @@
  (libraries
   todo_backend_domain
   todo_backend_ports
+  app_kernel
   todo_backend_application
   todo_backend_web_framework
   todo_backend_todo_web
@@ -187,6 +193,7 @@
  (libraries
   todo_backend_domain
   todo_backend_ports
+  app_kernel
   todo_backend_application
   todo_backend_web_framework
   todo_backend_todo_web
@@ -208,6 +215,7 @@
  (libraries
   todo_backend_domain
   todo_backend_ports
+  app_kernel
   todo_backend_application
   todo_backend_web_framework
   todo_backend_app

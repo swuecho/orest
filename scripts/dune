@@ -4,6 +4,7 @@
 (executable
  (name export_openapi)
  (libraries
+  app_kernel
   todo_backend_web_framework
   todo_backend_app
   todo_backend_test_support

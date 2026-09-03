@@ -6,6 +6,7 @@
  (preprocess
   (pps ppx_deriving_yojson ppx_openapi_schema))
  (libraries
+  app_kernel
   todo_backend_web_framework
   todo_backend_domain
   todo_backend_application

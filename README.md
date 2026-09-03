@@ -32,6 +32,7 @@ lib/domain/                  Framework-independent domain types
 lib/application/             Use-case services, security, and input structures
 lib/ports/                   Outbound interfaces required by application services
 lib/infrastructure/          PostgreSQL adapter and sqlc-generated queries
+support/app_kernel/          App_error and App_effect, shared by every layer
 support/api_contract/        Framework-neutral HTTP operation metadata
 support/openapi_schema/      Runtime support for generated JSON Schemas
 support/openapi_document/    OpenAPI renderer for API contracts

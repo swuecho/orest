@@ -1,13 +1,11 @@
 (library
  (name todo_backend_health_web)
  (wrapped false)
- (flags
-  (:standard -open Todo_backend_ports))
  (preprocess
   (pps ppx_deriving_yojson ppx_openapi_schema))
  (libraries
   todo_backend_web_framework
-  todo_backend_ports
+  app_kernel
   openapi_schema_runtime
   dream
   yojson))

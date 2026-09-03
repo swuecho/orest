@@ -113,6 +113,8 @@ DTOs must remain independent from Dream and `Endpoint`. See
 
 First-party, business-neutral packages that could be reused by another API:
 
+- `app_kernel`: the `App_error` and `App_effect` types shared by every layer, so
+  the web framework depends on them without depending on ports or the domain.
 - `api_contract`: framework-neutral HTTP operation metadata.
 - `openapi_schema`: runtime constructors used by generated schemas.
 - `openapi_document`: renders API contracts as OpenAPI documents.
