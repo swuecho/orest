@@ -7,25 +7,76 @@ let error ?(status = `Bad_Request) message =
 
 let unprocessable_entity = Dream.int_to_status 422
 
-let infrastructure_status = function
-  | App_error.Unavailable | App_error.Timeout -> `Service_Unavailable
-  | App_error.Constraint_violation _ | App_error.Unexpected -> `Internal_Server_Error
-
 (* The HTTP status of an application error is a framework decision shared by every API
-   surface. Individual APIs choose only how the error body is rendered. *)
-let status_of_error = function
-  | App_error.Invalid_input _ -> unprocessable_entity
+   surface. Individual APIs choose only how the error body is rendered. One match owns
+   both the status and the description documented for it, so the OpenAPI catalogue
+   cannot drift from the responses actually sent. *)
+let documented_error = function
+  | App_error.Invalid_input _ -> (unprocessable_entity, "Request validation failed")
   | App_error.Missing_token | App_error.Unauthorized | App_error.Invalid_credentials ->
-      `Unauthorized
-  | App_error.Forbidden _ -> `Forbidden
-  | App_error.Conflict _ -> `Conflict
-  | App_error.Not_found _ -> `Not_Found
-  | App_error.Infrastructure_failure failure -> infrastructure_status failure.kind
+      (`Unauthorized, "Authentication failed")
+  | App_error.Forbidden _ -> (`Forbidden, "Operation is forbidden")
+  | App_error.Conflict _ -> (`Conflict, "Resource already exists")
+  | App_error.Not_found _ -> (`Not_Found, "Resource was not found")
+  | App_error.Infrastructure_failure
+      { kind = App_error.Unavailable | App_error.Timeout; _ } ->
+      (`Service_Unavailable, "Infrastructure is unavailable")
+  | App_error.Infrastructure_failure
+      { kind = App_error.Constraint_violation _ | App_error.Unexpected; _ } ->
+      (`Internal_Server_Error, "Internal server error")
 
-let status_of_request_error = function
-  | Request_error.Malformed_body _ -> `Bad_Request
-  | Request_error.Payload_too_large -> `Payload_Too_Large
-  | Request_error.Unsupported_media_type -> `Unsupported_Media_Type
+let status_of_error error = fst (documented_error error)
+
+let documented_request_error = function
+  | Request_error.Malformed_body _ -> (`Bad_Request, "Request body is malformed")
+  | Request_error.Payload_too_large -> (`Payload_Too_Large, "Request body is too large")
+  | Request_error.Unsupported_media_type ->
+      (`Unsupported_Media_Type, "Content type is not application/json")
+
+let status_of_request_error error = fst (documented_request_error error)
+
+let infrastructure_failure kind =
+  App_error.infrastructure_failure ~component:"" ~operation:"" ~kind ~diagnostic:""
+
+(* One representative per branch of [documented_error]. The match above is exhaustive,
+   so a new [App_error.t] constructor must be given a status and description there; a
+   new branch must also add a representative here for its status to be documented. *)
+let representative_errors =
+  [
+    App_error.Invalid_input [];
+    App_error.Missing_token;
+    App_error.Forbidden "";
+    App_error.Conflict "";
+    App_error.Not_found "";
+    infrastructure_failure App_error.Unavailable;
+    infrastructure_failure App_error.Unexpected;
+  ]
+
+let representative_request_errors =
+  [
+    Request_error.Malformed_body "";
+    Request_error.Payload_too_large;
+    Request_error.Unsupported_media_type;
+  ]
+
+let catalogue ?status describe representatives =
+  let status error =
+    match status with Some status -> status error | None -> fst (describe error)
+  in
+  representatives
+  |> List.map (fun error -> (status error, snd (describe error)))
+  |> List.sort_uniq (fun (left, _) (right, _) ->
+      compare (Dream.status_to_int left) (Dream.status_to_int right))
+
+(* Every distinct status an application error can produce, with its description,
+   ordered by status code. *)
+let error_catalogue = catalogue documented_error representative_errors
+
+(* The request-error catalogue for a status policy. An API that reassigns a status, as
+   RealWorld does for malformed JSON, passes its own [status] and gets a catalogue that
+   matches what it sends. *)
+let request_error_catalogue ?status () =
+  catalogue ?status documented_request_error representative_request_errors
 
 let request_id_header = "X-Request-Id"
 
@@ -120,6 +171,18 @@ let request_error_message = function
   | Request_error.Unsupported_media_type -> "content type must be application/json"
 
 let error_body message = `Assoc [ ("error", `String message) ]
+
+(* The schema of the default error body, for the OpenAPI catalogue of endpoints that keep
+   the default policy. *)
+let error_schema =
+  `Assoc
+    [
+      ("type", `String "object");
+      ("properties", `Assoc [ ("error", `Assoc [ ("type", `String "string") ]) ]);
+      ("required", `List [ `String "error" ]);
+      ("additionalProperties", `Bool false);
+      ("x-component-name", `String "ErrorMessage");
+    ]
 
 let respond_error request error =
   error_responder ~body:(fun error -> error_body (error_message error)) request error

@@ -50,6 +50,20 @@ val parameter :
 val response :
   ?schema:Yojson.Safe.t -> status:string -> description:string -> unit -> response
 
+val error_responses : ?schema:Yojson.Safe.t -> unit -> response list
+(** Every status an application error can be answered with, derived from the shared
+    status policy in {!Http}, each documented with [schema] (default: the framework's
+    [{"error": string}] body). *)
+
+val request_error_responses :
+  ?schema:Yojson.Safe.t ->
+  ?status:(Request_error.t -> Dream.status) ->
+  unit ->
+  response list
+(** Every status a request error can be answered with under [status] (default: the
+    shared policy), documented with [schema]. An API that overrides the request-error
+    status in its responder passes the same function here so the document matches. *)
+
 val policy :
   ?error_responses:response list ->
   ?request_error_responses:response list ->
@@ -59,9 +73,11 @@ val policy :
   policy
 (** [policy ~error_responses ~request_error_responses ~respond_error
      ~respond_request_error ()] bundles how an API surface documents and renders errors.
-    [error_responses] is the catalogue of application-error responses; the compiler
-    drops 401 and 403 from it for public endpoints, which cannot produce them.
-    [request_error_responses] are documented only for endpoints with a JSON body. *)
+    [error_responses] is the catalogue of application-error responses, defaulting to
+    {!error_responses}; the compiler drops 401 and 403 from it for public endpoints,
+    which cannot produce them. [request_error_responses] (default
+    {!request_error_responses}) are documented only for endpoints with a JSON body, and
+    a status already present in [error_responses] is not documented twice. *)
 
 val json_response :
   ?status:json_status ->

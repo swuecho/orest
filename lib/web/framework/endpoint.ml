@@ -100,14 +100,22 @@ let parameter ?description ?(required = false) ~location ~name schema =
 let response ?schema ~status ~description () =
   ({ status; description; schema } : response)
 
-let json_request_error_responses =
-  [
-    response ~status:"413" ~description:"Request body is too large" ();
-    response ~status:"415" ~description:"Content type is not application/json" ();
-  ]
+let status_string status = string_of_int (Dream.status_to_int status)
 
-let policy ?(error_responses = [])
-    ?(request_error_responses = json_request_error_responses)
+let documented_responses ?schema catalogue =
+  List.map
+    (fun (status, description) ->
+      response ?schema ~status:(status_string status) ~description ())
+    catalogue
+
+let error_responses ?(schema = Http.error_schema) () =
+  documented_responses ~schema Http.error_catalogue
+
+let request_error_responses ?(schema = Http.error_schema) ?status () =
+  documented_responses ~schema (Http.request_error_catalogue ?status ())
+
+let policy ?(error_responses = error_responses ())
+    ?(request_error_responses = request_error_responses ())
     ?(respond_error = Http.respond_error)
     ?(respond_request_error = Http.respond_request_error) () =
   { error_responses; request_error_responses; respond_error; respond_request_error }
@@ -123,7 +131,7 @@ let json_response ?(status = `OK) ~description codec =
 
 let documented_json_response json =
   response
-    ~status:(string_of_int (Dream.status_to_int json.response_status))
+    ~status:(status_string json.response_status)
     ~description:json.response_description
     ~schema:(Api_codec.Response.schema json.codec)
     ()
@@ -315,10 +323,19 @@ let compile ?tags ?(policy = default_policy) ~summary ~operation_id specificatio
             response ~status:"204" ~description:"No content" (),
             [] )
     in
+    (* A request error may share a status with an application error, as RealWorld's
+       422 for malformed JSON does; the catalogue documents each status once. *)
+    let documented (responses : response list) (candidate : response) =
+      not
+        (List.exists
+           (fun (response : response) -> response.status = candidate.status)
+           responses)
+    in
+    let responses = success_response :: error_responses in
+    let request_errors = List.filter (documented responses) request_errors in
     make ?tags ~parameters ~security ~respond_error
       ~meth:(method_value specification.meth)
-      ~summary ~operation_id ?request_schema
-      ~responses:((success_response :: error_responses) @ request_errors)
+      ~summary ~operation_id ?request_schema ~responses:(responses @ request_errors)
       pattern handler
   in
   compile_specification specification

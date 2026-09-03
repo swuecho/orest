@@ -10,7 +10,6 @@ val user : authenticated -> Realworld.user
 val user_id : authenticated -> User_id.t
 val encoded_token : authenticated -> string
 val optional_user_id : authenticated option -> User_id.t option
-val standard_error_responses : Endpoint.response list
 val policy : Endpoint.policy
 
 val slug : Slug.t Route.param
