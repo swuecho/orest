@@ -1,19 +1,18 @@
 type authenticate = Realworld.user Authentication.authenticate
 type authenticated = Realworld.user Authentication.authenticated
+type authentication = Realworld.user Authentication.scheme
 
 let token_scheme = "Token"
-
-let slug =
-  Route.param ~name:"slug"
-    (Parameter.Codec.make ~schema:Endpoint.string_schema Slug.parse)
+let slug = Route.param ~name:"slug" Parameter.Codec.(refine Slug.parse string)
 
 let username =
-  Route.param ~name:"username"
-    (Parameter.Codec.make ~schema:Endpoint.string_schema Username.parse)
+  Route.param ~name:"username" Parameter.Codec.(refine Username.parse string)
 
 let public = Authentication.public
-let optional authenticate = Authentication.optional ~scheme:token_scheme authenticate
-let required authenticate = Authentication.required ~scheme:token_scheme authenticate
+
+let authentication authenticate =
+  Authentication.scheme ~scheme:token_scheme authenticate
+
 let user = Authentication.principal
 let user_id authenticated = (user authenticated : Realworld.user).id
 let encoded_token = Authentication.encoded_token

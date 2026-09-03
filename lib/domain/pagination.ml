@@ -6,11 +6,6 @@ module Limit = struct
       Error "must be between 1 and 100"
     else Ok value
 
-  let parse value =
-    match Int32.of_string_opt value with
-    | None -> Error "is invalid"
-    | Some value -> of_int32 value
-
   let default = 20l
 end
 
@@ -20,11 +15,6 @@ module Offset = struct
   let of_int32 value =
     if Int32.compare value 0l < 0 then Error "must be greater than or equal to 0"
     else Ok value
-
-  let parse value =
-    match Int32.of_string_opt value with
-    | None -> Error "is invalid"
-    | Some value -> of_int32 value
 
   let zero = 0l
 end

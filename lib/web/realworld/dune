@@ -13,6 +13,7 @@
   (pps ppx_deriving_yojson ppx_openapi_schema))
  (libraries
   app_kernel
+  dto_support
   todo_backend_web_framework
   todo_backend_domain
   todo_backend_ports

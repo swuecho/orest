@@ -81,7 +81,7 @@ The leading `slug` argument comes from the route. Finally assemble the endpoint:
 Endpoint.Json.post
   Route.(root / "api" / "articles" /: Realworld_endpoint.slug / "comments")
   create
-  ~auth:(Realworld_endpoint.required authenticate)
+  ~auth:auth.required
   ~request:Endpoint.no_request
   ~body:create_body
   ~response:comment_response
@@ -120,10 +120,11 @@ handler context:
 Realworld_endpoint.public
 (* handler receives unit *)
 
-Realworld_endpoint.optional authenticate
-(* handler receives Realworld_endpoint.authenticated option *)
+auth.optional
+(* auth : Realworld_endpoint.authentication; handler receives
+   Realworld_endpoint.authenticated option *)
 
-Realworld_endpoint.required authenticate
+auth.required
 (* handler receives Realworld_endpoint.authenticated *)
 ```
 
@@ -383,7 +384,7 @@ that a GET or DELETE uses a bodyless builder and that PATCH uses `patch_json`.
 
 ### `authenticated option` was expected
 
-The route uses `Realworld_endpoint.optional`, but its operation is written as if a
+The route uses `auth.optional`, but its operation is written as if a
 user is always present. Handle `None`, or change the policy to `required` if
 the API contract requires a user.
 

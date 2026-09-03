@@ -8,6 +8,9 @@ module Codec = struct
   let map f codec =
     { codec with parse = (fun value -> Result.map f (codec.parse value)) }
 
+  let refine f codec =
+    { codec with parse = (fun value -> Result.bind (codec.parse value) f) }
+
   let string_schema = `Assoc [ ("type", `String "string") ]
   let integer_schema = `Assoc [ ("type", `String "integer") ]
   let string = make ~schema:string_schema Result.ok

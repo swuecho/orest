@@ -17,6 +17,14 @@ val optional :
 val required :
   scheme:string -> 'principal authenticate -> 'principal authenticated policy
 
+type 'principal scheme = {
+  optional : 'principal authenticated option policy;
+  required : 'principal authenticated policy;
+}
+(** The two authenticating policies of one token scheme, built once per API from its
+    [authenticate] function and handed to controllers. *)
+
+val scheme : scheme:string -> 'principal authenticate -> 'principal scheme
 val security : 'context policy -> Api_contract.security
 val resolve : 'context policy -> Dream.request -> 'context App_effect.t
 val principal : 'principal authenticated -> 'principal

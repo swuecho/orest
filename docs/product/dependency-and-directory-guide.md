@@ -118,6 +118,8 @@ First-party, business-neutral packages that could be reused by another API:
   the web framework depends on them without depending on ports or the domain.
 - `env_config`: applicative environment-variable loading that reports every
   invalid variable together.
+- `dto_support`: wire-level field types shared by DTOs, such as the tri-state
+  `Json_field` for PATCH semantics and the RFC 3339 `Timestamp`.
 - `api_contract`: framework-neutral HTTP operation metadata.
 - `openapi_schema`: runtime constructors used by generated schemas.
 - `openapi_document`: renders API contracts as OpenAPI documents.

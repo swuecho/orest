@@ -1,7 +1,5 @@
-type response = { tags : string list }
-[@@deriving to_yojson, openapi_schema] [@@openapi.component "TagListResponse"]
-
-let response tags = response_to_yojson { tags }
-
 let response_codec =
-  Api_codec.Response.make ~schema:response_openapi_schema ~encode:response
+  Api_codec.Response.(wrap ~key:"tags" ~component:"TagListResponse" (list string))
+
+let response = Api_codec.Response.encode response_codec
+let response_openapi_schema = Api_codec.Response.schema response_codec

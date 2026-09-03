@@ -6,7 +6,6 @@ let json_response ?status ~description ~schema encode =
   Endpoint.json_response ?status ~description (Api_codec.Response.make ~schema ~encode)
 
 let parameter descriptor = Request_decoder.parameter descriptor
-let custom_parameter_codec schema parse = Parameter.Codec.make ~schema parse
 
 let name_of_yojson = function
   | `Assoc fields -> (
@@ -86,7 +85,8 @@ let test_missing_token _ =
   let request = Dream.request "" in
   let authenticate _ = assert_failure "authentication should not run" in
   assert_equal (Error App_error.Missing_token)
-    (Authentication.resolve (Realworld_endpoint.required authenticate) request
+    (Authentication.resolve (Realworld_endpoint.authentication authenticate).required
+       request
     |> Lwt_main.run);
   let response =
     Realworld_http.respond_error request App_error.Missing_token |> Lwt_main.run
@@ -131,10 +131,10 @@ let test_typed_authentication_contexts _ =
   let resolve policy request = Authentication.resolve policy request |> Lwt_main.run in
   assert_equal (Ok ()) (resolve Realworld_endpoint.public (Dream.request ""));
   assert_equal (Ok None)
-    (resolve (Realworld_endpoint.optional authenticate) (Dream.request ""));
+    (resolve (Realworld_endpoint.authentication authenticate).optional
+       (Dream.request ""));
   (match
-     resolve
-       (Realworld_endpoint.optional authenticate)
+     resolve (Realworld_endpoint.authentication authenticate).optional
        (authenticated_request "valid-token")
    with
   | Ok (Some context) ->
@@ -142,14 +142,13 @@ let test_typed_authentication_contexts _ =
       assert_equal "valid-token" (Realworld_endpoint.encoded_token context)
   | _ -> assert_failure "expected a valid optional authentication context");
   assert_equal (Error App_error.Unauthorized)
-    (resolve
-       (Realworld_endpoint.optional authenticate)
+    (resolve (Realworld_endpoint.authentication authenticate).optional
        (authenticated_request "invalid-token"));
   assert_equal (Error App_error.Missing_token)
-    (resolve (Realworld_endpoint.required authenticate) (Dream.request ""));
+    (resolve (Realworld_endpoint.authentication authenticate).required
+       (Dream.request ""));
   match
-    resolve
-      (Realworld_endpoint.required authenticate)
+    resolve (Realworld_endpoint.authentication authenticate).required
       (authenticated_request "valid-token")
   with
   | Ok context ->
@@ -162,8 +161,7 @@ let test_typed_endpoint_derives_security _ =
     json_response ~description:"test" ~schema:(`Assoc []) (fun () -> `Null)
   in
   let endpoint =
-    Endpoint.Json.get
-      ~auth:(Realworld_endpoint.required authenticate)
+    Endpoint.Json.get ~auth:(Realworld_endpoint.authentication authenticate).required
       ~request:Endpoint.no_request ~summary:"test" ~operation_id:"typedAuthTest"
       ~response
       Route.(root / "test")
@@ -184,8 +182,7 @@ let test_authenticated_patch_builder _ =
     json_response ~description:"test" ~schema:(`Assoc []) (fun name -> `String name)
   in
   let endpoint =
-    Endpoint.Json.patch
-      ~auth:(Realworld_endpoint.required authenticate)
+    Endpoint.Json.patch ~auth:(Realworld_endpoint.authentication authenticate).required
       ~request:Endpoint.no_request ~summary:"test" ~operation_id:"authenticatedPatch"
       ~body ~response
       Route.(root / "test")
@@ -232,8 +229,7 @@ let test_typed_authentication_precedes_body_error _ =
       "{"
   in
   let endpoint =
-    Endpoint.Json.post
-      ~auth:(Realworld_endpoint.required authenticate)
+    Endpoint.Json.post ~auth:(Realworld_endpoint.authentication authenticate).required
       ~request:Endpoint.no_request ~summary:"test" ~operation_id:"authBeforeBody" ~body
       ~response
       Route.(root / "test")
@@ -247,11 +243,11 @@ let article_query_request =
   let open Request_decoder.Syntax in
   let+ limit =
     Parameter.optional_query ~name:"limit"
-      (custom_parameter_codec Endpoint.integer_schema Pagination.Limit.parse)
+      Parameter.Codec.(refine Pagination.Limit.of_int32 int32)
     |> parameter
   and+ offset =
     Parameter.optional_query ~name:"offset"
-      (custom_parameter_codec Endpoint.integer_schema Pagination.Offset.parse)
+      Parameter.Codec.(refine Pagination.Offset.of_int32 int32)
     |> parameter
   in
   Pagination.make
@@ -283,11 +279,11 @@ let test_request_decoder_accumulates_errors _ =
   let decoder =
     let+ limit =
       Parameter.required_query ~name:"limit"
-        (custom_parameter_codec Endpoint.integer_schema Pagination.Limit.parse)
+        Parameter.Codec.(refine Pagination.Limit.of_int32 int32)
       |> parameter
     and+ offset =
       Parameter.required_query ~name:"offset"
-        (custom_parameter_codec Endpoint.integer_schema Pagination.Offset.parse)
+        Parameter.Codec.(refine Pagination.Offset.of_int32 int32)
       |> parameter
     in
     (limit, offset)
@@ -369,8 +365,7 @@ let test_authentication_precedes_request_decoder _ =
     json_response ~description:"test" ~schema:(`Assoc []) (fun () -> `Null)
   in
   let endpoint =
-    Endpoint.Json.get
-      ~auth:(Realworld_endpoint.required authenticate)
+    Endpoint.Json.get ~auth:(Realworld_endpoint.authentication authenticate).required
       ~request:decoder ~summary:"test" ~operation_id:"authBeforeRequest" ~response
       Route.(root / "test")
       (fun _context -> Lwt_result.return ())
@@ -685,11 +680,13 @@ let test_public_endpoints_do_not_document_authentication_errors _ =
   assert_equal
     [ "200"; "401"; "403"; "404"; "409"; "422"; "500"; "503" ]
     (statuses
-       (build ~auth:(Realworld_endpoint.required authenticate) ~operation_id:"required"));
+       (build ~auth:(Realworld_endpoint.authentication authenticate).required
+          ~operation_id:"required"));
   assert_equal
     [ "200"; "401"; "403"; "404"; "409"; "422"; "500"; "503" ]
     (statuses
-       (build ~auth:(Realworld_endpoint.optional authenticate) ~operation_id:"optional"))
+       (build ~auth:(Realworld_endpoint.authentication authenticate).optional
+          ~operation_id:"optional"))
 
 let suite =
   "endpoint"

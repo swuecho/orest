@@ -30,25 +30,14 @@ let validate_registration (request : registration_request) =
   in
   ({ email; username; password } : Realworld_user_input.registration)
 
-type nullable_string = Absent | Present of string option
-
-(* This adapter preserves three API states: missing, null/empty, and a value.
-   The ordinary derived option codec cannot distinguish all three. *)
-let nullable_string_of_yojson = function
-  | `Null -> Ok (Present None)
-  | `String "" -> Ok (Present None)
-  | `String value -> Ok (Present (Some value))
-  | _ -> Error "expected a string or null"
-
-let nullable_string_openapi_schema =
-  Openapi_schema_runtime.nullable (`Assoc [ ("type", `String "string") ])
-
+(* Profile fields have three API states: missing (unchanged), null or empty (cleared),
+   and a value. [Json_field] keeps the first two apart where a derived option cannot. *)
 type update = {
   email : string option; [@default None]
   username : string option; [@default None]
   password : string option; [@default None]
-  bio : nullable_string; [@default Absent]
-  image : nullable_string; [@default Absent]
+  bio : Json_field.String.t; [@default Json_field.Absent]
+  image : Json_field.String.t; [@default Json_field.Absent]
 }
 [@@deriving of_yojson { strict = true }, openapi_schema]
 [@@openapi.component "UpdateUser"]
@@ -60,15 +49,19 @@ type update_request = { user : update }
 let validate_update (request : update_request) =
   let open Result.Syntax in
   let update = request.user in
-  let nullable = function Absent -> None | Present value -> Some value in
+  let nullable = function
+    | Json_field.Absent -> None
+    | Json_field.Null | Json_field.Value "" -> Some None
+    | Json_field.Value value -> Some (Some value)
+  in
   let* () =
     Validation.require_any ~field:"user"
       [
         Option.is_some update.email;
         Option.is_some update.username;
         Option.is_some update.password;
-        update.bio <> Absent;
-        update.image <> Absent;
+        update.bio <> Json_field.Absent;
+        update.image <> Json_field.Absent;
       ]
   in
   let+ email = Validation.optional_parsed ~field:"email" Email.parse update.email
@@ -107,23 +100,21 @@ type user = {
 }
 [@@deriving to_yojson, openapi_schema] [@@openapi.component "User"]
 
-type response = { user : user }
-[@@deriving to_yojson, openapi_schema] [@@openapi.component "UserResponse"]
-
-let response (user : Realworld.user) token =
-  response_to_yojson
-    {
-      user =
+let user_codec =
+  Api_codec.Response.make ~schema:user_openapi_schema
+    ~encode:(fun ((user : Realworld.user), token) ->
+      user_to_yojson
         {
           email = Email.to_string user.email;
           token;
           username = Username.to_string user.username;
           bio = user.bio;
           image = user.image;
-        };
-    }
-
-let response_with_token (user, token) = response user token
+        })
 
 let response_codec =
-  Api_codec.Response.make ~schema:response_openapi_schema ~encode:response_with_token
+  Api_codec.Response.wrap ~key:"user" ~component:"UserResponse" user_codec
+
+let response_with_token = Api_codec.Response.encode response_codec
+let response user token = response_with_token (user, token)
+let response_openapi_schema = Api_codec.Response.schema response_codec

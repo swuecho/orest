@@ -214,7 +214,7 @@ And its endpoint declaration provides the proof:
 
 ```ocaml
 Endpoint.Json.get Route.(root / "api" / "articles" / "feed") feed
-  ~auth:(Realworld_endpoint.required authenticate)
+  ~auth:auth.required
   ~request:pagination_request
   ...
 ```
@@ -269,7 +269,7 @@ The route declaration determines the context type:
 
 ```ocaml
 Endpoint.Json.get Route.(root / "api" / "articles") list
-  ~auth:(Realworld_endpoint.optional authenticate)
+  ~auth:auth.optional
   ~request:list_request
   ...
 ```

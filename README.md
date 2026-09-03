@@ -34,6 +34,7 @@ lib/ports/                   Outbound interfaces required by application service
 lib/infrastructure/          PostgreSQL adapter and sqlc-generated queries
 support/app_kernel/          App_error and App_effect, shared by every layer
 support/env_config/          Applicative environment-variable loading
+support/dto_support/         Json_field and Timestamp wire types for DTOs
 support/api_contract/        Framework-neutral HTTP operation metadata
 support/openapi_schema/      Runtime support for generated JSON Schemas
 support/openapi_document/    OpenAPI renderer for API contracts

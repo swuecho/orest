@@ -24,4 +24,18 @@ module Response = struct
       encode = (fun values -> `List (List.map codec.encode values));
       schema = `Assoc [ ("type", `String "array"); ("items", codec.schema) ];
     }
+
+  let string =
+    {
+      encode = (fun value -> `String value);
+      schema = `Assoc [ ("type", `String "string") ];
+    }
+
+  let wrap ?component ~key codec =
+    {
+      encode = (fun value -> `Assoc [ (key, codec.encode value) ]);
+      schema =
+        Openapi_schema_runtime.record ?component ~required:[ key ]
+          [ (key, codec.schema) ];
+    }
 end

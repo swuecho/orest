@@ -11,6 +11,10 @@
  (libraries env_config ounit2))
 
 (test
+ (name dto_support_test)
+ (libraries dto_support ptime ounit2))
+
+(test
  (name mutation_authorization_test)
  (flags
   (:standard

@@ -1,4 +1,5 @@
-let endpoints ~authenticate (service : Realworld_profile_service.t) =
+let endpoints ~(auth : Realworld_endpoint.authentication)
+    (service : Realworld_profile_service.t) =
   let get username context =
     let viewer = Handler_context.auth context in
     service.get ~viewer_id:(Realworld_endpoint.optional_user_id viewer) username
@@ -16,22 +17,18 @@ let endpoints ~authenticate (service : Realworld_profile_service.t) =
     Endpoint.Json.get
       Route.(root / "api" / "profiles" /: Realworld_endpoint.username)
       get ~tags:[ "Profiles" ] ~summary:"Get a profile" ~operation_id:"getProfile"
-      ~auth:(Realworld_endpoint.optional authenticate)
-      ~request:Endpoint.no_request ~response:(profile_response "Profile") ~policy;
+      ~auth:auth.optional ~request:Endpoint.no_request
+      ~response:(profile_response "Profile") ~policy;
     Endpoint.Json.post_result
       Route.(root / "api" / "profiles" /: Realworld_endpoint.username / "follow")
       (change_follow true) ~tags:[ "Profiles" ] ~summary:"Follow a user"
-      ~operation_id:"followUser"
-      ~auth:(Realworld_endpoint.required authenticate)
-      ~request:Endpoint.no_request
+      ~operation_id:"followUser" ~auth:auth.required ~request:Endpoint.no_request
       ~response:(profile_response "Followed profile")
       ~policy;
     Endpoint.Json.delete
       Route.(root / "api" / "profiles" /: Realworld_endpoint.username / "follow")
       (change_follow false) ~tags:[ "Profiles" ] ~summary:"Unfollow a user"
-      ~operation_id:"unfollowUser"
-      ~auth:(Realworld_endpoint.required authenticate)
-      ~request:Endpoint.no_request
+      ~operation_id:"unfollowUser" ~auth:auth.required ~request:Endpoint.no_request
       ~response:(profile_response "Unfollowed profile")
       ~policy;
   ]
