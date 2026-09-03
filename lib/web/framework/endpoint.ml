@@ -151,36 +151,10 @@ let guard ~operation_id ~respond_error handler request =
       | Lwt.Canceled -> raise Lwt.Canceled
       | exn -> respond_error request (unexpected_exception ~operation_id exn))
 
-let route_path_parameters path =
-  String.split_on_char '/' path
-  |> List.filter_map (fun segment ->
-      if String.length segment > 1 && segment.[0] = ':' then
-        Some (String.sub segment 1 (String.length segment - 1))
-      else None)
-
-(* Typed builders derive the pattern and the parameters from one [Route.t], so this check
-   is trivially satisfied for them. It remains for [Raw] endpoints, whose pattern and
-   declared parameters are independent strings: a mismatch becomes a startup failure
-   instead of a runtime [Dream.param] exception or an incomplete OpenAPI document. *)
-let check_path_parameters ~operation_id path (parameters : parameter list) =
-  let declared =
-    List.filter_map
-      (fun (parameter : parameter) ->
-        match parameter.location with `Path -> Some parameter.name | _ -> None)
-      parameters
-  in
-  let route = route_path_parameters path in
-  if List.sort compare declared <> List.sort compare route then
-    invalid_arg
-      (Printf.sprintf
-         "endpoint %s: route %S has path parameters [%s] but the endpoint declares [%s]"
-         operation_id path (String.concat "; " route) (String.concat "; " declared))
-
 let make ?(tags = []) ?(parameters = []) ?request_schema
     ?(responses = [ response ~status:"200" ~description:"Successful response" () ])
     ?(security = No_security) ?(respond_error = Http.respond_error) ~meth ~operation_id
     ~summary path handler =
-  check_path_parameters ~operation_id path parameters;
   let contract : Api_contract.operation =
     {
       meth;
@@ -402,16 +376,6 @@ module No_content = struct
         operation = Without_body_no_content (request, route, operation);
         representation = Empty_output;
       }
-end
-
-module Raw = struct
-  let make ?tags ?parameters ?request_schema ?responses ?security ~meth ~operation_id
-      ~summary path handler =
-    make ?tags ?parameters ?request_schema ?responses ?security ~meth ~operation_id
-      ~summary path handler
-
-  let get ?tags ?parameters ?responses ~operation_id ~summary path handler =
-    make ?tags ?parameters ?responses ~meth:`GET ~operation_id ~summary path handler
 end
 
 let dream_route endpoint =

@@ -69,11 +69,12 @@ Must not expose Caqti connections, SQL rows, Dream requests, or DTOs.
 
 ### `lib/infrastructure`
 
-Concrete adapters for PostgreSQL, connection management, transactions,
-sqlc-generated queries, token signing, and password hashing. Translate database
-rows into domain values and driver failures into application errors at this
-boundary. Cryptographic libraries and secrets also remain here, behind narrow
-ports consumed by application services.
+Concrete adapters for PostgreSQL, sqlc-generated queries, token signing, and
+password hashing. Translate database rows into domain values at this boundary.
+The business-neutral mechanics live in `support`: `Database` is
+`Postgres_database.Make (Queries)`, and the token and password adapters map
+domain identifiers and opaque strings onto `Jwt_hs256` and `Argon2id`.
+Secrets stay here, behind narrow ports consumed by application services.
 
 Allowed dependencies: domain, ports, application errors, Caqti, and generated
 query/runtime packages.
@@ -85,11 +86,15 @@ Do not place business validation or HTTP response decisions here.
 Dream-specific delivery code is divided into separately compiled libraries:
 
 - `todo_backend_web_framework` owns business-neutral request decoding,
-  authentication policies, endpoint compilation, middleware, and API docs.
+  authentication policies, endpoint compilation, middleware, API docs, health
+  probes, and the `Server` module: the standard middleware stack, the listening
+  socket, and drained shutdown on `SIGINT`/`SIGTERM`.
+- `todo_backend_web_framework_testing` owns `Http_harness`, in-process requests
+  against any Dream handler for test suites; the application harness under
+  `test/support` builds on it.
 - `todo_backend_todo_web` owns the Todo DTO and controller.
 - `todo_backend_realworld_web` owns RealWorld DTOs, controllers, its `Token`
   authentication convention, and its error response policy.
-- `todo_backend_health_web` owns health-check delivery.
 
 This split is enforced by Dune: the framework cannot import a feature module,
 while each feature explicitly depends on the framework. In particular,
@@ -115,6 +120,15 @@ First-party, business-neutral packages that could be reused by another API:
 
 - `app_kernel`: the `App_error` and `App_effect` types shared by every layer, so
   the web framework depends on them without depending on ports or the domain.
+- `env_config`: applicative environment-variable loading that reports every
+  invalid variable together.
+- `dto_support`: wire-level field types shared by DTOs, such as the tri-state
+  `Json_field` for PATCH semantics and the RFC 3339 `Timestamp`.
+- `postgres_support`: the connection pool, typed query execution, transactions,
+  readiness, Caqti error classification, and stored-value decoding, as a
+  functor over any sqlc-generated query module.
+- `jwt_support`: HS256 tokens with a subject and expiry.
+- `argon2_support`: Argon2id hashing in PHC string format.
 - `api_contract`: framework-neutral HTTP operation metadata.
 - `openapi_schema`: runtime constructors used by generated schemas.
 - `openapi_document`: renders API contracts as OpenAPI documents.

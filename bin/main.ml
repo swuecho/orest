@@ -1,25 +1,4 @@
-let stop_on_signals serve =
-  let stop, signal_stop = Lwt.wait () in
-  let stop_requested = ref false in
-  let request_stop _signal =
-    if not !stop_requested then begin
-      stop_requested := true;
-      Lwt.wakeup_later signal_stop ()
-    end
-  in
-  let handlers =
-    [
-      Lwt_unix.on_signal Sys.sigint request_stop;
-      Lwt_unix.on_signal Sys.sigterm request_stop;
-    ]
-  in
-  Lwt.finalize
-    (fun () -> serve stop)
-    (fun () ->
-      List.iter Lwt_unix.disable_signal_handler handlers;
-      Lwt.return_unit)
-
-let serve (config : Config.t) database stop =
+let serve (config : Config.t) database =
   let ports : App.ports =
     {
       todos = Postgres_todo_repository.create database;
@@ -41,27 +20,7 @@ let serve (config : Config.t) database stop =
       readiness = (fun () -> Database.readiness database);
     }
   in
-  let shutdown = Server_shutdown.create () in
-  let handler = App.handler ~config ~shutdown ~runtime ports in
-  Lwt.finalize
-    (fun () ->
-      Dream.serve ~interface:config.interface
-        ~port:(Config.Port.to_int config.port)
-        ~stop handler)
-    (fun () ->
-      Server_shutdown.begin_shutdown shutdown;
-      let open Lwt.Syntax in
-      let+ outcome =
-        Server_shutdown.await_drained_within ~timeout:config.shutdown_timeout_seconds
-          shutdown
-      in
-      match outcome with
-      | `Drained -> ()
-      | `Timed_out ->
-          Dream.warning (fun log ->
-              log "shutdown timed out after %.0fs with %d requests still active"
-                config.shutdown_timeout_seconds
-                (Server_shutdown.active_requests shutdown)))
+  Server.run ~title:App.api_title config.server (App.endpoints ~config ~runtime ports)
 
 let database_resource database_url =
   Scoped_resource.make
@@ -74,7 +33,7 @@ let run (config : Config.t) =
       (database_resource (Config.Database_url.to_string config.database_url))
       (fun database ->
         let open Lwt.Syntax in
-        let+ () = stop_on_signals (serve config database) in
+        let+ () = serve config database in
         Ok ())
   in
   match Lwt_main.run application with

@@ -3,9 +3,17 @@
 type authenticate = Realworld.user Authentication.authenticate
 type authenticated = Realworld.user Authentication.authenticated
 
+type authentication = Realworld.user Authentication.scheme
+(** The [Token] scheme's [optional] and [required] policies. *)
+
+val token_scheme : string
+(** The [Authorization] scheme RealWorld clients send: [Token]. *)
+
 val public : unit Authentication.policy
-val optional : authenticate -> authenticated option Authentication.policy
-val required : authenticate -> authenticated Authentication.policy
+
+val authentication : authenticate -> authentication
+(** Built once per application from the user service's [authenticate] and handed to
+    every controller. *)
 val user : authenticated -> Realworld.user
 val user_id : authenticated -> User_id.t
 val encoded_token : authenticated -> string

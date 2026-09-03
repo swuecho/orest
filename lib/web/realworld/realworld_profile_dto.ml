@@ -6,9 +6,6 @@ type profile = {
 }
 [@@deriving to_yojson, openapi_schema] [@@openapi.component "Profile"]
 
-type response = { profile : profile }
-[@@deriving to_yojson, openapi_schema] [@@openapi.component "ProfileResponse"]
-
 let of_view (view : Realworld_profile_view.t) =
   let profile = view.profile in
   {
@@ -18,7 +15,12 @@ let of_view (view : Realworld_profile_view.t) =
     following = view.following;
   }
 
-let response profile = response_to_yojson { profile = of_view profile }
+let profile_codec =
+  Api_codec.Response.make ~schema:profile_openapi_schema ~encode:(fun view ->
+      profile_to_yojson (of_view view))
 
 let response_codec =
-  Api_codec.Response.make ~schema:response_openapi_schema ~encode:response
+  Api_codec.Response.wrap ~key:"profile" ~component:"ProfileResponse" profile_codec
+
+let response = Api_codec.Response.encode response_codec
+let response_openapi_schema = Api_codec.Response.schema response_codec

@@ -53,12 +53,3 @@ let parsed_list ~field parse values =
   List.mapi (fun index value -> (index, value)) values
   |> traverse (fun (index, value) ->
       parsed ~field:(Printf.sprintf "%s[%d]" field index) parse value)
-
-let optional_int32 ~field ~default ~minimum ~maximum = function
-  | None -> Ok default
-  | Some raw -> (
-      match Int32.of_string_opt raw with
-      | Some value
-        when Int32.compare value minimum >= 0 && Int32.compare value maximum <= 0 ->
-          Ok value
-      | _ -> invalid field "is invalid")

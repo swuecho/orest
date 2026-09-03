@@ -43,6 +43,14 @@ let required ~scheme authenticate =
   in
   { security = Api_contract.Required_token; resolve }
 
+type 'principal scheme = {
+  optional : 'principal authenticated option policy;
+  required : 'principal authenticated policy;
+}
+
+let scheme ~scheme authenticate =
+  { optional = optional ~scheme authenticate; required = required ~scheme authenticate }
+
 let security policy = policy.security
 let resolve policy = policy.resolve
 let principal authenticated = authenticated.principal

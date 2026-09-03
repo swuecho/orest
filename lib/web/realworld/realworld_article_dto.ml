@@ -95,24 +95,21 @@ type article = {
   description : string;
   body : string;
   tag_list : string list; [@key "tagList"]
-  created_at : string; [@key "createdAt"] [@openapi.format "date-time"]
-  updated_at : string; [@key "updatedAt"] [@openapi.format "date-time"]
+  created_at : Timestamp.t; [@key "createdAt"]
+  updated_at : Timestamp.t; [@key "updatedAt"]
   favorited : bool;
   favorites_count : int64; [@key "favoritesCount"] [@openapi.format "int64"]
   author : Realworld_profile_dto.profile;
 }
 [@@deriving to_yojson, openapi_schema] [@@openapi.component "Article"]
 
-type response = { article : article }
-[@@deriving to_yojson, openapi_schema] [@@openapi.component "ArticleResponse"]
-
 type article_summary = {
   slug : string;
   title : string;
   description : string;
   tag_list : string list; [@key "tagList"]
-  created_at : string; [@key "createdAt"] [@openapi.format "date-time"]
-  updated_at : string; [@key "updatedAt"] [@openapi.format "date-time"]
+  created_at : Timestamp.t; [@key "createdAt"]
+  updated_at : Timestamp.t; [@key "updatedAt"]
   favorited : bool;
   favorites_count : int64; [@key "favoritesCount"] [@openapi.format "int64"]
   author : Realworld_profile_dto.profile;
@@ -125,8 +122,6 @@ type list_response = {
 }
 [@@deriving to_yojson, openapi_schema] [@@openapi.component "ArticleListResponse"]
 
-let timestamp value = Ptime.to_rfc3339 ~frac_s:6 value
-
 let of_view (view : Realworld_article_view.t) : article =
   let article = view.article in
   {
@@ -135,8 +130,8 @@ let of_view (view : Realworld_article_view.t) : article =
     description = Article_description.to_string article.description;
     body = Article_body.to_string article.body;
     tag_list = List.map Article_tag.to_string article.tag_list;
-    created_at = timestamp article.created_at;
-    updated_at = timestamp article.updated_at;
+    created_at = article.created_at;
+    updated_at = article.updated_at;
     favorited = view.favorited;
     favorites_count = article.favorites_count;
     author = Realworld_profile_dto.of_view view.author;
@@ -149,21 +144,26 @@ let summary_of_view (view : Realworld_article_view.t) : article_summary =
     title = Article_title.to_string article.title;
     description = Article_description.to_string article.description;
     tag_list = List.map Article_tag.to_string article.tag_list;
-    created_at = timestamp article.created_at;
-    updated_at = timestamp article.updated_at;
+    created_at = article.created_at;
+    updated_at = article.updated_at;
     favorited = view.favorited;
     favorites_count = article.favorites_count;
     author = Realworld_profile_dto.of_view view.author;
   }
 
-let response article = response_to_yojson { article = of_view article }
-
 let list_response articles count =
   list_response_to_yojson
     { articles = List.map summary_of_view articles; articles_count = count }
 
+let article_codec =
+  Api_codec.Response.make ~schema:article_openapi_schema ~encode:(fun view ->
+      article_to_yojson (of_view view))
+
 let response_codec =
-  Api_codec.Response.make ~schema:response_openapi_schema ~encode:response
+  Api_codec.Response.wrap ~key:"article" ~component:"ArticleResponse" article_codec
+
+let response = Api_codec.Response.encode response_codec
+let response_openapi_schema = Api_codec.Response.schema response_codec
 
 let list_response_codec =
   Api_codec.Response.make ~schema:list_response_openapi_schema

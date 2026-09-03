@@ -1,11 +1,15 @@
 (library
  (name todo_backend_web_framework)
  (wrapped false)
+ (preprocess
+  (pps ppx_deriving_yojson ppx_openapi_schema))
  (libraries
   app_kernel
+  env_config
   validation_support
   api_contract
   openapi_document
+  openapi_schema_runtime
   dream
   lwt.unix
   yojson))

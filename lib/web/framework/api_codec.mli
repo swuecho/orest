@@ -26,4 +26,10 @@ module Response : sig
   val encode : 'domain t -> 'domain -> Yojson.Safe.t
   val schema : 'domain t -> Yojson.Safe.t
   val list : 'domain t -> 'domain list t
+  val string : string t
+
+  val wrap : ?component:string -> key:string -> 'domain t -> 'domain t
+  (** [wrap ~key codec] encodes as the single-key object [{key: codec}], the envelope
+      shape of [{"user": ...}] or [{"comments": [...]}], with the matching object schema
+      registered as [component] when given. *)
 end

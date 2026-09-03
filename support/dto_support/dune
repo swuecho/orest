@@ -1,0 +1,4 @@
+(library
+ (name dto_support)
+ (wrapped false)
+ (libraries yojson ptime openapi_schema_runtime))

@@ -1,21 +1,17 @@
 (** Type-safe HTTP endpoint construction.
 
-    Every endpoint built by this module, including [Raw] ones, has an exception
-    boundary: an exception escaping the handler is rendered by the endpoint's error
-    responder as an unexpected infrastructure failure, so it is logged and answered in
-    the endpoint's documented error format rather than by Dream's default error page.
-    Lwt cancellation is propagated unchanged.
+    Every endpoint built by this module has an exception boundary: an exception escaping
+    the handler is rendered by the endpoint's error responder as an unexpected
+    infrastructure failure, so it is logged and answered in the endpoint's documented
+    error format rather than by Dream's default error page. Lwt cancellation is
+    propagated unchanged.
 
-    Typed builders take a {!Route.t} rather than a path string. The route's type lists
-    its path parameters as leading curried arguments of the handler, so a route such as
+    Builders take a {!Route.t} rather than a path string. The route's type lists its
+    path parameters as leading curried arguments of the handler, so a route such as
     [Route.(root / "api" / "articles" /: slug)] requires a handler
     [fun slug context -> ...]; the Dream pattern, the OpenAPI parameters, and the
-    decoder all come from that one value. Query and header inputs still arrive through
-    the request decoder as [Handler_context.params].
-
-    [Raw] endpoints keep a path string. For them, construction checks that the declared
-    [`Path] parameters match the [:name] segments exactly and raises [Invalid_argument]
-    otherwise. *)
+    decoder all come from that one value, so they cannot disagree. Query and header
+    inputs still arrive through the request decoder as [Handler_context.params]. *)
 
 type http_method = Api_contract.http_method
 type parameter_location = Api_contract.parameter_location
@@ -174,33 +170,6 @@ module No_content : sig
     operation_id:string ->
     ('route, ('context, 'request, unit) handler) Route.t ->
     'route ->
-    t
-end
-
-(** Explicit escape hatch for endpoints whose response pipeline is not represented by
-    the typed JSON and no-content builders. *)
-module Raw : sig
-  val make :
-    ?tags:string list ->
-    ?parameters:parameter list ->
-    ?request_schema:Yojson.Safe.t ->
-    ?responses:response list ->
-    ?security:security ->
-    meth:http_method ->
-    operation_id:string ->
-    summary:string ->
-    string ->
-    Dream.handler ->
-    t
-
-  val get :
-    ?tags:string list ->
-    ?parameters:parameter list ->
-    ?responses:response list ->
-    operation_id:string ->
-    summary:string ->
-    string ->
-    Dream.handler ->
     t
 end
 

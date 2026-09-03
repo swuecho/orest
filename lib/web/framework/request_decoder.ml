@@ -51,3 +51,18 @@ module Syntax = struct
   let ( let+ ) decoder f = map f decoder
   let ( and+ ) = both
 end
+
+let required_query ?description ~name codec =
+  parameter (Parameter.required_query ?description ~name codec)
+
+let optional_query ?description ~name codec =
+  parameter (Parameter.optional_query ?description ~name codec)
+
+let repeated_query ?description ~name codec =
+  parameter (Parameter.repeated_query ?description ~name codec)
+
+let required_header ?description ~name codec =
+  parameter (Parameter.required_header ?description ~name codec)
+
+let optional_header ?description ~name codec =
+  parameter (Parameter.optional_header ?description ~name codec)

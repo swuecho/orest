@@ -17,38 +17,35 @@ let create_codec =
 
 type comment = {
   id : int64; [@openapi.format "int64"]
-  created_at : string; [@key "createdAt"] [@openapi.format "date-time"]
-  updated_at : string; [@key "updatedAt"] [@openapi.format "date-time"]
+  created_at : Timestamp.t; [@key "createdAt"]
+  updated_at : Timestamp.t; [@key "updatedAt"]
   body : string;
   author : Realworld_profile_dto.profile;
 }
 [@@deriving to_yojson, openapi_schema] [@@openapi.component "Comment"]
 
-type response = { comment : comment }
-[@@deriving to_yojson, openapi_schema] [@@openapi.component "CommentResponse"]
-
-type list_response = { comments : comment list }
-[@@deriving to_yojson, openapi_schema] [@@openapi.component "CommentListResponse"]
-
-let timestamp value = Ptime.to_rfc3339 ~frac_s:6 value
-
 let of_view (view : Realworld_comment_view.t) =
   let comment = view.comment in
   {
     id = Comment_id.to_int64 comment.id;
-    created_at = timestamp comment.created_at;
-    updated_at = timestamp comment.updated_at;
+    created_at = comment.created_at;
+    updated_at = comment.updated_at;
     body = Comment_body.to_string comment.body;
     author = Realworld_profile_dto.of_view view.author;
   }
 
-let response comment = response_to_yojson { comment = of_view comment }
-
-let list_response comments =
-  list_response_to_yojson { comments = List.map of_view comments }
+let comment_codec =
+  Api_codec.Response.make ~schema:comment_openapi_schema ~encode:(fun view ->
+      comment_to_yojson (of_view view))
 
 let response_codec =
-  Api_codec.Response.make ~schema:response_openapi_schema ~encode:response
+  Api_codec.Response.wrap ~key:"comment" ~component:"CommentResponse" comment_codec
 
 let list_response_codec =
-  Api_codec.Response.make ~schema:list_response_openapi_schema ~encode:list_response
+  Api_codec.Response.(
+    wrap ~key:"comments" ~component:"CommentListResponse" (list comment_codec))
+
+let response = Api_codec.Response.encode response_codec
+let list_response = Api_codec.Response.encode list_response_codec
+let response_openapi_schema = Api_codec.Response.schema response_codec
+let list_response_openapi_schema = Api_codec.Response.schema list_response_codec

@@ -131,8 +131,7 @@ let componentize endpoints =
   in
   (endpoints, schemas)
 
-let json ?(title = "OCaml Todo and RealWorld APIs") ?(version = "1.0.0") ?(servers = [])
-    endpoints =
+let json ?(title = "API") ?(version = "1.0.0") ?(servers = []) endpoints =
   let endpoints, schemas = componentize endpoints in
   `Assoc
     [

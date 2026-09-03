@@ -13,6 +13,24 @@ val succeed : 'a -> 'a t
 (** [succeed value] describes a request with no path or query inputs. *)
 
 val parameter : 'a Parameter.t -> 'a t
+
+(** {2 Single-parameter decoders}
+
+    Shortcuts for [parameter (Parameter.optional_query ...)] and friends. *)
+
+val required_query : ?description:string -> name:string -> 'a Parameter.Codec.t -> 'a t
+
+val optional_query :
+  ?description:string -> name:string -> 'a Parameter.Codec.t -> 'a option t
+
+val repeated_query :
+  ?description:string -> name:string -> 'a Parameter.Codec.t -> 'a list t
+
+val required_header : ?description:string -> name:string -> 'a Parameter.Codec.t -> 'a t
+
+val optional_header :
+  ?description:string -> name:string -> 'a Parameter.Codec.t -> 'a option t
+
 val map : ('a -> 'b) -> 'a t -> 'b t
 val map_result : field:string -> ('a -> ('b, string) result) -> 'a t -> 'b t
 val validate : ('a -> 'b Validation.t) -> 'a t -> 'b t

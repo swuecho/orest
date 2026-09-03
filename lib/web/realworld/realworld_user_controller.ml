@@ -16,6 +16,7 @@ let endpoints (service : Realworld_user_service.t) =
     service.update (Realworld_endpoint.user_id authenticated) command
   in
   let policy = Realworld_endpoint.policy in
+  let auth = Realworld_endpoint.authentication service.authenticate in
   [
     Endpoint.Json.post
       Route.(root / "api" / "users" / "login")
@@ -34,16 +35,14 @@ let endpoints (service : Realworld_user_service.t) =
     Endpoint.Json.get
       Route.(root / "api" / "user")
       current ~request:Endpoint.no_request ~tags:[ "Users" ]
-      ~summary:"Get the current user" ~operation_id:"getCurrentUser"
-      ~auth:(Realworld_endpoint.required service.authenticate)
+      ~summary:"Get the current user" ~operation_id:"getCurrentUser" ~auth:auth.required
       ~response:(user_response "Current user")
       ~policy;
     Endpoint.Json.put
       Route.(root / "api" / "user")
       update ~request:Endpoint.no_request ~tags:[ "Users" ]
       ~summary:"Update the current user" ~operation_id:"updateCurrentUser"
-      ~auth:(Realworld_endpoint.required service.authenticate)
-      ~body:Realworld_user_endpoint.update_body
+      ~auth:auth.required ~body:Realworld_user_endpoint.update_body
       ~response:(user_response "Updated user")
       ~policy;
   ]

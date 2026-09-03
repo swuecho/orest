@@ -3,7 +3,6 @@
 module Limit : sig
   type t
 
-  val parse : string -> (t, string) result
   val of_int32 : int32 -> (t, string) result
   val default : t
 end
@@ -11,7 +10,6 @@ end
 module Offset : sig
   type t
 
-  val parse : string -> (t, string) result
   val of_int32 : int32 -> (t, string) result
   val zero : t
 end

@@ -124,8 +124,8 @@ one when it represents repeated control flow or enforces a cross-cutting rule.
 
 ## Runtime guarantees
 
-Every endpoint constructed through `Endpoint`, including `Endpoint.Raw`, is
-wrapped in an exception boundary. An exception that escapes a handler, whether
+Every endpoint constructed through `Endpoint` is wrapped in an exception
+boundary. An exception that escapes a handler, whether
 raised synchronously or as a rejected Lwt promise, is converted into an
 `App_error.Infrastructure_failure` with component `handler`, the endpoint's
 `operation_id` as the operation label, and the exception text as the private
@@ -147,11 +147,6 @@ the 413 and 415 request errors only when the endpoint reads a JSON body.
 Assembling an endpoint list into routes or contracts rejects two endpoints
 that share a method and path, or that share an `operation_id`. Either would
 otherwise fail silently, as a shadowed route or a corrupt OpenAPI document.
-
-`Raw` endpoints keep a path string. For them, construction checks that the
-declared `Path` parameters match the `:name` segments exactly and raises
-`Invalid_argument` naming the operation, so a typo fails at startup rather than
-from `Dream.param` on the first request.
 
 ## Benefits
 

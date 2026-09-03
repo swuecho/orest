@@ -77,12 +77,21 @@ domain value
 ```
 
 Response JSON must be produced from typed records rather than assembled with
-raw `Yojson.Safe.t` values. Envelope types represent the API shape directly:
+raw `Yojson.Safe.t` values. A single-key envelope such as `{"article": ...}` is
+expressed by wrapping the resource codec, which also registers the envelope
+component:
 
 ```ocaml
-type response = { article : article }
-[@@deriving to_yojson, openapi_schema]
+let article_codec =
+  Api_codec.Response.make ~schema:article_openapi_schema
+    ~encode:(fun view -> article_to_yojson (of_view view))
+
+let response_codec =
+  Api_codec.Response.wrap ~key:"article" ~component:"ArticleResponse" article_codec
 ```
+
+Envelopes with several keys, such as the article list with its count, remain
+derived records.
 
 The dynamic-key error response is the sole exception. It has a typed OCaml
 representation and a custom encoder because its inner object cannot be modeled
@@ -96,11 +105,13 @@ JSON key attribute:
 ```ocaml
 type article =
   { tag_list : string list [@key "tagList"];
-    created_at : string
-      [@key "createdAt"] [@openapi.format "date-time"];
+    created_at : Timestamp.t [@key "createdAt"];
     favorites_count : int64
       [@key "favoritesCount"] [@openapi.format "int64"] }
 ```
+
+`Timestamp.t` from `dto_support` holds a `Ptime.t`, encodes as RFC 3339, and
+documents the `date-time` format itself.
 
 The OpenAPI PPX reads the same `[@key]` attribute, so codecs and documentation
 use identical field names. Do not introduce camelCase OCaml labels or duplicate
@@ -131,8 +142,12 @@ Conflicting definitions with the same name are rejected while generating the
 document.
 
 Use `[@openapi.required]` when an option is always present in JSON but may have
-a `null` value. Use `[@openapi.format "..."]` for formats such as `date-time`
-and `int64`.
+a `null` value. Use `[@openapi.format "..."]` for formats such as `int64`.
+
+A PATCH-style field that must distinguish absent from `null` from a value is
+declared as `Json_field.String.t` (or another `'a Json_field.t`) with
+`[@default Json_field.Absent]`; a derived `option` cannot tell the first two
+apart.
 
 ## Adding a DTO
 

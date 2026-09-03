@@ -1,15 +1,13 @@
-let query ?description ~schema ~parse name =
-  Parameter.optional_query ?description ~name (Parameter.Codec.make ~schema parse)
-  |> Request_decoder.parameter
-
 let pagination_request =
   let open Request_decoder.Syntax in
   let+ limit =
-    query ~description:"Maximum number of articles (1-100)"
-      ~schema:Endpoint.integer_schema ~parse:Pagination.Limit.parse "limit"
+    Request_decoder.optional_query ~name:"limit"
+      ~description:"Maximum number of articles (1-100)"
+      Parameter.Codec.(refine Pagination.Limit.of_int32 int32)
   and+ offset =
-    query ~description:"Number of articles to skip" ~schema:Endpoint.integer_schema
-      ~parse:Pagination.Offset.parse "offset"
+    Request_decoder.optional_query ~name:"offset"
+      ~description:"Number of articles to skip"
+      Parameter.Codec.(refine Pagination.Offset.of_int32 int32)
   in
   match (limit, offset) with
   | None, None -> Pagination.default
@@ -20,19 +18,21 @@ let pagination_request =
 
 let list_request =
   let open Request_decoder.Syntax in
+  let username = Parameter.Codec.(refine Username.parse string) in
   let+ tag =
-    query ~description:"Filter by tag" ~schema:Endpoint.string_schema
-      ~parse:Article_tag.parse "tag"
+    Request_decoder.optional_query ~name:"tag" ~description:"Filter by tag"
+      Parameter.Codec.(refine Article_tag.parse string)
   and+ author =
-    query ~description:"Filter by author username" ~schema:Endpoint.string_schema
-      ~parse:Username.parse "author"
+    Request_decoder.optional_query ~name:"author"
+      ~description:"Filter by author username" username
   and+ favorited_by =
-    query ~description:"Filter by favoriting username" ~schema:Endpoint.string_schema
-      ~parse:Username.parse "favorited"
+    Request_decoder.optional_query ~name:"favorited"
+      ~description:"Filter by favoriting username" username
   and+ pagination = pagination_request in
   ({ tag; author; favorited_by; pagination } : Realworld.article_filters)
 
-let endpoints ~authenticate (service : Realworld_article_service.t) =
+let endpoints ~(auth : Realworld_endpoint.authentication)
+    (service : Realworld_article_service.t) =
   let list context =
     let viewer = Handler_context.auth context in
     let filters = Handler_context.params context in
@@ -77,59 +77,49 @@ let endpoints ~authenticate (service : Realworld_article_service.t) =
     Endpoint.Json.get
       Route.(root / "api" / "articles" / "feed")
       feed ~tags:[ "Articles" ] ~summary:"Get the current user's feed"
-      ~operation_id:"getArticleFeed"
-      ~auth:(Realworld_endpoint.required authenticate)
-      ~request:pagination_request
+      ~operation_id:"getArticleFeed" ~auth:auth.required ~request:pagination_request
       ~response:(article_list_response "Article feed")
       ~policy;
     Endpoint.Json.get
       Route.(root / "api" / "articles")
       list ~tags:[ "Articles" ] ~summary:"List articles" ~operation_id:"listArticles"
-      ~auth:(Realworld_endpoint.optional authenticate)
-      ~request:list_request
+      ~auth:auth.optional ~request:list_request
       ~response:(article_list_response "Articles")
       ~policy;
     Endpoint.Json.post
       Route.(root / "api" / "articles")
       create ~request:Endpoint.no_request ~tags:[ "Articles" ]
-      ~summary:"Create an article" ~operation_id:"createArticle"
-      ~auth:(Realworld_endpoint.required authenticate)
+      ~summary:"Create an article" ~operation_id:"createArticle" ~auth:auth.required
       ~body:Realworld_article_endpoint.create_body
       ~response:(article_response ~status:`Created "Created article")
       ~policy;
     Endpoint.Json.get
       Route.(root / "api" / "articles" /: Realworld_endpoint.slug)
       get ~tags:[ "Articles" ] ~summary:"Get an article" ~operation_id:"getArticle"
-      ~auth:(Realworld_endpoint.optional authenticate)
-      ~request:Endpoint.no_request ~response:(article_response "Article") ~policy;
+      ~auth:auth.optional ~request:Endpoint.no_request
+      ~response:(article_response "Article") ~policy;
     Endpoint.Json.put
       Route.(root / "api" / "articles" /: Realworld_endpoint.slug)
       update ~tags:[ "Articles" ] ~summary:"Update an article"
-      ~operation_id:"updateArticle"
-      ~auth:(Realworld_endpoint.required authenticate)
-      ~request:Endpoint.no_request ~body:Realworld_article_endpoint.update_body
+      ~operation_id:"updateArticle" ~auth:auth.required ~request:Endpoint.no_request
+      ~body:Realworld_article_endpoint.update_body
       ~response:(article_response "Updated article")
       ~policy;
     Endpoint.No_content.delete
       Route.(root / "api" / "articles" /: Realworld_endpoint.slug)
       delete ~tags:[ "Articles" ] ~summary:"Delete an article"
-      ~operation_id:"deleteArticle"
-      ~auth:(Realworld_endpoint.required authenticate)
-      ~request:Endpoint.no_request ~policy;
+      ~operation_id:"deleteArticle" ~auth:auth.required ~request:Endpoint.no_request
+      ~policy;
     Endpoint.Json.post_result
       Route.(root / "api" / "articles" /: Realworld_endpoint.slug / "favorite")
       (change_favorite true) ~tags:[ "Favorites" ] ~summary:"Favorite an article"
-      ~operation_id:"favoriteArticle"
-      ~auth:(Realworld_endpoint.required authenticate)
-      ~request:Endpoint.no_request
+      ~operation_id:"favoriteArticle" ~auth:auth.required ~request:Endpoint.no_request
       ~response:(article_response "Favorited article")
       ~policy;
     Endpoint.Json.delete
       Route.(root / "api" / "articles" /: Realworld_endpoint.slug / "favorite")
       (change_favorite false) ~tags:[ "Favorites" ] ~summary:"Unfavorite an article"
-      ~operation_id:"unfavoriteArticle"
-      ~auth:(Realworld_endpoint.required authenticate)
-      ~request:Endpoint.no_request
+      ~operation_id:"unfavoriteArticle" ~auth:auth.required ~request:Endpoint.no_request
       ~response:(article_response "Unfavorited article")
       ~policy;
   ]

@@ -32,11 +32,3 @@ val traverse : ('a -> ('b, 'e) result) -> 'a list -> ('b list, 'e) result
     It stops at the first [Error] and returns it unchanged; an empty list is [Ok []].
     The error type is unconstrained so the same helper serves validation, request
     parameter, and stored-value decoding. *)
-
-val optional_int32 :
-  field:string ->
-  default:int32 ->
-  minimum:int32 ->
-  maximum:int32 ->
-  string option ->
-  int32 t

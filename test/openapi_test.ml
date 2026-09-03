@@ -5,31 +5,31 @@ let json_body ~schema decode = Api_codec.Request.identity ~schema ~decode
 let json_response ?status ~description ~schema encode =
   Endpoint.json_response ?status ~description (Api_codec.Response.make ~schema ~encode)
 
-let dummy _request = Dream.empty `No_Content
+let empty_response =
+  json_response ~description:"Test response" ~schema:(`Assoc []) (fun () -> `Null)
 
-let endpoint ?request_schema ?(parameters = []) ~meth path =
-  Endpoint.Raw.make ~meth ~operation_id:"testOperation" ~summary:"Test operation"
-    ?request_schema ~parameters path dummy
+let get route =
+  Endpoint.Json.get route ~operation_id:"testOperation" ~summary:"Test operation"
+    ~auth:Authentication.public ~request:Endpoint.no_request ~response:empty_response
 
 let assoc name = function
   | `Assoc fields -> List.assoc name fields
   | _ -> assert_failure (name ^ " is not an object")
 
 let test_path_and_method _ =
+  let id = Route.param ~name:"id" Parameter.Codec.int64 in
   let document =
-    [
-      endpoint ~meth:`GET "/todos/:id"
-        ~parameters:
-          [
-            Endpoint.parameter ~location:`Path ~required:true ~name:"id"
-              Endpoint.integer_schema;
-          ];
-    ]
+    [ get Route.(root / "todos" /: id) (fun _id _context -> Lwt_result.return ()) ]
     |> Endpoint.contracts |> Openapi_document.json
   in
   let paths = assoc "paths" document in
   let item = assoc "/todos/{id}" paths in
-  ignore (assoc "get" item)
+  let operation = assoc "get" item in
+  match assoc "parameters" operation with
+  | `List [ parameter ] ->
+      assert_equal (`String "id") (assoc "name" parameter);
+      assert_equal (`String "path") (assoc "in" parameter)
+  | _ -> assert_failure "expected one path parameter"
 
 let test_schema_derivation _ =
   let required = assoc "required" Todo_dto.create_request_openapi_schema in
@@ -56,10 +56,18 @@ let test_nested_realworld_schema_derivation _ =
     (assoc "required" create_article)
 
 let test_request_body _ =
+  let body =
+    json_body ~schema:Todo_dto.create_request_openapi_schema
+      Todo_dto.create_request_of_yojson
+  in
   let document =
     [
-      endpoint ~meth:`POST "/todos"
-        ~request_schema:Todo_dto.create_request_openapi_schema;
+      Endpoint.Json.post
+        Route.(root / "todos")
+        (fun _context -> Lwt_result.return ())
+        ~operation_id:"testOperation" ~summary:"Test operation"
+        ~auth:Authentication.public ~request:Endpoint.no_request ~body
+        ~response:empty_response;
     ]
     |> Endpoint.contracts |> Openapi_document.json
   in
@@ -70,7 +78,8 @@ let test_servers _ =
   let document =
     Openapi_document.json
       ~servers:[ "https://api.example.test" ]
-      (Endpoint.contracts [ endpoint ~meth:`GET "/health" ])
+      (Endpoint.contracts
+         [ get Route.(root / "health") (fun _context -> Lwt_result.return ()) ])
   in
   assert_equal
     (`List [ `Assoc [ ("url", `String "https://api.example.test") ] ])

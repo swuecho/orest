@@ -4,7 +4,15 @@
 
 (test
  (name config_test)
- (libraries todo_backend_config ounit2))
+ (libraries todo_backend_config env_config ounit2))
+
+(test
+ (name env_config_test)
+ (libraries env_config ounit2))
+
+(test
+ (name dto_support_test)
+ (libraries dto_support ptime ounit2))
 
 (test
  (name mutation_authorization_test)
@@ -56,7 +64,6 @@
   todo_backend_web_framework
   todo_backend_todo_web
   todo_backend_realworld_web
-  todo_backend_health_web
   lwt.unix
   dream
   ounit2))
@@ -76,10 +83,10 @@
   todo_backend_ports
   app_kernel
   todo_backend_infrastructure
+  postgres_support
   todo_backend_web_framework
   todo_backend_todo_web
   todo_backend_realworld_web
-  todo_backend_health_web
   caqti
   caqti-driver-postgresql
   uri
@@ -97,7 +104,6 @@
   todo_backend_web_framework
   todo_backend_todo_web
   todo_backend_realworld_web
-  todo_backend_health_web
   ounit2))
 
 (test
@@ -118,7 +124,6 @@
   todo_backend_web_framework
   todo_backend_todo_web
   todo_backend_realworld_web
-  todo_backend_health_web
   ounit2
   lwt.unix
   str
@@ -142,7 +147,6 @@
   todo_backend_web_framework
   todo_backend_todo_web
   todo_backend_realworld_web
-  todo_backend_health_web
   ounit2
   unix
   str))
@@ -165,7 +169,6 @@
   todo_backend_web_framework
   todo_backend_todo_web
   todo_backend_realworld_web
-  todo_backend_health_web
   ounit2
   lwt.unix
   dream))
@@ -198,7 +201,6 @@
   todo_backend_web_framework
   todo_backend_todo_web
   todo_backend_realworld_web
-  todo_backend_health_web
   ounit2
   ptime))
 

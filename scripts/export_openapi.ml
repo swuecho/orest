@@ -19,7 +19,7 @@ let () =
   let document =
     App.endpoints ~config ~runtime:(Harness.runtime ~config ()) (Fake_ports.create ())
     |> Endpoint.contracts
-    |> Openapi_document.json ~servers:[ !server_url ]
+    |> Openapi_document.json ~title:App.api_title ~servers:[ !server_url ]
   in
   let channel = open_out !output in
   Fun.protect
