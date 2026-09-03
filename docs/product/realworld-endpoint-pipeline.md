@@ -224,7 +224,7 @@ that handler then passes the same value to the validation-success continuation.
 
 The expression in step 4 still returns `fun request -> ...`, so all three forms
 are equivalent. Read the stages in order in
-`lib/web/realworld_user_controller.ml`, comparing only one step at a time.
+`lib/web/realworld/realworld_user_controller.ml`, comparing only one step at a time.
 
 ## Request flow
 

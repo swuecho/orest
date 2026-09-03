@@ -10,7 +10,7 @@ initial GADT conversion. To verify its provenance from a local clone, run:
 git show 022e75507aee8c54ed3e5e83bd47af9e4a31c2cf:lib/web/endpoint.ml
 ```
 
-The active implementation is [`lib/web/endpoint.ml`](../../lib/web/endpoint.ml). It has
+The active implementation is [`lib/web/framework/endpoint.ml`](../../lib/web/framework/endpoint.ml). It has
 continued to evolve since the initial GADT conversion, notably by adding typed
 `Request_decoder` values. The comparison below focuses on the design change rather
 than incidental differences between the historical and current APIs.

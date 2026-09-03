@@ -72,7 +72,7 @@ behavior by itself; a PPX must explicitly declare or inspect it.
 
 ## How Dune runs the PPX
 
-The web library enables its preprocessors in `lib/web/dune`:
+The web library enables its preprocessors in the Dune files under `lib/web`:
 
 ```lisp
 (preprocess
@@ -289,7 +289,7 @@ error-prone code.
 Dune can show the source after PPX expansion:
 
 ```sh
-dune describe pp lib/web/todo_dto.ml
+dune describe pp lib/web/todo/todo_dto.ml
 ```
 
 This is the fastest way to answer questions such as:

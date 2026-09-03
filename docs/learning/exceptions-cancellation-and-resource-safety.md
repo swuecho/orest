@@ -51,7 +51,7 @@ Lwt.finalize
 
 `support/lifecycle/scoped_resource.ml` implements precisely this bracket
 pattern after successful acquisition. `bin/main.ml` uses `Lwt.finalize` around
-process resources, and `lib/web/server_shutdown.ml` uses it to decrement the
+process resources, and `lib/web/framework/server_shutdown.ml` uses it to decrement the
 active-request count even when a request fails.
 
 ## Cancellation is not an application error

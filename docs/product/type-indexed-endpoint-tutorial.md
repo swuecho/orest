@@ -387,7 +387,7 @@ a real HTTP invariant rather than merely restating a naming convention.
 After changing the endpoint compiler:
 
 ```sh
-ocamlformat --inplace lib/web/endpoint.ml
+ocamlformat --inplace lib/web/framework/endpoint.ml
 dune build
 dune runtest
 ```

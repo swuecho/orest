@@ -125,7 +125,7 @@ The recursive calls may instantiate `evaluate` at different result types.
 The endpoint implementation uses locally abstract variables when matching its
 GADTs. The generated query executor similarly preserves the relationship among
 parameters, output, and cardinality. Mutable state appears intentionally in
-`lib/web/server_shutdown.ml`, where the fields have concrete types and require
+`lib/web/framework/server_shutdown.ml`, where the fields have concrete types and require
 no polymorphic generalization.
 
 ## Diagnostic checklist

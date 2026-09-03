@@ -101,7 +101,8 @@ Within the feature libraries:
 - `*_dto` owns wire types, codecs, schemas, and DTO conversions.
 - `*_endpoint` assembles typed endpoint body descriptors.
 - `*_controller` authenticates/parses request inputs and invokes services.
-- `endpoint.ml` pairs `Api_contract.operation` metadata with a Dream handler.
+- `framework/endpoint.ml` pairs `Api_contract.operation` metadata with a Dream
+  handler.
 - `realworld_endpoint.ml` owns the RealWorld token scheme and endpoint policy.
 - `realworld_http.ml` owns RealWorld error mapping.
 
