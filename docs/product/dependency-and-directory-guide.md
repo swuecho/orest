@@ -85,11 +85,17 @@ Do not place business validation or HTTP response decisions here.
 
 Dream-specific delivery code is divided into separately compiled libraries:
 
-- `todo_backend_web_framework` owns business-neutral request decoding,
-  authentication policies, endpoint compilation, middleware, API docs, health
-  probes, and the `Server` module: the standard middleware stack, the listening
-  socket, and drained shutdown on `SIGINT`/`SIGTERM`.
-- `todo_backend_web_framework_testing` owns `Http_harness`, in-process requests
+- `orest_web` is the reusable framework; see its
+  [README](../../lib/web/framework/README.md). `Route`, `Parameter`, and
+  `Request_decoder` type request inputs; `Api_codec` pairs JSON conversion with
+  schemas; `Authentication` derives handler contexts and security schemes;
+  `Endpoint` compiles all of that into a Dream handler with an exception
+  boundary; `Error_policy`, `Request_id`, and `Request_body` hold the shared
+  status policy, correlation, and body limits; `Server` owns the standard
+  middleware stack, the listening socket, and drained shutdown on
+  `SIGINT`/`SIGTERM`; `Health` and `Api_docs` supply the probe and
+  documentation routes.
+- `orest_web_testing` owns `Http_harness`, in-process requests
   against any Dream handler for test suites; the application harness under
   `test/support` builds on it.
 - `todo_backend_todo_web` owns the Todo DTO and controller.
@@ -106,8 +112,6 @@ Within the feature libraries:
 - `*_dto` owns wire types, codecs, schemas, and DTO conversions.
 - `*_endpoint` assembles typed endpoint body descriptors.
 - `*_controller` authenticates/parses request inputs and invokes services.
-- `framework/endpoint.ml` pairs `Api_contract.operation` metadata with a Dream
-  handler.
 - `realworld_endpoint.ml` owns the RealWorld token scheme and endpoint policy.
 - `realworld_http.ml` owns RealWorld error mapping.
 
@@ -156,7 +160,9 @@ inputs, and `migrations/` contains immutable runtime database changes.
 
 ### `test`
 
-Fast tests live directly under `test/`. PostgreSQL and external contract flows
+The framework's own tests live in `lib/web/framework/test/` and depend on
+nothing from the application: fixtures use a local principal type and inline
+codecs. Fast application tests live directly under `test/`. PostgreSQL and external contract flows
 live under `test/integration/`. Shared fixtures should model domain inputs,
 not expose repository implementation details unnecessarily.
 

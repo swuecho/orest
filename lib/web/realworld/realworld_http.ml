@@ -19,11 +19,12 @@ let request_error_body = function
 (* The RealWorld specification answers unparseable JSON with 422 rather than 400. Every
    other status comes from the shared framework policy. *)
 let request_error_status = function
-  | Request_error.Malformed_body _ -> Http.unprocessable_entity
-  | error -> Http.status_of_request_error error
+  | Request_error.Malformed_body _ -> Error_policy.unprocessable_entity
+  | error -> Error_policy.status_of_request_error error
 
-let respond_error request error = Http.error_responder ~body:error_body request error
+let respond_error request error =
+  Error_policy.error_responder ~body:error_body request error
 
 let respond_request_error request error =
-  Http.request_error_responder ~status:request_error_status ~body:request_error_body
-    request error
+  Error_policy.request_error_responder ~status:request_error_status
+    ~body:request_error_body request error

@@ -10,8 +10,8 @@ let status_codec status =
 (* Any readiness failure answers 503 with the same document shape as success, so probes
    need only the status code and the body stays machine-readable. *)
 let down request error =
-  Http.log_error request error;
-  Http.json ~status:`Service_Unavailable (json "down")
+  Error_policy.log_error request error;
+  Dream.json ~status:`Service_Unavailable (Yojson.Safe.to_string (json "down"))
 
 let readiness_policy =
   Endpoint.policy

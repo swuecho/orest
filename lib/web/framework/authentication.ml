@@ -6,15 +6,29 @@ type 'context policy = {
   resolve : Dream.request -> 'context App_effect.t;
 }
 
+(* RFC 7235 makes the auth-scheme token case-insensitive and allows more than one space
+   before the credentials. *)
 let request_token ~scheme request =
-  let prefix = scheme ^ " " in
-  let prefix_length = String.length prefix in
   match Dream.header request "Authorization" with
-  | Some value
-    when String.length value > prefix_length
-         && String.sub value 0 prefix_length = prefix ->
-      Some (String.sub value prefix_length (String.length value - prefix_length))
-  | _ -> None
+  | None -> None
+  | Some value -> (
+      match String.index_opt value ' ' with
+      | Some space
+        when String.equal
+               (String.lowercase_ascii (String.sub value 0 space))
+               (String.lowercase_ascii scheme) -> (
+          let rest = String.sub value (space + 1) (String.length value - space - 1) in
+          match String.trim rest with "" -> None | credential -> Some credential)
+      | _ -> None)
+
+let security_scheme ?name ?description scheme : Api_contract.security_scheme =
+  {
+    scheme_name = Option.value name ~default:(scheme ^ "Auth");
+    header_scheme = scheme;
+    description =
+      Option.value description
+        ~default:(Printf.sprintf "Use the complete value: %s <credential>" scheme);
+  }
 
 let public =
   {
@@ -26,30 +40,39 @@ let authenticate_token authenticate encoded_token =
   authenticate encoded_token
   |> App_effect.map (fun principal -> { principal; encoded_token })
 
-let optional ~scheme authenticate =
+let optional ?name ?description ~scheme authenticate =
   let resolve request =
     match request_token ~scheme request with
     | None -> App_effect.return None
     | Some encoded_token ->
         authenticate_token authenticate encoded_token |> App_effect.map Option.some
   in
-  { security = Api_contract.Optional_token; resolve }
+  {
+    security = Api_contract.Optional_token (security_scheme ?name ?description scheme);
+    resolve;
+  }
 
-let required ~scheme authenticate =
+let required ?name ?description ~scheme authenticate =
   let resolve request =
     match request_token ~scheme request with
     | None -> App_effect.fail App_error.Missing_token
     | Some encoded_token -> authenticate_token authenticate encoded_token
   in
-  { security = Api_contract.Required_token; resolve }
+  {
+    security = Api_contract.Required_token (security_scheme ?name ?description scheme);
+    resolve;
+  }
 
 type 'principal scheme = {
   optional : 'principal authenticated option policy;
   required : 'principal authenticated policy;
 }
 
-let scheme ~scheme authenticate =
-  { optional = optional ~scheme authenticate; required = required ~scheme authenticate }
+let scheme ?name ?description ~scheme authenticate =
+  {
+    optional = optional ?name ?description ~scheme authenticate;
+    required = required ?name ?description ~scheme authenticate;
+  }
 
 let security policy = policy.security
 let resolve policy = policy.resolve

@@ -111,6 +111,16 @@ let test_unknown_request_fields_are_rejected _ =
   assert_bool "the decoder must match additionalProperties=false"
     (Result.is_error (Realworld_user_dto.login_request_of_yojson json))
 
+let test_missing_token_rendering _ =
+  let response =
+    Realworld_http.respond_error (Dream.request "") App_error.Missing_token
+    |> Lwt_main.run
+  in
+  assert_equal 401 (Dream.status response |> Dream.status_to_int);
+  assert_equal
+    (`Assoc [ ("errors", `Assoc [ ("token", `List [ `String "is missing" ]) ]) ])
+    (Dream.body response |> Lwt_main.run |> Yojson.Safe.from_string)
+
 let suite =
   "realworld-dto"
   >::: [
@@ -120,6 +130,7 @@ let suite =
          "user JSON" >:: test_user_json;
          "comment, tags, and errors" >:: test_comment_tags_and_errors;
          "unknown request fields" >:: test_unknown_request_fields_are_rejected;
+         "missing token rendering" >:: test_missing_token_rendering;
        ]
 
 let () = run_test_tt_main suite

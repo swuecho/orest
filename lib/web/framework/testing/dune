@@ -1,4 +1,3 @@
 (library
- (name todo_backend_web_framework_testing)
- (wrapped false)
+ (name orest_web_testing)
  (libraries dream lwt.unix yojson))

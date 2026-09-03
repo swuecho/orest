@@ -27,14 +27,14 @@ let compiler_command build source =
   String.concat ""
     [
       "ocamlfind ocamlc -c -package dream,lwt.unix,yojson";
-      include_directory "lib/domain/.todo_backend_domain.objs/byte";
-      include_directory "lib/ports/.todo_backend_ports.objs/byte";
-      include_directory "lib/application/.todo_backend_application.objs/byte";
-      include_directory "lib/web/framework/.todo_backend_web_framework.objs/byte";
+      include_directory "lib/web/framework/.orest_web.objs/byte";
+      include_directory "support/app_kernel/.app_kernel.objs/byte";
       include_directory "support/api_contract/.api_contract.objs/byte";
       include_directory "support/validation/.validation_support.objs/byte";
-      " -open Todo_backend_domain -open Todo_backend_ports";
-      " -open Todo_backend_application ";
+      include_directory "support/env_config/.env_config.objs/byte";
+      include_directory "support/openapi_document/.openapi_document.objs/byte";
+      include_directory "support/openapi_schema/.openapi_schema_runtime.objs/byte";
+      " -open Orest_web ";
       Filename.quote source;
       " 2>&1";
     ]

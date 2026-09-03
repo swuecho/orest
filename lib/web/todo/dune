@@ -2,12 +2,18 @@
  (name todo_backend_todo_web)
  (wrapped false)
  (flags
-  (:standard -open Todo_backend_domain -open Todo_backend_application))
+  (:standard
+   -open
+   Orest_web
+   -open
+   Todo_backend_domain
+   -open
+   Todo_backend_application))
  (preprocess
   (pps ppx_deriving_yojson ppx_openapi_schema))
  (libraries
   app_kernel
-  todo_backend_web_framework
+  orest_web
   todo_backend_domain
   todo_backend_application
   validation_support

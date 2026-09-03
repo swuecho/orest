@@ -7,6 +7,29 @@ let json_response ?status ~description ~schema encode =
 
 let parameter descriptor = Request_decoder.parameter descriptor
 
+(* A principal type local to the framework tests; nothing here depends on an
+   application's users. *)
+type principal = { id : int }
+
+let token = Authentication.scheme ~scheme:"Token"
+
+let limit_codec =
+  Parameter.Codec.(
+    refine
+      (fun value ->
+        if Int32.compare value 1l < 0 || Int32.compare value 100l > 0 then
+          Error "must be between 1 and 100"
+        else Ok value)
+      int32)
+
+let offset_codec =
+  Parameter.Codec.(
+    refine
+      (fun value ->
+        if Int32.compare value 0l < 0 then Error "must be greater than or equal to 0"
+        else Ok value)
+      int32)
+
 let name_of_yojson = function
   | `Assoc fields -> (
       match List.assoc_opt "name" fields with
@@ -26,7 +49,7 @@ let run body =
   let operation =
     let* decoded =
       Dream.request ~headers:[ ("Content-Type", "application/json") ] body
-      |> Http.decode_body name_of_yojson
+      |> Request_body.decode_body name_of_yojson
       |> Lwt.map (Result.map_error (fun error -> Request error))
     in
     validate_name decoded
@@ -50,7 +73,7 @@ let test_valid_input _ = assert_equal (Ok "Alice") (run {|{"name":" Alice "}|})
 
 let test_unsupported_media_type _ =
   let request = Dream.request ~headers:[ ("Content-Type", "text/plain") ] "{}" in
-  match Http.decode_body name_of_yojson request |> Lwt_main.run with
+  match Request_body.decode_body name_of_yojson request |> Lwt_main.run with
   | Error Request_error.Unsupported_media_type -> ()
   | _ -> assert_failure "expected Unsupported_media_type"
 
@@ -58,14 +81,16 @@ let test_payload_too_large _ =
   let request =
     Dream.request ~headers:[ ("Content-Type", "application/json") ] {|{"name":"x"}|}
   in
-  match Http.decode_body ~max_bytes:4 name_of_yojson request |> Lwt_main.run with
+  match
+    Request_body.decode_body ~max_bytes:4 name_of_yojson request |> Lwt_main.run
+  with
   | Error Request_error.Payload_too_large -> ()
   | _ -> assert_failure "expected Payload_too_large"
 
 let test_configured_body_limit _ =
   let handler request =
     let open Lwt.Syntax in
-    let* decoded = Http.decode_body name_of_yojson request in
+    let* decoded = Request_body.decode_body name_of_yojson request in
     match decoded with
     | Error Request_error.Payload_too_large -> Dream.empty `Payload_Too_Large
     | Error _ -> Dream.empty `Bad_Request
@@ -78,33 +103,23 @@ let test_configured_body_limit _ =
     handler (request ()) |> Lwt_main.run |> Dream.status |> Dream.status_to_int
   in
   assert_equal 200 (status handler);
-  assert_equal 413 (status (Http.limit_json_body ~max_bytes:4 handler));
-  assert_equal 200 (status (Http.limit_json_body ~max_bytes:64 handler))
+  assert_equal 413 (status (Request_body.limit_json_body ~max_bytes:4 handler));
+  assert_equal 200 (status (Request_body.limit_json_body ~max_bytes:64 handler))
 
 let test_missing_token _ =
   let request = Dream.request "" in
   let authenticate _ = assert_failure "authentication should not run" in
   assert_equal (Error App_error.Missing_token)
-    (Authentication.resolve (Realworld_endpoint.authentication authenticate).required
-       request
-    |> Lwt_main.run);
+    (Authentication.resolve (token authenticate).required request |> Lwt_main.run);
   let response =
-    Realworld_http.respond_error request App_error.Missing_token |> Lwt_main.run
+    Error_policy.respond_error request App_error.Missing_token |> Lwt_main.run
   in
   assert_equal 401 (Dream.status response |> Dream.status_to_int);
   assert_equal
-    (`Assoc [ ("errors", `Assoc [ ("token", `List [ `String "is missing" ]) ]) ])
+    (`Assoc [ ("error", `String "unauthorized") ])
     (Dream.body response |> Lwt_main.run |> Yojson.Safe.from_string)
 
-let authenticated_user =
-  Realworld_user.
-    {
-      id = User_id.of_int64 42L;
-      email = Email.parse "alice@example.com" |> Result.get_ok;
-      username = Username.parse "alice" |> Result.get_ok;
-      bio = None;
-      image = None;
-    }
+let authenticated_user = { id = 42 }
 
 let authenticate encoded =
   if String.equal encoded "valid-token" then Lwt_result.return authenticated_user
@@ -125,35 +140,37 @@ let test_configurable_authentication_scheme _ =
   | Ok authenticated ->
       assert_equal "credential" (Authentication.principal authenticated)
   | Error _ -> assert_failure "expected the configured Bearer scheme to resolve");
-  assert_equal (Error App_error.Missing_token) (resolve token)
+  assert_equal (Error App_error.Missing_token) (resolve token);
+  (* The scheme token is case-insensitive and may be followed by several spaces. *)
+  let lowercase =
+    Dream.request ~headers:[ ("Authorization", "bearer  credential") ] ""
+  in
+  (match resolve lowercase with
+  | Ok authenticated ->
+      assert_equal "credential" (Authentication.principal authenticated)
+  | Error _ -> assert_failure "expected a lowercase scheme to resolve");
+  let empty = Dream.request ~headers:[ ("Authorization", "Bearer ") ] "" in
+  assert_equal (Error App_error.Missing_token) (resolve empty)
 
 let test_typed_authentication_contexts _ =
   let resolve policy request = Authentication.resolve policy request |> Lwt_main.run in
-  assert_equal (Ok ()) (resolve Realworld_endpoint.public (Dream.request ""));
-  assert_equal (Ok None)
-    (resolve (Realworld_endpoint.authentication authenticate).optional
-       (Dream.request ""));
+  assert_equal (Ok ()) (resolve Authentication.public (Dream.request ""));
+  assert_equal (Ok None) (resolve (token authenticate).optional (Dream.request ""));
   (match
-     resolve (Realworld_endpoint.authentication authenticate).optional
-       (authenticated_request "valid-token")
+     resolve (token authenticate).optional (authenticated_request "valid-token")
    with
   | Ok (Some context) ->
-      assert_equal (User_id.of_int64 42L) (Realworld_endpoint.user_id context);
-      assert_equal "valid-token" (Realworld_endpoint.encoded_token context)
+      assert_equal 42 (Authentication.principal context).id;
+      assert_equal "valid-token" (Authentication.encoded_token context)
   | _ -> assert_failure "expected a valid optional authentication context");
   assert_equal (Error App_error.Unauthorized)
-    (resolve (Realworld_endpoint.authentication authenticate).optional
-       (authenticated_request "invalid-token"));
+    (resolve (token authenticate).optional (authenticated_request "invalid-token"));
   assert_equal (Error App_error.Missing_token)
-    (resolve (Realworld_endpoint.authentication authenticate).required
-       (Dream.request ""));
-  match
-    resolve (Realworld_endpoint.authentication authenticate).required
-      (authenticated_request "valid-token")
-  with
+    (resolve (token authenticate).required (Dream.request ""));
+  match resolve (token authenticate).required (authenticated_request "valid-token") with
   | Ok context ->
-      assert_equal authenticated_user (Realworld_endpoint.user context);
-      assert_equal "valid-token" (Realworld_endpoint.encoded_token context)
+      assert_equal authenticated_user (Authentication.principal context);
+      assert_equal "valid-token" (Authentication.encoded_token context)
   | Error _ -> assert_failure "expected a required authentication context"
 
 let test_typed_endpoint_derives_security _ =
@@ -161,15 +178,16 @@ let test_typed_endpoint_derives_security _ =
     json_response ~description:"test" ~schema:(`Assoc []) (fun () -> `Null)
   in
   let endpoint =
-    Endpoint.Json.get ~auth:(Realworld_endpoint.authentication authenticate).required
-      ~request:Endpoint.no_request ~summary:"test" ~operation_id:"typedAuthTest"
-      ~response
+    Endpoint.Json.get ~auth:(token authenticate).required ~request:Endpoint.no_request
+      ~summary:"test" ~operation_id:"typedAuthTest" ~response
       Route.(root / "test")
       (fun _context -> Lwt_result.return ())
   in
-  assert_equal Api_contract.Required_token (Endpoint.contract endpoint).security;
+  (match (Endpoint.contract endpoint).security with
+  | Api_contract.Required_token scheme -> assert_equal "TokenAuth" scheme.scheme_name
+  | _ -> assert_failure "expected a required token");
   let public_endpoint =
-    Endpoint.Json.get ~auth:Realworld_endpoint.public ~request:Endpoint.no_request
+    Endpoint.Json.get ~auth:Authentication.public ~request:Endpoint.no_request
       ~summary:"test" ~operation_id:"typedPublicTest" ~response
       Route.(root / "public")
       (fun _context -> Lwt_result.return ())
@@ -182,20 +200,21 @@ let test_authenticated_patch_builder _ =
     json_response ~description:"test" ~schema:(`Assoc []) (fun name -> `String name)
   in
   let endpoint =
-    Endpoint.Json.patch ~auth:(Realworld_endpoint.authentication authenticate).required
-      ~request:Endpoint.no_request ~summary:"test" ~operation_id:"authenticatedPatch"
-      ~body ~response
+    Endpoint.Json.patch ~auth:(token authenticate).required ~request:Endpoint.no_request
+      ~summary:"test" ~operation_id:"authenticatedPatch" ~body ~response
       Route.(root / "test")
       (fun context ->
         let authenticated = Handler_context.auth context in
         let name = Handler_context.body context in
-        assert_equal authenticated_user (Realworld_endpoint.user authenticated);
+        assert_equal authenticated_user (Authentication.principal authenticated);
         assert_equal () (Handler_context.params context);
         Lwt_result.return name)
   in
   let contract = Endpoint.contract endpoint in
   assert_equal `PATCH contract.meth;
-  assert_equal Api_contract.Required_token contract.security;
+  (match contract.security with
+  | Api_contract.Required_token _ -> ()
+  | _ -> assert_failure "expected a required token");
   let request =
     Dream.request
       ~headers:
@@ -229,9 +248,8 @@ let test_typed_authentication_precedes_body_error _ =
       "{"
   in
   let endpoint =
-    Endpoint.Json.post ~auth:(Realworld_endpoint.authentication authenticate).required
-      ~request:Endpoint.no_request ~summary:"test" ~operation_id:"authBeforeBody" ~body
-      ~response
+    Endpoint.Json.post ~auth:(token authenticate).required ~request:Endpoint.no_request
+      ~summary:"test" ~operation_id:"authBeforeBody" ~body ~response
       Route.(root / "test")
       (fun _context -> Lwt_result.return ())
   in
@@ -241,25 +259,16 @@ let test_typed_authentication_precedes_body_error _ =
 
 let article_query_request =
   let open Request_decoder.Syntax in
-  let+ limit =
-    Parameter.optional_query ~name:"limit"
-      Parameter.Codec.(refine Pagination.Limit.of_int32 int32)
-    |> parameter
-  and+ offset =
-    Parameter.optional_query ~name:"offset"
-      Parameter.Codec.(refine Pagination.Offset.of_int32 int32)
-    |> parameter
-  in
-  Pagination.make
-    ~limit:(Option.value ~default:Pagination.Limit.default limit)
-    ~offset:(Option.value ~default:Pagination.Offset.zero offset)
+  let+ limit = Parameter.optional_query ~name:"limit" limit_codec |> parameter
+  and+ offset = Parameter.optional_query ~name:"offset" offset_codec |> parameter in
+  (Option.value ~default:20l limit, Option.value ~default:0l offset)
 
 let test_request_decoder_composition _ =
   let request = Dream.request ~target:"/?limit=10&offset=4" "" in
   (match Request_decoder.decode article_query_request request with
-  | Ok pagination ->
-      assert_equal 10l (Pagination.limit pagination);
-      assert_equal 4l (Pagination.offset pagination)
+  | Ok (limit, offset) ->
+      assert_equal 10l limit;
+      assert_equal 4l offset
   | Error _ -> assert_failure "expected valid pagination");
   assert_equal [ "limit"; "offset" ]
     (Request_decoder.parameters article_query_request
@@ -277,15 +286,8 @@ let test_request_decoder_validation _ =
 let test_request_decoder_accumulates_errors _ =
   let open Request_decoder.Syntax in
   let decoder =
-    let+ limit =
-      Parameter.required_query ~name:"limit"
-        Parameter.Codec.(refine Pagination.Limit.of_int32 int32)
-      |> parameter
-    and+ offset =
-      Parameter.required_query ~name:"offset"
-        Parameter.Codec.(refine Pagination.Offset.of_int32 int32)
-      |> parameter
-    in
+    let+ limit = Parameter.required_query ~name:"limit" limit_codec |> parameter
+    and+ offset = Parameter.required_query ~name:"offset" offset_codec |> parameter in
     (limit, offset)
   in
   match
@@ -336,21 +338,21 @@ let test_header_decoders _ =
          (parameter.location, parameter.required))
        parameters)
 
-let test_map_result_and_scalar_parsers _ =
+let test_validate_with_scalar_parsers _ =
   let decoder =
     Request_decoder.succeed "81"
-    |> Request_decoder.map_result ~field:"id"
-         (Parameter.Codec.parse Parameter.Codec.int64)
+    |> Request_decoder.validate
+         (Validation.parsed ~field:"id" (Parameter.Codec.parse Parameter.Codec.int64))
   in
   assert_equal (Ok 81L) (Request_decoder.decode decoder (Dream.request ""));
   let invalid =
     Request_decoder.succeed "nope"
-    |> Request_decoder.map_result ~field:"id"
-         (Parameter.Codec.parse Parameter.Codec.int64)
+    |> Request_decoder.validate
+         (Validation.parsed ~field:"id" (Parameter.Codec.parse Parameter.Codec.int64))
   in
   match Request_decoder.decode invalid (Dream.request "") with
   | Error (App_error.Invalid_input [ { field = "id"; message = "is invalid" } ]) -> ()
-  | _ -> assert_failure "expected map_result to preserve its error field"
+  | _ -> assert_failure "expected validate to preserve its error field"
 
 let test_authentication_precedes_request_decoder _ =
   let decoder_called = ref false in
@@ -365,8 +367,8 @@ let test_authentication_precedes_request_decoder _ =
     json_response ~description:"test" ~schema:(`Assoc []) (fun () -> `Null)
   in
   let endpoint =
-    Endpoint.Json.get ~auth:(Realworld_endpoint.authentication authenticate).required
-      ~request:decoder ~summary:"test" ~operation_id:"authBeforeRequest" ~response
+    Endpoint.Json.get ~auth:(token authenticate).required ~request:decoder
+      ~summary:"test" ~operation_id:"authBeforeRequest" ~response
       Route.(root / "test")
       (fun _context -> Lwt_result.return ())
   in
@@ -388,7 +390,7 @@ let test_request_decoder_precedes_body _ =
     json_response ~description:"test" ~schema:(`Assoc []) (fun () -> `Null)
   in
   let endpoint =
-    Endpoint.Json.post ~auth:Realworld_endpoint.public ~request:request_decoder
+    Endpoint.Json.post ~auth:Authentication.public ~request:request_decoder
       ~summary:"test" ~operation_id:"requestBeforeBody" ~body ~response
       Route.(root / "test")
       (fun _context ->
@@ -411,7 +413,7 @@ let test_body_validation_precedes_operation _ =
     json_response ~description:"test" ~schema:(`Assoc []) (fun () -> `Null)
   in
   let endpoint =
-    Endpoint.Json.post ~auth:Realworld_endpoint.public ~request:Endpoint.no_request
+    Endpoint.Json.post ~auth:Authentication.public ~request:Endpoint.no_request
       ~summary:"test" ~operation_id:"validationBeforeOperation" ~body ~response
       Route.(root / "test")
       (fun _context ->
@@ -448,8 +450,8 @@ let test_policy_drives_errors_and_documentation _ =
     json_response ~description:"test" ~schema:(`Assoc []) (fun () -> `Null)
   in
   let endpoint =
-    Endpoint.Json.get ~policy ~auth:Realworld_endpoint.public
-      ~request:Endpoint.no_request ~summary:"test" ~operation_id:"policyTest" ~response
+    Endpoint.Json.get ~policy ~auth:Authentication.public ~request:Endpoint.no_request
+      ~summary:"test" ~operation_id:"policyTest" ~response
       Route.(root / "test")
       (fun _context -> Lwt_result.fail App_error.Unauthorized)
   in
@@ -461,9 +463,8 @@ let test_policy_drives_errors_and_documentation _ =
     |> List.map (fun (response : Api_contract.response) -> response.status));
   let body = json_body ~schema:(`Assoc []) name_of_yojson in
   let body_endpoint =
-    Endpoint.Json.post ~policy ~auth:Realworld_endpoint.public
-      ~request:Endpoint.no_request ~summary:"test" ~operation_id:"requestPolicyTest"
-      ~body ~response
+    Endpoint.Json.post ~policy ~auth:Authentication.public ~request:Endpoint.no_request
+      ~summary:"test" ~operation_id:"requestPolicyTest" ~body ~response
       Route.(root / "test")
       (fun _context -> Lwt_result.return ())
   in
@@ -482,7 +483,7 @@ let test_handler_exception_uses_error_policy _ =
     (Dream.status rendered |> Dream.status_to_int, Dream.body rendered |> Lwt_main.run)
   in
   let raising =
-    Endpoint.Json.get ~auth:Realworld_endpoint.public ~request:Endpoint.no_request
+    Endpoint.Json.get ~auth:Authentication.public ~request:Endpoint.no_request
       ~summary:"test" ~operation_id:"raisingHandler" ~response
       Route.(root / "test")
       (fun _context -> failwith "boom")
@@ -490,7 +491,7 @@ let test_handler_exception_uses_error_policy _ =
   assert_equal (500, {|{"error":"internal server error"}|}) (status raising);
   (* A rejected promise is handled the same way as a synchronous exception. *)
   let rejecting =
-    Endpoint.Json.get ~auth:Realworld_endpoint.public ~request:Endpoint.no_request
+    Endpoint.Json.get ~auth:Authentication.public ~request:Endpoint.no_request
       ~summary:"test" ~operation_id:"rejectingHandler" ~response
       Route.(root / "test")
       (fun _context -> Lwt.fail (Failure "boom"))
@@ -505,7 +506,7 @@ let test_handler_exception_uses_error_policy _ =
   let policy_endpoint =
     Endpoint.Json.get
       ~policy:(Endpoint.policy ~respond_error ())
-      ~auth:Realworld_endpoint.public ~request:Endpoint.no_request ~summary:"test"
+      ~auth:Authentication.public ~request:Endpoint.no_request ~summary:"test"
       ~operation_id:"policyRaisingHandler" ~response
       Route.(root / "test")
       (fun _context -> failwith "boom")
@@ -530,7 +531,7 @@ let test_typed_route_derives_pattern_and_parameters _ =
     Endpoint.Json.get
       Route.(root / "items" /: id / "notes" /: note)
       (fun id note _context -> Lwt_result.return (Printf.sprintf "%Ld:%Ld" id note))
-      ~auth:Realworld_endpoint.public ~request:Endpoint.no_request ~summary:"test"
+      ~auth:Authentication.public ~request:Endpoint.no_request ~summary:"test"
       ~operation_id:"typedRoute" ~response
   in
   let contract = Endpoint.contract endpoint in
@@ -549,7 +550,9 @@ let test_typed_route_derives_pattern_and_parameters _ =
   assert_equal (200, {|"42:7"|}) (call "/items/42/notes/7");
   (* Every invalid path parameter is reported, labelled with its name. *)
   assert_equal
-    (422, {|{"error":"id is invalid, note is invalid"}|})
+    ( 422,
+      {|{"error":"id is invalid, note is invalid","details":[{"field":"id","message":"is invalid"},{"field":"note","message":"is invalid"}]}|}
+    )
     (call "/items/nope/notes/nah")
 
 let test_route_and_query_errors_accumulate _ =
@@ -564,7 +567,7 @@ let test_route_and_query_errors_accumulate _ =
     Endpoint.Json.get
       Route.(root / "items" /: id)
       (fun _id _context -> Lwt_result.return ())
-      ~auth:Realworld_endpoint.public ~request:limit ~summary:"test"
+      ~auth:Authentication.public ~request:limit ~summary:"test"
       ~operation_id:"routeAndQuery" ~response
   in
   assert_equal [ "id"; "limit" ]
@@ -573,7 +576,8 @@ let test_route_and_query_errors_accumulate _ =
   let router = Dream.router (Endpoint.dream_routes [ endpoint ]) in
   let rendered = router (Dream.request ~target:"/items/nope" "") |> Lwt_main.run in
   assert_equal 422 (Dream.status rendered |> Dream.status_to_int);
-  assert_equal {|{"error":"id is invalid, limit is required"}|}
+  assert_equal
+    {|{"error":"id is invalid, limit is required","details":[{"field":"id","message":"is invalid"},{"field":"limit","message":"is required"}]}|}
     (Dream.body rendered |> Lwt_main.run)
 
 let test_route_segments_are_validated _ =
@@ -585,6 +589,10 @@ let test_route_segments_are_validated _ =
   rejected "";
   rejected "a/b";
   rejected ":slug";
+  let id = Route.param ~name:"id" Parameter.Codec.int64 in
+  (match Route.(root / "a" /: id / "b" /: id) with
+  | exception Invalid_argument _ -> ()
+  | _ -> assert_failure "a repeated route parameter name should be rejected");
   assert_equal "/" (Route.pattern Route.root);
   assert_equal "/api/tags" Route.(pattern (root / "api" / "tags"))
 
@@ -595,7 +603,7 @@ let test_duplicate_routes_and_operation_ids_are_rejected _ =
   let endpoint ~operation_id route =
     Endpoint.Json.get route
       (fun _context -> Lwt_result.return ())
-      ~auth:Realworld_endpoint.public ~request:Endpoint.no_request ~summary:"test"
+      ~auth:Authentication.public ~request:Endpoint.no_request ~summary:"test"
       ~operation_id ~response
   in
   let rejected fragment endpoints =
@@ -632,6 +640,38 @@ let test_duplicate_routes_and_operation_ids_are_rejected _ =
   | exception Invalid_argument _ -> ()
   | _ -> assert_failure "contracts must apply the same uniqueness check"
 
+let test_duplicate_parameters_are_rejected _ =
+  let response =
+    json_response ~description:"test" ~schema:(`Assoc []) (fun () -> `Null)
+  in
+  let id = Route.param ~name:"id" Parameter.Codec.int64 in
+  let query_id =
+    parameter (Parameter.optional_query ~name:"id" Parameter.Codec.int64)
+  in
+  (* The same name in two locations is legal. *)
+  ignore
+    (Endpoint.Json.get
+       Route.(root / "items" /: id)
+       (fun _id _context -> Lwt_result.return ())
+       ~auth:Authentication.public ~request:query_id ~summary:"test"
+       ~operation_id:"distinctLocations" ~response);
+  let twice =
+    let open Request_decoder.Syntax in
+    let+ _ = query_id and+ _ = query_id in
+    ()
+  in
+  match
+    Endpoint.Json.get
+      Route.(root / "items")
+      (fun _context -> Lwt_result.return ())
+      ~auth:Authentication.public ~request:twice ~summary:"test"
+      ~operation_id:"sameLocation" ~response
+  with
+  | exception Invalid_argument message ->
+      assert_bool "message names the endpoint"
+        (String.starts_with ~prefix:"endpoint sameLocation" message)
+  | _ -> assert_failure "two query parameters of one name should be rejected"
+
 let test_public_endpoints_do_not_document_authentication_errors _ =
   let response =
     json_response ~description:"test" ~schema:(`Assoc []) (fun () -> `Null)
@@ -645,27 +685,24 @@ let test_public_endpoints_do_not_document_authentication_errors _ =
       Route.(root / "test")
       (fun _context -> Lwt_result.return ())
       ~auth ~request:Endpoint.no_request ~summary:"test" ~operation_id ~response
-      ~policy:Realworld_endpoint.policy
+      ~policy:(Endpoint.policy ())
   in
   assert_equal
     [ "200"; "404"; "409"; "422"; "500"; "503" ]
-    (statuses (build ~auth:Realworld_endpoint.public ~operation_id:"public"));
+    (statuses (build ~auth:Authentication.public ~operation_id:"public"));
   assert_equal
     [ "200"; "401"; "403"; "404"; "409"; "422"; "500"; "503" ]
-    (statuses
-       (build ~auth:(Realworld_endpoint.authentication authenticate).required
-          ~operation_id:"required"));
+    (statuses (build ~auth:(token authenticate).required ~operation_id:"required"));
   assert_equal
     [ "200"; "401"; "403"; "404"; "409"; "422"; "500"; "503" ]
-    (statuses
-       (build ~auth:(Realworld_endpoint.authentication authenticate).optional
-          ~operation_id:"optional"))
+    (statuses (build ~auth:(token authenticate).optional ~operation_id:"optional"))
 
 let suite =
   "endpoint"
   >::: [
          "public endpoints do not document authentication errors"
          >:: test_public_endpoints_do_not_document_authentication_errors;
+         "duplicate parameters are rejected" >:: test_duplicate_parameters_are_rejected;
          "duplicate routes and operation ids are rejected"
          >:: test_duplicate_routes_and_operation_ids_are_rejected;
          "typed route derives pattern and parameters"
@@ -694,7 +731,7 @@ let suite =
          >:: test_request_decoder_accumulates_errors;
          "required and repeated queries" >:: test_required_and_repeated_query_decoders;
          "header decoders" >:: test_header_decoders;
-         "map_result and scalar parsers" >:: test_map_result_and_scalar_parsers;
+         "validate with scalar parsers" >:: test_validate_with_scalar_parsers;
          "authentication precedes request decoder"
          >:: test_authentication_precedes_request_decoder;
          "request decoder precedes body" >:: test_request_decoder_precedes_body;

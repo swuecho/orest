@@ -36,11 +36,9 @@ descriptor, and an operation.
 First describe how JSON becomes a validated application input:
 
 ```ocaml
-let create_body =
-  Endpoint.validated_json_body
-    ~schema:Realworld_comment_dto.create_request_openapi_schema
-    ~validate:Realworld_comment_dto.validate_create
-    Realworld_comment_dto.create_request_of_yojson
+let create_codec =
+  Api_codec.Request.make ~schema:create_request_openapi_schema
+    ~decode:create_request_of_yojson ~validate:validate_create
 ```
 
 The two types in `('raw, 'validated) Endpoint.json_body` are intentionally
@@ -173,19 +171,17 @@ Decoders compose applicatively:
 ```ocaml
 let article_request =
   let open Request_decoder.Syntax in
-  let+ limit =
-    Request_decoder.required_query ~name:"limit"
-      ~schema:Endpoint.integer_schema Request_decoder.int32
+  let+ limit = Request_decoder.required_query ~name:"limit" Parameter.Codec.int32
   and+ tags =
-    Request_decoder.repeated_query ~name:"tag"
-      ~schema:Endpoint.string_schema Request_decoder.nonempty_string
+    Request_decoder.repeated_query ~name:"tag" Parameter.Codec.nonempty_string
   in
   (limit, tags)
 ```
 
-Use `Request_decoder.map` for pure conversion, `map_result ~field` for a conversion
-that can fail with one field error, and `validate` when a conversion can accumulate
-multiple `Validation.error` values.
+Use `Parameter.Codec.refine` to build an opaque domain type from a primitive codec,
+`Request_decoder.map` for pure conversion of the combined value, and
+`Request_decoder.validate` when a conversion can fail with one or more
+`Validation.error` values (`Validation.parsed ~field` lifts a single-field parser).
 
 ## The public boundary
 

@@ -16,14 +16,6 @@ let parameter descriptor =
 let map f decoder =
   { decoder with decode = (fun request -> decoder.decode request |> Result.map f) }
 
-let map_result ~field f decoder =
-  let decode request =
-    let open Result.Syntax in
-    let* value = decoder.decode request in
-    f value |> Result.map_error (App_error.invalid field)
-  in
-  { decoder with decode }
-
 let combine_errors left right =
   match (left, right) with
   | App_error.Invalid_input left, App_error.Invalid_input right ->

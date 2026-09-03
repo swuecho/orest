@@ -3,9 +3,11 @@
 
 (executable
  (name export_openapi)
+ (flags
+  (:standard -open Orest_web))
  (libraries
   app_kernel
-  todo_backend_web_framework
+  orest_web
   todo_backend_app
   todo_backend_test_support
   openapi_document

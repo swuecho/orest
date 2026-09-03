@@ -4,6 +4,8 @@
  (flags
   (:standard
    -open
+   Orest_web
+   -open
    Todo_backend_domain
    -open
    Todo_backend_ports
@@ -14,7 +16,7 @@
  (libraries
   app_kernel
   dto_support
-  todo_backend_web_framework
+  orest_web
   todo_backend_domain
   todo_backend_ports
   todo_backend_application

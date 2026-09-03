@@ -1,0 +1,51 @@
+(** The HTTP status of every application and request error, the OpenAPI catalogue
+    derived from it, and the default way errors are logged and rendered.
+
+    Statuses are a framework decision shared by every API surface; an API chooses only
+    how the error body looks, through {!Endpoint.policy}. *)
+
+val unprocessable_entity : Dream.status
+val status_of_error : App_error.t -> Dream.status
+val status_of_request_error : Request_error.t -> Dream.status
+
+val error_catalogue : (Dream.status * string) list
+(** Every distinct status an application error can produce, with its documented
+    description, ordered by status code. Derived from the same match as
+    {!status_of_error}, so the two cannot drift. *)
+
+val request_error_catalogue :
+  ?status:(Request_error.t -> Dream.status) -> unit -> (Dream.status * string) list
+(** The request-error catalogue under [status] (default {!status_of_request_error}). An
+    API that reassigns a status passes the function it renders with. *)
+
+val error_schema : Yojson.Safe.t
+(** The schema of the default [{"error": string}] body, registered as [ErrorMessage]. *)
+
+val log_error : Dream.request -> App_error.t -> unit
+(** Logs infrastructure failures with their component, operation, kind, private
+    diagnostic, and the request id when {!Request_id.correlate} is installed. Expected
+    application errors are not logged. *)
+
+val error_responder :
+  ?status:(App_error.t -> Dream.status) ->
+  body:(App_error.t -> Yojson.Safe.t) ->
+  Dream.request ->
+  App_error.t ->
+  Dream.response Lwt.t
+(** Logs, then answers with [status] and the JSON [body]. *)
+
+val request_error_responder :
+  ?status:(Request_error.t -> Dream.status) ->
+  body:(Request_error.t -> Yojson.Safe.t) ->
+  Dream.request ->
+  Request_error.t ->
+  Dream.response Lwt.t
+
+val error_message : App_error.t -> string
+val request_error_message : Request_error.t -> string
+
+val respond_error : Dream.request -> App_error.t -> Dream.response Lwt.t
+(** The default responder: [{"error": message}] at {!status_of_error}, with a [details]
+    array of [{field, message}] objects for validation failures. *)
+
+val respond_request_error : Dream.request -> Request_error.t -> Dream.response Lwt.t

@@ -26,7 +26,18 @@ let static segment =
   Static (segment, End)
 
 let ( / ) route segment = concat route (static segment)
-let ( /: ) route param = concat route (Param (param, End))
+
+let rec parameter_names : type h r. (h, r) t -> string list = function
+  | End -> []
+  | Static (_, rest) -> parameter_names rest
+  | Param (param, rest) -> param.name :: parameter_names rest
+
+(* Two parameters with one name would resolve to the same Dream.param value, so the
+   second silently receives the first's segment. *)
+let ( /: ) route param =
+  if List.mem param.name (parameter_names route) then
+    invalid_arg (Printf.sprintf "route parameter %S is declared twice" param.name);
+  concat route (Param (param, End))
 
 let rec segments : type h r. (h, r) t -> string list = function
   | End -> []

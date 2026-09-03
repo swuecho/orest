@@ -38,7 +38,7 @@ type t = {
   public_todos_url : Public_url.t;
   jwt_secret : Jwt_secret.t;
   jwt_lifetime_seconds : int;
-  server : Server.settings;
+  server : Orest_web.Server.settings;
 }
 
 let error_message = Env_config.error_message
@@ -59,7 +59,7 @@ let specification =
   and+ jwt_lifetime_seconds =
     Env_config.variable "JWT_LIFETIME_SECONDS" ~default:"604800"
       Env_config.Parse.positive_int
-  and+ server = Server.settings in
+  and+ server = Orest_web.Server.settings in
   { database_url; public_todos_url; jwt_secret; jwt_lifetime_seconds; server }
 
 let load_from lookup = Env_config.load specification lookup

@@ -44,7 +44,8 @@ support/openapi_document/    OpenAPI renderer for API contracts
 support/ppx_openapi_schema/  Compile-time JSON Schema derivation
 support/validation/          Framework- and domain-neutral validation primitives
 db/migrations/               Ordered, transactional SQL migrations
-lib/web/                     Dream controllers, DTOs, HTTP helpers, middleware
+lib/web/framework/           orest_web: the reusable typed HTTP framework (see its README)
+lib/web/{todo,realworld}/    Feature slices: controllers and DTOs built on orest_web
 db/                          PostgreSQL schema and source SQL queries
 docs/product/                Application setup, architecture, and operations
 docs/learning/               OCaml language and engineering curriculum

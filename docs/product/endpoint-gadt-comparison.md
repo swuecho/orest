@@ -11,8 +11,11 @@ git show 022e75507aee8c54ed3e5e83bd47af9e4a31c2cf:lib/web/endpoint.ml
 ```
 
 The active implementation is [`lib/web/framework/endpoint.ml`](../../lib/web/framework/endpoint.ml). It has
-continued to evolve since the initial GADT conversion, notably by adding typed
-`Request_decoder` values. The comparison below focuses on the design change rather
+continued to evolve since the initial GADT conversion: typed `Request_decoder`
+values, the `Route` DSL, the derived error catalogue, and the removal of the
+untyped `Raw` builder. The snapshot therefore shows APIs that no longer exist,
+such as `Raw`, string paths, and hand-written error-response lists; read it for
+the design comparison, not as a reference for the current surface. The comparison below focuses on the design change rather
 than incidental differences between the historical and current APIs.
 
 ## Short version
