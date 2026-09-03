@@ -294,9 +294,29 @@ let test_handler_exception_uses_realworld_error_format _ =
     [ `String "internal server error" ]
     (list_at [ "errors"; "server" ] (Harness.json reply))
 
+let test_request_ids_round_trip _ =
+  let harness = harness () in
+  let id reply = List.assoc_opt "X-Request-Id" reply.Harness.headers in
+  let echoed =
+    Harness.send harness ~headers:[ ("X-Request-Id", "trace-123") ] "/health/live"
+  in
+  assert_equal (Some "trace-123") (id echoed);
+  (* Router 404s and error responses are correlated too. *)
+  (match id (Harness.send harness "/nowhere") with
+  | Some generated -> assert_equal 16 (String.length generated)
+  | None -> assert_failure "expected a generated request id");
+  let unsafe =
+    Harness.send harness
+      ~headers:[ ("X-Request-Id", "has spaces in it") ]
+      "/health/live"
+  in
+  assert_bool "unsafe inbound ids are replaced" (id unsafe <> Some "has spaces in it");
+  assert_bool "a replacement id is still returned" (Option.is_some (id unsafe))
+
 let suite =
   "router"
   >::: [
+         "request ids round trip" >:: test_request_ids_round_trip;
          "health and unknown routes" >:: test_health_and_unknown_routes;
          "CORS and preflight" >:: test_cors_and_preflight;
          "todo lifecycle" >:: test_todo_lifecycle;

@@ -203,8 +203,13 @@ Infrastructure failures are logged at the HTTP or executable boundary with:
 The log shape is conceptually:
 
 ```text
-postgresql operation articles.list failed (unavailable): <diagnostic>
+[<request id>] postgresql operation articles.list failed (unavailable): <diagnostic>
 ```
+
+The request id comes from the `X-Request-Id` header when the client sends a
+short printable token, and is generated otherwise. The same id is returned in
+the response's `X-Request-Id` header, including on router 404s and error
+responses, so a client report can be matched to the diagnostic in the log.
 
 Caqti redacts passwords when formatting connection URIs. Tests verify that a
 database password does not survive into the captured diagnostic.

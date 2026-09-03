@@ -57,6 +57,11 @@ val policy :
   ?respond_request_error:request_error_responder ->
   unit ->
   policy
+(** [policy ~error_responses ~request_error_responses ~respond_error
+     ~respond_request_error ()] bundles how an API surface documents and renders errors.
+    [error_responses] is the catalogue of application-error responses; the compiler
+    drops 401 and 403 from it for public endpoints, which cannot produce them.
+    [request_error_responses] are documented only for endpoints with a JSON body. *)
 
 val json_response :
   ?status:json_status ->
@@ -184,7 +189,15 @@ module Raw : sig
 end
 
 val dream_route : t -> Dream.route
+
 val dream_routes : t list -> Dream.route list
+(** Raises [Invalid_argument] if two endpoints share a method and path, or share an
+    [operation_id]. Both would otherwise fail silently: a shadowed route and a corrupt
+    OpenAPI document. *)
+
 val contract : t -> Api_contract.operation
+
 val contracts : t list -> Api_contract.operation list
+(** Performs the same uniqueness check as [dream_routes]. *)
+
 val handler : t -> Dream.handler

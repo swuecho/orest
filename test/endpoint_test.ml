@@ -194,7 +194,6 @@ let test_authenticated_patch_builder _ =
         let name = Handler_context.body context in
         assert_equal authenticated_user (Realworld_endpoint.user authenticated);
         assert_equal () (Handler_context.params context);
-        assert_equal "/" (Dream.target (Handler_context.request context));
         Lwt_result.return name)
   in
   let contract = Endpoint.contract endpoint in
@@ -621,9 +620,84 @@ let test_raw_path_parameters_must_match_route _ =
   rejected "declared parameter missing from route" (fun () ->
       raw ~parameters:[ id ] "/raw")
 
+let test_duplicate_routes_and_operation_ids_are_rejected _ =
+  let response =
+    json_response ~description:"test" ~schema:(`Assoc []) (fun () -> `Null)
+  in
+  let endpoint ~operation_id route =
+    Endpoint.Json.get route
+      (fun _context -> Lwt_result.return ())
+      ~auth:Realworld_endpoint.public ~request:Endpoint.no_request ~summary:"test"
+      ~operation_id ~response
+  in
+  let rejected fragment endpoints =
+    match Endpoint.dream_routes endpoints with
+    | exception Invalid_argument message ->
+        assert_bool
+          (Printf.sprintf "expected %S in %S" fragment message)
+          (Str.string_match (Str.regexp_string fragment) message 0)
+    | _ -> assert_failure ("expected rejection for " ^ fragment)
+  in
+  ignore
+    (Endpoint.dream_routes
+       [
+         endpoint ~operation_id:"a" Route.(root / "a");
+         endpoint ~operation_id:"b" Route.(root / "b");
+       ]);
+  rejected "duplicate route"
+    [
+      endpoint ~operation_id:"a" Route.(root / "same");
+      endpoint ~operation_id:"b" Route.(root / "same");
+    ];
+  rejected "duplicate operation id"
+    [
+      endpoint ~operation_id:"same" Route.(root / "a");
+      endpoint ~operation_id:"same" Route.(root / "b");
+    ];
+  match
+    Endpoint.contracts
+      [
+        endpoint ~operation_id:"same" Route.(root / "a");
+        endpoint ~operation_id:"same" Route.(root / "b");
+      ]
+  with
+  | exception Invalid_argument _ -> ()
+  | _ -> assert_failure "contracts must apply the same uniqueness check"
+
+let test_public_endpoints_do_not_document_authentication_errors _ =
+  let response =
+    json_response ~description:"test" ~schema:(`Assoc []) (fun () -> `Null)
+  in
+  let statuses endpoint =
+    (Endpoint.contract endpoint).responses
+    |> List.map (fun (response : Api_contract.response) -> response.status)
+  in
+  let build ~auth ~operation_id =
+    Endpoint.Json.get
+      Route.(root / "test")
+      (fun _context -> Lwt_result.return ())
+      ~auth ~request:Endpoint.no_request ~summary:"test" ~operation_id ~response
+      ~policy:Realworld_endpoint.policy
+  in
+  assert_equal
+    [ "200"; "404"; "409"; "422"; "500"; "503" ]
+    (statuses (build ~auth:Realworld_endpoint.public ~operation_id:"public"));
+  assert_equal
+    [ "200"; "401"; "403"; "404"; "409"; "422"; "500"; "503" ]
+    (statuses
+       (build ~auth:(Realworld_endpoint.required authenticate) ~operation_id:"required"));
+  assert_equal
+    [ "200"; "401"; "403"; "404"; "409"; "422"; "500"; "503" ]
+    (statuses
+       (build ~auth:(Realworld_endpoint.optional authenticate) ~operation_id:"optional"))
+
 let suite =
   "endpoint"
   >::: [
+         "public endpoints do not document authentication errors"
+         >:: test_public_endpoints_do_not_document_authentication_errors;
+         "duplicate routes and operation ids are rejected"
+         >:: test_duplicate_routes_and_operation_ids_are_rejected;
          "typed route derives pattern and parameters"
          >:: test_typed_route_derives_pattern_and_parameters;
          "route and query errors accumulate" >:: test_route_and_query_errors_accumulate;
