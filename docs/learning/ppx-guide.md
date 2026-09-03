@@ -1,13 +1,11 @@
 # PPX rewriting and extension development
 
 This guide explains what an OCaml PPX does, how PPX derivers work, and how to
-write, register, inspect, and test a PPX extension. It uses the two derivers in
-this repository as concrete examples:
+write, register, inspect, and test a PPX extension. It uses the local deriver in
+this repository as a concrete example:
 
 - `ppx_openapi_schema`, implemented in
   `support/ppx_openapi_schema/ppx_openapi_schema.ml`.
-- `validate`, vendored under `vendor/validate` with an OCaml 5.4 compatibility
-  patch.
 
 For a step-by-step workflow focused specifically on printing the parsed AST and
 observing rewrites, see
@@ -26,10 +24,8 @@ runtime. PPX does not provide runtime reflection.
 For example:
 
 ```ocaml
-type create_request = {
-  title : string [@custom non_blank];
-}
-[@@deriving of_yojson, openapi_schema, validate]
+type create_request = { title : string }
+[@@deriving of_yojson, openapi_schema]
 ```
 
 contains three deriving requests. Conceptually, preprocessing turns it into
@@ -46,8 +42,6 @@ let create_request_openapi_schema =
       ("required", `List [ `String "title" ]);
       ("additionalProperties", `Bool false) ]
 
-let validate_create_request value =
-  (* generated calls to the validators declared on each field *)
 ```
 
 The exact generated implementation is more defensive and preserves structured
@@ -69,15 +63,12 @@ type t = ... [@@deriving plugin]
 This repository primarily uses deriving plugins and field attributes:
 
 ```ocaml
-type request = {
-  title : string [@custom non_blank];
-}
-[@@deriving validate]
+type request = { title : string }
+[@@deriving openapi_schema]
 ```
 
-Here, `validate` selects a registered deriver. The `custom` attribute supplies
-configuration consumed by that deriver. An attribute has no behavior by
-itself; a PPX must explicitly declare or inspect it.
+Here, `openapi_schema` selects a registered deriver. An attribute has no
+behavior by itself; a PPX must explicitly declare or inspect it.
 
 ## How Dune runs the PPX
 
@@ -85,22 +76,13 @@ The web library enables its preprocessors in `lib/web/dune`:
 
 ```lisp
 (preprocess
- (pps ppx_deriving_yojson ppx_openapi_schema ppx_derive_validate))
+ (pps ppx_deriving_yojson ppx_openapi_schema))
 ```
 
 Dune builds the PPX drivers, combines the selected transformations, and runs
 the driver before compiling each source module in the library. Runtime modules
 referenced by generated code must also be listed as normal library
-dependencies. For example, generated validation code calls the `Validate`
-module, so the web library depends on `validate` as well as enabling
-`ppx_derive_validate`.
-
-The two pieces have different roles:
-
-```text
-ppx_derive_validate  -> compile-time AST transformation
-validate             -> runtime functions and validation-error types
-```
+dependencies.
 
 ## Anatomy of `ppx_openapi_schema`
 
@@ -172,50 +154,6 @@ as well, generating declarations such as:
 
 ```ocaml
 val create_request_openapi_schema : Yojson.Safe.t
-```
-
-## Anatomy of the `validate` deriver
-
-The validation PPX follows the same overall process but generates functions.
-For each type named `request`, it creates `validate_request`.
-
-The implementation generator:
-
-1. Receives the group of type declarations.
-2. Determines whether generated validators must be recursive.
-3. Dispatches records, variants, and abstract aliases to specialized builders.
-4. Generates a value binding whose input is constrained to the source type.
-5. Registers both structure and signature generators under `validate`.
-
-Attributes are declared with an expected context and payload pattern. A numeric
-attribute is conceptually declared like this:
-
-```ocaml
-Attribute.declare
-  "ppx_derive_validate.min_length"
-  Attribute.Context.core_type
-  Ast_pattern.(single_expr_payload (eint __))
-  Fun.id
-```
-
-The PPX then uses `Attribute.get` on a field or core type and emits a call to a
-runtime function such as `Validate.validate_min_length`.
-
-The generated validator returns the original value on success:
-
-```ocaml
-'a -> ('a, Validate.validation_error) result
-```
-
-In this application, `Validate_adapter.result` converts the package's nested
-errors into the existing flat `Validation.error list`. DTO validation can then
-map the checked transport record into a domain command:
-
-```ocaml
-let validate_create request =
-  validate_create_request request
-  |> Validate_adapter.result
-  |> Result.map dto_to_command
 ```
 
 ## Writing a new deriving extension
@@ -325,7 +263,7 @@ Use a deriving plugin when generated definitions naturally correspond to a
 type declaration:
 
 ```ocaml
-type t = ... [@@deriving validate]
+type t = ... [@@deriving openapi_schema]
 ```
 
 Use an expression extension when a single expression should expand in place:
@@ -362,7 +300,7 @@ This is the fastest way to answer questions such as:
 - Did multiple derivers interact as expected?
 
 The output can be large. Search for the generated name, for example
-`validate_create_request` or `create_request_openapi_schema`.
+`create_request_openapi_schema`.
 
 ## Testing a PPX
 
@@ -370,17 +308,14 @@ Test at three levels.
 
 ### Generated behavior
 
-Compile a small annotated type and call the generated definition. The vendored
-validation PPX does this in `vendor/validate/compat_test`:
+Compile a small annotated type and inspect or call the generated definition:
 
 ```ocaml
-type request = {
-  title : string [@custom non_blank];
-}
-[@@deriving validate]
+type request = { title : string }
+[@@deriving openapi_schema]
 
 let () =
-  assert (Result.is_error (validate_request { title = " " }))
+  assert (Yojson.Safe.Util.member "type" request_openapi_schema = `String "object")
 ```
 
 ### Output contract
@@ -395,25 +330,11 @@ For unsupported syntax and malformed attributes, add negative tests that
 expect a compiler error. Error messages should use `Location.raise_errorf`
 with the location of the invalid source node.
 
-Run the isolated validation compatibility test with:
-
-```sh
-dune runtest vendor/validate/compat_test
-```
-
 ## Compatibility across OCaml versions
 
 PPX code depends on the compiler AST, which changes between OCaml releases.
 `ppxlib` provides migrations and stable helper APIs, but direct pattern matches
 on AST constructors can still require updates.
-
-The vendored `validate` 1.1.0 release matched function expressions using the
-old `Pexp_fun` constructor. OCaml 5.4 represents them with `Pexp_function`, so
-the compatibility patch changes the match to:
-
-```ocaml
-| { pexp_desc = Pexp_function _; _ } -> Func expression
-```
 
 To reduce future migration work:
 

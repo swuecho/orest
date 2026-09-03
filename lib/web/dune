@@ -10,7 +10,7 @@
    -open
    Todo_backend_application))
  (preprocess
-  (pps ppx_deriving_yojson ppx_openapi_schema ppx_derive_validate))
+  (pps ppx_deriving_yojson ppx_openapi_schema))
  (libraries
   todo_backend_domain
   todo_backend_ports
@@ -22,5 +22,4 @@
   dream
   lwt.unix
   ptime
-  validate
   yojson))

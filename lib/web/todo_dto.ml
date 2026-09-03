@@ -1,30 +1,29 @@
 type response = { title : string; completed : bool; order : int32; url : string }
 [@@deriving to_yojson, openapi_schema]
 
-let non_blank value =
-  if String.trim value = "" then
-    Error (Validate.BaseError { code = "blank"; params = [] })
-  else Ok ()
-
 type create_request = {
-  title : string; [@custom non_blank]
+  title : string;
   completed : bool; [@default false]
   order : int32; [@default 0l]
 }
-[@@deriving of_yojson { strict = true }, openapi_schema, validate]
+[@@deriving of_yojson { strict = true }, openapi_schema]
 
 type patch_request = {
-  title : (string[@custom non_blank]) option; [@default None]
+  title : string option; [@default None]
   completed : bool option; [@default None]
   order : int32 option; [@default None]
 }
-[@@deriving of_yojson { strict = true }, openapi_schema, validate]
+[@@deriving of_yojson { strict = true }, openapi_schema]
+
+let validate_title =
+  Validation.string ~field:"title"
+    [ (Validation.nonempty, "can't be blank") ]
 
 let validate_create (request : create_request) =
   let open Result.Syntax in
-  let+ request = validate_create_request request |> Validate_adapter.result in
+  let+ title = validate_title request.title in
   ({
-     title = String.trim request.title;
+     title;
      completed = request.completed;
      order = request.order;
    }
@@ -32,9 +31,9 @@ let validate_create (request : create_request) =
 
 let validate_patch (request : patch_request) =
   let open Result.Syntax in
-  let+ request = validate_patch_request request |> Validate_adapter.result in
+  let+ title = Validation.optional validate_title request.title in
   ({
-     title = Option.map String.trim request.title;
+     title;
      completed = request.completed;
      order = request.order;
    }

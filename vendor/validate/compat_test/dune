@@ -1,5 +1,0 @@
-(test
- (name compatibility_test)
- (libraries validate)
- (preprocess
-  (pps ppx_derive_validate)))
