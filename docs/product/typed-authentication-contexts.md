@@ -318,9 +318,8 @@ The manual `Realworld_http.optional_user` and `required_user` helpers were
 removed after the migration. Authentication now enters RealWorld controllers
 only through a typed endpoint policy.
 
-Health and other handlers outside the typed JSON pipeline use the explicit
-`Endpoint.Raw` escape hatch. Todo and RealWorld routes use the same typed builders,
-including public operations. This keeps the security contract explicit and prevents
+Health, Todo, and RealWorld routes all use the same typed builders, including
+public operations. This keeps the security contract explicit and prevents
 future routes from reintroducing manual token handling.
 
 ## Adding or migrating a route

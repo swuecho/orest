@@ -6,6 +6,9 @@ type authenticated = Realworld.user Authentication.authenticated
 type authentication = Realworld.user Authentication.scheme
 (** The [Token] scheme's [optional] and [required] policies. *)
 
+val token_scheme : string
+(** The [Authorization] scheme RealWorld clients send: [Token]. *)
+
 val public : unit Authentication.policy
 
 val authentication : authenticate -> authentication

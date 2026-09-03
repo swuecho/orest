@@ -191,8 +191,8 @@ multiple `Validation.error` values.
 
 `Endpoint.t`, JSON body descriptors, JSON response descriptors, and the indexed
 constructors are hidden by `endpoint.mli`. Normal controllers cannot construct
-inconsistent records directly. `Endpoint.Raw` remains an explicit escape hatch for handlers the typed builders
-cannot express; no production endpoint currently needs it.
+inconsistent records directly. There is no untyped escape hatch: every endpoint,
+including the health probes, goes through the typed builders.
 
 The grouped builders are the only public route-building vocabulary. The grouping
 communicates the successful response shape without exposing the GADT or maintaining

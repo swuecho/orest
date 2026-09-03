@@ -11,7 +11,11 @@ type t = {
   handler : Dream.handler;
 }
 
-type reply = { status : int; body : string; headers : (string * string) list }
+type reply = Http_harness.reply = {
+  status : int;
+  body : string;
+  headers : (string * string) list;
+}
 
 val config : ?env:(string * string) list -> unit -> Config.t
 (** Loads configuration from [env] with the usual defaults. Raises [Invalid_argument] on

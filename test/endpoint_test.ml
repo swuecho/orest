@@ -511,20 +511,14 @@ let test_handler_exception_uses_error_policy _ =
       (fun _context -> failwith "boom")
   in
   assert_equal 418 (fst (status policy_endpoint));
-  (match !captured with
+  match !captured with
   | Some
       (App_error.Infrastructure_failure
          { component = "handler"; operation = "policyRaisingHandler"; kind; diagnostic })
     ->
       assert_equal App_error.Unexpected kind;
       assert_equal {|Failure("boom")|} diagnostic
-  | _ -> assert_failure "expected the policy responder to receive the failure");
-  (* Raw endpoints are guarded with the default responder. *)
-  let raw =
-    Endpoint.Raw.get ~operation_id:"rawRaisingHandler" ~summary:"test" "/raw"
-      (fun _request -> failwith "boom")
-  in
-  assert_equal 500 (fst (status raw))
+  | _ -> assert_failure "expected the policy responder to receive the failure"
 
 let test_typed_route_derives_pattern_and_parameters _ =
   let id = Route.param ~name:"id" ~description:"Item" Parameter.Codec.int64 in
@@ -593,27 +587,6 @@ let test_route_segments_are_validated _ =
   rejected ":slug";
   assert_equal "/" (Route.pattern Route.root);
   assert_equal "/api/tags" Route.(pattern (root / "api" / "tags"))
-
-let test_raw_path_parameters_must_match_route _ =
-  let raw ~parameters path =
-    Endpoint.Raw.get ~parameters ~operation_id:"rawPathCheck" ~summary:"test" path
-      (fun _request -> Dream.empty `OK)
-  in
-  let id =
-    Endpoint.parameter ~location:`Path ~required:true ~name:"id" Endpoint.integer_schema
-  in
-  ignore (raw ~parameters:[ id ] "/raw/:id");
-  let rejected description construct =
-    match construct () with
-    | exception Invalid_argument message ->
-        assert_bool
-          (description ^ ": message must name the endpoint")
-          (String.starts_with ~prefix:"endpoint " message)
-    | _ -> assert_failure (description ^ ": expected Invalid_argument")
-  in
-  rejected "undeclared route parameter" (fun () -> raw ~parameters:[] "/raw/:id");
-  rejected "declared parameter missing from route" (fun () ->
-      raw ~parameters:[ id ] "/raw")
 
 let test_duplicate_routes_and_operation_ids_are_rejected _ =
   let response =
@@ -699,8 +672,6 @@ let suite =
          >:: test_typed_route_derives_pattern_and_parameters;
          "route and query errors accumulate" >:: test_route_and_query_errors_accumulate;
          "route segments are validated" >:: test_route_segments_are_validated;
-         "raw path parameters must match route"
-         >:: test_raw_path_parameters_must_match_route;
          "handler exception uses error policy"
          >:: test_handler_exception_uses_error_policy;
          "malformed JSON" >:: test_malformed_json;
