@@ -1,8 +1,9 @@
-let scalar_html =
-  {|<!doctype html>
+let scalar_html ~title =
+  Printf.sprintf
+    {|<!doctype html>
 <html>
   <head>
-    <title>Todo Backend API Reference</title>
+    <title>%s</title>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
   </head>
@@ -17,12 +18,15 @@ let scalar_html =
     </script>
   </body>
 </html>|}
+    (Dream.html_escape title)
 
-let routes endpoints =
+let routes ~title endpoints =
   let specification =
-    endpoints |> Endpoint.contracts |> Openapi_document.json |> Yojson.Safe.to_string
+    endpoints |> Endpoint.contracts |> Openapi_document.json ~title
+    |> Yojson.Safe.to_string
   in
+  let html = scalar_html ~title in
   [
     Dream.get "/openapi.json" (fun _request -> Dream.json specification);
-    Dream.get "/docs" (fun _request -> Dream.html scalar_html);
+    Dream.get "/docs" (fun _request -> Dream.html html);
   ]

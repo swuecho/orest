@@ -25,6 +25,9 @@ type runtime = {
 val endpoints : config:Config.t -> runtime:runtime -> ports -> Endpoint.t list
 (** Every documented endpoint: health, Todo, and RealWorld. *)
 
+val api_title : string
+(** The title of the OpenAPI document and the documentation page. *)
+
 val handler :
   ?logger:bool ->
   config:Config.t ->
@@ -32,7 +35,6 @@ val handler :
   runtime:runtime ->
   ports ->
   Dream.handler
-(** The complete HTTP handler served by the executable: shutdown tracking, request
-    correlation via [X-Request-Id], request logging (unless [logger] is [false]), CORS,
-    the configured JSON body limit, OPTIONS handling, API documentation, and every
-    route. *)
+(** {!Server.handler} over {!endpoints}: the complete HTTP handler with the framework's
+    standard middleware stack. The executable serves the same composition through
+    {!Server.run}. *)

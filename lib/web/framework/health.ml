@@ -1,19 +1,24 @@
+(* Probe documents are records rather than hand-built JSON so the schema derives. *)
+type response = { status : string } [@@deriving to_yojson, openapi_schema]
+
+let json status = response_to_yojson { status }
+
 let status_codec status =
-  Api_codec.Response.make ~schema:Health_dto.response_openapi_schema ~encode:(fun () ->
-      Health_dto.json status)
+  Api_codec.Response.make ~schema:response_openapi_schema ~encode:(fun () ->
+      json status)
 
 (* Any readiness failure answers 503 with the same document shape as success, so probes
    need only the status code and the body stays machine-readable. *)
 let down request error =
   Http.log_error request error;
-  Http.json ~status:`Service_Unavailable (Health_dto.json "down")
+  Http.json ~status:`Service_Unavailable (json "down")
 
 let readiness_policy =
   Endpoint.policy
     ~error_responses:
       [
         Endpoint.response ~status:"503" ~description:"Database is unavailable"
-          ~schema:Health_dto.response_openapi_schema ();
+          ~schema:response_openapi_schema ();
       ]
     ~respond_error:down ()
 

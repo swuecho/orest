@@ -7,12 +7,12 @@ let test_defaults _context =
   match Config.load_from (lookup []) with
   | Error _ -> assert_failure "expected valid defaults"
   | Ok config ->
-      assert_equal 8080 (Config.Port.to_int config.port);
+      assert_equal 8080 config.server.port;
       assert_equal "http://localhost:8080/todos"
         (Config.Public_url.to_string config.public_todos_url);
       assert_equal 604_800 config.jwt_lifetime_seconds;
-      assert_equal 1_048_576 config.max_json_body_bytes;
-      assert_equal 30. config.shutdown_timeout_seconds
+      assert_equal 1_048_576 config.server.max_json_body_bytes;
+      assert_equal 30. config.server.shutdown_timeout_seconds
 
 let test_accumulates_errors _context =
   let values =
@@ -33,9 +33,9 @@ let test_accumulates_errors _context =
         [
           "DATABASE_URL";
           "PUBLIC_TODOS_URL";
-          "PORT";
           "JWT_SECRET";
           "JWT_LIFETIME_SECONDS";
+          "PORT";
           "MAX_JSON_BODY_BYTES";
           "SHUTDOWN_TIMEOUT_SECONDS";
         ]

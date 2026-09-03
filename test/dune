@@ -60,7 +60,6 @@
   todo_backend_web_framework
   todo_backend_todo_web
   todo_backend_realworld_web
-  todo_backend_health_web
   lwt.unix
   dream
   ounit2))
@@ -83,7 +82,6 @@
   todo_backend_web_framework
   todo_backend_todo_web
   todo_backend_realworld_web
-  todo_backend_health_web
   caqti
   caqti-driver-postgresql
   uri
@@ -101,7 +99,6 @@
   todo_backend_web_framework
   todo_backend_todo_web
   todo_backend_realworld_web
-  todo_backend_health_web
   ounit2))
 
 (test
@@ -122,7 +119,6 @@
   todo_backend_web_framework
   todo_backend_todo_web
   todo_backend_realworld_web
-  todo_backend_health_web
   ounit2
   lwt.unix
   str
@@ -146,7 +142,6 @@
   todo_backend_web_framework
   todo_backend_todo_web
   todo_backend_realworld_web
-  todo_backend_health_web
   ounit2
   unix
   str))
@@ -169,7 +164,6 @@
   todo_backend_web_framework
   todo_backend_todo_web
   todo_backend_realworld_web
-  todo_backend_health_web
   ounit2
   lwt.unix
   dream))
@@ -202,7 +196,6 @@
   todo_backend_web_framework
   todo_backend_todo_web
   todo_backend_realworld_web
-  todo_backend_health_web
   ounit2
   ptime))
 

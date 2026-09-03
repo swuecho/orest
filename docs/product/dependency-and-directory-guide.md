@@ -85,11 +85,12 @@ Do not place business validation or HTTP response decisions here.
 Dream-specific delivery code is divided into separately compiled libraries:
 
 - `todo_backend_web_framework` owns business-neutral request decoding,
-  authentication policies, endpoint compilation, middleware, and API docs.
+  authentication policies, endpoint compilation, middleware, API docs, health
+  probes, and the `Server` module: the standard middleware stack, the listening
+  socket, and drained shutdown on `SIGINT`/`SIGTERM`.
 - `todo_backend_todo_web` owns the Todo DTO and controller.
 - `todo_backend_realworld_web` owns RealWorld DTOs, controllers, its `Token`
   authentication convention, and its error response policy.
-- `todo_backend_health_web` owns health-check delivery.
 
 This split is enforced by Dune: the framework cannot import a feature module,
 while each feature explicitly depends on the framework. In particular,
