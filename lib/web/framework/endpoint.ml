@@ -1,7 +1,12 @@
 type http_method = Api_contract.http_method
 type parameter = Api_contract.parameter
 type response = Api_contract.response
-type security = Api_contract.security = No_security | Required_token | Optional_token
+
+type security = Api_contract.security =
+  | No_security
+  | Required_token of Api_contract.security_scheme
+  | Optional_token of Api_contract.security_scheme
+
 type json_status = [ `OK | `Created | `Accepted ]
 type error_responder = Dream.request -> App_error.t -> Dream.response Lwt.t
 type request_error_responder = Dream.request -> Request_error.t -> Dream.response Lwt.t
@@ -228,7 +233,7 @@ let compile ?tags ?(policy = default_policy) ~summary ~operation_id specificatio
             (fun (response : response) ->
               not (List.mem response.status [ "401"; "403" ]))
             error_responses
-      | Required_token | Optional_token -> error_responses
+      | Required_token _ | Optional_token _ -> error_responses
     in
     let execute computation ~on_success request =
       let open Lwt.Syntax in

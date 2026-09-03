@@ -11,7 +11,8 @@ let username =
 let public = Authentication.public
 
 let authentication authenticate =
-  Authentication.scheme ~scheme:token_scheme authenticate
+  Authentication.scheme ~scheme:token_scheme
+    ~description:"Use the complete value: Token <jwt>" authenticate
 
 let user = Authentication.principal
 let user_id authenticated = (user authenticated : Realworld.user).id

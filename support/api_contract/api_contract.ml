@@ -10,7 +10,18 @@ type parameter = {
 }
 
 type response = { status : string; description : string; schema : Yojson.Safe.t option }
-type security = No_security | Required_token | Optional_token
+
+type security_scheme = {
+  scheme_name : string;  (** The OpenAPI [securitySchemes] key, such as [TokenAuth]. *)
+  header_scheme : string;
+      (** The [Authorization] scheme clients send, such as [Token]. *)
+  description : string;
+}
+
+type security =
+  | No_security
+  | Required_token of security_scheme
+  | Optional_token of security_scheme
 
 type operation = {
   meth : http_method;

@@ -192,6 +192,50 @@ let test_request_error_statuses_are_documented_once _ =
   assert_equal ~printer:string_of_int 0 (count "400" statuses);
   assert_equal ~printer:string_of_int 1 (count "413" statuses)
 
+(* Security schemes are derived from the endpoints' authentication policies: one entry
+   per distinct scheme, named and described from the scheme unless overridden. *)
+let test_security_schemes_are_derived _ =
+  let authenticate credential = Lwt_result.return credential in
+  let token = Authentication.scheme ~scheme:"Token" authenticate in
+  let bearer =
+    Authentication.scheme ~scheme:"Bearer" ~name:"BearerAuth"
+      ~description:"A bearer token" authenticate
+  in
+  let secured ~auth ~operation_id route =
+    Endpoint.Json.get route
+      (fun _context -> Lwt_result.return ())
+      ~auth ~request:Endpoint.no_request ~summary:"Test" ~operation_id
+      ~response:empty_response
+  in
+  let document =
+    [
+      secured ~auth:token.required ~operation_id:"a" Route.(root / "a");
+      secured ~auth:bearer.optional ~operation_id:"b" Route.(root / "b");
+      get Route.(root / "c") (fun _context -> Lwt_result.return ());
+    ]
+    |> Endpoint.contracts |> Openapi_document.json
+  in
+  let schemes = document |> assoc "components" |> assoc "securitySchemes" in
+  (match schemes with
+  | `Assoc entries -> assert_equal [ "BearerAuth"; "TokenAuth" ] (List.map fst entries)
+  | _ -> assert_failure "securitySchemes is not an object");
+  assert_equal (`String "A bearer token")
+    (schemes |> assoc "BearerAuth" |> assoc "description");
+  assert_equal (`String "Use the complete value: Token <credential>")
+    (schemes |> assoc "TokenAuth" |> assoc "description");
+  let operation_security path =
+    document |> assoc "paths" |> assoc path |> assoc "get" |> assoc "security"
+  in
+  assert_equal (`List [ `Assoc [ ("TokenAuth", `List []) ] ]) (operation_security "/a");
+  assert_equal
+    (`List [ `Assoc [ ("BearerAuth", `List []) ]; `Assoc [] ])
+    (operation_security "/b");
+  let public_only =
+    [ get Route.(root / "c") (fun _context -> Lwt_result.return ()) ]
+    |> Endpoint.contracts |> Openapi_document.json
+  in
+  assert_equal (`Assoc []) (public_only |> assoc "components" |> assoc "securitySchemes")
+
 let suite =
   "openapi"
   >::: [
@@ -203,6 +247,7 @@ let suite =
          "default error catalogue" >:: test_default_error_catalogue;
          "request error statuses are documented once"
          >:: test_request_error_statuses_are_documented_once;
+         "security schemes are derived" >:: test_security_schemes_are_derived;
        ]
 
 let () = run_test_tt_main suite

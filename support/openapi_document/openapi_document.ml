@@ -42,9 +42,40 @@ let response_json (response : Api_contract.response) =
 
 let security_json : Api_contract.security -> (string * Yojson.Safe.t) list = function
   | No_security -> []
-  | Required_token -> [ ("security", `List [ `Assoc [ ("TokenAuth", `List []) ] ]) ]
-  | Optional_token ->
-      [ ("security", `List [ `Assoc [ ("TokenAuth", `List []) ]; `Assoc [] ]) ]
+  | Required_token scheme ->
+      [ ("security", `List [ `Assoc [ (scheme.scheme_name, `List []) ] ]) ]
+  | Optional_token scheme ->
+      [ ("security", `List [ `Assoc [ (scheme.scheme_name, `List []) ]; `Assoc [] ]) ]
+
+(* Every scheme an endpoint refers to, once each, in name order. Two schemes with one
+   name but different definitions would document one of them silently, so they are
+   rejected. *)
+let security_schemes (endpoints : Api_contract.operation list) =
+  let add schemes (scheme : Api_contract.security_scheme) =
+    match List.assoc_opt scheme.scheme_name schemes with
+    | None -> (scheme.scheme_name, scheme) :: schemes
+    | Some existing when existing = scheme -> schemes
+    | Some _ ->
+        invalid_arg
+          (Printf.sprintf "security scheme %S has two different definitions"
+             scheme.scheme_name)
+  in
+  List.fold_left
+    (fun schemes (endpoint : Api_contract.operation) ->
+      match endpoint.security with
+      | No_security -> schemes
+      | Required_token scheme | Optional_token scheme -> add schemes scheme)
+    [] endpoints
+  |> List.sort (fun (left, _) (right, _) -> String.compare left right)
+  |> List.map (fun (name, (scheme : Api_contract.security_scheme)) ->
+      ( name,
+        `Assoc
+          [
+            ("type", `String "apiKey");
+            ("in", `String "header");
+            ("name", `String "Authorization");
+            ("description", `String scheme.description);
+          ] ))
 
 let operation_json (endpoint : Api_contract.operation) =
   let request_body =
@@ -142,18 +173,7 @@ let json ?(title = "API") ?(version = "1.0.0") ?(servers = []) endpoints =
       ( "components",
         `Assoc
           [
-            ( "securitySchemes",
-              `Assoc
-                [
-                  ( "TokenAuth",
-                    `Assoc
-                      [
-                        ("type", `String "apiKey");
-                        ("in", `String "header");
-                        ("name", `String "Authorization");
-                        ("description", `String "Use the complete value: Token <jwt>");
-                      ] );
-                ] );
+            ("securitySchemes", `Assoc (security_schemes endpoints));
             ("schemas", `Assoc schemas);
           ] );
     ]

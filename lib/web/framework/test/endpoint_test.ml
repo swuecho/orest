@@ -183,7 +183,9 @@ let test_typed_endpoint_derives_security _ =
       Route.(root / "test")
       (fun _context -> Lwt_result.return ())
   in
-  assert_equal Api_contract.Required_token (Endpoint.contract endpoint).security;
+  (match (Endpoint.contract endpoint).security with
+  | Api_contract.Required_token scheme -> assert_equal "TokenAuth" scheme.scheme_name
+  | _ -> assert_failure "expected a required token");
   let public_endpoint =
     Endpoint.Json.get ~auth:Authentication.public ~request:Endpoint.no_request
       ~summary:"test" ~operation_id:"typedPublicTest" ~response
@@ -210,7 +212,9 @@ let test_authenticated_patch_builder _ =
   in
   let contract = Endpoint.contract endpoint in
   assert_equal `PATCH contract.meth;
-  assert_equal Api_contract.Required_token contract.security;
+  (match contract.security with
+  | Api_contract.Required_token _ -> ()
+  | _ -> assert_failure "expected a required token");
   let request =
     Dream.request
       ~headers:

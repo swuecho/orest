@@ -19,7 +19,12 @@
 type http_method = Api_contract.http_method
 type parameter = Api_contract.parameter
 type response = Api_contract.response
-type security = Api_contract.security = No_security | Required_token | Optional_token
+
+type security = Api_contract.security =
+  | No_security
+  | Required_token of Api_contract.security_scheme
+  | Optional_token of Api_contract.security_scheme
+
 type json_status = [ `OK | `Created | `Accepted ]
 type ('raw, 'validated) json_body = ('raw, 'validated) Api_codec.Request.t
 type 'output json_response

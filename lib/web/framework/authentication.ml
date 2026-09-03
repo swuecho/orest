@@ -21,6 +21,15 @@ let request_token ~scheme request =
           match String.trim rest with "" -> None | credential -> Some credential)
       | _ -> None)
 
+let security_scheme ?name ?description scheme : Api_contract.security_scheme =
+  {
+    scheme_name = Option.value name ~default:(scheme ^ "Auth");
+    header_scheme = scheme;
+    description =
+      Option.value description
+        ~default:(Printf.sprintf "Use the complete value: %s <credential>" scheme);
+  }
+
 let public =
   {
     security = Api_contract.No_security;
@@ -31,30 +40,39 @@ let authenticate_token authenticate encoded_token =
   authenticate encoded_token
   |> App_effect.map (fun principal -> { principal; encoded_token })
 
-let optional ~scheme authenticate =
+let optional ?name ?description ~scheme authenticate =
   let resolve request =
     match request_token ~scheme request with
     | None -> App_effect.return None
     | Some encoded_token ->
         authenticate_token authenticate encoded_token |> App_effect.map Option.some
   in
-  { security = Api_contract.Optional_token; resolve }
+  {
+    security = Api_contract.Optional_token (security_scheme ?name ?description scheme);
+    resolve;
+  }
 
-let required ~scheme authenticate =
+let required ?name ?description ~scheme authenticate =
   let resolve request =
     match request_token ~scheme request with
     | None -> App_effect.fail App_error.Missing_token
     | Some encoded_token -> authenticate_token authenticate encoded_token
   in
-  { security = Api_contract.Required_token; resolve }
+  {
+    security = Api_contract.Required_token (security_scheme ?name ?description scheme);
+    resolve;
+  }
 
 type 'principal scheme = {
   optional : 'principal authenticated option policy;
   required : 'principal authenticated policy;
 }
 
-let scheme ~scheme authenticate =
-  { optional = optional ~scheme authenticate; required = required ~scheme authenticate }
+let scheme ?name ?description ~scheme authenticate =
+  {
+    optional = optional ?name ?description ~scheme authenticate;
+    required = required ?name ?description ~scheme authenticate;
+  }
 
 let security policy = policy.security
 let resolve policy = policy.resolve
