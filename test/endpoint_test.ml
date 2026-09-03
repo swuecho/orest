@@ -97,12 +97,10 @@ let authenticated_request encoded =
 let test_configurable_authentication_scheme _ =
   let authenticate encoded = App_effect.return encoded in
   let resolve request =
-    Authentication.required ~scheme:"Bearer" authenticate
-    |> fun policy -> Authentication.resolve policy request |> Lwt_main.run
+    Authentication.required ~scheme:"Bearer" authenticate |> fun policy ->
+    Authentication.resolve policy request |> Lwt_main.run
   in
-  let bearer =
-    Dream.request ~headers:[ ("Authorization", "Bearer credential") ] ""
-  in
+  let bearer = Dream.request ~headers:[ ("Authorization", "Bearer credential") ] "" in
   let token = Dream.request ~headers:[ ("Authorization", "Token credential") ] "" in
   (match resolve bearer with
   | Ok authenticated ->
@@ -131,7 +129,9 @@ let test_typed_authentication_contexts _ =
   assert_equal (Error App_error.Missing_token)
     (resolve (Realworld_endpoint.required authenticate) (Dream.request ""));
   match
-    resolve (Realworld_endpoint.required authenticate) (authenticated_request "valid-token")
+    resolve
+      (Realworld_endpoint.required authenticate)
+      (authenticated_request "valid-token")
   with
   | Ok context ->
       assert_equal authenticated_user (Realworld_endpoint.user context);
@@ -421,9 +421,9 @@ let test_policy_drives_errors_and_documentation _ =
     json_response ~description:"test" ~schema:(`Assoc []) (fun () -> `Null)
   in
   let endpoint =
-    Endpoint.Json.get ~policy ~auth:Realworld_endpoint.public ~request:Endpoint.no_request
-      ~summary:"test" ~operation_id:"policyTest" ~response "/test" (fun _context ->
-        Lwt_result.fail App_error.Unauthorized)
+    Endpoint.Json.get ~policy ~auth:Realworld_endpoint.public
+      ~request:Endpoint.no_request ~summary:"test" ~operation_id:"policyTest" ~response
+      "/test" (fun _context -> Lwt_result.fail App_error.Unauthorized)
   in
   let rendered = Endpoint.handler endpoint (Dream.request "") |> Lwt_main.run in
   assert_equal 418 (Dream.status rendered |> Dream.status_to_int);
@@ -433,9 +433,9 @@ let test_policy_drives_errors_and_documentation _ =
     |> List.map (fun (response : Api_contract.response) -> response.status));
   let body = json_body ~schema:(`Assoc []) name_of_yojson in
   let body_endpoint =
-    Endpoint.Json.post ~policy ~auth:Realworld_endpoint.public ~request:Endpoint.no_request
-      ~summary:"test" ~operation_id:"requestPolicyTest" ~body ~response "/test"
-      (fun _context -> Lwt_result.return ())
+    Endpoint.Json.post ~policy ~auth:Realworld_endpoint.public
+      ~request:Endpoint.no_request ~summary:"test" ~operation_id:"requestPolicyTest"
+      ~body ~response "/test" (fun _context -> Lwt_result.return ())
   in
   let malformed = Dream.request ~headers:[ ("Content-Type", "application/json") ] "{" in
   let rendered = Endpoint.handler body_endpoint malformed |> Lwt_main.run in

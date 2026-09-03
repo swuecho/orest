@@ -16,28 +16,17 @@ type patch_request = {
 [@@deriving of_yojson { strict = true }, openapi_schema]
 
 let validate_title =
-  Validation.string ~field:"title"
-    [ (Validation.nonempty, "can't be blank") ]
+  Validation.string ~field:"title" [ (Validation.nonempty, "can't be blank") ]
 
 let validate_create (request : create_request) =
   let open Result.Syntax in
   let+ title = validate_title request.title in
-  ({
-     title;
-     completed = request.completed;
-     order = request.order;
-   }
-    : Todo.create)
+  ({ title; completed = request.completed; order = request.order } : Todo.create)
 
 let validate_patch (request : patch_request) =
   let open Result.Syntax in
   let+ title = Validation.optional validate_title request.title in
-  ({
-     title;
-     completed = request.completed;
-     order = request.order;
-   }
-    : Todo.patch)
+  ({ title; completed = request.completed; order = request.order } : Todo.patch)
 
 let response_json ~public_todos_url (todo : Todo.t) =
   response_to_yojson

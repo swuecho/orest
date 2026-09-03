@@ -11,8 +11,7 @@ let create () =
 
 let notify_if_drained tracker =
   if
-    tracker.shutting_down
-    && tracker.active_requests = 0
+    tracker.shutting_down && tracker.active_requests = 0
     && Lwt.is_sleeping tracker.drained
   then Lwt.wakeup_later tracker.signal_drained ()
 

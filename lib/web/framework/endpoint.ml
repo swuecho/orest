@@ -90,10 +90,8 @@ let response ?schema ~status ~description () =
 
 let json_request_error_responses =
   [
-    response ~status:"413" ~description:"Request body is too large"
-      ();
-    response ~status:"415" ~description:"Content type is not application/json"
-      ();
+    response ~status:"413" ~description:"Request body is too large" ();
+    response ~status:"415" ~description:"Content type is not application/json" ();
   ]
 
 let policy ?(error_responses = [])
