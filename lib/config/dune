@@ -1,4 +1,4 @@
 (library
  (name todo_backend_config)
  (wrapped true)
- (libraries uri))
+ (libraries env_config uri))

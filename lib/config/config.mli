@@ -22,7 +22,7 @@ module Jwt_secret : sig
   val to_string : t -> string
 end
 
-type error = { variable : string; message : string }
+type error = Env_config.error = { variable : string; message : string }
 
 type t = private {
   database_url : Database_url.t;

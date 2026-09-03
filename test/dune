@@ -4,7 +4,11 @@
 
 (test
  (name config_test)
- (libraries todo_backend_config ounit2))
+ (libraries todo_backend_config env_config ounit2))
+
+(test
+ (name env_config_test)
+ (libraries env_config ounit2))
 
 (test
  (name mutation_authorization_test)
