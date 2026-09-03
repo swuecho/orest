@@ -25,7 +25,8 @@ the OCaml curriculum:
 ## Project layout
 
 ```text
-bin/                         Application entry point and dependency wiring
+bin/                         Application entry point: configuration, signals, PostgreSQL
+lib/app/                     Composition of ports, services, controllers, and middleware
 lib/config/                  Environment-backed configuration
 lib/domain/                  Framework-independent domain types
 lib/application/             Use-case services, security, and input structures
@@ -145,7 +146,11 @@ response schemas, parameters, authentication requirements, and error responses.
 
 ## Tests
 
-Fast unit tests do not require PostgreSQL:
+Fast unit tests do not require PostgreSQL. They include an in-process router suite
+(`test/router_test.ml`) that drives the complete application handler, built by the
+same `App` composition the server uses, over in-memory port fakes from
+`test/support/`. It covers routing, typed path parameters, authentication, error
+rendering, CORS, and the configured body limit end to end:
 
 ```sh
 dune runtest

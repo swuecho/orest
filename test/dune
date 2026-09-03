@@ -193,3 +193,24 @@
   todo_backend_health_web
   ounit2
   ptime))
+
+(test
+ (name router_test)
+ (flags
+  (:standard
+   -open
+   Todo_backend_domain
+   -open
+   Todo_backend_ports
+   -open
+   Todo_backend_application))
+ (libraries
+  todo_backend_domain
+  todo_backend_ports
+  todo_backend_application
+  todo_backend_web_framework
+  todo_backend_app
+  todo_backend_test_support
+  ounit2
+  dream
+  yojson))
