@@ -261,7 +261,7 @@ let compile ?tags ?(policy = default_policy) ~summary ~operation_id specificatio
       | Error error -> respond_error request error
       | Ok (context, operation, decoded) ->
           let handler_context =
-            Handler_context.create ~auth:context ~params:decoded ~body:() ~request
+            Handler_context.create ~auth:context ~params:decoded ~body:()
           in
           execute (operation handler_context) ~on_success request
     in
@@ -282,7 +282,7 @@ let compile ?tags ?(policy = default_policy) ~summary ~operation_id specificatio
               | Ok input ->
                   let handler_context =
                     Handler_context.create ~auth:context ~params:decoded_request
-                      ~body:input ~request
+                      ~body:input
                   in
                   execute (operation handler_context) ~on_success request))
     in

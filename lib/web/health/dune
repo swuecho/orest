@@ -10,5 +10,4 @@
   todo_backend_ports
   openapi_schema_runtime
   dream
-  lwt.unix
   yojson))

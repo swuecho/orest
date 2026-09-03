@@ -194,7 +194,6 @@ let test_authenticated_patch_builder _ =
         let name = Handler_context.body context in
         assert_equal authenticated_user (Realworld_endpoint.user authenticated);
         assert_equal () (Handler_context.params context);
-        assert_equal "/" (Dream.target (Handler_context.request context));
         Lwt_result.return name)
   in
   let contract = Endpoint.contract endpoint in
