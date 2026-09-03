@@ -443,9 +443,60 @@ let test_policy_drives_errors_and_documentation _ =
   assert_bool "policy request responder must handle request errors"
     !request_responder_called
 
+let test_handler_exception_uses_error_policy _ =
+  let response =
+    json_response ~description:"test" ~schema:(`Assoc []) (fun () -> `Null)
+  in
+  let status endpoint =
+    Endpoint.handler endpoint (Dream.request "") |> Lwt_main.run |> fun rendered ->
+    (Dream.status rendered |> Dream.status_to_int, Dream.body rendered |> Lwt_main.run)
+  in
+  let raising =
+    Endpoint.Json.get ~auth:Realworld_endpoint.public ~request:Endpoint.no_request
+      ~summary:"test" ~operation_id:"raisingHandler" ~response "/test" (fun _context ->
+        failwith "boom")
+  in
+  assert_equal (500, {|{"error":"internal server error"}|}) (status raising);
+  (* A rejected promise is handled the same way as a synchronous exception. *)
+  let rejecting =
+    Endpoint.Json.get ~auth:Realworld_endpoint.public ~request:Endpoint.no_request
+      ~summary:"test" ~operation_id:"rejectingHandler" ~response "/test"
+      (fun _context -> Lwt.fail (Failure "boom"))
+  in
+  assert_equal 500 (fst (status rejecting));
+  (* The endpoint's own policy renders the failure and sees the operation label. *)
+  let captured = ref None in
+  let respond_error _request error =
+    captured := Some error;
+    Dream.empty (Dream.int_to_status 418)
+  in
+  let policy_endpoint =
+    Endpoint.Json.get ~policy:(Endpoint.policy ~respond_error ())
+      ~auth:Realworld_endpoint.public ~request:Endpoint.no_request ~summary:"test"
+      ~operation_id:"policyRaisingHandler" ~response "/test" (fun _context ->
+        failwith "boom")
+  in
+  assert_equal 418 (fst (status policy_endpoint));
+  (match !captured with
+  | Some
+      (App_error.Infrastructure_failure
+         { component = "handler"; operation = "policyRaisingHandler"; kind; diagnostic })
+    ->
+      assert_equal App_error.Unexpected kind;
+      assert_equal {|Failure("boom")|} diagnostic
+  | _ -> assert_failure "expected the policy responder to receive the failure");
+  (* Raw endpoints are guarded with the default responder. *)
+  let raw =
+    Endpoint.Raw.get ~operation_id:"rawRaisingHandler" ~summary:"test" "/raw"
+      (fun _request -> failwith "boom")
+  in
+  assert_equal 500 (fst (status raw))
+
 let suite =
   "endpoint"
   >::: [
+         "handler exception uses error policy"
+         >:: test_handler_exception_uses_error_policy;
          "malformed JSON" >:: test_malformed_json;
          "invalid input" >:: test_invalid_input;
          "valid input" >:: test_valid_input;

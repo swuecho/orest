@@ -122,6 +122,17 @@ let tags request =
 Do not add a combinator for behavior used by only one simple endpoint. Extract
 one when it represents repeated control flow or enforces a cross-cutting rule.
 
+## Runtime guarantees
+
+Every endpoint constructed through `Endpoint`, including `Endpoint.Raw`, is
+wrapped in an exception boundary. An exception that escapes a handler, whether
+raised synchronously or as a rejected Lwt promise, is converted into an
+`App_error.Infrastructure_failure` with component `handler`, the endpoint's
+`operation_id` as the operation label, and the exception text as the private
+diagnostic. The endpoint's error responder then logs it and renders it in the
+same format as any other infrastructure failure, so clients never see Dream's
+default error page. Lwt cancellation is propagated unchanged.
+
 ## Benefits
 
 - The successful request path is visible from top to bottom.

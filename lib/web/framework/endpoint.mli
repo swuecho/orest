@@ -1,4 +1,10 @@
-(** Type-safe HTTP endpoint construction. *)
+(** Type-safe HTTP endpoint construction.
+
+    Every endpoint built by this module, including [Raw] ones, has an exception
+    boundary: an exception escaping the handler is rendered by the endpoint's error
+    responder as an unexpected infrastructure failure, so it is logged and answered in
+    the endpoint's documented error format rather than by Dream's default error page.
+    Lwt cancellation is propagated unchanged. *)
 
 type http_method = Api_contract.http_method
 type parameter_location = Api_contract.parameter_location

@@ -116,9 +116,25 @@ let documented_json_response json =
     ~schema:(Api_codec.Response.schema json.codec)
     ()
 
+let unexpected_exception ~operation_id exn =
+  App_error.infrastructure_failure ~component:"handler" ~operation:operation_id
+    ~kind:App_error.Unexpected ~diagnostic:(Printexc.to_string exn)
+
+(* Exceptions escaping a handler never reach Dream's default error page. They are
+   rendered by the endpoint's own error responder as an unexpected infrastructure
+   failure, which logs the diagnostic and keeps the documented error format. Lwt
+   cancellation is not an application failure and is propagated unchanged. *)
+let guard ~operation_id ~respond_error handler request =
+  Lwt.catch
+    (fun () -> handler request)
+    (function
+      | Lwt.Canceled -> raise Lwt.Canceled
+      | exn -> respond_error request (unexpected_exception ~operation_id exn))
+
 let make ?(tags = []) ?(parameters = []) ?request_schema
     ?(responses = [ response ~status:"200" ~description:"Successful response" () ])
-    ?(security = No_security) ~meth ~operation_id ~summary path handler =
+    ?(security = No_security) ?(respond_error = Http.respond_error) ~meth ~operation_id
+    ~summary path handler =
   let contract : Api_contract.operation =
     {
       meth;
@@ -132,7 +148,7 @@ let make ?(tags = []) ?(parameters = []) ?request_schema
       security;
     }
   in
-  { contract; handler }
+  { contract; handler = guard ~operation_id ~respond_error handler }
 
 let resolve_authentication : type context.
     context authentication -> Dream.request -> context App_effect.t =
@@ -236,7 +252,7 @@ let compile ?tags ?(policy = default_policy) ?error_responses ?respond_error
             response ~status:"204" ~description:"No content" (),
             [] )
     in
-    make ?tags ~parameters:decoder_parameters ~security
+    make ?tags ~parameters:decoder_parameters ~security ~respond_error
       ~meth:(method_value specification.meth)
       ~summary ~operation_id ?request_schema
       ~responses:((success_response :: error_responses) @ request_errors)
@@ -316,7 +332,10 @@ module No_content = struct
 end
 
 module Raw = struct
-  let make = make
+  let make ?tags ?parameters ?request_schema ?responses ?security ~meth ~operation_id
+      ~summary path handler =
+    make ?tags ?parameters ?request_schema ?responses ?security ~meth ~operation_id
+      ~summary path handler
 
   let get ?tags ?parameters ?responses ~operation_id ~summary path handler =
     make ?tags ?parameters ?responses ~meth:`GET ~operation_id ~summary path handler
