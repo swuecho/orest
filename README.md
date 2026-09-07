@@ -119,6 +119,9 @@ make dev            # Start PostgreSQL, migrate, and restart the API on edits
 make doctor         # Diagnose tools, configuration, API port, and database access
 make build          # Compile every target
 make test           # All tests that do not require a running database
+make test TEST=router_test # Run just the router suite
+make test-watch TEST=router_test # Rerun that suite on edits
+make test-watch     # Watch all tests
 make test-framework # Only the reusable HTTP framework tests
 make check          # Build, test, and check formatting; also used by CI
 make format         # Apply formatting changes
@@ -130,6 +133,12 @@ Commands use the active OPAM switch. `make check` checks formatting without
 rewriting source files. If an editor watcher already owns the default build
 directory, use `make check BUILD_DIR=_build_check`. Generated client checks
 remain available separately through `npm run check` in `client/`.
+
+`TEST` accepts an OCaml test filename without `.ml`, including framework suites
+such as `endpoint_test`. Unknown names fail with the available choices. Focused
+runs always execute the selected suite; all-test runs use Dune's test cache.
+The test watcher uses `_build_test_watch` and stays active after failures. Stop
+it with Ctrl-C. Override its directory with `BUILD_DIR` or `TEST_WATCH_BUILD_DIR`.
 
 `make dev` requires Docker Compose and Migra
 (`opam install migra`). It starts only the Compose database, then runs the API

@@ -5,14 +5,27 @@ BUILD_DIR ?= _build
 OPENAPI_OUTPUT ?= openapi.json
 DEV_BUILD_DIR ?= _build_dev
 DOCTOR_BUILD_DIR ?= _build_doctor
+TEST_WATCH_BUILD_DIR ?= _build_test_watch
+TEST ?=
 
-.PHONY: help dev doctor build test test-framework check format watch run openapi
+TEST_SOURCES := $(wildcard test/*_test.ml lib/web/framework/test/*_test.ml)
+TEST_NAMES := $(sort $(basename $(notdir $(TEST_SOURCES))))
+SELECTED_TEST := $(filter %/$(strip $(TEST)).ml,$(TEST_SOURCES))
+
+ifneq ($(strip $(TEST)),)
+TEST_COMMAND = exec --build-dir "$(BUILD_DIR)" $(TEST_WATCH_FLAGS) ./$(SELECTED_TEST:.ml=.exe)
+else
+TEST_COMMAND = runtest --build-dir "$(BUILD_DIR)" $(TEST_WATCH_FLAGS)
+endif
+
+.PHONY: help dev doctor build test test-watch validate-test test-framework check format watch run openapi
 
 help:
 	@echo "dev             Start the database, migrate, and restart the API on edits"
 	@echo "doctor          Diagnose tools, configuration, API port, and database access"
 	@echo "build           Compile all targets"
-	@echo "test            Run all tests that do not require PostgreSQL"
+	@echo "test            Run all tests, or one suite with TEST=router_test"
+	@echo "test-watch      Rerun tests on edits; optionally set TEST=router_test"
 	@echo "test-framework  Run only the reusable HTTP framework tests"
 	@echo "check           Build, test, and check formatting (same as CI)"
 	@echo "format          Apply the project's formatting rules"
@@ -30,8 +43,21 @@ doctor:
 build:
 	$(DUNE) build --build-dir "$(BUILD_DIR)" @all
 
-test:
-	$(DUNE) runtest --build-dir "$(BUILD_DIR)"
+validate-test:
+ifneq ($(strip $(TEST)),)
+ifneq ($(words $(SELECTED_TEST)),1)
+	$(error TEST must name exactly one OCaml suite. Available: $(TEST_NAMES))
+endif
+endif
+
+test: validate-test
+	$(DUNE) $(TEST_COMMAND)
+
+# A command-line BUILD_DIR still takes precedence over this watcher default.
+test-watch: BUILD_DIR = $(TEST_WATCH_BUILD_DIR)
+test-watch: TEST_WATCH_FLAGS = --watch
+test-watch: validate-test
+	$(DUNE) $(TEST_COMMAND)
 
 test-framework:
 	$(DUNE) runtest --build-dir "$(BUILD_DIR)" lib/web/framework/test

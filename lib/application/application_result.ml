@@ -5,6 +5,5 @@ let require resource = function
 let required ~resource operation =
   App_effect.bind operation (fun found -> App_effect.of_result (require resource found))
 
-let sq x = x * x;;
 
-print_endline "acd";;
+

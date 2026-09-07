@@ -51,6 +51,25 @@ only the relevant port to the service constructor. Use `~readiness` for health
 probe failures and `~env` for configuration changes. Keep business behavior in
 the real service; substitute its outbound capabilities.
 
+## Run only what you are changing
+
+```sh
+make test TEST=router_test             # One application suite
+make test TEST=endpoint_test           # One framework suite
+make test-watch TEST=router_test       # Rerun the selected suite on edits
+make test-watch                       # Watch all database-free tests
+```
+
+Use the OCaml test filename without `.ml`. Unknown or ambiguous names fail
+with a list of available suites. Focused runs use `dune exec`, so they execute
+even if the previous result was cached. The watcher remains active after a
+failure and reruns when source dependencies change; Ctrl-C stops it.
+
+The watcher defaults to `_build_test_watch`, separate from editor and API
+watchers. Use `BUILD_DIR=_build_my_tests` to override it for a command, or set
+`TEST_WATCH_BUILD_DIR` to change the watcher default.
+
 Run `make test` for all database-free tests or `make test-framework` for the
-reusable HTTP framework alone. The startup-script regression checks also run
-under `make check`; they use stub commands and need no Docker daemon.
+reusable HTTP framework alone. These commands retain Dune's test caching.
+The startup-script regression checks also run under `make check` and the
+all-test watcher; they use stub commands and need no Docker daemon.
