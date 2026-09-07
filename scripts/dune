@@ -2,10 +2,28 @@
  (name result_syntax_demo))
 
 (executable
+ (name check_environment)
+ (libraries
+  todo_backend_config
+  todo_backend_infrastructure
+  app_kernel
+  orest_web
+  lwt
+  lwt.unix
+  unix))
+
+(executable
  (name export_openapi)
  (flags
-  (:standard -open Orest_web))
+  (:standard
+   -open
+   Todo_backend_test_support
+   -open
+   Todo_backend_app
+   -open
+   Orest_web))
  (libraries
+  todo_backend_config
   app_kernel
   orest_web
   todo_backend_app

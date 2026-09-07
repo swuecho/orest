@@ -1,6 +1,6 @@
 (library
  (name todo_backend_todo_web)
- (wrapped false)
+ (wrapped true)
  (flags
   (:standard
    -open

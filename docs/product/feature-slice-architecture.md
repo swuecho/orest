@@ -65,8 +65,8 @@ instead of repeating an error adapter at every call site.
 
 ## Enforced build boundaries
 
-Each inward architectural layer is a separate wrapped Dune library, while the
-web adapter is split into unwrapped libraries with explicit module ownership:
+Each architectural layer, HTTP feature, and application test-support package is
+a separate wrapped Dune library with explicit module ownership:
 
 ```text
 todo_backend_domain
@@ -78,14 +78,19 @@ orest_web_testing
 todo_backend_todo_web
 todo_backend_realworld_web
 todo_backend_config
+todo_backend_app
+todo_backend_test_support
 ```
 
 Wrapping keeps the inward layers' modules under their generated namespace
 (`Todo_backend_domain`, `Todo_backend_ports`, and so on), preventing unrelated
-libraries from contributing ambiguous global module names. The web libraries
-remain unwrapped so framework and feature modules keep their existing public
-names, but Dune still assigns every module to exactly one library. Dependent
-build targets explicitly link only the libraries they consume.
+libraries from contributing ambiguous global module names. The same applies to the HTTP features and composition: use
+`Todo_backend_todo_web.Todo_controller`,
+`Todo_backend_realworld_web.Realworld_controller`, and `Todo_backend_app.App`.
+A consuming target can open those namespaces explicitly in its Dune flags.
+`implicit_transitive_deps false` makes undeclared dependencies unavailable even
+when another linked library happens to depend on them. Tests follow the same
+rule. The application library uses Lwt without the Unix runtime.
 
 Their declared dependencies enforce this graph during compilation:
 
@@ -102,8 +107,8 @@ web          executable composition root
 More precisely, application and infrastructure both depend on ports and
 domain; infrastructure does not depend on application, and web does not depend
 on infrastructure. The executable is the only target that links every layer
-to construct the running system. A dependency in the opposite direction now
-fails at build time instead of relying on convention or review.
+to construct the running system. An undeclared dependency fails at build time. Changes to declared dependencies
+still require review against this graph; Dune cannot infer architectural intent.
 
 ## Composition roots
 

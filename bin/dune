@@ -3,6 +3,8 @@
  (flags
   (:standard
    -open
+   Todo_backend_app
+   -open
    Orest_web
    -open
    Todo_backend_config
@@ -15,6 +17,9 @@
    -open
    Todo_backend_infrastructure))
  (libraries
+  lwt
+  lwt.unix
+  unix
   app_kernel
   todo_backend_config
   todo_backend_domain

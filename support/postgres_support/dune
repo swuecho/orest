@@ -4,7 +4,11 @@
  (libraries
   app_kernel
   validation_support
+  lwt
   lwt.unix
   sqlc-ocaml-runtime-lwt
+  caqti
+  caqti-lwt
   caqti-lwt.unix
+  uri
   caqti-driver-postgresql))

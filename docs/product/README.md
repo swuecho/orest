@@ -5,6 +5,7 @@ Use these guides to work on and operate the Todo and RealWorld APIs.
 ## Start here
 
 - [Project setup](setup.md)
+- [Small test fixtures](test-fixtures.md)
 - [Dependency and directory guide](dependency-and-directory-guide.md)
 - [Ports and infrastructure adapters](ports-and-adapters.md)
 - [RealWorld feature-slice architecture](feature-slice-architecture.md)

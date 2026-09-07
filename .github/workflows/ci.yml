@@ -39,9 +39,7 @@ jobs:
             https://github.com/swuecho/sqlc-ocaml.git "$RUNNER_TEMP/sqlc-ocaml"
           opam pin add --no-action sqlc-ocaml-runtime-lwt "$RUNNER_TEMP/sqlc-ocaml/runtime"
       - run: opam install . --deps-only --with-test --with-dev-setup
-      - run: opam exec -- dune fmt
-      - run: opam exec -- dune build @all
-      - run: opam exec -- dune runtest
+      - run: make check
 
   postgres-realworld-spec:
     runs-on: ubuntu-latest

@@ -44,9 +44,10 @@ let runtime ?(readiness = fun () -> App_effect.return ()) ~(config : Config.t) (
     readiness;
   }
 
-let create ?env ?ports ?readiness () =
+let create ?env ?ports ?(configure_ports = Fun.id) ?readiness () =
   let config = config ?env () in
   let ports = match ports with Some ports -> ports | None -> Fake_ports.create () in
+  let ports = configure_ports ports in
   let shutdown = Server_shutdown.create () in
   let runtime = runtime ?readiness ~config () in
   {

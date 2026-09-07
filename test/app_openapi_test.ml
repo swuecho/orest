@@ -135,15 +135,16 @@ let count status statuses = List.length (List.filter (String.equal status) statu
 (* The default policy documents every status the shared error policy can answer with,
    in the framework's error body; public endpoints omit 401 and 403. *)
 let test_default_error_catalogue _ =
-  let service : Todo_service.t =
-    {
-      list = unavailable;
-      get = (fun _ -> unavailable ());
-      create = (fun _ -> unavailable ());
-      patch = (fun _ _ -> unavailable ());
-      delete = (fun _ -> unavailable ());
-      delete_all = unavailable;
-    }
+  let service =
+    Todo_service.create
+      {
+        list = unavailable;
+        find = (fun _ -> unavailable ());
+        create = (fun _ -> unavailable ());
+        patch = (fun _ _ -> unavailable ());
+        delete = (fun _ -> unavailable ());
+        delete_all = unavailable;
+      }
   in
   let document =
     Todo_controller.endpoints ~service ~public_todos_url:"http://localhost/todos"

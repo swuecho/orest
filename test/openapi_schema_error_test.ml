@@ -5,7 +5,7 @@ let rejects source =
   try
     ignore (Ppx_openapi_schema.schema_expression core_type);
     false
-  with Location.Error _ -> true
+  with Ppxlib.Location.Error _ -> true
 
 let test_parameterized_type _ =
   assert_bool "parameterized named types should produce a located PPX error"

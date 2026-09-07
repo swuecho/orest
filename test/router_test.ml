@@ -281,13 +281,13 @@ let test_realworld_articles_comments_and_authorization _ =
     (list_at [ "errors"; "article" ] (Harness.json gone))
 
 let test_handler_exception_uses_realworld_error_format _ =
-  let ports =
-    {
-      (Fake_ports.create ()) with
-      App.tags = { Realworld_tag_port.list = (fun () -> failwith "boom") };
-    }
+  let harness =
+    Harness.create
+      ~configure_ports:
+        (Fake_ports.with_tags (fun _ ->
+             { Realworld_tag_port.list = (fun () -> failwith "boom") }))
+      ()
   in
-  let harness = Harness.create ~ports () in
   let reply = Harness.send harness "/api/tags" in
   expect_status 500 reply;
   assert_equal
@@ -313,9 +313,61 @@ let test_request_ids_round_trip _ =
   assert_bool "unsafe inbound ids are replaced" (id unsafe <> Some "has spaces in it");
   assert_bool "a replacement id is still returned" (Option.is_some (id unsafe))
 
+let test_port_override_preserves_store_and_isolation _ =
+  let calls = ref [] in
+  let harness =
+    Harness.create
+      ~configure_ports:
+        (Fake_ports.with_todos (fun todos ->
+             {
+               todos with
+               find =
+                 (fun id ->
+                   calls := id :: !calls;
+                   todos.find id);
+             }))
+      ()
+  in
+  let created =
+    Harness.send harness ~method_:`POST "/todos" ~json:{|{"title":"fixture"}|}
+  in
+  expect_status 201 created;
+  let url = string_at [ "url" ] (Harness.json created) in
+  let id = List.hd (List.rev (String.split_on_char '/' url)) in
+  expect_status 200 (Harness.send harness ("/todos/" ^ id));
+  assert_equal [ Int64.of_string id ] !calls;
+  assert_equal 1
+    (List.length (list_at [] (Harness.json (Harness.send harness "/todos"))));
+  (* A second harness owns a fresh store, even when another fixture was customized. *)
+  let other = Harness.create () in
+  assert_equal [] (list_at [] (Harness.json (Harness.send other "/todos")));
+  expect_status 200 (Harness.send harness "/api/tags")
+
+let test_port_override_uses_supplied_ports _ =
+  let ports = Fake_ports.create () in
+  let called = ref false in
+  let harness =
+    Harness.create ~ports
+      ~configure_ports:(fun original ->
+        assert_bool "configure receives the supplied ports" (original == ports);
+        called := true;
+        Fake_ports.with_tags
+          (fun _ ->
+            { Realworld_tag_port.list = (fun () -> App_effect.return [ "fixture" ]) })
+          original)
+      ()
+  in
+  assert_bool "configure runs during construction" !called;
+  assert_equal
+    [ `String "fixture" ]
+    (list_at [ "tags" ] (Harness.json (Harness.send harness "/api/tags")))
+
 let suite =
   "router"
   >::: [
+         "port override preserves store and isolation"
+         >:: test_port_override_preserves_store_and_isolation;
+         "port override uses supplied ports" >:: test_port_override_uses_supplied_ports;
          "request ids round trip" >:: test_request_ids_round_trip;
          "health and unknown routes" >:: test_health_and_unknown_routes;
          "CORS and preflight" >:: test_cors_and_preflight;

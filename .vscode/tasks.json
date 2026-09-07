@@ -7,7 +7,6 @@
       "command": "opam",
       "args": [
         "exec",
-        "--switch=default",
         "--",
         "dune",
         "build",
