@@ -33,6 +33,29 @@ above it. `bin/main.ml` is the composition root and is the only place expected
 to know concrete services, repositories, controllers, and runtime
 configuration at the same time.
 
+## Compiler-enforced visibility
+
+`dune-project` disables implicit transitive dependencies. Every target must list
+all libraries whose modules or public types it uses, including tests and tools.
+For example, code inspecting `Yojson.Safe.t` must declare `yojson` even if it
+already depends on a DTO library. Declare `lwt` for promises and `lwt.unix`
+only when the target needs the operating-system runtime.
+
+Application layers, HTTP features, composition, and test support are wrapped.
+Consumers use their generated namespaces or explicitly open them in Dune flags;
+a feature cannot silently contribute a global `Controller` or `App` module.
+Neutral support libraries retain their existing public module names.
+
+Service interfaces expose private records: controllers can invoke operations,
+but service construction goes through `create` with narrow outbound ports.
+The explicit `Todo_backend_application` module lists the public application API;
+add new service aliases there deliberately. `Application_result` stays out of
+that namespace and is marked private in Dune.
+
+These settings enforce visibility, not the dependency policy itself. Review
+new `(libraries ...)` entries against the map above instead of adding an
+outward dependency just to resolve an unbound module.
+
 ## Directories
 
 ### `lib/domain`

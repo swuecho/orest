@@ -3,6 +3,7 @@
  (preprocess
   (pps ppx_deriving_yojson ppx_openapi_schema))
  (libraries
+  unix
   app_kernel
   env_config
   validation_support
@@ -10,5 +11,6 @@
   openapi_document
   openapi_schema_runtime
   dream
+  lwt
   lwt.unix
   yojson))

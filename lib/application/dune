@@ -1,6 +1,7 @@
 (library
  (name todo_backend_application)
  (wrapped true)
+ (private_modules application_result)
  (flags
   (:standard -open Todo_backend_domain -open Todo_backend_ports))
- (libraries app_kernel todo_backend_domain todo_backend_ports hex lwt.unix))
+ (libraries app_kernel todo_backend_domain todo_backend_ports hex lwt))

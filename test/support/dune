@@ -1,8 +1,12 @@
 (library
  (name todo_backend_test_support)
- (wrapped false)
+ (wrapped true)
  (flags
   (:standard
+   -open
+   Todo_backend_realworld_web
+   -open
+   Todo_backend_app
    -open
    Orest_web
    -open
@@ -18,6 +22,7 @@
    -open
    Todo_backend_infrastructure))
  (libraries
+  unix
   app_kernel
   todo_backend_config
   todo_backend_domain
@@ -29,6 +34,7 @@
   todo_backend_realworld_web
   todo_backend_app
   dream
+  lwt
   lwt.unix
   ptime
   yojson))

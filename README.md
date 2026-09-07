@@ -110,6 +110,50 @@ docker compose up --build
 
 Compose runs migrations to completion before starting the API.
 
+### Everyday development commands
+
+After installing the OPAM dependencies, run `make help` for the common tasks:
+
+```sh
+make dev            # Start PostgreSQL, migrate, and restart the API on edits
+make doctor         # Diagnose tools, configuration, API port, and database access
+make build          # Compile every target
+make test           # All tests that do not require a running database
+make test-framework # Only the reusable HTTP framework tests
+make check          # Build, test, and check formatting; also used by CI
+make format         # Apply formatting changes
+make watch          # Rebuild on edits
+make openapi        # Export openapi.json without starting the API
+```
+
+Commands use the active OPAM switch. `make check` checks formatting without
+rewriting source files. If an editor watcher already owns the default build
+directory, use `make check BUILD_DIR=_build_check`. Generated client checks
+remain available separately through `npm run check` in `client/`.
+
+`make dev` requires Docker Compose and Migra
+(`opam install migra`). It starts only the Compose database, then runs the API
+locally at `http://localhost:8080/docs`. Ctrl-C stops the API; the database and
+its data remain available. Run `docker compose stop db` to stop the database.
+The development watcher uses `_build_dev`, independently of editor builds.
+
+Use `PORT=8081 make dev` to change the API port; the default Todo public URL
+follows it. To use an existing database, run `DATABASE_URL=... make dev`;
+Docker is then skipped and pending migrations are applied to that database.
+Explicit environment values take precedence; these commands do not load `.env`.
+`make doctor` does not migrate data. An occupied API port is reported as a
+failure, including when your development API is already running.
+
+Tests can override a single repository operation through
+`Harness.create ~configure_ports` and `Fake_ports.with_todos` (or the other
+feature helpers). See [test fixtures](docs/product/test-fixtures.md) for examples.
+
+Every library dependency must be declared directly in its Dune target. Feature
+modules are namespaced under `Todo_backend_todo_web` and
+`Todo_backend_realworld_web`; composition lives under `Todo_backend_app`.
+See the [dependency guide](docs/product/dependency-and-directory-guide.md)
+for the rules to follow when adding a feature or reusable framework module.
+
 ## Database infrastructure
 
 `Database` is the shared PostgreSQL runtime used by every adapter. It owns

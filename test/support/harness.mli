@@ -29,10 +29,14 @@ val runtime :
 val create :
   ?env:(string * string) list ->
   ?ports:App.ports ->
+  ?configure_ports:(App.ports -> App.ports) ->
   ?readiness:(unit -> unit App_effect.t) ->
   unit ->
   t
-(** Builds the application over fresh {!Fake_ports} unless [ports] is given. *)
+(** Builds the application over fresh {!Fake_ports} unless [ports] is given.
+    [configure_ports] runs once on those ports before constructing the handler; use
+    [Fake_ports.with_todos] and its siblings to replace only the operations under test.
+    The final ports are also available as [harness.ports] for seeding and assertions. *)
 
 val request :
   ?token:string ->

@@ -1,8 +1,12 @@
 (library
  (name todo_backend_app)
- (wrapped false)
+ (wrapped true)
  (flags
   (:standard
+   -open
+   Todo_backend_realworld_web
+   -open
+   Todo_backend_todo_web
    -open
    Orest_web
    -open

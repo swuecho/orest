@@ -8,3 +8,23 @@
     and lists are newest first. *)
 
 val create : unit -> App.ports
+
+(** Transform one port while retaining the other ports and their shared store. Pass
+    these functions to [Harness.create ~configure_ports], or compose them with [|>] when
+    building fixtures for a service test. *)
+
+val with_todos : (Todo_repository.t -> Todo_repository.t) -> App.ports -> App.ports
+
+val with_users :
+  (Realworld_user_port.t -> Realworld_user_port.t) -> App.ports -> App.ports
+
+val with_profiles :
+  (Realworld_profile_port.t -> Realworld_profile_port.t) -> App.ports -> App.ports
+
+val with_articles :
+  (Realworld_article_port.t -> Realworld_article_port.t) -> App.ports -> App.ports
+
+val with_comments :
+  (Realworld_comment_port.t -> Realworld_comment_port.t) -> App.ports -> App.ports
+
+val with_tags : (Realworld_tag_port.t -> Realworld_tag_port.t) -> App.ports -> App.ports

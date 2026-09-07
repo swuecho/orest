@@ -425,3 +425,17 @@ let create () : App.ports =
     comments = comments store;
     tags = tags store;
   }
+
+let with_todos update (ports : App.ports) = { ports with todos = update ports.todos }
+let with_users update (ports : App.ports) = { ports with users = update ports.users }
+
+let with_profiles update (ports : App.ports) =
+  { ports with profiles = update ports.profiles }
+
+let with_articles update (ports : App.ports) =
+  { ports with articles = update ports.articles }
+
+let with_comments update (ports : App.ports) =
+  { ports with comments = update ports.comments }
+
+let with_tags update (ports : App.ports) = { ports with tags = update ports.tags }

@@ -1,6 +1,6 @@
 (library
  (name todo_backend_realworld_web)
- (wrapped false)
+ (wrapped true)
  (flags
   (:standard
    -open
@@ -23,6 +23,6 @@
   validation_support
   openapi_schema_runtime
   dream
-  lwt.unix
+  lwt
   ptime
   yojson))

@@ -1,10 +1,20 @@
 (test
  (name app_effect_test)
- (libraries app_kernel lwt.unix ounit2))
+ (libraries app_kernel lwt lwt.unix ounit2))
+
+(rule
+ (alias runtest)
+ (deps
+  dev_workflow_test.sh
+  ../scripts/dev.sh
+  ../scripts/dev_env.sh
+  ../scripts/doctor.sh)
+ (action
+  (run sh %{dep:dev_workflow_test.sh})))
 
 (test
  (name config_test)
- (libraries todo_backend_config env_config ounit2))
+ (libraries orest_web todo_backend_config env_config ounit2))
 
 (test
  (name env_config_test)
@@ -12,7 +22,7 @@
 
 (test
  (name dto_support_test)
- (libraries dto_support ptime ounit2))
+ (libraries dto_support ptime yojson ounit2))
 
 (test
  (name mutation_authorization_test)
@@ -55,12 +65,16 @@
 
 (test
  (name scoped_resource_test)
- (libraries lifecycle_support lwt.unix ounit2))
+ (libraries lifecycle_support lwt lwt.unix ounit2))
 
 (test
  (name error_model_test)
  (flags
   (:standard
+   -open
+   Todo_backend_realworld_web
+   -open
+   Todo_backend_todo_web
    -open
    Orest_web
    -open
@@ -81,6 +95,7 @@
   caqti
   caqti-driver-postgresql
   uri
+  lwt
   lwt.unix
   dream
   ounit2))
@@ -90,12 +105,20 @@
  (flags
   (:standard
    -open
+   Todo_backend_realworld_web
+   -open
+   Todo_backend_todo_web
+   -open
    Orest_web
    -open
    Todo_backend_domain
    -open
    Todo_backend_application))
  (libraries
+  validation_support
+  app_kernel
+  yojson
+  dto_support
   todo_backend_domain
   todo_backend_application
   orest_web
@@ -108,6 +131,10 @@
  (flags
   (:standard
    -open
+   Todo_backend_realworld_web
+   -open
+   Todo_backend_todo_web
+   -open
    Orest_web
    -open
    Todo_backend_domain
@@ -116,6 +143,9 @@
    -open
    Todo_backend_application))
  (libraries
+  openapi_document
+  yojson
+  api_contract
   todo_backend_domain
   todo_backend_ports
   app_kernel
@@ -124,6 +154,7 @@
   todo_backend_todo_web
   todo_backend_realworld_web
   ounit2
+  lwt
   lwt.unix
   dream))
 
@@ -142,6 +173,10 @@
  (flags
   (:standard
    -open
+   Todo_backend_realworld_web
+   -open
+   Todo_backend_todo_web
+   -open
    Orest_web
    -open
    Todo_backend_domain
@@ -150,6 +185,7 @@
    -open
    Todo_backend_application))
  (libraries
+  dto_support
   todo_backend_domain
   todo_backend_ports
   app_kernel
@@ -158,6 +194,7 @@
   todo_backend_todo_web
   todo_backend_realworld_web
   ounit2
+  lwt
   lwt.unix
   dream
   yojson
@@ -168,6 +205,10 @@
  (flags
   (:standard
    -open
+   Todo_backend_test_support
+   -open
+   Todo_backend_app
+   -open
    Orest_web
    -open
    Todo_backend_domain
@@ -176,6 +217,9 @@
    -open
    Todo_backend_application))
  (libraries
+  lwt
+  orest_web_testing
+  todo_backend_config
   todo_backend_domain
   todo_backend_ports
   app_kernel

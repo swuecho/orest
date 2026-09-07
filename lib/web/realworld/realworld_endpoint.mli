@@ -14,6 +14,7 @@ val public : unit Authentication.policy
 val authentication : authenticate -> authentication
 (** Built once per application from the user service's [authenticate] and handed to
     every controller. *)
+
 val user : authenticated -> Realworld.user
 val user_id : authenticated -> User_id.t
 val encoded_token : authenticated -> string

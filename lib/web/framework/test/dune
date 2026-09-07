@@ -11,6 +11,7 @@
  (flags
   (:standard -open Orest_web -open Orest_web_testing))
  (libraries
+  yojson
   orest_web
   orest_web_testing
   app_kernel
@@ -19,6 +20,7 @@
   validation_support
   openapi_document
   ounit2
+  lwt
   lwt.unix
   dream
   str

@@ -89,14 +89,51 @@ PKG_CONFIG_PATH="$(brew --prefix libpq)/lib/pkgconfig" \
 Run all commands through the active OPAM environment:
 
 ```sh
-opam exec -- dune fmt
-opam exec -- dune build @all
-opam exec -- dune runtest
+make check
+# Apply formatting fixes when needed:
+make format
 ```
 
-The unit tests do not require PostgreSQL.
+The unit tests do not require PostgreSQL. `make check` uses the same command as
+CI and never rewrites source files. Use `make help` for focused test and watch
+commands. If a watcher is already running, use
+`make check BUILD_DIR=_build_check` to avoid Dune lock contention.
 
 ## Run with PostgreSQL
+
+For the everyday development loop, install Docker Compose, then run:
+
+```sh
+opam install migra
+make dev
+```
+
+This checks the toolchain and API configuration, waits for the Compose database
+to become healthy, applies pending migrations, and starts a local API watcher.
+There is no API container image to build. Visit `http://localhost:8080/docs`.
+Ctrl-C stops the watcher and API while retaining the database and its data;
+`docker compose stop db` stops that database without deleting it.
+
+Use `make doctor` when setup fails. It reports missing tools, compile errors,
+invalid configuration, occupied API ports, and database connectivity problems.
+On a first run, an unavailable database is expected until `make dev` starts it.
+The database check uses the application adapter to validate a connection, with
+a three-second timeout, and never applies migrations. It does not require `psql`.
+Diagnostics do not print the database URL or credentials.
+
+```sh
+PORT=8081 make dev                       # Also adjusts the default Todo public URL
+DATABASE_URL=postgresql://localhost/mydb make dev  # Uses and migrates your existing DB
+make dev DEV_BUILD_DIR=_build_my_dev     # Optional separate watcher directory
+make doctor DOCTOR_BUILD_DIR=_build_check
+```
+
+Development commands default to listening on `127.0.0.1`. Set `INTERFACE` to
+change that. Explicit environment values always win, and `.env` is not loaded.
+The watcher uses `_build_dev`; diagnostics use `_build_doctor`, so neither
+competes with an editor using `_build`. These directories are ignored by Git.
+
+For manual control, the equivalent steps follow.
 
 One convenient option is to start only the Compose database, which listens on
 host port 5439:
