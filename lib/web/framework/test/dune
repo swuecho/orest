@@ -3,6 +3,8 @@
 
 (tests
  (names
+  http_assert_test
+  group_test
   codec_policy_test
   endpoint_test
   endpoint_type_safety_test

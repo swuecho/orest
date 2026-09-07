@@ -84,6 +84,15 @@ val json_policy :
     must depend on the request-error constructor, not its diagnostic message. Use
     [policy] for custom responders or explicitly restricted catalogues. *)
 
+type group
+
+val group : ?prefix:string list -> ?tags:string list -> ?policy:policy -> unit -> group
+(** Shared defaults for endpoints. Prefixes are literal segments, validated at
+    construction; path parameters remain on each endpoint's relative route. Endpoint
+    [tags] and [policy] override the group values (tags replace, not append; [[]] clears
+    them). Authentication is always explicit. Route prefixes always apply; omit [group]
+    to construct an endpoint outside the group. *)
+
 val json_response :
   ?status:json_status ->
   description:string ->
@@ -94,6 +103,7 @@ val no_request : unit Request_decoder.t
 
 module Json : sig
   val get :
+    ?group:group ->
     ?tags:string list ->
     ?policy:policy ->
     auth:'context Authentication.policy ->
@@ -106,6 +116,7 @@ module Json : sig
     t
 
   val post_result :
+    ?group:group ->
     ?tags:string list ->
     ?policy:policy ->
     auth:'context Authentication.policy ->
@@ -118,6 +129,7 @@ module Json : sig
     t
 
   val post :
+    ?group:group ->
     ?tags:string list ->
     ?policy:policy ->
     auth:'context Authentication.policy ->
@@ -131,6 +143,7 @@ module Json : sig
     t
 
   val put :
+    ?group:group ->
     ?tags:string list ->
     ?policy:policy ->
     auth:'context Authentication.policy ->
@@ -144,6 +157,7 @@ module Json : sig
     t
 
   val patch :
+    ?group:group ->
     ?tags:string list ->
     ?policy:policy ->
     auth:'context Authentication.policy ->
@@ -157,6 +171,7 @@ module Json : sig
     t
 
   val delete :
+    ?group:group ->
     ?tags:string list ->
     ?policy:policy ->
     auth:'context Authentication.policy ->
@@ -171,6 +186,7 @@ end
 
 module No_content : sig
   val delete :
+    ?group:group ->
     ?tags:string list ->
     ?policy:policy ->
     auth:'context Authentication.policy ->

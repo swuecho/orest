@@ -130,6 +130,20 @@ let json_policy ?request_error_status ~schema ~error_body ~request_error_body ()
 
 let default_policy = policy ()
 
+type group = { prefix : string list; tags : string list; policy : policy }
+
+let group ?(prefix = []) ?(tags = []) ?(policy = default_policy) () =
+  ignore (Route.prefix prefix Route.root);
+  { prefix; tags; policy }
+
+let grouped group tags policy route =
+  match group with
+  | None -> (tags, policy, route)
+  | Some group ->
+      ( Some (Option.value tags ~default:group.tags),
+        Some (Option.value policy ~default:group.policy),
+        Route.prefix group.prefix route )
+
 let json_response ?(status = `OK) ~description codec =
   {
     codec;
@@ -344,8 +358,9 @@ let compile ?tags ?(policy = default_policy) ~summary ~operation_id specificatio
 
 let no_request = Request_decoder.succeed ()
 
-let json_without_body meth ?tags ?policy ~auth ~request ~summary ~operation_id ~response
-    route operation =
+let json_without_body meth ?group ?tags ?policy ~auth ~request ~summary ~operation_id
+    ~response route operation =
+  let tags, policy, route = grouped group tags policy route in
   compile ?tags ?policy ~summary ~operation_id
     {
       meth;
@@ -354,8 +369,9 @@ let json_without_body meth ?tags ?policy ~auth ~request ~summary ~operation_id ~
       representation = Json_output response;
     }
 
-let json_with_body meth ?tags ?policy ~auth ~request ~summary ~operation_id ~body
+let json_with_body meth ?group ?tags ?policy ~auth ~request ~summary ~operation_id ~body
     ~response route operation =
+  let tags, policy, route = grouped group tags policy route in
   compile ?tags ?policy ~summary ~operation_id
     {
       meth;
@@ -365,38 +381,41 @@ let json_with_body meth ?tags ?policy ~auth ~request ~summary ~operation_id ~bod
     }
 
 module Json = struct
-  let get ?tags ?policy ~auth ~request ~summary ~operation_id ~response path operation =
-    json_without_body Get_method ?tags ?policy ~auth ~request ~summary ~operation_id
-      ~response path operation
-
-  let post_result ?tags ?policy ~auth ~request ~summary ~operation_id ~response path
+  let get ?group ?tags ?policy ~auth ~request ~summary ~operation_id ~response path
       operation =
-    json_without_body Post_method ?tags ?policy ~auth ~request ~summary ~operation_id
-      ~response path operation
+    json_without_body Get_method ?group ?tags ?policy ~auth ~request ~summary
+      ~operation_id ~response path operation
 
-  let post ?tags ?policy ~auth ~request ~summary ~operation_id ~body ~response path
-      operation =
-    json_with_body Post_method ?tags ?policy ~auth ~request ~summary ~operation_id ~body
-      ~response path operation
+  let post_result ?group ?tags ?policy ~auth ~request ~summary ~operation_id ~response
+      path operation =
+    json_without_body Post_method ?group ?tags ?policy ~auth ~request ~summary
+      ~operation_id ~response path operation
 
-  let put ?tags ?policy ~auth ~request ~summary ~operation_id ~body ~response path
-      operation =
-    json_with_body Put_method ?tags ?policy ~auth ~request ~summary ~operation_id ~body
-      ~response path operation
+  let post ?group ?tags ?policy ~auth ~request ~summary ~operation_id ~body ~response
+      path operation =
+    json_with_body Post_method ?group ?tags ?policy ~auth ~request ~summary
+      ~operation_id ~body ~response path operation
 
-  let patch ?tags ?policy ~auth ~request ~summary ~operation_id ~body ~response path
-      operation =
-    json_with_body Patch_method ?tags ?policy ~auth ~request ~summary ~operation_id
+  let put ?group ?tags ?policy ~auth ~request ~summary ~operation_id ~body ~response
+      path operation =
+    json_with_body Put_method ?group ?tags ?policy ~auth ~request ~summary ~operation_id
       ~body ~response path operation
 
-  let delete ?tags ?policy ~auth ~request ~summary ~operation_id ~response path
+  let patch ?group ?tags ?policy ~auth ~request ~summary ~operation_id ~body ~response
+      path operation =
+    json_with_body Patch_method ?group ?tags ?policy ~auth ~request ~summary
+      ~operation_id ~body ~response path operation
+
+  let delete ?group ?tags ?policy ~auth ~request ~summary ~operation_id ~response path
       operation =
-    json_without_body Delete_method ?tags ?policy ~auth ~request ~summary ~operation_id
-      ~response path operation
+    json_without_body Delete_method ?group ?tags ?policy ~auth ~request ~summary
+      ~operation_id ~response path operation
 end
 
 module No_content = struct
-  let delete ?tags ?policy ~auth ~request ~summary ~operation_id route operation =
+  let delete ?group ?tags ?policy ~auth ~request ~summary ~operation_id route operation
+      =
+    let tags, policy, route = grouped group tags policy route in
     compile ?tags ?policy ~summary ~operation_id
       {
         meth = Delete_method;

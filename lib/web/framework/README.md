@@ -47,6 +47,24 @@ and port, and drains in-flight requests on `SIGINT` or `SIGTERM`. Tests use
 `Server.handler` with the same arguments and drive it in-process through
 `Orest_web_testing.Http_harness`.
 
+## Endpoint groups
+
+Share a literal route prefix, tags, and an error policy across a feature:
+
+```ocaml
+let items =
+  Endpoint.group ~prefix:[ "api"; "items" ] ~tags:[ "Items" ] ()
+```
+
+Pass `~group:items` to any endpoint builder and use a relative route:
+`Route.root` becomes `/api/items`, and `Route.(root /: id)` becomes
+`/api/items/:id`. Authentication remains explicit on each endpoint. Endpoint
+`~tags` and `~policy` override group defaults; tags replace rather than append,
+and `~tags:[]` clears them.
+
+See the [usage guide](../../../docs/product/endpoint-groups.md) and the migrated
+[articles controller](../realworld/realworld_article_controller.ml).
+
 ## Modules
 
 | Module | Owns |
@@ -147,6 +165,11 @@ application embeds it in its own `Env_config` specification.
 `Dream.test` and returns a plain `reply`. The framework's own tests live in
 `test/` next to this file and depend on nothing from any application; they are
 the reference for how each guarantee above is exercised.
+
+`Orest_web_testing.Http_assert` adds status, exact JSON, case-insensitive header,
+and field-validation assertions. Failures include the response body. See the
+[usage guide](../../../docs/product/http-test-assertions.md) for examples and
+comparison semantics.
 
 ## Dependencies
 

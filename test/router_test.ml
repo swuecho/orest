@@ -32,10 +32,9 @@ let list_at path json =
   | `List values -> values
   | _ -> assert_failure ("expected a list at " ^ String.concat "." path)
 
-let expect_status expected (reply : Harness.reply) =
-  assert_equal ~printer:string_of_int
-    ~msg:(Printf.sprintf "unexpected status for body %s" reply.body)
-    expected reply.status
+module Http_assert = Orest_web_testing.Http_assert
+
+let expect_status = Http_assert.status
 
 let harness () =
   Harness.create
@@ -62,7 +61,7 @@ let test_health_and_unknown_routes _ =
   let harness = harness () in
   let live = Harness.send harness "/health/live" in
   expect_status 200 live;
-  assert_equal "up" (string_at [ "status" ] (Harness.json live));
+  Http_assert.json (`Assoc [ ("status", `String "up") ]) live;
   expect_status 200 (Harness.send harness "/health/ready");
   expect_status 404 (Harness.send harness "/nowhere");
   expect_status 200 (Harness.send harness "/openapi.json");
@@ -75,17 +74,15 @@ let test_health_and_unknown_routes _ =
   let degraded = Harness.create ~readiness:unavailable () in
   let ready = Harness.send degraded "/health/ready" in
   expect_status 503 ready;
-  assert_equal "down" (string_at [ "status" ] (Harness.json ready))
+  Http_assert.json (`Assoc [ ("status", `String "down") ]) ready
 
 let test_cors_and_preflight _ =
   let harness = harness () in
   let preflight = Harness.send harness ~method_:`OPTIONS "/api/articles" in
   expect_status 204 preflight;
-  assert_equal (Some "http://app.test")
-    (List.assoc_opt "Access-Control-Allow-Origin" preflight.headers);
+  Http_assert.header ~name:"access-control-allow-origin" "http://app.test" preflight;
   let live = Harness.send harness "/health/live" in
-  assert_equal (Some "http://app.test")
-    (List.assoc_opt "Access-Control-Allow-Origin" live.headers)
+  Http_assert.header ~name:"access-control-allow-origin" "http://app.test" live
 
 let test_todo_lifecycle _ =
   let harness = harness () in
@@ -108,7 +105,7 @@ let test_todo_lifecycle _ =
   (* Typed route parameters are decoded by the router and reported by name. *)
   let invalid = Harness.send harness "/todos/abc" in
   expect_status 422 invalid;
-  assert_equal "id is invalid" (string_at [ "error" ] (Harness.json invalid));
+  Http_assert.validation ~field:"id" "is invalid" invalid;
   let patched =
     Harness.send harness ~method_:`PATCH ("/todos/" ^ id) ~json:{|{"completed":true}|}
   in
@@ -116,7 +113,7 @@ let test_todo_lifecycle _ =
   assert_equal true (bool_at [ "completed" ] (Harness.json patched));
   let blank = Harness.send harness ~method_:`POST "/todos" ~json:{|{"title":"   "}|} in
   expect_status 422 blank;
-  assert_equal "title can't be blank" (string_at [ "error" ] (Harness.json blank));
+  Http_assert.validation ~field:"title" "can't be blank" blank;
   let text =
     Harness.send harness ~method_:`POST "/todos"
       ~headers:[ ("Content-Type", "text/plain") ]
