@@ -1,0 +1,639 @@
+# Dune, opam, and the build model
+
+An OCaml build involves several different systems that are easy to blur
+together. The compiler checks modules. Dune constructs and executes a build
+graph. opam selects and installs packages into a switch. Generators such as
+PPX rewriters and sqlc create more OCaml source at different points in that
+process.
+
+This chapter builds a precise model of those responsibilities using this
+repository as the running example.
+
+## Learning objectives
+
+After this chapter, you should be able to:
+
+- distinguish an OCaml module, Dune library, Dune project, opam package, and
+  opam switch;
+- read the repository's library, executable, test, and PPX stanzas;
+- explain wrapped and unwrapped libraries;
+- predict what `dune build`, `@all`, `runtest`, and `fmt` do;
+- distinguish committed generated source from transient PPX output;
+- install development and test dependencies intentionally;
+- understand local pins, version constraints, caches, and lock files;
+- diagnose common “library not found,” stale build, and generation failures.
+
+## The five layers
+
+Start with five separate concepts:
+
+```text
+opam switch
+  └── installed opam packages
+        └── tools and libraries visible to Dune
+
+Dune project
+  └── Dune stanzas and dependency graph
+        └── OCaml compilation units
+              └── generated and handwritten source files
+```
+
+### OCaml compilation unit
+
+A file named `email.ml` defines the compilation unit `Email`. An optional
+`email.mli` declares the public interface that other units may use.
+
+The compiler consumes units in dependency order. It does not search the
+repository for arbitrary source files or install third-party libraries. Dune
+calculates those inputs and invokes the compiler correctly.
+
+### Dune library or executable
+
+A Dune stanza groups compilation units into a build target and declares its
+dependencies:
+
+```lisp
+(library
+ (name todo_backend_domain)
+ (wrapped true)
+ (libraries ptime))
+```
+
+This creates the Dune library `todo_backend_domain`. It contains the source
+modules under `lib/domain/` and depends on the Dune library `ptime`.
+
+### Dune project
+
+[`dune-project`](../../dune-project) identifies the source tree and the Dune
+language used to interpret its configuration:
+
+```lisp
+(lang dune 3.12)
+(name sqlc_ocaml_todo_backend)
+```
+
+`(lang dune 3.12)` is a configuration-language version, not a request to
+install exactly Dune 3.12. A newer compatible Dune can interpret that syntax.
+The opam manifest separately requires Dune 3.19 or newer.
+
+### opam package
+
+An opam package is a distributable unit with metadata, dependencies, build
+instructions, and version constraints. This repository's package manifest is
+[`todo_backend.opam`](../../todo_backend.opam).
+
+The package name comes from the filename: `todo_backend`. It does not need to
+match the Dune project name or any Dune library name.
+
+### opam switch
+
+An opam switch is an isolated installed package universe. It normally contains:
+
+- one OCaml compiler selection;
+- Dune and development tools;
+- installed third-party libraries;
+- package pins and repository metadata.
+
+Two shells in the same checkout can use different switches and therefore see
+different compilers or library versions.
+
+## How Dune discovers this repository
+
+Dune starts at `dune-project`, walks relevant subdirectories, reads files named
+`dune`, and builds one dependency graph. Directory layout does not create
+library boundaries by itself; stanzas do.
+
+This repository deliberately creates several libraries:
+
+```text
+todo_backend_domain
+        ↑
+todo_backend_ports
+        ↑
+todo_backend_application
+        ↑
+todo_backend_web
+
+todo_backend_domain + todo_backend_ports
+        ↑
+todo_backend_infrastructure
+
+all required libraries
+        ↑
+bin/main.exe
+```
+
+That graph enforces much of the intended architecture. For example, the
+domain library lists only `ptime`; it cannot accidentally use Dream unless
+Dream is added to its `(libraries ...)` field.
+
+## Reading a library stanza
+
+Consider [`lib/web/dune`](../../lib/web/dune):
+
+```lisp
+(library
+ (name todo_backend_web)
+ (wrapped true)
+ (flags
+  (:standard
+   -open Todo_backend_domain
+   -open Todo_backend_ports
+   -open Todo_backend_application))
+ (preprocess
+  (pps ppx_deriving_yojson ppx_openapi_schema ppx_derive_validate))
+ (libraries
+  todo_backend_domain
+  todo_backend_ports
+  todo_backend_application
+  dream
+  lwt.unix
+  yojson))
+```
+
+The important fields are:
+
+- `name` gives other stanzas the library name they place in `(libraries ...)`.
+- `wrapped` controls the public module namespace.
+- `flags` adds compiler flags while retaining `:standard` defaults.
+- `preprocess` runs PPX transformations before compilation.
+- `libraries` declares link and compile dependencies.
+
+The abbreviated example omits several dependencies present in the actual
+stanza. When reading build behavior, trust the file rather than an explanatory
+excerpt.
+
+### Keep `:standard`
+
+This pattern extends Dune's normal compiler flags:
+
+```lisp
+(flags (:standard -open Todo_backend_domain))
+```
+
+Without `:standard`, the stanza replaces the defaults. That can silently drop
+warnings, debugging information, or profile-specific settings.
+
+### Declare direct dependencies
+
+If a module imports `Yojson`, its library should list `yojson` directly even
+when another dependency also uses Yojson. Relying on transitive visibility
+makes boundaries unclear and can break when the intermediate dependency
+changes.
+
+Names such as `lwt.unix` and `mirage-crypto-rng.unix` select specific
+sublibraries. Installing the parent opam package does not mean every Dune
+sublibrary is linked automatically.
+
+## Wrapped and unwrapped libraries
+
+With:
+
+```lisp
+(library
+ (name todo_backend_domain)
+ (wrapped true))
+```
+
+the source unit `Email` is publicly namespaced as:
+
+```ocaml
+Todo_backend_domain.Email
+```
+
+Dune generates the wrapper module `Todo_backend_domain`. This prevents common
+module names from colliding across libraries.
+
+The project often passes `-open Todo_backend_domain`, allowing source code in a
+dependent library to write `Email` rather than the fully qualified name. The
+module still belongs to the wrapper; `-open` only changes name resolution in
+that compilation unit.
+
+Support libraries such as `validation_support` use `(wrapped false)`. Their
+listed modules become directly visible, for example `Validation`. This can be
+convenient for a deliberately small utility library, but it places names into
+the consumer's top-level module namespace and therefore increases collision
+risk.
+
+Use wrapped libraries by default. Choose unwrapped libraries only when their
+small, intentional public namespace is part of the design.
+
+## Executables and tests
+
+[`bin/dune`](../../bin/dune) contains an executable stanza:
+
+```lisp
+(executable
+ (name main)
+ (libraries todo_backend_web todo_backend_infrastructure dream))
+```
+
+Its primary native target is `bin/main.exe`. Run it through Dune with:
+
+```sh
+opam exec -- dune exec ./bin/main.exe
+```
+
+The `test` stanza is related to an executable but attaches it to Dune's test
+alias:
+
+```lisp
+(test
+ (name config_test)
+ (libraries todo_backend_config ounit2))
+```
+
+Building the test executable proves that it compiles. Building the `runtest`
+alias executes it and checks the exit status.
+
+## Targets, aliases, and commands
+
+A target is a concrete build output such as `_build/default/bin/main.exe`. An
+alias is a named group of build actions and dependencies.
+
+### `dune build`
+
+With no target, `dune build` builds the default alias in the current directory
+and its descendants. It is a useful quick build, but an explicit CI target
+makes intent clearer.
+
+### `dune build @all`
+
+`@all` asks Dune to build all standard buildable targets under the selected
+scope. In this repository that catches library, executable, test, script, and
+PPX compilation failures. It builds test executables but does not substitute
+for running the test suite.
+
+### `dune runtest`
+
+`dune runtest` is the command form of building the `runtest` alias. It executes
+test stanzas and reruns only actions whose inputs have changed.
+
+### `dune fmt`
+
+`dune fmt` runs formatting rules configured through `.ocamlformat`. Formatting
+may promote changes back to source files, so CI should also ensure formatting
+left the Git working tree unchanged.
+
+Generated SQL files and vendored sources appear in `.ocamlformat-ignore`; they
+are controlled by their generator or upstream project rather than handwritten
+formatting policy.
+
+### Alias scope
+
+`@alias` is recursive from the workspace root. `dir/@alias` selects the alias
+under a particular directory. This distinction is useful when running only a
+subset of tests while developing.
+
+## Incremental builds and `_build`
+
+Dune stores derived files, dependency information, preprocessed source, and
+compiler output under `_build/`. It fingerprints rule inputs and rebuilds only
+what is affected by a change.
+
+Do not edit files under `_build`; they are disposable outputs. Do not copy an
+`_build` directory between incompatible switches and assume it remains valid.
+Dune normally detects toolchain changes, but a separate build directory is a
+useful diagnostic when another Dune process or stale state is suspected:
+
+```sh
+opam exec -- dune build --build-dir _build_check @all
+```
+
+`dune clean` removes normal build output. `dune shutdown` stops the persistent
+Dune instance associated with a build directory. Use these deliberately; a
+clean rebuild is a diagnostic tool, not the normal first response to every
+compiler error.
+
+## PPX preprocessing
+
+A PPX rewriter transforms the parsed OCaml abstract syntax tree before the
+compiler type-checks the resulting program.
+
+The web library declares:
+
+```lisp
+(preprocess
+ (pps ppx_deriving_yojson ppx_openapi_schema ppx_derive_validate))
+```
+
+The conceptual pipeline is:
+
+```text
+handwritten .ml
+  → parse into OCaml AST
+  → run the PPX driver and registered transformations
+  → type-check transformed AST
+  → compile module
+```
+
+The generated definitions normally live only in `_build`; they are not
+committed source files. Dune tracks the PPX executables and configuration as
+build dependencies, so changing a rewriter rebuilds affected consumers.
+
+A PPX implementation is declared as a special library:
+
+```lisp
+(library
+ (name ppx_openapi_schema)
+ (kind ppx_rewriter)
+ (libraries ppxlib yojson))
+```
+
+The `kind` tells Dune that the library participates in preprocessing rather
+than behaving only as an ordinary runtime library. See [PPX rewriting](ppx-guide.md)
+for the AST-level model.
+
+## External code generation
+
+sqlc generation is different from PPX preprocessing. [`sqlc.yaml`](../../sqlc.yaml)
+reads `db/schema.sql` and `db/queries.sql`, invokes the sibling SQLC OCaml
+plugin, and writes:
+
+```text
+lib/infrastructure/queries.ml
+lib/infrastructure/queries.mli
+```
+
+Those files are committed generated source. There is currently no Dune rule
+that runs sqlc automatically, so Dune compiles whatever generated version is
+present in the checkout.
+
+After changing the schema or query source, run:
+
+```sh
+sqlc generate
+opam exec -- dune build @all
+opam exec -- dune runtest
+```
+
+This distinction is essential:
+
+- PPX output is transient and regenerated by Dune.
+- sqlc output is persistent and regenerated by an explicit external command.
+- the OpenAPI TypeScript client is another explicit external generation step.
+
+A robust CI pipeline can regenerate persistent outputs and fail when `git diff`
+shows drift.
+
+## What opam installs
+
+The manifest declares constraints rather than one fully resolved environment:
+
+```opam
+depends: [
+  "ocaml" {>= "5.0"}
+  "dune" {>= "3.19"}
+  "ounit2" {with-test}
+  "ocamlformat" {= "0.29.0" & with-dev-setup}
+]
+```
+
+Without a lock file, opam's solver chooses versions compatible with the
+current repositories, pins, compiler, and already installed packages.
+
+### Dependency filters
+
+`{with-test}` means the dependency is needed when test dependencies are
+requested. `{with-dev-setup}` marks development tooling. These commands select
+the corresponding groups:
+
+```sh
+opam install . --deps-only --with-test --with-dev-setup
+```
+
+`--deps-only` installs dependencies of the local package without installing
+the application package itself into the switch. That is convenient for a
+development checkout because Dune builds directly from source.
+
+Omitting `--with-test` can leave `ounit2` unavailable. Omitting
+`--with-dev-setup` can leave the pinned `ocamlformat` unavailable.
+
+### Build instructions in the manifest
+
+When opam builds the package, it uses:
+
+```opam
+build: [
+  ["dune" "subst"] {dev}
+  ["dune" "build" "-p" name "-j" jobs]
+]
+```
+
+Filters and variables are evaluated by opam:
+
+- `{dev}` selects the command for a development package context.
+- `name` expands to the package name.
+- `jobs` expands to opam's configured parallel job count.
+- `-p` asks Dune for package-oriented release building.
+
+The `run-test` field similarly tells opam how to execute package tests when
+testing is enabled.
+
+## The active switch and `opam exec`
+
+`eval "$(opam env)"` changes environment variables in the current shell so
+commands resolve against the selected switch. A common failure mode is creating
+or changing a switch in one shell and running Dune from another shell whose
+environment still points elsewhere.
+
+This form avoids relying on the caller's shell setup:
+
+```sh
+opam exec -- dune build @all
+```
+
+It runs the command in the current opam switch environment. It does not choose
+a different switch automatically; inspect `opam switch show` when unsure.
+
+## Pins and the SQLC runtime
+
+The project uses a local pin for `sqlc-ocaml-runtime-lwt`:
+
+```sh
+opam pin add --no-action sqlc-ocaml-runtime-lwt ../sqlc-ocaml/runtime
+```
+
+A pin overrides the normal package source and often its version selection.
+Here it tells opam to treat a sibling directory as the package source.
+
+Important consequences:
+
+- moving or deleting that directory breaks the pin;
+- editing the pinned checkout changes the package source;
+- `--no-action` records the pin without immediately rebuilding packages;
+- the later dependency installation performs the required installation;
+- CI checks out the `v0.0.2` tag before creating the same local pin.
+
+Use `opam pin list` and `opam show sqlc-ocaml-runtime-lwt` to inspect what opam
+has selected. A package being present on disk does not make it visible to Dune;
+it must be installed or pinned into the active switch.
+
+## Constraints, lock files, and reproducibility
+
+Version constraints describe an allowed set. A lock file records one resolved
+set. They solve different problems.
+
+Broad constraints allow compatible dependency updates without editing the
+project, which is useful for library ecosystem testing. They also mean two
+fresh installations at different times can select different versions.
+
+A lock workflow improves application reproducibility:
+
+1. Define intentional version ranges in the package manifest.
+2. Resolve them against known opam repositories and pins.
+3. Record the selected package versions in a committed lock artifact.
+4. Make CI and deployment install from that resolution.
+5. Refresh it deliberately and test the update.
+
+Do not treat a dependency cache as a lock file. A cache is an optimization and
+may disappear; a lock is reviewed source that defines the environment.
+
+The SQLC release tag, OCaml compiler version, opam repository state, native
+system libraries, Node lock file, and downloaded Hurl version are all part of
+the wider reproducibility story even though they are controlled by different
+tools.
+
+## Dune cache versus opam cache
+
+These caches store different work:
+
+- An opam cache avoids rebuilding or downloading installed packages.
+- A Dune cache reuses compilation artifacts produced by Dune rules.
+
+A cache key must include every input that can make an artifact incompatible,
+such as operating system, architecture, compiler, dependency resolution, and
+relevant manifests. An overly broad key can restore stale dependencies; an
+overly specific key never produces useful hits.
+
+Even after a cache hit, the build graph remains authoritative. CI should still
+run dependency validation, compilation, and tests rather than treating cache
+presence as proof of correctness.
+
+## Diagnosing common failures
+
+### `Library ... not found`
+
+Work outward from the failing source:
+
+1. Is the library spelled correctly in the nearest Dune stanza?
+2. Is the providing opam package installed in the active switch?
+3. Does `opam exec -- ocamlfind query <library>` find it?
+4. Did the shell activate the intended switch?
+5. Is the name a sublibrary such as `lwt.unix` rather than `lwt`?
+
+Do not add a random package until you know whether the missing name is an opam
+package, Dune library, or OCaml module; those namespaces often differ.
+
+### `Unbound module`
+
+Check whether:
+
+- the source file belongs to a Dune library;
+- the consumer lists that library;
+- the library is wrapped and therefore requires a wrapper prefix;
+- a generated source file is missing;
+- an `.mli` intentionally hides the module member or value.
+
+### A PPX attribute or extension is uninterpreted
+
+Check that the PPX library appears in `(preprocess (pps ...))`, that the package
+is installed, and that the rewriter supports the selected OCaml/ppxlib version.
+Inspect preprocessed output before changing runtime dependencies.
+
+### Generated query types do not match SQL
+
+Dune does not run sqlc automatically. Regenerate from the current schema and
+queries, then inspect the generated diff. If generation uses the wrong plugin,
+verify the sibling checkout and `sqlc.yaml` command path.
+
+### Dune reports another instance or RPC problem
+
+First determine whether a real watch-mode or build process owns the directory.
+If not, use `dune shutdown`. A separate `--build-dir` can distinguish source
+errors from build-directory state without deleting useful output.
+
+### It works locally but fails in CI
+
+Compare:
+
+- compiler and Dune versions;
+- active pins and dependency filters;
+- native packages such as `libpq`;
+- generated files and uncommitted changes;
+- environment variables;
+- cached dependency keys.
+
+The correct fix is to declare the missing input, not to rely on the accidental
+contents of a developer machine.
+
+## A change-to-command map
+
+| Change | Minimum relevant commands |
+|---|---|
+| Ordinary `.ml` or `.mli` | `dune build @all`, `dune runtest` |
+| Dune stanza | `dune build @all`, affected tests |
+| opam dependency | reinstall dependencies, then build and test |
+| `.ocamlformat` or handwritten OCaml | `dune fmt`, then build and test |
+| SQL schema or query | `sqlc generate`, build, test, migration checks |
+| PPX implementation | build all PPX consumers and PPX failure tests |
+| OpenAPI DTO or endpoint | export the spec and regenerate/typecheck the client |
+| Migration | migration apply/rollback/reapply and integration suite |
+
+“Minimum” does not mean sufficient for every risky change; it identifies the
+first build edge affected by the edit.
+
+## Design checklist
+
+When adding code or a dependency, ask:
+
+1. Which OCaml compilation unit owns the code?
+2. Which Dune library should contain that unit?
+3. Is the dependency direction architecturally allowed?
+4. Is the dependency declared directly in the Dune stanza?
+5. Which opam package provides it, and with what constraint?
+6. Is it runtime, test-only, or development-only?
+7. Does generation happen through Dune or an external committed step?
+8. Which targets, aliases, and integration checks prove the change?
+9. Does the change affect cache keys or the reproducible environment?
+
+## Exercises
+
+1. Starting from `lib/web/realworld_article_dto.ml`, trace every Dune library
+   and opam package required to compile it.
+2. Remove one direct library from a temporary copy of a Dune stanza and explain
+   the resulting error before restoring it.
+3. Compare the module name of `lib/domain/email.ml` inside and outside the
+   wrapped domain library.
+4. Use Dune's verbose output to identify the PPX command that preprocesses a
+   web DTO.
+5. Change a query in a temporary branch without running sqlc. Explain why Dune
+   cannot detect generated-source drift from the SQL input.
+6. Create a separate opam switch and compare its installed packages with the
+   main development switch.
+7. Classify every dependency in `todo_backend.opam` as runtime, test, or
+   development tooling, and identify any constraint that affects
+   reproducibility.
+8. Build with a separate Dune build directory and locate the compiled wrapper
+   module for `todo_backend_domain`.
+
+## Knowledge check
+
+- Why can the Dune language be 3.12 while the opam dependency requires Dune
+  3.19 or newer?
+- How does an OCaml module differ from a Dune library and an opam package?
+- What public name does a wrapped library give to `email.ml`?
+- Does `dune build @all` execute every test?
+- Where does PPX-generated code live, and where does sqlc-generated code live?
+- Why can a local opam pin break after moving a directory?
+- What do `--with-test`, `--with-dev-setup`, and `--deps-only` change?
+- Why is a cache not a substitute for a lock file?
+- What should you inspect before responding to `Library ... not found`?
+
+## Related documentation
+
+- [Project setup](../product/setup.md)
+- [Dependency and directory guide](../product/dependency-and-directory-guide.md)
+- [PPX rewriting and extension development](ppx-guide.md)
+- [PPX development tutorial](ppx-rewriting-tutorial.md)
+- [Advanced OCaml engineering toolbox](advanced-ocaml-toolbox.md)
