@@ -118,6 +118,16 @@ let policy ?(error_responses = error_responses ())
     ?(respond_request_error = Error_policy.respond_request_error) () =
   { error_responses; request_error_responses; respond_error; respond_request_error }
 
+let json_policy ?request_error_status ~schema ~error_body ~request_error_body () =
+  policy ~error_responses:(error_responses ~schema ())
+    ~request_error_responses:
+      (request_error_responses ~schema ?status:request_error_status ())
+    ~respond_error:(Error_policy.error_responder ~body:error_body)
+    ~respond_request_error:
+      (Error_policy.request_error_responder ?status:request_error_status
+         ~body:request_error_body)
+    ()
+
 let default_policy = policy ()
 
 let json_response ?(status = `OK) ~description codec =

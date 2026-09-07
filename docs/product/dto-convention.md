@@ -82,7 +82,8 @@ component:
 ```ocaml
 let article_codec =
   Api_codec.Response.make ~schema:article_openapi_schema
-    ~encode:(fun view -> article_to_yojson (of_view view))
+    ~encode:article_to_yojson
+  |> Api_codec.Response.contramap of_view
 
 let response_codec =
   Api_codec.Response.wrap ~key:"article" ~component:"ArticleResponse" article_codec
@@ -158,3 +159,6 @@ apart.
 7. Assemble body descriptors in the feature endpoint module.
 8. Register routes and call services in the controller.
 9. Add compatibility tests for JSON keys, nulls, envelopes, and schemas.
+
+For module-based codecs and a complete runnable endpoint, see
+[JSON error policies and codec helpers](error-policies-and-codecs.md).

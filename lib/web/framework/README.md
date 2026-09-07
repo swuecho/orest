@@ -100,18 +100,40 @@ once and passes it to every builder:
 
 ```ocaml
 let policy =
-  Endpoint.policy
-    ~error_responses:(Endpoint.error_responses ~schema:My_error_dto.schema ())
-    ~request_error_responses:(Endpoint.request_error_responses ~schema:My_error_dto.schema ())
-    ~respond_error:My_http.respond_error
-    ~respond_request_error:My_http.respond_request_error ()
+  Endpoint.json_policy ~schema:My_error_dto.schema
+    ~error_body:My_http.error_body
+    ~request_error_body:My_http.request_error_body ()
 ```
 
-`Error_policy.error_responder` and `request_error_responder` build responders
-from a body function, keeping the shared statuses and logging. An API that
-must change a status, as RealWorld does for malformed JSON, passes its own
-status function to both the responder and `request_error_responses` so the
-document matches what is sent.
+Pass `~request_error_status` once when changing request-error statuses. The
+constructor uses the same mapping for runtime responses and documentation,
+and preserves infrastructure-error logging. Status mappings should depend on
+error constructors, not diagnostic text. The lower-level `Endpoint.policy`
+remains available for custom responders and restricted catalogues such as probes.
+
+## Codec composition
+
+See the [step-by-step guide](../../../docs/product/error-policies-and-codecs.md)
+and [runnable example](examples/codec_policy_example.ml) for a complete endpoint.
+
+For DTO modules with `type t`, `of_yojson` or `to_yojson`, and `openapi_schema`,
+construct codecs without repeating the generated function names. For a derived
+`type t`, expose `let openapi_schema = t_openapi_schema`:
+
+```ocaml
+let request =
+  Api_codec.Request.of_module (module Create_item) ~validate:validate_item
+
+let response =
+  Api_codec.Response.of_module (module Item)
+  |> Api_codec.Response.contramap Item.of_domain
+```
+
+Validation stays explicit; use `~validate:Validation.valid` for a wire value that
+needs no domain conversion. `Response.contramap` preserves the schema and also
+works with codecs constructed using `make`. Compose it with `list` and `wrap`
+for collections and envelopes. Existing DTOs with named record types can keep
+using `make`; they do not need adapter modules just to use these helpers.
 
 ## Settings
 

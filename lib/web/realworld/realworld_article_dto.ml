@@ -156,8 +156,8 @@ let list_response articles count =
     { articles = List.map summary_of_view articles; articles_count = count }
 
 let article_codec =
-  Api_codec.Response.make ~schema:article_openapi_schema ~encode:(fun view ->
-      article_to_yojson (of_view view))
+  Api_codec.Response.make ~schema:article_openapi_schema ~encode:article_to_yojson
+  |> Api_codec.Response.contramap of_view
 
 let response_codec =
   Api_codec.Response.wrap ~key:"article" ~component:"ArticleResponse" article_codec

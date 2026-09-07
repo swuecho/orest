@@ -1,0 +1,171 @@
+# JSON error policies and codec helpers
+
+Use `Endpoint.json_policy` to keep JSON error responses and their OpenAPI
+metadata together. Use `Api_codec.Request.of_module` and
+`Api_codec.Response.of_module` when a DTO module bundles its JSON functions and
+schema. Use `Response.contramap` to convert a domain value into a wire value
+before encoding it.
+
+The [complete runnable example](../../lib/web/framework/examples/codec_policy_example.ml)
+creates an endpoint and sends requests through it in-process. It needs no database
+or listening server. From the repository root, run:
+
+```sh
+opam exec -- dune exec ./lib/web/framework/examples/codec_policy_example.exe
+```
+
+It prints a 201 response for a valid name, 422 responses for an empty name and
+malformed JSON, and an encoded collection.
+
+## 1. Define a request DTO and its validation
+
+```ocaml
+module Create_item = struct
+  type t = { name : string }
+  [@@deriving of_yojson { strict = true }, openapi_schema]
+  [@@openapi.component "ExampleCreateItem"]
+
+  let openapi_schema = t_openapi_schema
+
+  let validate { name } =
+    let name = String.trim name in
+    if name = "" then Validation.invalid "name" "must not be empty"
+    else Validation.valid name
+end
+
+let request_codec =
+  Api_codec.Request.of_module (module Create_item) ~validate:Create_item.validate
+```
+
+The module must expose `type t`, `of_yojson`, and `openapi_schema`. The schema
+PPX generates `t_openapi_schema`, so add the alias shown above. The JSON PPX
+already generates `of_yojson` for `type t`.
+
+Decoding yields a wire record. Validation then yields a trimmed string, so the
+handler receives a string through `Handler_context.body`. An invalid value
+never reaches the handler. Strict decoding rejects unknown JSON fields.
+
+When the wire value needs no further validation or conversion, pass
+`~validate:Validation.valid`. This still runs the JSON decoder.
+
+## 2. Convert domain values before encoding
+
+```ocaml
+module Item = struct
+  type t = { id : int; name : string }
+  [@@deriving to_yojson, openapi_schema]
+  [@@openapi.component "ExampleItem"]
+
+  let openapi_schema = t_openapi_schema
+  let of_domain (id, name) = { id; name }
+end
+
+let item_codec =
+  Api_codec.Response.of_module (module Item)
+  |> Api_codec.Response.contramap Item.of_domain
+
+let response_codec =
+  Api_codec.Response.wrap ~key:"item" ~component:"ExampleItemResponse" item_codec
+```
+
+`of_module` initially encodes `Item.t`. `contramap Item.of_domain` adapts it to
+encode an `int * string`, retaining the same wire schema. Encoding `(1,
+"Notebook")` with `response_codec` produces:
+
+```json
+{"item":{"id":1,"name":"Notebook"}}
+```
+
+For a collection, compose the same resource codec:
+
+```ocaml
+let collection_codec =
+  Api_codec.Response.(wrap ~key:"items" (list item_codec))
+```
+
+The input is now an `(int * string) list`. Both the JSON array and its envelope
+are reflected in the schema. `contramap` changes the input type; it does not
+validate values or change the public JSON shape.
+
+## 3. Declare an error policy once
+
+```ocaml
+module Error_body = struct
+  type t = { message : string }
+  [@@deriving to_yojson, openapi_schema]
+  [@@openapi.component "ExampleError"]
+
+  let json message = to_yojson { message }
+end
+
+let policy =
+  Endpoint.json_policy ~schema:Error_body.t_openapi_schema
+    ~error_body:(fun error -> Error_body.json (Error_policy.error_message error))
+    ~request_error_body:(fun error ->
+      Error_body.json (Error_policy.request_error_message error))
+    ~request_error_status:(function
+      | Request_error.Malformed_body _ -> Error_policy.unprocessable_entity
+      | error -> Error_policy.status_of_request_error error)
+    ()
+```
+
+`error_body` handles application errors, including validation failures.
+`request_error_body` handles malformed bodies, oversized bodies, and unsupported
+media types. Both must encode the shape described by `schema`; the constructor
+does not validate arbitrary JSON against that schema.
+
+The optional `request_error_status` is used for both HTTP responses and the
+OpenAPI catalogue. Omit it to retain the framework defaults. This example
+changes malformed JSON from 400 to 422, as RealWorld does. Match on error
+constructors, not diagnostic text: catalogue generation uses representative
+errors, so message-dependent status selection cannot be documented reliably.
+
+Application-error statuses retain the framework defaults, and infrastructure
+failures retain the framework's logging. The example uses a single message for
+validation failures; choose a richer shared DTO if clients need field details.
+
+## 4. Attach the pieces to an endpoint
+
+```ocaml
+let endpoint =
+  Endpoint.Json.post
+    Route.(root / "items")
+    (fun context -> App_effect.return (1, Handler_context.body context))
+    ~auth:Authentication.public ~request:Endpoint.no_request ~policy
+    ~summary:"Create an item" ~operation_id:"exampleCreateItem" ~body:request_codec
+    ~response:
+      (Endpoint.json_response ~status:`Created ~description:"Created item"
+         response_codec)
+```
+
+The example handler stands in for a service returning an id and name. The
+endpoint validates the body before calling it and encodes the returned tuple
+through `Item.of_domain`. Pass the same policy to other endpoints that share
+the error contract. A production composition root can pass the endpoint list
+to `Server.run`; the example uses `Http_harness` to demonstrate responses.
+
+## Existing DTOs and advanced policies
+
+A feature with several named record types can continue using `make`. There is
+no need to introduce adapter modules solely to use `of_module`:
+
+```ocaml
+let article_codec =
+  Api_codec.Response.make ~schema:article_openapi_schema ~encode:article_to_yojson
+  |> Api_codec.Response.contramap of_view
+```
+
+`Request.make` likewise remains useful for named request types. Module-based
+constructors are a convenience for DTOs that already expose the required names.
+They do not generate JSON conversion or schema code themselves. The runnable
+example's [Dune file](../../lib/web/framework/examples/dune) shows its required
+libraries and PPX configuration.
+
+Use the lower-level `Endpoint.policy` when you need a custom responder,
+different schemas for the two error categories, or a restricted error catalogue
+such as health probes. With that API, keeping runtime behavior and documentation
+aligned is the caller's responsibility.
+
+See also the [DTO convention](dto-convention.md),
+[structured error model](structured-error-model.md), and
+[framework reference](../../lib/web/framework/README.md).

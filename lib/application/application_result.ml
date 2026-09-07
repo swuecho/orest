@@ -4,6 +4,3 @@ let require resource = function
 
 let required ~resource operation =
   App_effect.bind operation (fun found -> App_effect.of_result (require resource found))
-
-
-

@@ -17,6 +17,7 @@ Use these guides to work on and operate the Todo and RealWorld APIs.
 - [RealWorld endpoint pipeline](realworld-endpoint-pipeline.md)
 - [Type-indexed endpoint tutorial](type-indexed-endpoint-tutorial.md)
 - [Typed authentication contexts](typed-authentication-contexts.md)
+- [JSON error policies and codec helpers](error-policies-and-codecs.md)
 - [DTO convention](dto-convention.md)
 - [Generated TypeScript client](typescript-client.md)
 - [Running the RealWorld Hurl specification tests](realworld-hurl.md)

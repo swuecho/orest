@@ -35,8 +35,8 @@ let of_view (view : Realworld_comment_view.t) =
   }
 
 let comment_codec =
-  Api_codec.Response.make ~schema:comment_openapi_schema ~encode:(fun view ->
-      comment_to_yojson (of_view view))
+  Api_codec.Response.make ~schema:comment_openapi_schema ~encode:comment_to_yojson
+  |> Api_codec.Response.contramap of_view
 
 let response_codec =
   Api_codec.Response.wrap ~key:"comment" ~component:"CommentResponse" comment_codec

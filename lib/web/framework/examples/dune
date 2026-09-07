@@ -1,0 +1,12 @@
+(executable
+ (name codec_policy_example)
+ (preprocess
+  (pps ppx_deriving_yojson ppx_openapi_schema))
+ (libraries
+  orest_web
+  orest_web_testing
+  app_kernel
+  validation_support
+  openapi_schema_runtime
+  yojson
+  dream))

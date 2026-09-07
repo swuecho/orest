@@ -14,6 +14,20 @@ module Request : sig
     schema:Yojson.Safe.t ->
     ('value, 'value) t
 
+  module type Json = sig
+    type t
+
+    val of_yojson : Yojson.Safe.t -> (t, string) result
+    val openapi_schema : Yojson.Safe.t
+  end
+
+  val of_module :
+    (module Json with type t = 'wire) ->
+    validate:('wire -> 'domain Validation.t) ->
+    ('wire, 'domain) t
+  (** Bundle a DTO module's decoder and schema; domain validation stays explicit. Use
+      [~validate:Validation.valid] when no conversion is required. *)
+
   val decode : ('wire, 'domain) t -> Yojson.Safe.t -> ('wire, string) result
   val validate : ('wire, 'domain) t -> 'wire -> 'domain Validation.t
   val schema : ('wire, 'domain) t -> Yojson.Safe.t
@@ -23,6 +37,21 @@ module Response : sig
   type 'domain t
 
   val make : encode:('domain -> Yojson.Safe.t) -> schema:Yojson.Safe.t -> 'domain t
+
+  module type Json = sig
+    type t
+
+    val to_yojson : t -> Yojson.Safe.t
+    val openapi_schema : Yojson.Safe.t
+  end
+
+  val of_module : (module Json with type t = 'wire) -> 'wire t
+  (** Construct a codec from a DTO module exposing its encoder and schema. *)
+
+  val contramap : ('domain -> 'wire) -> 'wire t -> 'domain t
+  (** Adapt domain values before encoding, preserving the wire schema unchanged.
+      Composes with [list] and [wrap]. *)
+
   val encode : 'domain t -> 'domain -> Yojson.Safe.t
   val schema : 'domain t -> Yojson.Safe.t
   val list : 'domain t -> 'domain list t

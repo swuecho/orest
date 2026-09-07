@@ -16,8 +16,8 @@ let of_view (view : Realworld_profile_view.t) =
   }
 
 let profile_codec =
-  Api_codec.Response.make ~schema:profile_openapi_schema ~encode:(fun view ->
-      profile_to_yojson (of_view view))
+  Api_codec.Response.make ~schema:profile_openapi_schema ~encode:profile_to_yojson
+  |> Api_codec.Response.contramap of_view
 
 let response_codec =
   Api_codec.Response.wrap ~key:"profile" ~component:"ProfileResponse" profile_codec

@@ -3,6 +3,7 @@
 
 (tests
  (names
+  codec_policy_test
   endpoint_test
   endpoint_type_safety_test
   openapi_test

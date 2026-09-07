@@ -71,6 +71,19 @@ val policy :
     {!request_error_responses}) are documented only for endpoints with a JSON body, and
     a status already present in [error_responses] is not documented twice. *)
 
+val json_policy :
+  ?request_error_status:(Request_error.t -> Dream.status) ->
+  schema:Yojson.Safe.t ->
+  error_body:(App_error.t -> Yojson.Safe.t) ->
+  request_error_body:(Request_error.t -> Yojson.Safe.t) ->
+  unit ->
+  policy
+(** Preferred constructor for JSON error policies. The shared schema and optional
+    request-error status mapping drive both rendering and documentation. Application
+    statuses and infrastructure logging retain the framework defaults. Status mappings
+    must depend on the request-error constructor, not its diagnostic message. Use
+    [policy] for custom responders or explicitly restricted catalogues. *)
+
 val json_response :
   ?status:json_status ->
   description:string ->

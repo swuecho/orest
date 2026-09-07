@@ -22,11 +22,7 @@ let optional_user_id authenticated = Option.map user_id authenticated
 (* The catalogue of statuses comes from the framework's status policy; RealWorld only
    chooses the error body schema and its 422 for malformed JSON. *)
 let policy =
-  let schema = Realworld_error_dto.response_openapi_schema in
-  Endpoint.policy
-    ~error_responses:(Endpoint.error_responses ~schema ())
-    ~request_error_responses:
-      (Endpoint.request_error_responses ~schema
-         ~status:Realworld_http.request_error_status ())
-    ~respond_error:Realworld_http.respond_error
-    ~respond_request_error:Realworld_http.respond_request_error ()
+  Endpoint.json_policy ~schema:Realworld_error_dto.response_openapi_schema
+    ~request_error_status:Realworld_http.request_error_status
+    ~error_body:Realworld_http.error_body
+    ~request_error_body:Realworld_http.request_error_body ()
