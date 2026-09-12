@@ -28,7 +28,7 @@ type ('params, 'result, 'cardinality) query =
       (string *
        ((module Caqti_lwt.CONNECTION) ->
         'params ->
-        ('result, Caqti_error.t) result Lwt.t)) ->
+        ('result, [ Caqti_error.t | `Unsupported ]) result Lwt.t)) ->
       ('params, 'result, exec_rows) query
 
 type todos = {
@@ -82,6 +82,129 @@ type comments = {
   updated_at : Ptime.t;
 }
 
+type teams = {
+  id : int64;
+  slug : string;
+  name : string;
+  is_personal : bool;
+  created_by : int64;
+  created_at : Ptime.t;
+}
+
+type team_members = {
+  team_id : int64;
+  user_id : int64;
+  role : string;
+  created_at : Ptime.t;
+}
+
+type projects = {
+  id : int64;
+  team_id : int64;
+  slug : string;
+  name : string;
+  description : string option;
+  settings : Yojson.Safe.t;
+  created_by : int64;
+  created_at : Ptime.t;
+  archived_at : Ptime.t option;
+}
+
+type project_members = {
+  project_id : int64;
+  user_id : int64;
+  role : string;
+  created_at : Ptime.t;
+}
+
+type project_tags = {
+  project_id : int64;
+  name : string;
+  display_name : string option;
+  color : string option;
+  protected : bool;
+  position : int32;
+  created_by : int64 option;
+  created_at : Ptime.t;
+}
+
+type registry_entries = {
+  id : int64;
+  project_id : int64;
+  kind : string;
+  name : string;
+  description : string option;
+  visibility : string;
+  status : string;
+  archived_at : Ptime.t option;
+  created_by : int64;
+  created_at : Ptime.t;
+  updated_at : Ptime.t;
+}
+
+type registry_entry_versions = {
+  id : int64;
+  entry_id : int64;
+  version_number : int32;
+  content : string;
+  content_hash : string;
+  format : string;
+  message : string option;
+  author_id : int64;
+  created_at : Ptime.t;
+}
+
+type registry_entry_tags = {
+  entry_id : int64;
+  tag : string;
+  version_id : int64;
+  assigned_by : int64;
+  assigned_at : Ptime.t;
+}
+
+type registry_entry_owners = {
+  entry_id : int64;
+  user_id : int64;
+  added_by : int64 option;
+  created_at : Ptime.t;
+}
+
+type registry_entry_watchers = {
+  entry_id : int64;
+  user_id : int64;
+  created_at : Ptime.t;
+}
+
+type registry_entry_stars = {
+  entry_id : int64;
+  user_id : int64;
+  created_at : Ptime.t;
+}
+
+type registry_entry_comments = {
+  id : int64;
+  entry_id : int64;
+  version_number : int32 option;
+  parent_id : int64 option;
+  author_id : int64;
+  body : string;
+  created_at : Ptime.t;
+  edited_at : Ptime.t option;
+  resolved_at : Ptime.t option;
+  resolved_by : int64 option;
+}
+
+type registry_activity = {
+  id : int64;
+  project_id : int64;
+  entry_id : int64 option;
+  actor_id : int64 option;
+  verb : string;
+  summary : string;
+  metadata : Yojson.Safe.t;
+  created_at : Ptime.t;
+}
+
 type todo_row = {
   id : int64;
   title : string;
@@ -98,7 +221,7 @@ type app_user_row = {
   image : string option;
 }
 
-type article_row = {
+type create_article_row = {
   id : int64;
 }
 
@@ -137,6 +260,10 @@ type get_comment_row = {
   following : bool;
 }
 
+type list_tags_row = {
+  tag : string;
+}
+
 type registry_entry_row = {
   id : int64;
   project_id : int64;
@@ -172,11 +299,8 @@ type team_row = {
   created_at : Ptime.t;
 }
 
-type team_member_row = {
-  team_id : int64;
-  user_id : int64;
+type get_team_role_row = {
   role : string;
-  created_at : Ptime.t;
 }
 
 type project_row = {
@@ -185,28 +309,14 @@ type project_row = {
   slug : string;
   name : string;
   description : string option;
-  settings : string;
+  settings : Yojson.Safe.t;
   created_by : int64;
   created_at : Ptime.t;
   archived_at : Ptime.t option;
 }
 
-type project_member_row = {
-  project_id : int64;
+type list_registry_entry_owners_row = {
   user_id : int64;
-  role : string;
-  created_at : Ptime.t;
-}
-
-type project_tag_row = {
-  project_id : int64;
-  name : string;
-  display_name : string option;
-  color : string option;
-  protected : bool;
-  position : int32;
-  created_by : int64 option;
-  created_at : Ptime.t;
 }
 
 type registry_entry_comment_row = {
@@ -222,7 +332,7 @@ type registry_entry_comment_row = {
   resolved_by : int64 option;
 }
 
-type registry_activity_row = {
+type create_registry_activity_row = {
   id : int64;
   project_id : int64;
   entry_id : int64 option;
@@ -732,7 +842,7 @@ module CreateArticle = struct
     body : string;
     author_id : int64;
   }
-  type row = article_row
+  type row = create_article_row
 
   let sql =
     {sql|INSERT INTO articles (slug, title, description, body, author_id)
@@ -1189,7 +1299,7 @@ module CreateComment = struct
     body : string;
     slug : string;
   }
-  type row = article_row
+  type row = create_article_row
 
   let sql =
     {sql|INSERT INTO comments (article_id, author_id, body)
@@ -1337,9 +1447,7 @@ module ListTags = struct
   let operation = "ListTags"
 
   type params = unit
-  type row = {
-    tag : string;
-  }
+  type row = list_tags_row
 
   let sql =
     {sql|SELECT DISTINCT tag FROM article_tags ORDER BY tag|sql}
@@ -1370,7 +1478,6 @@ module ListTags = struct
   let query = Many (operation, execute)
 end
 
-
 module CreateRegistryEntry = struct
   let operation = "CreateRegistryEntry"
 
@@ -1386,8 +1493,8 @@ module CreateRegistryEntry = struct
   let sql =
     {sql|INSERT INTO registry_entries (project_id, kind, name, description, created_by)
 VALUES (?, ?, ?, ?, ?)
-RETURNING id, project_id, kind, name, description, visibility, status, archived_at,
-          created_by, created_at, updated_at|sql}
+RETURNING id, project_id, kind, name, description, visibility, status,
+          archived_at, created_by, created_at, updated_at|sql}
 
   let params_type =
     Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.int64) (Caqti_type.string)) (Caqti_type.string)) (Caqti_type.option (Caqti_type.string))) (Caqti_type.int64)
@@ -1503,8 +1610,8 @@ module ListRegistryEntries = struct
     status : string option;
     starred_by : int64 option;
     query : string option;
-    entry_limit : int32;
     entry_offset : int32;
+    entry_limit : int32;
   }
   type row = registry_entry_row
 
@@ -1518,7 +1625,8 @@ WHERE e.project_id = ?
         SELECT 1 FROM registry_entry_tags t WHERE t.entry_id = e.id AND t.tag = ?))
   AND (?::text IS NULL OR e.status = ?)
   AND (?::bigint IS NULL OR EXISTS (
-        SELECT 1 FROM registry_entry_stars s WHERE s.entry_id = e.id AND s.user_id = ?))
+        SELECT 1 FROM registry_entry_stars s
+        WHERE s.entry_id = e.id AND s.user_id = ?))
   AND (?::text IS NULL OR e.name ILIKE '%' || ? || '%')
 ORDER BY e.kind, e.name
 LIMIT ? OFFSET ?|sql}
@@ -1571,8 +1679,8 @@ SET description = ?,
     END,
     updated_at = CURRENT_TIMESTAMP
 WHERE id = ?
-RETURNING id, project_id, kind, name, description, visibility, status, archived_at,
-          created_by, created_at, updated_at|sql}
+RETURNING id, project_id, kind, name, description, visibility, status,
+          archived_at, created_by, created_at, updated_at|sql}
 
   let params_type =
     Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.option (Caqti_type.string)) (Caqti_type.string)) (Caqti_type.string)) (Caqti_type.string)) (Caqti_type.int64)
@@ -1848,9 +1956,7 @@ module ListRegistryTags = struct
   type params = {
     project_id : int64;
   }
-  type row = {
-    tag : string;
-  }
+  type row = list_tags_row
 
   let sql =
     {sql|SELECT DISTINCT t.tag
@@ -2262,7 +2368,12 @@ module ListTeamMembers = struct
   type params = {
     team_id : int64;
   }
-  type row = team_member_row
+  type row = {
+    team_id : int64;
+    user_id : int64;
+    role : string;
+    created_at : Ptime.t;
+  }
 
   let sql =
     {sql|SELECT team_id, user_id, role, created_at
@@ -2303,9 +2414,7 @@ module GetTeamRole = struct
     team_id : int64;
     user_id : int64;
   }
-  type row = {
-    role : string;
-  }
+  type row = get_team_role_row
 
   let sql =
     {sql|SELECT role FROM team_members WHERE team_id = ? AND user_id = ?|sql}
@@ -2351,14 +2460,14 @@ module CreateProject = struct
   let sql =
     {sql|INSERT INTO projects (team_id, slug, name, description, created_by)
 VALUES (?, ?, ?, ?, ?)
-RETURNING id, team_id, slug, name, description, settings::text AS settings,
-          created_by, created_at, archived_at|sql}
+RETURNING id, team_id, slug, name, description, settings, created_by,
+          created_at, archived_at|sql}
 
   let params_type =
     Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.int64) (Caqti_type.string)) (Caqti_type.string)) (Caqti_type.option (Caqti_type.string))) (Caqti_type.int64)
 
   let row_type =
-    Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.int64) (Caqti_type.int64)) (Caqti_type.string)) (Caqti_type.string)) (Caqti_type.option (Caqti_type.string))) (Caqti_type.string)) (Caqti_type.int64)) (Caqti_type.ptime)) (Caqti_type.option (Caqti_type.ptime))
+    Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.int64) (Caqti_type.int64)) (Caqti_type.string)) (Caqti_type.string)) (Caqti_type.option (Caqti_type.string))) (Caqti_type.(custom ~encode:(fun x -> Ok (Yojson.Safe.to_string x)) ~decode:(fun x -> try Ok (Yojson.Safe.from_string x) with Yojson.Json_error e -> Error e) string))) (Caqti_type.int64)) (Caqti_type.ptime)) (Caqti_type.option (Caqti_type.ptime))
 
   let encode_params (params : params) =
     ((((params.team_id, params.slug), params.name), params.description), params.created_by)
@@ -2386,8 +2495,8 @@ module GetProjectById = struct
   type row = project_row
 
   let sql =
-    {sql|SELECT id, team_id, slug, name, description, settings::text AS settings,
-       created_by, created_at, archived_at
+    {sql|SELECT id, team_id, slug, name, description, settings, created_by, created_at,
+       archived_at
 FROM projects
 WHERE id = ?|sql}
 
@@ -2395,7 +2504,7 @@ WHERE id = ?|sql}
     Caqti_type.int64
 
   let row_type =
-    Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.int64) (Caqti_type.int64)) (Caqti_type.string)) (Caqti_type.string)) (Caqti_type.option (Caqti_type.string))) (Caqti_type.string)) (Caqti_type.int64)) (Caqti_type.ptime)) (Caqti_type.option (Caqti_type.ptime))
+    Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.int64) (Caqti_type.int64)) (Caqti_type.string)) (Caqti_type.string)) (Caqti_type.option (Caqti_type.string))) (Caqti_type.(custom ~encode:(fun x -> Ok (Yojson.Safe.to_string x)) ~decode:(fun x -> try Ok (Yojson.Safe.from_string x) with Yojson.Json_error e -> Error e) string))) (Caqti_type.int64)) (Caqti_type.ptime)) (Caqti_type.option (Caqti_type.ptime))
 
   let encode_params (params : params) =
     params.id
@@ -2426,8 +2535,8 @@ module GetProjectBySlug = struct
   type row = project_row
 
   let sql =
-    {sql|SELECT id, team_id, slug, name, description, settings::text AS settings,
-       created_by, created_at, archived_at
+    {sql|SELECT id, team_id, slug, name, description, settings, created_by, created_at,
+       archived_at
 FROM projects
 WHERE slug = ?|sql}
 
@@ -2435,7 +2544,7 @@ WHERE slug = ?|sql}
     Caqti_type.string
 
   let row_type =
-    Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.int64) (Caqti_type.int64)) (Caqti_type.string)) (Caqti_type.string)) (Caqti_type.option (Caqti_type.string))) (Caqti_type.string)) (Caqti_type.int64)) (Caqti_type.ptime)) (Caqti_type.option (Caqti_type.ptime))
+    Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.int64) (Caqti_type.int64)) (Caqti_type.string)) (Caqti_type.string)) (Caqti_type.option (Caqti_type.string))) (Caqti_type.(custom ~encode:(fun x -> Ok (Yojson.Safe.to_string x)) ~decode:(fun x -> try Ok (Yojson.Safe.from_string x) with Yojson.Json_error e -> Error e) string))) (Caqti_type.int64)) (Caqti_type.ptime)) (Caqti_type.option (Caqti_type.ptime))
 
   let encode_params (params : params) =
     params.slug
@@ -2466,8 +2575,8 @@ module ListProjectsForUser = struct
   type row = project_row
 
   let sql =
-    {sql|SELECT p.id, p.team_id, p.slug, p.name, p.description, p.settings::text AS settings,
-       p.created_by, p.created_at, p.archived_at
+    {sql|SELECT p.id, p.team_id, p.slug, p.name, p.description, p.settings, p.created_by,
+       p.created_at, p.archived_at
 FROM projects p
 LEFT JOIN team_members tm ON tm.team_id = p.team_id AND tm.user_id = ?
 LEFT JOIN project_members pm ON pm.project_id = p.id AND pm.user_id = ?
@@ -2478,7 +2587,7 @@ ORDER BY p.name|sql}
     Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.int64) (Caqti_type.int64)) (Caqti_type.int64)) (Caqti_type.int64)
 
   let row_type =
-    Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.int64) (Caqti_type.int64)) (Caqti_type.string)) (Caqti_type.string)) (Caqti_type.option (Caqti_type.string))) (Caqti_type.string)) (Caqti_type.int64)) (Caqti_type.ptime)) (Caqti_type.option (Caqti_type.ptime))
+    Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.int64) (Caqti_type.int64)) (Caqti_type.string)) (Caqti_type.string)) (Caqti_type.option (Caqti_type.string))) (Caqti_type.(custom ~encode:(fun x -> Ok (Yojson.Safe.to_string x)) ~decode:(fun x -> try Ok (Yojson.Safe.from_string x) with Yojson.Json_error e -> Error e) string))) (Caqti_type.int64)) (Caqti_type.ptime)) (Caqti_type.option (Caqti_type.ptime))
 
   let encode_params (params : params) =
     (((params.user_id, params.user_id), params.user_id), params.user_id)
@@ -2515,14 +2624,14 @@ module UpdateProject = struct
 SET name = ?,
     description = ?
 WHERE id = ?
-RETURNING id, team_id, slug, name, description, settings::text AS settings,
-          created_by, created_at, archived_at|sql}
+RETURNING id, team_id, slug, name, description, settings, created_by,
+          created_at, archived_at|sql}
 
   let params_type =
     Caqti_type.t2 (Caqti_type.t2 (Caqti_type.string) (Caqti_type.option (Caqti_type.string))) (Caqti_type.int64)
 
   let row_type =
-    Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.int64) (Caqti_type.int64)) (Caqti_type.string)) (Caqti_type.string)) (Caqti_type.option (Caqti_type.string))) (Caqti_type.string)) (Caqti_type.int64)) (Caqti_type.ptime)) (Caqti_type.option (Caqti_type.ptime))
+    Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.int64) (Caqti_type.int64)) (Caqti_type.string)) (Caqti_type.string)) (Caqti_type.option (Caqti_type.string))) (Caqti_type.(custom ~encode:(fun x -> Ok (Yojson.Safe.to_string x)) ~decode:(fun x -> try Ok (Yojson.Safe.from_string x) with Yojson.Json_error e -> Error e) string))) (Caqti_type.int64)) (Caqti_type.ptime)) (Caqti_type.option (Caqti_type.ptime))
 
   let encode_params (params : params) =
     ((params.name, params.description), params.id)
@@ -2633,7 +2742,12 @@ module ListProjectMembers = struct
   type params = {
     project_id : int64;
   }
-  type row = project_member_row
+  type row = {
+    project_id : int64;
+    user_id : int64;
+    role : string;
+    created_at : Ptime.t;
+  }
 
   let sql =
     {sql|SELECT project_id, user_id, role, created_at
@@ -2674,9 +2788,7 @@ module GetProjectRole = struct
     project_id : int64;
     user_id : int64;
   }
-  type row = {
-    role : string;
-  }
+  type row = get_team_role_row
 
   let sql =
     {sql|SELECT role FROM project_members WHERE project_id = ? AND user_id = ?|sql}
@@ -2752,7 +2864,16 @@ module ListProjectTags = struct
   type params = {
     project_id : int64;
   }
-  type row = project_tag_row
+  type row = {
+    project_id : int64;
+    name : string;
+    display_name : string option;
+    color : string option;
+    protected : bool;
+    position : int32;
+    created_by : int64 option;
+    created_at : Ptime.t;
+  }
 
   let sql =
     {sql|SELECT project_id, name, display_name, color, protected, position, created_by,
@@ -2820,9 +2941,7 @@ module ListRegistryEntryOwners = struct
   type params = {
     entry_id : int64;
   }
-  type row = {
-    user_id : int64;
-  }
+  type row = list_registry_entry_owners_row
 
   let sql =
     {sql|SELECT user_id FROM registry_entry_owners WHERE entry_id = ? ORDER BY created_at|sql}
@@ -2916,9 +3035,7 @@ module ListRegistryEntryWatchers = struct
   type params = {
     entry_id : int64;
   }
-  type row = {
-    user_id : int64;
-  }
+  type row = list_registry_entry_owners_row
 
   let sql =
     {sql|SELECT user_id FROM registry_entry_watchers WHERE entry_id = ? ORDER BY created_at|sql}
@@ -3109,9 +3226,7 @@ module CountRegistryEntryComments = struct
   type params = {
     entry_id : int64;
   }
-  type row = {
-    count : int64;
-  }
+  type row = count_articles_row
 
   let sql =
     {sql|SELECT COUNT(*) AS count FROM registry_entry_comments WHERE entry_id = ?|sql}
@@ -3340,7 +3455,7 @@ module ResolveRegistryEntryComment = struct
   let operation = "ResolveRegistryEntryComment"
 
   type params = {
-    resolved_by : int64;
+    resolved_by : int64 option;
     id : int64;
     entry_id : int64;
   }
@@ -3355,7 +3470,7 @@ RETURNING id, entry_id, version_number, parent_id, author_id, body, created_at,
           edited_at, resolved_at, resolved_by|sql}
 
   let params_type =
-    Caqti_type.t2 (Caqti_type.t2 (Caqti_type.int64) (Caqti_type.int64)) (Caqti_type.int64)
+    Caqti_type.t2 (Caqti_type.t2 (Caqti_type.option (Caqti_type.int64)) (Caqti_type.int64)) (Caqti_type.int64)
 
   let row_type =
     Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.int64) (Caqti_type.int64)) (Caqti_type.option (Caqti_type.int32))) (Caqti_type.option (Caqti_type.int64))) (Caqti_type.int64)) (Caqti_type.string)) (Caqti_type.ptime)) (Caqti_type.option (Caqti_type.ptime))) (Caqti_type.option (Caqti_type.ptime))) (Caqti_type.option (Caqti_type.int64))
@@ -3432,9 +3547,9 @@ module CreateRegistryActivity = struct
     actor_id : int64 option;
     verb : string;
     summary : string;
-    metadata : string;
+    value : Yojson.Safe.t;
   }
-  type row = registry_activity_row
+  type row = create_registry_activity_row
 
   let sql =
     {sql|INSERT INTO registry_activity (project_id, entry_id, actor_id, verb, summary, metadata)
@@ -3443,13 +3558,13 @@ RETURNING id, project_id, entry_id, actor_id, verb, summary,
           metadata::text AS metadata, created_at|sql}
 
   let params_type =
-    Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.int64) (Caqti_type.option (Caqti_type.int64))) (Caqti_type.option (Caqti_type.int64))) (Caqti_type.string)) (Caqti_type.string)) (Caqti_type.string)
+    Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.int64) (Caqti_type.option (Caqti_type.int64))) (Caqti_type.option (Caqti_type.int64))) (Caqti_type.string)) (Caqti_type.string)) (Caqti_type.(custom ~encode:(fun x -> Ok (Yojson.Safe.to_string x)) ~decode:(fun x -> try Ok (Yojson.Safe.from_string x) with Yojson.Json_error e -> Error e) string))
 
   let row_type =
     Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.int64) (Caqti_type.int64)) (Caqti_type.option (Caqti_type.int64))) (Caqti_type.option (Caqti_type.int64))) (Caqti_type.string)) (Caqti_type.string)) (Caqti_type.string)) (Caqti_type.ptime)
 
   let encode_params (params : params) =
-    (((((params.project_id, params.entry_id), params.actor_id), params.verb), params.summary), params.metadata)
+    (((((params.project_id, params.entry_id), params.actor_id), params.verb), params.summary), params.value)
 
   let decode_row (((((((v_id, v_project_id), v_entry_id), v_actor_id), v_verb), v_summary), v_metadata), v_created_at) =
     { id = v_id; project_id = v_project_id; entry_id = v_entry_id; actor_id = v_actor_id; verb = v_verb; summary = v_summary; metadata = v_metadata; created_at = v_created_at }
@@ -3470,10 +3585,10 @@ module ListProjectActivity = struct
 
   type params = {
     project_id : int64;
-    activity_limit : int32;
-    activity_offset : int32;
+    limit : int32;
+    offset : int32;
   }
-  type row = registry_activity_row
+  type row = create_registry_activity_row
 
   let sql =
     {sql|SELECT id, project_id, entry_id, actor_id, verb, summary,
@@ -3490,7 +3605,7 @@ LIMIT ? OFFSET ?|sql}
     Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.int64) (Caqti_type.int64)) (Caqti_type.option (Caqti_type.int64))) (Caqti_type.option (Caqti_type.int64))) (Caqti_type.string)) (Caqti_type.string)) (Caqti_type.string)) (Caqti_type.ptime)
 
   let encode_params (params : params) =
-    ((params.project_id, params.activity_limit), params.activity_offset)
+    ((params.project_id, params.limit), params.offset)
 
   let decode_row (((((((v_id, v_project_id), v_entry_id), v_actor_id), v_verb), v_summary), v_metadata), v_created_at) =
     { id = v_id; project_id = v_project_id; entry_id = v_entry_id; actor_id = v_actor_id; verb = v_verb; summary = v_summary; metadata = v_metadata; created_at = v_created_at }
@@ -3514,11 +3629,11 @@ module ListEntryActivity = struct
 
   type params = {
     project_id : int64;
-    entry_id : int64;
-    activity_limit : int32;
-    activity_offset : int32;
+    entry_id : int64 option;
+    limit : int32;
+    offset : int32;
   }
-  type row = registry_activity_row
+  type row = create_registry_activity_row
 
   let sql =
     {sql|SELECT id, project_id, entry_id, actor_id, verb, summary,
@@ -3529,13 +3644,13 @@ ORDER BY id DESC
 LIMIT ? OFFSET ?|sql}
 
   let params_type =
-    Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.int64) (Caqti_type.int64)) (Caqti_type.int32)) (Caqti_type.int32)
+    Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.int64) (Caqti_type.option (Caqti_type.int64))) (Caqti_type.int32)) (Caqti_type.int32)
 
   let row_type =
     Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.int64) (Caqti_type.int64)) (Caqti_type.option (Caqti_type.int64))) (Caqti_type.option (Caqti_type.int64))) (Caqti_type.string)) (Caqti_type.string)) (Caqti_type.string)) (Caqti_type.ptime)
 
   let encode_params (params : params) =
-    (((params.project_id, params.entry_id), params.activity_limit), params.activity_offset)
+    (((params.project_id, params.entry_id), params.limit), params.offset)
 
   let decode_row (((((((v_id, v_project_id), v_entry_id), v_actor_id), v_verb), v_summary), v_metadata), v_created_at) =
     { id = v_id; project_id = v_project_id; entry_id = v_entry_id; actor_id = v_actor_id; verb = v_verb; summary = v_summary; metadata = v_metadata; created_at = v_created_at }
@@ -3553,3 +3668,4 @@ LIMIT ? OFFSET ?|sql}
 
   let query = Many (operation, execute)
 end
+

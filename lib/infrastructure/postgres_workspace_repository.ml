@@ -36,7 +36,7 @@ let decode_project ~operation (row : Queries.project_row) :
    }
     : Project.t)
 
-let decode_team_member ~operation (row : Queries.team_member_row) :
+let decode_team_member ~operation (row : Queries.ListTeamMembers.row) :
     (Team_member.t, App_error.t) result =
   let open Result.Syntax in
   let+ role = parse_role ~operation row.role in
@@ -48,7 +48,7 @@ let decode_team_member ~operation (row : Queries.team_member_row) :
    }
     : Team_member.t)
 
-let decode_project_member ~operation (row : Queries.project_member_row) :
+let decode_project_member ~operation (row : Queries.ListProjectMembers.row) :
     (Project_member.t, App_error.t) result =
   let open Result.Syntax in
   let+ role = parse_role ~operation row.role in
@@ -60,7 +60,7 @@ let decode_project_member ~operation (row : Queries.project_member_row) :
    }
     : Project_member.t)
 
-let decode_project_tag ~operation (row : Queries.project_tag_row) :
+let decode_project_tag ~operation (row : Queries.ListProjectTags.row) :
     (Project_tag.t, App_error.t) result =
   let open Result.Syntax in
   let+ name = Stored_value.parse ~operation ~field:"name" Tag_name.parse row.name in
@@ -178,7 +178,7 @@ let create (database : Database.t) : Workspace_port.t =
         { project_id = project } ~decode:(fun row -> Ok row)
     in
     List.exists
-      (fun (row : Queries.project_tag_row) ->
+      (fun (row : Queries.ListProjectTags.row) ->
         String.equal row.name name && row.protected)
       tags
   in

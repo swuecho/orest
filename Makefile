@@ -18,7 +18,7 @@ else
 TEST_COMMAND = runtest --build-dir "$(BUILD_DIR)" $(TEST_WATCH_FLAGS)
 endif
 
-.PHONY: help dev doctor build test test-watch validate-test test-framework check format watch run openapi seed-demo
+.PHONY: help dev doctor build test test-watch validate-test test-framework check format watch run openapi seed-demo generate-queries
 
 help:
 	@echo "dev             Start the database, migrate, and restart the API on edits"
@@ -32,6 +32,7 @@ help:
 	@echo "watch           Rebuild on changes using the active OPAM switch"
 	@echo "run             Start the API using environment configuration"
 	@echo "openapi         Export the API contract without starting the server"
+	@echo "generate-queries Regenerate lib/infrastructure/queries.ml with sqlc-ocaml"
 	@echo "seed-demo       Load registry demo data (idempotent)"
 	@echo "Set BUILD_DIR=_build_check to work alongside a running watcher."
 
@@ -77,6 +78,17 @@ run:
 
 openapi:
 	$(DUNE) exec --build-dir "$(BUILD_DIR)" ./scripts/export_openapi.exe -- --output "$(OPENAPI_OUTPUT)"
+
+# Regenerate the sqlc-ocaml query modules from db/schema.sql and db/queries.sql.
+# Requires the sqlc CLI and a built plugin (see sqlc.yaml); see
+# docs/product/sqlc-generation.md.
+generate-queries:
+	@command -v sqlc >/dev/null 2>&1 || { echo "sqlc is not installed (https://sqlc.dev)"; exit 2; }
+	@test -x ../sqlc-ocaml/bin/sqlc-gen-ocaml || { \
+	  echo "Build the plugin first:"; \
+	  echo "  (cd ../sqlc-ocaml && go build -o bin/sqlc-gen-ocaml ./cmd/sqlc-gen-ocaml)"; \
+	  exit 2; }
+	sqlc generate
 
 seed-demo:
 	@sh scripts/seed_demo.sh

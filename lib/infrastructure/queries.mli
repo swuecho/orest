@@ -28,7 +28,7 @@ type ('params, 'result, 'cardinality) query =
       (string *
        ((module Caqti_lwt.CONNECTION) ->
         'params ->
-        ('result, Caqti_error.t) result Lwt.t)) ->
+        ('result, [ Caqti_error.t | `Unsupported ]) result Lwt.t)) ->
       ('params, 'result, exec_rows) query
 
 type todos = {
@@ -82,6 +82,129 @@ type comments = {
   updated_at : Ptime.t;
 }
 
+type teams = {
+  id : int64;
+  slug : string;
+  name : string;
+  is_personal : bool;
+  created_by : int64;
+  created_at : Ptime.t;
+}
+
+type team_members = {
+  team_id : int64;
+  user_id : int64;
+  role : string;
+  created_at : Ptime.t;
+}
+
+type projects = {
+  id : int64;
+  team_id : int64;
+  slug : string;
+  name : string;
+  description : string option;
+  settings : Yojson.Safe.t;
+  created_by : int64;
+  created_at : Ptime.t;
+  archived_at : Ptime.t option;
+}
+
+type project_members = {
+  project_id : int64;
+  user_id : int64;
+  role : string;
+  created_at : Ptime.t;
+}
+
+type project_tags = {
+  project_id : int64;
+  name : string;
+  display_name : string option;
+  color : string option;
+  protected : bool;
+  position : int32;
+  created_by : int64 option;
+  created_at : Ptime.t;
+}
+
+type registry_entries = {
+  id : int64;
+  project_id : int64;
+  kind : string;
+  name : string;
+  description : string option;
+  visibility : string;
+  status : string;
+  archived_at : Ptime.t option;
+  created_by : int64;
+  created_at : Ptime.t;
+  updated_at : Ptime.t;
+}
+
+type registry_entry_versions = {
+  id : int64;
+  entry_id : int64;
+  version_number : int32;
+  content : string;
+  content_hash : string;
+  format : string;
+  message : string option;
+  author_id : int64;
+  created_at : Ptime.t;
+}
+
+type registry_entry_tags = {
+  entry_id : int64;
+  tag : string;
+  version_id : int64;
+  assigned_by : int64;
+  assigned_at : Ptime.t;
+}
+
+type registry_entry_owners = {
+  entry_id : int64;
+  user_id : int64;
+  added_by : int64 option;
+  created_at : Ptime.t;
+}
+
+type registry_entry_watchers = {
+  entry_id : int64;
+  user_id : int64;
+  created_at : Ptime.t;
+}
+
+type registry_entry_stars = {
+  entry_id : int64;
+  user_id : int64;
+  created_at : Ptime.t;
+}
+
+type registry_entry_comments = {
+  id : int64;
+  entry_id : int64;
+  version_number : int32 option;
+  parent_id : int64 option;
+  author_id : int64;
+  body : string;
+  created_at : Ptime.t;
+  edited_at : Ptime.t option;
+  resolved_at : Ptime.t option;
+  resolved_by : int64 option;
+}
+
+type registry_activity = {
+  id : int64;
+  project_id : int64;
+  entry_id : int64 option;
+  actor_id : int64 option;
+  verb : string;
+  summary : string;
+  metadata : Yojson.Safe.t;
+  created_at : Ptime.t;
+}
+
 type todo_row = {
   id : int64;
   title : string;
@@ -98,7 +221,7 @@ type app_user_row = {
   image : string option;
 }
 
-type article_row = {
+type create_article_row = {
   id : int64;
 }
 
@@ -137,6 +260,10 @@ type get_comment_row = {
   following : bool;
 }
 
+type list_tags_row = {
+  tag : string;
+}
+
 type registry_entry_row = {
   id : int64;
   project_id : int64;
@@ -172,11 +299,8 @@ type team_row = {
   created_at : Ptime.t;
 }
 
-type team_member_row = {
-  team_id : int64;
-  user_id : int64;
+type get_team_role_row = {
   role : string;
-  created_at : Ptime.t;
 }
 
 type project_row = {
@@ -185,31 +309,16 @@ type project_row = {
   slug : string;
   name : string;
   description : string option;
-  settings : string;
+  settings : Yojson.Safe.t;
   created_by : int64;
   created_at : Ptime.t;
   archived_at : Ptime.t option;
 }
 
-type project_member_row = {
-  project_id : int64;
+type list_registry_entry_owners_row = {
   user_id : int64;
-  role : string;
-  created_at : Ptime.t;
 }
 
-type project_tag_row = {
-  project_id : int64;
-  name : string;
-  display_name : string option;
-  color : string option;
-  protected : bool;
-  position : int32;
-  created_by : int64 option;
-  created_at : Ptime.t;
-}
-
-(** Query [CreateTodo] (returns exactly one row). *)
 type registry_entry_comment_row = {
   id : int64;
   entry_id : int64;
@@ -223,7 +332,7 @@ type registry_entry_comment_row = {
   resolved_by : int64 option;
 }
 
-type registry_activity_row = {
+type create_registry_activity_row = {
   id : int64;
   project_id : int64;
   entry_id : int64 option;
@@ -234,6 +343,7 @@ type registry_activity_row = {
   created_at : Ptime.t;
 }
 
+(** Query [CreateTodo] (returns exactly one row). *)
 module CreateTodo : sig
   (** Stable operation name declared in the SQL source. *)
   val operation : string
@@ -583,7 +693,7 @@ module CreateArticle : sig
     body : string;
     author_id : int64;
   }
-  type row = article_row
+  type row = create_article_row
 
   (** Execute [CreateArticle]. *)
   val execute :
@@ -874,7 +984,7 @@ module CreateComment : sig
     body : string;
     slug : string;
   }
-  type row = article_row
+  type row = create_article_row
 
   (** Execute [CreateComment]. *)
   val execute :
@@ -970,9 +1080,7 @@ module ListTags : sig
   val operation : string
 
   type params = unit
-  type row = {
-    tag : string;
-  }
+  type row = list_tags_row
 
   (** Execute [ListTags]. *)
   val execute :
@@ -991,7 +1099,6 @@ module ListTags : sig
     f:(row -> 'a -> 'a) ->
     ('a, [> Caqti_error.call_or_retrieve ]) result Lwt.t
 end
-
 
 (** Query [CreateRegistryEntry] (returns exactly one row). *)
 module CreateRegistryEntry : sig
@@ -1085,8 +1192,8 @@ module ListRegistryEntries : sig
     status : string option;
     starred_by : int64 option;
     query : string option;
-    entry_limit : int32;
     entry_offset : int32;
+    entry_limit : int32;
   }
   type row = registry_entry_row
 
@@ -1311,9 +1418,7 @@ module ListRegistryTags : sig
   type params = {
     project_id : int64;
   }
-  type row = {
-    tag : string;
-  }
+  type row = list_tags_row
 
   (** Execute [ListRegistryTags]. *)
   val execute :
@@ -1600,7 +1705,12 @@ module ListTeamMembers : sig
   type params = {
     team_id : int64;
   }
-  type row = team_member_row
+  type row = {
+    team_id : int64;
+    user_id : int64;
+    role : string;
+    created_at : Ptime.t;
+  }
 
   (** Execute [ListTeamMembers]. *)
   val execute :
@@ -1629,9 +1739,7 @@ module GetTeamRole : sig
     team_id : int64;
     user_id : int64;
   }
-  type row = {
-    role : string;
-  }
+  type row = get_team_role_row
 
   (** Execute [GetTeamRole]. *)
   val execute :
@@ -1857,7 +1965,12 @@ module ListProjectMembers : sig
   type params = {
     project_id : int64;
   }
-  type row = project_member_row
+  type row = {
+    project_id : int64;
+    user_id : int64;
+    role : string;
+    created_at : Ptime.t;
+  }
 
   (** Execute [ListProjectMembers]. *)
   val execute :
@@ -1886,9 +1999,7 @@ module GetProjectRole : sig
     project_id : int64;
     user_id : int64;
   }
-  type row = {
-    role : string;
-  }
+  type row = get_team_role_row
 
   (** Execute [GetProjectRole]. *)
   val execute :
@@ -1941,7 +2052,16 @@ module ListProjectTags : sig
   type params = {
     project_id : int64;
   }
-  type row = project_tag_row
+  type row = {
+    project_id : int64;
+    name : string;
+    display_name : string option;
+    color : string option;
+    protected : bool;
+    position : int32;
+    created_by : int64 option;
+    created_at : Ptime.t;
+  }
 
   (** Execute [ListProjectTags]. *)
   val execute :
@@ -1989,9 +2109,7 @@ module ListRegistryEntryOwners : sig
   type params = {
     entry_id : int64;
   }
-  type row = {
-    user_id : int64;
-  }
+  type row = list_registry_entry_owners_row
 
   (** Execute [ListRegistryEntryOwners]. *)
   val execute :
@@ -2060,9 +2178,7 @@ module ListRegistryEntryWatchers : sig
   type params = {
     entry_id : int64;
   }
-  type row = {
-    user_id : int64;
-  }
+  type row = list_registry_entry_owners_row
 
   (** Execute [ListRegistryEntryWatchers]. *)
   val execute :
@@ -2201,9 +2317,7 @@ module CountRegistryEntryComments : sig
   type params = {
     entry_id : int64;
   }
-  type row = {
-    count : int64;
-  }
+  type row = count_articles_row
 
   (** Execute [CountRegistryEntryComments]. *)
   val execute :
@@ -2359,7 +2473,7 @@ module ResolveRegistryEntryComment : sig
   val operation : string
 
   type params = {
-    resolved_by : int64;
+    resolved_by : int64 option;
     id : int64;
     entry_id : int64;
   }
@@ -2423,9 +2537,9 @@ module CreateRegistryActivity : sig
     actor_id : int64 option;
     verb : string;
     summary : string;
-    metadata : string;
+    value : Yojson.Safe.t;
   }
-  type row = registry_activity_row
+  type row = create_registry_activity_row
 
   (** Execute [CreateRegistryActivity]. *)
   val execute :
@@ -2444,10 +2558,10 @@ module ListProjectActivity : sig
 
   type params = {
     project_id : int64;
-    activity_limit : int32;
-    activity_offset : int32;
+    limit : int32;
+    offset : int32;
   }
-  type row = registry_activity_row
+  type row = create_registry_activity_row
 
   (** Execute [ListProjectActivity]. *)
   val execute :
@@ -2474,11 +2588,11 @@ module ListEntryActivity : sig
 
   type params = {
     project_id : int64;
-    entry_id : int64;
-    activity_limit : int32;
-    activity_offset : int32;
+    entry_id : int64 option;
+    limit : int32;
+    offset : int32;
   }
-  type row = registry_activity_row
+  type row = create_registry_activity_row
 
   (** Execute [ListEntryActivity]. *)
   val execute :
@@ -2497,3 +2611,4 @@ module ListEntryActivity : sig
     f:(row -> 'a -> 'a) ->
     ('a, [> Caqti_error.call_or_retrieve ]) result Lwt.t
 end
+

@@ -66,7 +66,7 @@ let decode_assignment ~operation (row : Queries.ListRegistryEntryTags.row) :
    }
     : Tag_assignment.t)
 
-let decode_activity (row : Queries.registry_activity_row) : Activity.t =
+let decode_activity (row : Queries.create_registry_activity_row) : Activity.t =
   {
     id = row.id;
     project_id = Project_id.of_int64 row.project_id;
@@ -103,7 +103,7 @@ let emit db ~project ~entry ~actor ~verb ~summary ~metadata =
         actor_id = Option.map User_id.to_int64 actor;
         verb;
         summary;
-        metadata;
+        value = Yojson.Safe.from_string metadata;
       }
   in
   ()
@@ -390,20 +390,20 @@ let create (database : Database.t) : Entry_port.t =
   in
   let list_activity project_id entry_id pagination =
     let project = Project_id.to_int64 project_id in
-    let activity_limit = Pagination.limit pagination in
-    let activity_offset = Pagination.offset pagination in
+    let limit = Pagination.limit pagination in
+    let offset = Pagination.offset pagination in
     match entry_id with
     | None ->
         Database.execute_list database Queries.ListProjectActivity.query
-          { project_id = project; activity_limit; activity_offset } ~decode:(fun row ->
+          { project_id = project; limit; offset } ~decode:(fun row ->
             Ok (decode_activity row))
     | Some entry_id ->
         Database.execute_list database Queries.ListEntryActivity.query
           {
             project_id = project;
-            entry_id = Entry_id.to_int64 entry_id;
-            activity_limit;
-            activity_offset;
+            entry_id = Some (Entry_id.to_int64 entry_id);
+            limit;
+            offset;
           }
           ~decode:(fun row -> Ok (decode_activity row))
   in
@@ -453,7 +453,7 @@ let create (database : Database.t) : Entry_port.t =
   let resolve_comment entry_id id actor =
     Database.execute_first database Queries.ResolveRegistryEntryComment.query
       {
-        resolved_by = User_id.to_int64 actor;
+        resolved_by = Some (User_id.to_int64 actor);
         id;
         entry_id = Entry_id.to_int64 entry_id;
       }

@@ -23,6 +23,7 @@ Use these guides to work on and operate the Todo and RealWorld APIs.
 - [JSON error policies and codec helpers](error-policies-and-codecs.md)
 - [DTO convention](dto-convention.md)
 - [Generated TypeScript client](typescript-client.md)
+- [Generating the query modules with sqlc-ocaml](sqlc-generation.md)
 - [Registry web UI (`ui/`)](../../ui/README.md)
 - [Running the RealWorld Hurl specification tests](realworld-hurl.md)
 

@@ -29,7 +29,7 @@ module type QUERIES = sig
         (string
         * ((module Caqti_lwt.CONNECTION) ->
           'params ->
-          ('result, Caqti_error.t) result Lwt.t))
+          ('result, [ Caqti_error.t | `Unsupported ]) result Lwt.t))
         -> ('params, 'result, exec_rows) query
 end
 
@@ -115,10 +115,17 @@ module Make (Queries : QUERIES) = struct
     match query with
     | Queries.One (operation, execute)
     | Queries.Many (operation, execute)
-    | Queries.Exec (operation, execute)
-    | Queries.Exec_rows (operation, execute) ->
+    | Queries.Exec (operation, execute) ->
         with_connection ~operation database (fun connection ->
             execute connection params)
+    | Queries.Exec_rows (_operation, _execute) ->
+        (* The generated descriptor widens the error type with [`Unsupported], which
+           the Caqti pool cannot carry; this application uses no [:execrows]
+           queries. *)
+        App_effect.fail
+          (App_error.infrastructure_failure ~component:"postgresql"
+             ~operation:"database.execute" ~kind:App_error.Unexpected
+             ~diagnostic:":execrows queries are not supported by this runtime")
 
   let execute_one database query params ~decode =
     let open App_effect.Syntax in
