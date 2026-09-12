@@ -9,12 +9,42 @@ and talks to the API over the same endpoints the server publishes.
 - **Auth** — register, sign in, and log out. The JWT is kept in `localStorage`
   under `orest.token`; the app restores the session with `GET /api/user` on
   load and clears it when the token is rejected. Protected routes redirect to
-  `/login`. The generated client sends the complete `Authorization: Token <jwt>`
-  value, because the server does not use a standard bearer scheme.
-- **Entry management** — list and filter entries by kind and tag, create
-  entries, edit content and save new versions (with an optional change note and
-  optimistic `baseVersion`), browse version history, edit the description,
-  delete entries, and assign/resolve/remove free-form tags.
+  `/login`. The client sends `Bearer <jwt>` to the registry (standard HTTP
+  bearer, wrapped by the generated client) and the RealWorld `Token <jwt>` to
+  `/api/user`.
+- **Entry management** — list and filter entries by kind, tag, and status,
+  create entries, edit content and save new versions (with an optional change
+  note and optimistic `baseVersion`), browse version history, edit the
+  description, visibility, and status, delete entries, and assign/resolve/remove
+  free-form tags (protected tags need an admin).
+- **Projects and teams** — a project switcher (with inline new-project and
+  new-team forms), project-scoped entry routes (`/projects/:project/entries`),
+  a project settings page (general, members, tag catalogue), and a team page
+  (members and projects). Actions are gated by the role matrix (owner / admin /
+  editor / viewer); viewers see a "View only" badge and read-only controls.
+  The workspace is loaded once from `GET /api/me` and shared through
+  `WorkspaceProvider`.
+- **Collaboration** — star and watch toggles, entry owners and watchers, a
+  discussion panel (comment, edit, resolve, delete), and an activity timeline,
+  with a **Starred only** filter on the entries list.
+- **Format-aware editor** — a CodeMirror 6 editor themed with the design system:
+  JSON and YAML are syntax-highlighted and validated inline, JSON can be
+  reformatted, Markdown is highlighted, and template content highlights
+  `{{placeholder}}` / `{placeholder}` variables with a sample-data preview.
+  Versions and resolved tags render JSON as a collapsible tree or source. The
+  editor is code-split so it only loads on pages that use it.
+
+## Design system
+
+All styling comes from a reusable, dependency-free design system in
+[`src/design-system/`](src/design-system/README.md): tokens (color, space, type,
+elevation, motion) plus layout, control, surface, and feedback primitives
+(`Button`, `Card`, `TextField`, `Badge`, `Alert`, `Table`, `ConfirmDialog`, …).
+Light and dark themes are derived from the same tokens. Application-specific
+layout lives in [`src/app.css`](src/app.css); feature components that carry a
+dependency (the CodeMirror editor and JSON tree) or app logic (the entry editor,
+kind badge, icons) live in `src/components/`. See the design-system README for
+the component and token reference.
 
 ## Prerequisites
 

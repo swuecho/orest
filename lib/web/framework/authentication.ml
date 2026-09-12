@@ -7,27 +7,40 @@ type 'context policy = {
 }
 
 (* RFC 7235 makes the auth-scheme token case-insensitive and allows more than one space
-   before the credentials. *)
-let request_token ~scheme request =
+   before the credentials. More than one wire scheme may be accepted for the same
+   credential, which lets a new standard scheme be introduced without breaking clients
+   that still send the old one. *)
+let request_token ~schemes request =
   match Dream.header request "Authorization" with
   | None -> None
   | Some value -> (
       match String.index_opt value ' ' with
-      | Some space
-        when String.equal
-               (String.lowercase_ascii (String.sub value 0 space))
-               (String.lowercase_ascii scheme) -> (
-          let rest = String.sub value (space + 1) (String.length value - space - 1) in
-          match String.trim rest with "" -> None | credential -> Some credential)
-      | _ -> None)
+      | Some space ->
+          let prefix = String.lowercase_ascii (String.sub value 0 space) in
+          if
+            List.exists
+              (fun scheme -> String.equal prefix (String.lowercase_ascii scheme))
+              schemes
+          then
+            let rest = String.sub value (space + 1) (String.length value - space - 1) in
+            match String.trim rest with "" -> None | credential -> Some credential
+          else None
+      | None -> None)
 
-let security_scheme ?name ?description scheme : Api_contract.security_scheme =
+let default_description kind scheme =
+  match kind with
+  | Api_contract.Http_bearer ->
+      "Standard HTTP bearer token in the Authorization header."
+  | Api_contract.Header_token ->
+      Printf.sprintf "Use the complete value: %s <credential>" scheme
+
+let security_scheme ?name ?description ?(kind = Api_contract.Header_token) scheme :
+    Api_contract.security_scheme =
   {
     scheme_name = Option.value name ~default:(scheme ^ "Auth");
+    scheme_kind = kind;
     header_scheme = scheme;
-    description =
-      Option.value description
-        ~default:(Printf.sprintf "Use the complete value: %s <credential>" scheme);
+    description = Option.value description ~default:(default_description kind scheme);
   }
 
 let public =
@@ -40,26 +53,32 @@ let authenticate_token authenticate encoded_token =
   authenticate encoded_token
   |> App_effect.map (fun principal -> { principal; encoded_token })
 
-let optional ?name ?description ~scheme authenticate =
+let accepted ?accept scheme = Option.value accept ~default:[ scheme ]
+
+let optional ?name ?description ?kind ?accept ~scheme authenticate =
+  let schemes = accepted ?accept scheme in
   let resolve request =
-    match request_token ~scheme request with
+    match request_token ~schemes request with
     | None -> App_effect.return None
     | Some encoded_token ->
         authenticate_token authenticate encoded_token |> App_effect.map Option.some
   in
   {
-    security = Api_contract.Optional_token (security_scheme ?name ?description scheme);
+    security =
+      Api_contract.Optional_token (security_scheme ?name ?description ?kind scheme);
     resolve;
   }
 
-let required ?name ?description ~scheme authenticate =
+let required ?name ?description ?kind ?accept ~scheme authenticate =
+  let schemes = accepted ?accept scheme in
   let resolve request =
-    match request_token ~scheme request with
+    match request_token ~schemes request with
     | None -> App_effect.fail App_error.Missing_token
     | Some encoded_token -> authenticate_token authenticate encoded_token
   in
   {
-    security = Api_contract.Required_token (security_scheme ?name ?description scheme);
+    security =
+      Api_contract.Required_token (security_scheme ?name ?description ?kind scheme);
     resolve;
   }
 
@@ -68,11 +87,15 @@ type 'principal scheme = {
   required : 'principal authenticated policy;
 }
 
-let scheme ?name ?description ~scheme authenticate =
+let scheme ?name ?description ?kind ?accept ~scheme authenticate =
   {
-    optional = optional ?name ?description ~scheme authenticate;
-    required = required ?name ?description ~scheme authenticate;
+    optional = optional ?name ?description ?kind ?accept ~scheme authenticate;
+    required = required ?name ?description ?kind ?accept ~scheme authenticate;
   }
+
+let bearer ?name ?description ?accept authenticate =
+  scheme ?name ?description ~kind:Api_contract.Http_bearer ?accept ~scheme:"Bearer"
+    authenticate
 
 let security policy = policy.security
 let resolve policy = policy.resolve

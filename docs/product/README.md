@@ -6,6 +6,7 @@ Use these guides to work on and operate the Todo and RealWorld APIs.
 
 - [Project setup](setup.md)
 - [Small test fixtures](test-fixtures.md)
+- [Registry demo data](../../db/seed/README.md)
 - [HTTP test assertions](http-test-assertions.md)
 - [Dependency and directory guide](dependency-and-directory-guide.md)
 - [Ports and infrastructure adapters](ports-and-adapters.md)
@@ -34,6 +35,9 @@ Use these guides to work on and operate the Todo and RealWorld APIs.
 - [Typed sqlc query cardinality](typed-query-cardinality.md)
 - [Reader + Result + Lwt application effect plan](application-effect-plan.md)
 - [Registry plan: config, template, and prompt management](registry-plan.md)
+- [Design: teams, projects, and collaborative entries](team-and-projects-design.md)
+- [Phase 1 plan: tenancy, projects, and authorization](phase-1-tenancy-plan.md)
+- [Phase 2 plan: collaborative entries](phase-2-collaboration-plan.md)
 
 ## Design background
 

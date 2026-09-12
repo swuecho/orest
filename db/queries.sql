@@ -187,37 +187,53 @@ DELETE FROM comments WHERE id = $1 AND author_id = $2;
 SELECT DISTINCT tag FROM article_tags ORDER BY tag;
 
 -- name: CreateRegistryEntry :one
-INSERT INTO registry_entries (kind, name, description, created_by)
-VALUES ($1, $2, $3, $4)
-RETURNING id, kind, name, description, created_by, created_at, updated_at;
+INSERT INTO registry_entries (project_id, kind, name, description, created_by)
+VALUES ($1, $2, $3, $4, $5)
+RETURNING id, project_id, kind, name, description, visibility, status,
+          archived_at, created_by, created_at, updated_at;
 
 -- name: GetRegistryEntry :many
-SELECT id, kind, name, description, created_by, created_at, updated_at
+SELECT id, project_id, kind, name, description, visibility, status, archived_at,
+       created_by, created_at, updated_at
 FROM registry_entries
 WHERE id = $1;
 
 -- name: GetRegistryEntryForUpdate :many
-SELECT id, kind, name, description, created_by, created_at, updated_at
+SELECT id, project_id, kind, name, description, visibility, status, archived_at,
+       created_by, created_at, updated_at
 FROM registry_entries
 WHERE id = $1
 FOR UPDATE;
 
 -- name: ListRegistryEntries :many
-SELECT e.id, e.kind, e.name, e.description, e.created_by, e.created_at, e.updated_at
+SELECT e.id, e.project_id, e.kind, e.name, e.description, e.visibility,
+       e.status, e.archived_at, e.created_by, e.created_at, e.updated_at
 FROM registry_entries e
-WHERE (sqlc.narg(kind)::text IS NULL OR e.kind = sqlc.narg(kind))
+WHERE e.project_id = sqlc.arg(project_id)
+  AND (sqlc.narg(kind)::text IS NULL OR e.kind = sqlc.narg(kind))
   AND (sqlc.narg(tag)::text IS NULL OR EXISTS (
         SELECT 1 FROM registry_entry_tags t WHERE t.entry_id = e.id AND t.tag = sqlc.narg(tag)))
+  AND (sqlc.narg(status)::text IS NULL OR e.status = sqlc.narg(status))
+  AND (sqlc.narg(starred_by)::bigint IS NULL OR EXISTS (
+        SELECT 1 FROM registry_entry_stars s
+        WHERE s.entry_id = e.id AND s.user_id = sqlc.narg(starred_by)))
   AND (sqlc.narg(query)::text IS NULL OR e.name ILIKE '%' || sqlc.narg(query) || '%')
 ORDER BY e.kind, e.name
 LIMIT sqlc.arg(entry_limit) OFFSET sqlc.arg(entry_offset);
 
--- name: UpdateRegistryEntryDescription :many
+-- name: UpdateRegistryEntryMetadata :many
 UPDATE registry_entries
 SET description = $1,
+    visibility = $2,
+    status = $3,
+    archived_at = CASE
+      WHEN $3 = 'archived' THEN COALESCE(archived_at, CURRENT_TIMESTAMP)
+      ELSE NULL
+    END,
     updated_at = CURRENT_TIMESTAMP
-WHERE id = $2
-RETURNING id, kind, name, description, created_by, created_at, updated_at;
+WHERE id = $4
+RETURNING id, project_id, kind, name, description, visibility, status,
+          archived_at, created_by, created_at, updated_at;
 
 -- name: DeleteRegistryEntry :exec
 DELETE FROM registry_entries WHERE id = $1;
@@ -254,10 +270,16 @@ DO UPDATE SET version_id = EXCLUDED.version_id,
 DELETE FROM registry_entry_tags WHERE entry_id = $1 AND tag = $2;
 
 -- name: DeleteRegistryTag :exec
-DELETE FROM registry_entry_tags WHERE tag = $1;
+DELETE FROM registry_entry_tags t
+USING registry_entries e
+WHERE t.entry_id = e.id AND e.project_id = $1 AND t.tag = $2;
 
 -- name: ListRegistryTags :many
-SELECT DISTINCT tag FROM registry_entry_tags ORDER BY tag;
+SELECT DISTINCT t.tag
+FROM registry_entry_tags t
+JOIN registry_entries e ON e.id = t.entry_id
+WHERE e.project_id = $1
+ORDER BY t.tag;
 
 -- name: ListRegistryEntryTags :many
 SELECT t.tag, t.version_id, v.version_number, t.assigned_by, t.assigned_at
@@ -272,3 +294,233 @@ SELECT v.id, v.entry_id, v.version_number, v.content, v.content_hash, v.format,
 FROM registry_entry_versions v
 JOIN registry_entry_tags t ON t.version_id = v.id
 WHERE t.entry_id = $1 AND t.tag = $2;
+
+-- name: CreateTeam :one
+INSERT INTO teams (slug, name, is_personal, created_by)
+VALUES ($1, $2, $3, $4)
+RETURNING id, slug, name, is_personal, created_by, created_at;
+
+-- name: GetTeamById :many
+SELECT id, slug, name, is_personal, created_by, created_at
+FROM teams
+WHERE id = $1;
+
+-- name: GetTeamBySlug :many
+SELECT id, slug, name, is_personal, created_by, created_at
+FROM teams
+WHERE slug = $1;
+
+-- name: ListTeamsForUser :many
+SELECT t.id, t.slug, t.name, t.is_personal, t.created_by, t.created_at
+FROM teams t
+JOIN team_members m ON m.team_id = t.id
+WHERE m.user_id = $1
+ORDER BY t.name;
+
+-- name: UpdateTeam :many
+UPDATE teams
+SET name = $1
+WHERE id = $2
+RETURNING id, slug, name, is_personal, created_by, created_at;
+
+-- name: DeleteTeam :exec
+DELETE FROM teams WHERE id = $1;
+
+-- name: AddTeamMember :exec
+INSERT INTO team_members (team_id, user_id, role)
+VALUES ($1, $2, $3)
+ON CONFLICT (team_id, user_id) DO UPDATE SET role = EXCLUDED.role;
+
+-- name: RemoveTeamMember :exec
+DELETE FROM team_members WHERE team_id = $1 AND user_id = $2;
+
+-- name: ListTeamMembers :many
+SELECT team_id, user_id, role, created_at
+FROM team_members
+WHERE team_id = $1
+ORDER BY created_at;
+
+-- name: GetTeamRole :many
+SELECT role FROM team_members WHERE team_id = $1 AND user_id = $2;
+
+-- name: CreateProject :one
+INSERT INTO projects (team_id, slug, name, description, created_by)
+VALUES ($1, $2, $3, $4, $5)
+RETURNING id, team_id, slug, name, description, settings, created_by,
+          created_at, archived_at;
+
+-- name: GetProjectById :many
+SELECT id, team_id, slug, name, description, settings, created_by, created_at,
+       archived_at
+FROM projects
+WHERE id = $1;
+
+-- name: GetProjectBySlug :many
+SELECT id, team_id, slug, name, description, settings, created_by, created_at,
+       archived_at
+FROM projects
+WHERE slug = $1;
+
+-- name: ListProjectsForUser :many
+SELECT p.id, p.team_id, p.slug, p.name, p.description, p.settings, p.created_by,
+       p.created_at, p.archived_at
+FROM projects p
+LEFT JOIN team_members tm ON tm.team_id = p.team_id AND tm.user_id = $1
+LEFT JOIN project_members pm ON pm.project_id = p.id AND pm.user_id = $1
+WHERE tm.user_id = $1 OR pm.user_id = $1
+ORDER BY p.name;
+
+-- name: UpdateProject :many
+UPDATE projects
+SET name = $1,
+    description = $2
+WHERE id = $3
+RETURNING id, team_id, slug, name, description, settings, created_by,
+          created_at, archived_at;
+
+-- name: DeleteProject :exec
+DELETE FROM projects WHERE id = $1;
+
+-- name: AddProjectMember :exec
+INSERT INTO project_members (project_id, user_id, role)
+VALUES ($1, $2, $3)
+ON CONFLICT (project_id, user_id) DO UPDATE SET role = EXCLUDED.role;
+
+-- name: RemoveProjectMember :exec
+DELETE FROM project_members WHERE project_id = $1 AND user_id = $2;
+
+-- name: ListProjectMembers :many
+SELECT project_id, user_id, role, created_at
+FROM project_members
+WHERE project_id = $1
+ORDER BY created_at;
+
+-- name: GetProjectRole :many
+SELECT role FROM project_members WHERE project_id = $1 AND user_id = $2;
+
+-- name: UpsertProjectTag :exec
+INSERT INTO project_tags
+  (project_id, name, display_name, color, protected, position, created_by)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+ON CONFLICT (project_id, name)
+DO UPDATE SET display_name = EXCLUDED.display_name,
+              color = EXCLUDED.color,
+              protected = EXCLUDED.protected,
+              position = EXCLUDED.position;
+
+-- name: ListProjectTags :many
+SELECT project_id, name, display_name, color, protected, position, created_by,
+       created_at
+FROM project_tags
+WHERE project_id = $1
+ORDER BY position, name;
+
+-- name: DeleteProjectTag :exec
+DELETE FROM project_tags WHERE project_id = $1 AND name = $2;
+
+-- name: ListRegistryEntryOwners :many
+SELECT user_id FROM registry_entry_owners WHERE entry_id = $1 ORDER BY created_at;
+
+-- name: AddRegistryEntryOwner :exec
+INSERT INTO registry_entry_owners (entry_id, user_id, added_by)
+VALUES ($1, $2, $3)
+ON CONFLICT (entry_id, user_id) DO NOTHING;
+
+-- name: RemoveRegistryEntryOwner :exec
+DELETE FROM registry_entry_owners WHERE entry_id = $1 AND user_id = $2;
+
+-- name: ListRegistryEntryWatchers :many
+SELECT user_id FROM registry_entry_watchers WHERE entry_id = $1 ORDER BY created_at;
+
+-- name: AddRegistryEntryWatcher :exec
+INSERT INTO registry_entry_watchers (entry_id, user_id)
+VALUES ($1, $2)
+ON CONFLICT (entry_id, user_id) DO NOTHING;
+
+-- name: RemoveRegistryEntryWatcher :exec
+DELETE FROM registry_entry_watchers WHERE entry_id = $1 AND user_id = $2;
+
+-- name: AddRegistryEntryStar :exec
+INSERT INTO registry_entry_stars (entry_id, user_id)
+VALUES ($1, $2)
+ON CONFLICT (entry_id, user_id) DO NOTHING;
+
+-- name: RemoveRegistryEntryStar :exec
+DELETE FROM registry_entry_stars WHERE entry_id = $1 AND user_id = $2;
+
+-- name: IsRegistryEntryStarred :many
+SELECT EXISTS (
+  SELECT 1 FROM registry_entry_stars WHERE entry_id = $1 AND user_id = $2
+) AS starred;
+
+-- name: CountRegistryEntryComments :many
+SELECT COUNT(*) AS count FROM registry_entry_comments WHERE entry_id = $1;
+
+-- name: CreateRegistryEntryComment :one
+INSERT INTO registry_entry_comments
+  (entry_id, version_number, parent_id, author_id, body)
+VALUES ($1, $2, $3, $4, $5)
+RETURNING id, entry_id, version_number, parent_id, author_id, body, created_at,
+          edited_at, resolved_at, resolved_by;
+
+-- name: ListRegistryEntryComments :many
+SELECT id, entry_id, version_number, parent_id, author_id, body, created_at,
+       edited_at, resolved_at, resolved_by
+FROM registry_entry_comments
+WHERE entry_id = $1
+ORDER BY id;
+
+-- name: GetRegistryEntryComment :many
+SELECT id, entry_id, version_number, parent_id, author_id, body, created_at,
+       edited_at, resolved_at, resolved_by
+FROM registry_entry_comments
+WHERE id = $1;
+
+-- name: UpdateRegistryEntryComment :many
+UPDATE registry_entry_comments
+SET body = $1,
+    edited_at = CURRENT_TIMESTAMP
+WHERE id = $2 AND entry_id = $3
+RETURNING id, entry_id, version_number, parent_id, author_id, body, created_at,
+          edited_at, resolved_at, resolved_by;
+
+-- name: DeleteRegistryEntryComment :exec
+DELETE FROM registry_entry_comments WHERE id = $1 AND entry_id = $2;
+
+-- name: ResolveRegistryEntryComment :many
+UPDATE registry_entry_comments
+SET resolved_at = CURRENT_TIMESTAMP,
+    resolved_by = $1
+WHERE id = $2 AND entry_id = $3
+RETURNING id, entry_id, version_number, parent_id, author_id, body, created_at,
+          edited_at, resolved_at, resolved_by;
+
+-- name: UnresolveRegistryEntryComment :many
+UPDATE registry_entry_comments
+SET resolved_at = NULL,
+    resolved_by = NULL
+WHERE id = $1 AND entry_id = $2
+RETURNING id, entry_id, version_number, parent_id, author_id, body, created_at,
+          edited_at, resolved_at, resolved_by;
+
+-- name: CreateRegistryActivity :one
+INSERT INTO registry_activity (project_id, entry_id, actor_id, verb, summary, metadata)
+VALUES ($1, $2, $3, $4, $5, $6::jsonb)
+RETURNING id, project_id, entry_id, actor_id, verb, summary,
+          metadata::text AS metadata, created_at;
+
+-- name: ListProjectActivity :many
+SELECT id, project_id, entry_id, actor_id, verb, summary,
+       metadata::text AS metadata, created_at
+FROM registry_activity
+WHERE project_id = $1
+ORDER BY id DESC
+LIMIT $2 OFFSET $3;
+
+-- name: ListEntryActivity :many
+SELECT id, project_id, entry_id, actor_id, verb, summary,
+       metadata::text AS metadata, created_at
+FROM registry_activity
+WHERE project_id = $1 AND entry_id = $2
+ORDER BY id DESC
+LIMIT $3 OFFSET $4;

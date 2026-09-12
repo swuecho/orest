@@ -1,21 +1,63 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
-  assignRegistryTag,
-  deleteRegistryEntry,
-  getRegistryEntry,
-  getRegistryVersion,
-  listRegistryVersions,
-  resolveRegistryEntry,
-  saveRegistryVersion,
-  unassignRegistryTag,
-  updateRegistryEntry,
+  addEntryOwner,
+  assignProjectRegistryTag,
+  createEntryComment,
+  deleteEntryComment,
+  deleteProjectRegistryEntry,
+  getProjectRegistryEntry,
+  getProjectRegistryVersion,
+  listEntryActivity,
+  listEntryComments,
+  listProjectRegistryVersions,
+  listProjectTags,
+  removeEntryOwner,
+  resolveEntryComment,
+  resolveProjectRegistryEntry,
+  saveProjectRegistryVersion,
+  starEntry,
+  unassignProjectRegistryTag,
+  unresolveEntryComment,
+  unstarEntry,
+  unwatchEntry,
+  updateEntryComment,
+  updateProjectRegistryEntry,
+  watchEntry,
+  type ProjectTag,
+  type RegistryActivity,
+  type RegistryComment,
   type RegistryEntryDetail,
   type RegistryVersion,
   type RegistryVersionSummary,
 } from '@api';
 import { apiErrorMessage } from '../api/errors';
-import { FORMATS, KINDS } from './EntriesPage';
+import { ContentView, EntryEditor } from '../components/editors';
+import { InboxIcon, TagIcon, TrashIcon } from '../components/icons';
+import { KindBadge } from '../components/KindBadge';
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  CardBody,
+  CardHeader,
+  Cluster,
+  ConfirmDialog,
+  Divider,
+  EmptyState,
+  LinkButton,
+  PageHeader,
+  SelectField,
+  Spinner,
+  Stack,
+  TextField,
+  Textarea,
+  cx,
+} from '../design-system';
+import { atLeast, canDeleteEntry, canEdit, canManageTags } from '../workspace/roles';
+import { useWorkspace } from '../workspace/WorkspaceContext';
+import { FORMATS } from './EntriesPage';
 
 function formatDate(value: string): string {
   return new Date(value).toLocaleString();
@@ -23,11 +65,22 @@ function formatDate(value: string): string {
 
 export function EntryPage() {
   const params = useParams();
+  const projectId = Number(params.project);
   const id = Number(params.id);
   const navigate = useNavigate();
+  const { project: findProject, me } = useWorkspace();
+  const currentUserId = me?.id ?? null;
+  const role = findProject(projectId)?.role ?? null;
+  const editable = canEdit(role);
+  const deletable = canDeleteEntry(role);
+  const manageTags = canManageTags(role);
+  const isAdmin = atLeast(role, 'admin');
 
   const [detail, setDetail] = useState<RegistryEntryDetail | null>(null);
   const [versions, setVersions] = useState<RegistryVersionSummary[]>([]);
+  const [catalogue, setCatalogue] = useState<ProjectTag[]>([]);
+  const [comments, setComments] = useState<RegistryComment[]>([]);
+  const [activity, setActivity] = useState<RegistryActivity[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -46,15 +99,28 @@ export function EntryPage() {
   const [resolved, setResolved] = useState<{ tag: string; version: RegistryVersion } | null>(null);
 
   const [description, setDescription] = useState('');
+  const [visibility, setVisibility] = useState('project');
+  const [status, setStatus] = useState('active');
   const [savingDescription, setSavingDescription] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+
+  const [ownerInput, setOwnerInput] = useState('');
+  const [commentBody, setCommentBody] = useState('');
+  const [creatingComment, setCreatingComment] = useState(false);
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [editBody, setEditBody] = useState('');
 
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
-    const [detailResult, versionsResult] = await Promise.all([
-      getRegistryEntry({ path: { id } }),
-      listRegistryVersions({ path: { id } }),
-    ]);
+    const [detailResult, versionsResult, tagsResult, commentsResult, activityResult] =
+      await Promise.all([
+        getProjectRegistryEntry({ path: { project: projectId, id } }),
+        listProjectRegistryVersions({ path: { project: projectId, id } }),
+        listProjectTags({ path: { project: projectId } }),
+        listEntryComments({ path: { project: projectId, id } }),
+        listEntryActivity({ path: { project: projectId, id }, query: { limit: 25 } }),
+      ]);
     if (!detailResult.data) {
       setError(apiErrorMessage(detailResult.error));
       setLoading(false);
@@ -62,10 +128,15 @@ export function EntryPage() {
     }
     setDetail(detailResult.data);
     setDescription(detailResult.data.entry.description ?? '');
+    setVisibility(detailResult.data.entry.visibility);
+    setStatus(detailResult.data.entry.status);
     setVersions(versionsResult.data?.versions ?? []);
+    setCatalogue(tagsResult.data?.tags ?? []);
+    setComments(commentsResult.data?.comments ?? []);
+    setActivity(activityResult.data?.activity ?? []);
     if (detailResult.data.latest) {
-      const contentResult = await getRegistryVersion({
-        path: { id, number: detailResult.data.latest.number },
+      const contentResult = await getProjectRegistryVersion({
+        path: { project: projectId, id, number: detailResult.data.latest.number },
       });
       if (contentResult.data) {
         setContent(contentResult.data.content);
@@ -75,25 +146,33 @@ export function EntryPage() {
       }
     }
     setLoading(false);
-  }, [id]);
+  }, [projectId, id]);
 
   useEffect(() => {
     void load();
   }, [load]);
+
+  const protectedTags = new Set(catalogue.filter((tag) => tag.protected).map((tag) => tag.name));
+
+  async function reloadDiscussion() {
+    const [detailResult, commentsResult, activityResult] = await Promise.all([
+      getProjectRegistryEntry({ path: { project: projectId, id } }),
+      listEntryComments({ path: { project: projectId, id } }),
+      listEntryActivity({ path: { project: projectId, id }, query: { limit: 25 } }),
+    ]);
+    if (detailResult.data) setDetail(detailResult.data);
+    setComments(commentsResult.data?.comments ?? []);
+    setActivity(activityResult.data?.activity ?? []);
+  }
 
   async function onSave(event: FormEvent) {
     event.preventDefault();
     setSaving(true);
     setNotice(null);
     setError(null);
-    const result = await saveRegistryVersion({
-      path: { id },
-      body: {
-        content,
-        format,
-        message: message || null,
-        baseVersion: latestNumber,
-      },
+    const result = await saveProjectRegistryVersion({
+      path: { project: projectId, id },
+      body: { content, format, message: message || null, baseVersion: latestNumber },
     });
     setSaving(false);
     if (!result.data) {
@@ -109,6 +188,96 @@ export function EntryPage() {
     await load();
   }
 
+  async function onToggleStar() {
+    if (!detail) return;
+    const result = detail.starred
+      ? await unstarEntry({ path: { project: projectId, id } })
+      : await starEntry({ path: { project: projectId, id } });
+    if (result.data) setDetail(result.data);
+    else setError(apiErrorMessage(result.error));
+  }
+
+  async function onToggleWatch() {
+    if (!detail || currentUserId === null) return;
+    const watching = detail.watchers.includes(currentUserId);
+    const result = watching
+      ? await unwatchEntry({ path: { project: projectId, id } })
+      : await watchEntry({ path: { project: projectId, id } });
+    if (result.data) setDetail(result.data);
+    else setError(apiErrorMessage(result.error));
+  }
+
+  async function onAddOwner(event: FormEvent) {
+    event.preventDefault();
+    const userId = Number(ownerInput);
+    if (!Number.isInteger(userId) || userId < 1) {
+      setError('Enter a numeric user id.');
+      return;
+    }
+    const result = await addEntryOwner({ path: { project: projectId, id, user: userId } });
+    if (result.data) {
+      setDetail(result.data);
+      setOwnerInput('');
+    } else setError(apiErrorMessage(result.error));
+  }
+
+  async function onRemoveOwner(userId: number) {
+    const result = await removeEntryOwner({ path: { project: projectId, id, user: userId } });
+    if (result.data) setDetail(result.data);
+    else setError(apiErrorMessage(result.error));
+  }
+
+  async function onCreateComment(event: FormEvent) {
+    event.preventDefault();
+    if (!commentBody.trim()) return;
+    setCreatingComment(true);
+    const result = await createEntryComment({
+      path: { project: projectId, id },
+      body: { body: commentBody, version: latestNumber ?? null },
+    });
+    setCreatingComment(false);
+    if (!result.data) {
+      setError(apiErrorMessage(result.error));
+      return;
+    }
+    setCommentBody('');
+    await reloadDiscussion();
+  }
+
+  async function onSaveComment(commentId: number) {
+    const result = await updateEntryComment({
+      path: { project: projectId, comment: commentId },
+      body: { body: editBody },
+    });
+    if (!result.data) {
+      setError(apiErrorMessage(result.error));
+      return;
+    }
+    setEditingId(null);
+    setEditBody('');
+    await reloadDiscussion();
+  }
+
+  async function onDeleteComment(commentId: number) {
+    const result = await deleteEntryComment({ path: { project: projectId, comment: commentId } });
+    if (result.error) {
+      setError(apiErrorMessage(result.error));
+      return;
+    }
+    await reloadDiscussion();
+  }
+
+  async function onToggleResolve(comment: RegistryComment) {
+    const result = comment.resolvedAt
+      ? await unresolveEntryComment({ path: { project: projectId, comment: comment.id } })
+      : await resolveEntryComment({ path: { project: projectId, comment: comment.id } });
+    if (!result.data) {
+      setError(apiErrorMessage(result.error));
+      return;
+    }
+    await reloadDiscussion();
+  }
+
   async function onAssign(event: FormEvent) {
     event.preventDefault();
     setError(null);
@@ -118,7 +287,14 @@ export function EntryPage() {
       setError('Enter a tag and a version number of 1 or greater.');
       return;
     }
-    const result = await assignRegistryTag({ path: { id, tag }, body: { version } });
+    if (protectedTags.has(tag) && !manageTags) {
+      setError(`"${tag}" is a protected tag; an admin must move it.`);
+      return;
+    }
+    const result = await assignProjectRegistryTag({
+      path: { project: projectId, id, tag },
+      body: { version },
+    });
     if (result.data) {
       setTagInput('');
       setVersionInput('');
@@ -129,229 +305,556 @@ export function EntryPage() {
   }
 
   async function onUnassign(tag: string) {
-    const result = await unassignRegistryTag({ path: { id, tag } });
-    if (result.data) setDetail(result.data);
-    else setError(apiErrorMessage(result.error));
+    const result = await unassignProjectRegistryTag({ path: { project: projectId, id, tag } });
+    if (result.data) {
+      if (resolved?.tag === tag) setResolved(null);
+      setDetail(result.data);
+      await reloadDiscussion();
+    } else {
+      setError(apiErrorMessage(result.error));
+    }
   }
 
   async function onResolve(tag: string) {
     setError(null);
-    const result = await resolveRegistryEntry({ path: { id }, query: { tag } });
+    const result = await resolveProjectRegistryEntry({
+      path: { project: projectId, id },
+      query: { tag },
+    });
     if (result.data) setResolved({ tag, version: result.data });
     else setError(apiErrorMessage(result.error));
   }
 
   async function onViewVersion(number: number) {
-    const result = await getRegistryVersion({ path: { id, number } });
+    const result = await getProjectRegistryVersion({
+      path: { project: projectId, id, number },
+    });
     if (result.data) setSelected(result.data);
     else setError(apiErrorMessage(result.error));
   }
 
-  async function onSaveDescription(event: FormEvent) {
+  async function onSaveMetadata(event: FormEvent) {
     event.preventDefault();
     setSavingDescription(true);
-    const result = await updateRegistryEntry({
-      path: { id },
-      body: { description: description || null },
+    const result = await updateProjectRegistryEntry({
+      path: { project: projectId, id },
+      body: { description: description || null, visibility, status },
     });
     setSavingDescription(false);
-    if (result.data) setDetail({ ...(detail as RegistryEntryDetail), entry: result.data });
+    if (result.data)
+      setDetail((current) => (current ? { ...current, entry: result.data! } : current));
     else setError(apiErrorMessage(result.error));
   }
 
   async function onDelete() {
-    if (!window.confirm('Delete this entry and its entire version history?')) return;
-    const result = await deleteRegistryEntry({ path: { id } });
+    setConfirmDelete(false);
+    const result = await deleteProjectRegistryEntry({ path: { project: projectId, id } });
     if (result.error) setError(apiErrorMessage(result.error));
-    else navigate('/entries', { replace: true });
+    else navigate(`/projects/${projectId}/entries`, { replace: true });
   }
 
-  if (loading) return <p className="muted">Loading…</p>;
-  if (!detail) return <p className="error">{error ?? 'Entry not found.'}</p>;
+  if (loading) {
+    return (
+      <div className="app-centered">
+        <Spinner />
+      </div>
+    );
+  }
+
+  if (!detail) {
+    return (
+      <Stack gap={4}>
+        <Alert tone="danger">{error ?? 'Entry not found.'}</Alert>
+        <Link to={`/projects/${projectId}/entries`}>Back to entries</Link>
+      </Stack>
+    );
+  }
 
   const entry = detail.entry;
   const changed = content !== originalContent;
+  const watching = currentUserId !== null && detail.watchers.includes(currentUserId);
 
   return (
-    <div className="page">
-      <div className="page-header">
-        <div>
-          <div className="breadcrumb">
-            <span className={`badge kind-${entry.kind}`}>{entry.kind}</span>
-            <h1>{entry.name}</h1>
-          </div>
-          <p className="muted">
-            Created {formatDate(entry.createdAt)} · Updated {formatDate(entry.updatedAt)}
-          </p>
-        </div>
-        <button type="button" className="danger" onClick={onDelete}>
-          Delete entry
-        </button>
+    <Stack gap={6}>
+      <PageHeader
+        breadcrumb={
+          <>
+            <Link to={`/projects/${projectId}/entries`}>Entries</Link>
+            <span className="ds-subtle">/</span>
+            <KindBadge kind={entry.kind} />
+          </>
+        }
+        title={entry.name}
+        description={entry.description ?? undefined}
+        actions={
+          <Cluster gap={2}>
+            <Button variant="secondary" size="sm" onClick={() => void onToggleStar()}>
+              {detail.starred ? '★ Starred' : '☆ Star'}
+            </Button>
+            <Button variant="secondary" size="sm" onClick={() => void onToggleWatch()}>
+              {watching ? 'Watching' : 'Watch'}
+            </Button>
+            {deletable ? (
+              <Button variant="danger-ghost" size="sm" onClick={() => setConfirmDelete(true)}>
+                <TrashIcon size={15} />
+                Delete
+              </Button>
+            ) : null}
+          </Cluster>
+        }
+      />
+
+      {error ? <Alert tone="danger">{error}</Alert> : null}
+
+      <div className="entry-layout">
+        <Stack gap={5}>
+          <Card>
+            <CardHeader
+              title="Content"
+              description="Saving different content appends a version; identical content does not."
+              actions={
+                <Cluster gap={2}>
+                  {latestNumber !== null ? <Badge tone="neutral">Latest v{latestNumber}</Badge> : null}
+                  {entry.status === 'archived' ? <Badge tone="warning">Archived</Badge> : null}
+                  {changed ? <Badge tone="warning">Unsaved</Badge> : null}
+                </Cluster>
+              }
+            />
+            <CardBody>
+              {editable ? (
+                <form onSubmit={onSave}>
+                  <Stack gap={4}>
+                    <Cluster gap={3} align="flex-end">
+                      <SelectField
+                        label="Format"
+                        className="app-field-sm"
+                        value={format}
+                        onChange={(event) => setFormat(event.target.value)}
+                      >
+                        {FORMATS.map((option) => (
+                          <option key={option} value={option}>
+                            {option}
+                          </option>
+                        ))}
+                      </SelectField>
+                      <TextField
+                        label="Change note"
+                        className="entry-grow"
+                        value={message}
+                        onChange={(event) => setMessage(event.target.value)}
+                        placeholder="Why did this change?"
+                      />
+                    </Cluster>
+                    <div className="ds-field">
+                      <span className="ds-field__label">Content</span>
+                      <EntryEditor
+                        value={content}
+                        onChange={setContent}
+                        format={format}
+                        minHeight="20rem"
+                      />
+                    </div>
+                    <Cluster justify="space-between">
+                      <Button type="submit" loading={saving}>
+                        Save new version
+                      </Button>
+                      <span className="ds-muted ds-small">
+                        Uses v{latestNumber ?? 0} as the base for conflict detection.
+                      </span>
+                    </Cluster>
+                    {notice ? <Alert tone="success">{notice}</Alert> : null}
+                  </Stack>
+                </form>
+              ) : (
+                <Stack gap={3}>
+                  <ContentView content={content} format={format} />
+                  <span className="ds-muted ds-small">
+                    You have view-only access to this project.
+                  </span>
+                </Stack>
+              )}
+            </CardBody>
+          </Card>
+
+          <Card>
+            <CardHeader
+              title="Versions"
+              description={`${versions.length} version${versions.length === 1 ? '' : 's'}`}
+            />
+            {versions.length === 0 ? (
+              <EmptyState icon={<InboxIcon size={20} />} title="No versions" />
+            ) : (
+              <div className="version-list">
+                {versions.map((version) => (
+                  <div
+                    key={version.number}
+                    className={cx(
+                      'version-row',
+                      selected?.number === version.number && 'version-row--selected',
+                    )}
+                  >
+                    <LinkButton onClick={() => onViewVersion(version.number)}>
+                      v{version.number}
+                    </LinkButton>
+                    <span className="ds-muted ds-small">{formatDate(version.createdAt)}</span>
+                    <span className="ds-muted ds-mono ds-small">
+                      {version.contentHash.slice(0, 10)}
+                    </span>
+                    <span className="ds-truncate">{version.message ?? '—'}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+            {selected ? (
+              <div className="version-preview">
+                <Cluster justify="space-between" style={{ marginBottom: 'var(--space-3)' }}>
+                  <Cluster gap={2}>
+                    <strong>v{selected.number}</strong>
+                    <span className="ds-muted ds-small ds-mono">
+                      {selected.contentHash.slice(0, 12)}
+                    </span>
+                  </Cluster>
+                  <Button variant="secondary" size="sm" onClick={() => setSelected(null)}>
+                    Close
+                  </Button>
+                </Cluster>
+                <ContentView content={selected.content} format={selected.format} />
+              </div>
+            ) : null}
+          </Card>
+
+          <Card>
+            <CardHeader
+              title="Discussion"
+              description={`${detail.commentCount} comment${detail.commentCount === 1 ? '' : 's'}`}
+            />
+            <CardBody>
+              {comments.length === 0 ? (
+                <p className="ds-muted ds-small">No comments yet.</p>
+              ) : (
+                <ul className="comment-list">
+                  {comments.map((comment) => {
+                    const authored = currentUserId === comment.authorId;
+                    return (
+                      <li
+                        key={comment.id}
+                        className={cx('comment', comment.resolvedAt && 'comment--resolved')}
+                      >
+                        <div className="comment__head">
+                          <span className="comment__author">#{comment.authorId}</span>
+                          {comment.version != null ? (
+                            <Badge tone="neutral">v{comment.version}</Badge>
+                          ) : null}
+                          {comment.resolvedAt ? <Badge tone="success">resolved</Badge> : null}
+                          <span className="ds-muted ds-small">{formatDate(comment.createdAt)}</span>
+                        </div>
+                        {editingId === comment.id ? (
+                          <Stack gap={2}>
+                            <Textarea
+                              value={editBody}
+                              onChange={(event) => setEditBody(event.target.value)}
+                            />
+                            <Cluster>
+                              <Button size="sm" onClick={() => void onSaveComment(comment.id)}>
+                                Save
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                onClick={() => setEditingId(null)}
+                              >
+                                Cancel
+                              </Button>
+                            </Cluster>
+                          </Stack>
+                        ) : (
+                          <p className="comment__body">{comment.body}</p>
+                        )}
+                        <div className="comment__actions">
+                          {authored && editingId !== comment.id ? (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => {
+                                setEditingId(comment.id);
+                                setEditBody(comment.body);
+                              }}
+                            >
+                              Edit
+                            </Button>
+                          ) : null}
+                          {authored || isAdmin ? (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => void onToggleResolve(comment)}
+                            >
+                              {comment.resolvedAt ? 'Unresolve' : 'Resolve'}
+                            </Button>
+                          ) : null}
+                          {authored || isAdmin ? (
+                            <Button
+                              variant="danger-ghost"
+                              size="sm"
+                              onClick={() => void onDeleteComment(comment.id)}
+                            >
+                              Delete
+                            </Button>
+                          ) : null}
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+
+              {editable ? (
+                <form onSubmit={onCreateComment} className="comment-composer">
+                  <Textarea
+                    value={commentBody}
+                    onChange={(event) => setCommentBody(event.target.value)}
+                    placeholder="Add a comment…"
+                  />
+                  <Cluster justify="flex-end">
+                    <Button type="submit" size="sm" loading={creatingComment} disabled={!commentBody.trim()}>
+                      Comment
+                    </Button>
+                  </Cluster>
+                </form>
+              ) : null}
+            </CardBody>
+          </Card>
+
+          <Card>
+            <CardHeader title="Activity" description="Newest first." />
+            <CardBody>
+              {activity.length === 0 ? (
+                <p className="ds-muted ds-small">No activity yet.</p>
+              ) : (
+                <ul className="activity-list">
+                  {activity.map((event) => (
+                    <li key={event.id} className="activity-item">
+                      <span className="activity-item__dot" aria-hidden />
+                      <div className="activity-item__body">
+                        <div className="activity-item__summary">{event.summary}</div>
+                        <div className="ds-muted ds-small">
+                          <span className="activity-item__verb">{event.verb}</span>
+                          {event.actorId != null ? ` · #${event.actorId}` : ''} ·{' '}
+                          {formatDate(event.createdAt)}
+                        </div>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </CardBody>
+          </Card>
+        </Stack>
+
+        <aside className="entry-sidebar">
+          <Card>
+            <CardHeader title="Details" />
+            <CardBody>
+              {editable ? (
+                <form onSubmit={onSaveMetadata}>
+                  <Stack gap={3}>
+                    <TextField
+                      label="Description"
+                      value={description}
+                      onChange={(event) => setDescription(event.target.value)}
+                      placeholder="Optional"
+                    />
+                    <SelectField
+                      label="Visibility"
+                      value={visibility}
+                      onChange={(event) => setVisibility(event.target.value)}
+                    >
+                      <option value="project">Project</option>
+                      <option value="private">Private</option>
+                    </SelectField>
+                    <SelectField
+                      label="Status"
+                      value={status}
+                      onChange={(event) => setStatus(event.target.value)}
+                    >
+                      <option value="active">Active</option>
+                      <option value="archived">Archived</option>
+                    </SelectField>
+                    <Button type="submit" variant="secondary" size="sm" loading={savingDescription}>
+                      Save details
+                    </Button>
+                  </Stack>
+                </form>
+              ) : null}
+              <Divider />
+              <dl className="app-meta">
+                <div>
+                  <dt>Kind</dt>
+                  <dd>
+                    <KindBadge kind={entry.kind} />
+                  </dd>
+                </div>
+                <div>
+                  <dt>Visibility</dt>
+                  <dd className="ds-muted">{entry.visibility}</dd>
+                </div>
+                <div>
+                  <dt>Status</dt>
+                  <dd className="ds-muted">{entry.status}</dd>
+                </div>
+                <div>
+                  <dt>Owners</dt>
+                  <dd>
+                    {detail.owners.length === 0 ? (
+                      <span className="ds-muted ds-small">None</span>
+                    ) : (
+                      <Cluster gap={2}>
+                        {detail.owners.map((ownerId) => (
+                          <span key={ownerId} className="person-chip">
+                            #{ownerId}
+                            {editable ? (
+                              <button
+                                type="button"
+                                className="person-chip__remove"
+                                aria-label={`Remove owner ${ownerId}`}
+                                onClick={() => void onRemoveOwner(ownerId)}
+                              >
+                                ×
+                              </button>
+                            ) : null}
+                          </span>
+                        ))}
+                      </Cluster>
+                    )}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Watchers</dt>
+                  <dd>
+                    {detail.watchers.length === 0 ? (
+                      <span className="ds-muted ds-small">None</span>
+                    ) : (
+                      <Cluster gap={2}>
+                        {detail.watchers.map((watcherId) => (
+                          <span key={watcherId} className="person-chip">
+                            #{watcherId}
+                          </span>
+                        ))}
+                      </Cluster>
+                    )}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Created</dt>
+                  <dd className="ds-muted">{formatDate(entry.createdAt)}</dd>
+                </div>
+              </dl>
+              {editable ? (
+                <form onSubmit={onAddOwner} className="owner-add">
+                  <TextField
+                    label="Add owner by user id"
+                    value={ownerInput}
+                    onChange={(event) => setOwnerInput(event.target.value)}
+                    placeholder="42"
+                  />
+                  <Button type="submit" variant="secondary" size="sm">
+                    Add owner
+                  </Button>
+                </form>
+              ) : null}
+            </CardBody>
+          </Card>
+
+          <Card>
+            <CardHeader title="Tags" description="Point a free-form label at a version." />
+            <CardBody>
+              {detail.tags.length === 0 ? (
+                <p className="ds-muted ds-small">No tags yet.</p>
+              ) : (
+                <ul className="tag-list">
+                  {detail.tags.map((assignment) => (
+                    <li key={assignment.tag} className="tag-list__item">
+                      <Badge tone="accent">{assignment.tag}</Badge>
+                      {protectedTags.has(assignment.tag) ? (
+                        <Badge tone="warning">protected</Badge>
+                      ) : null}
+                      <span className="ds-muted ds-small">v{assignment.version}</span>
+                      <div className="tag-list__actions">
+                        <Button variant="ghost" size="sm" onClick={() => onResolve(assignment.tag)}>
+                          Resolve
+                        </Button>
+                        {editable && (manageTags || !protectedTags.has(assignment.tag)) ? (
+                          <Button
+                            variant="danger-ghost"
+                            size="sm"
+                            onClick={() => onUnassign(assignment.tag)}
+                          >
+                            Remove
+                          </Button>
+                        ) : null}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+
+              {editable ? (
+                <form onSubmit={onAssign}>
+                  <Stack gap={3}>
+                    <Cluster gap={3} align="flex-end">
+                      <TextField
+                        label="Tag"
+                        className="entry-grow"
+                        value={tagInput}
+                        onChange={(event) => setTagInput(event.target.value)}
+                        placeholder="prod"
+                      />
+                      <TextField
+                        label="Version"
+                        className="app-field-xs"
+                        type="number"
+                        min={1}
+                        value={versionInput}
+                        onChange={(event) => setVersionInput(event.target.value)}
+                        placeholder="1"
+                      />
+                    </Cluster>
+                    <Button type="submit" variant="secondary" size="sm">
+                      <TagIcon size={15} />
+                      Assign tag
+                    </Button>
+                  </Stack>
+                </form>
+              ) : null}
+
+              {resolved ? (
+                <div className="tag-resolved">
+                  <Cluster gap={2}>
+                    <Badge tone="accent">{resolved.tag}</Badge>
+                    <span className="ds-muted ds-small">
+                      resolves to v{resolved.version.number}
+                    </span>
+                  </Cluster>
+                  <ContentView
+                    content={resolved.version.content}
+                    format={resolved.version.format}
+                  />
+                </div>
+              ) : null}
+            </CardBody>
+          </Card>
+        </aside>
       </div>
 
-      <form className="description-form" onSubmit={onSaveDescription}>
-        <input
-          value={description}
-          onChange={(event) => setDescription(event.target.value)}
-          placeholder="Description"
-        />
-        <button type="submit" className="secondary" disabled={savingDescription}>
-          Save description
-        </button>
-      </form>
-
-      {error ? <p className="error">{error}</p> : null}
-
-      <section className="card">
-        <div className="card-header">
-          <h2>Content</h2>
-          <div className="version-chip">
-            {latestNumber !== null ? `Latest: v${latestNumber}` : 'No versions yet'}
-            {changed ? <span className="dirty">unsaved changes</span> : null}
-          </div>
-        </div>
-        <form onSubmit={onSave}>
-          <div className="row">
-            <label>
-              <span>Format</span>
-              <select value={format} onChange={(event) => setFormat(event.target.value)}>
-                {FORMATS.map((option) => (
-                  <option key={option} value={option}>
-                    {option}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="grow">
-              <span>Change note</span>
-              <input
-                value={message}
-                onChange={(event) => setMessage(event.target.value)}
-                placeholder="Why did this change?"
-              />
-            </label>
-          </div>
-          <textarea
-            className="editor"
-            rows={14}
-            value={content}
-            onChange={(event) => setContent(event.target.value)}
-            required
-          />
-          <div className="actions">
-            <button type="submit" disabled={saving}>
-              {saving ? 'Saving…' : 'Save new version'}
-            </button>
-            <span className="muted">
-              Saving identical content creates no version.
-            </span>
-          </div>
-          {notice ? <p className="notice">{notice}</p> : null}
-        </form>
-      </section>
-
-      <section className="card">
-        <h2>Versions</h2>
-        {versions.length === 0 ? (
-          <p className="muted">No versions.</p>
-        ) : (
-          <ul className="version-list">
-            {versions.map((version) => (
-              <li key={version.number}>
-                <button type="button" className="link" onClick={() => onViewVersion(version.number)}>
-                  v{version.number}
-                </button>
-                <span className="muted">{formatDate(version.createdAt)}</span>
-                <span className="muted mono">{version.contentHash.slice(0, 12)}</span>
-                <span>{version.message ?? ''}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-        {selected ? (
-          <div className="version-preview">
-            <div className="card-header">
-              <h3>v{selected.number}</h3>
-              <button type="button" className="secondary" onClick={() => setSelected(null)}>
-                Close
-              </button>
-            </div>
-            <pre className="code">{selected.content}</pre>
-          </div>
-        ) : null}
-      </section>
-
-      <section className="card">
-        <h2>Tags</h2>
-        {detail.tags.length === 0 ? (
-          <p className="muted">No tags assigned.</p>
-        ) : (
-          <table className="table">
-            <thead>
-              <tr>
-                <th>Tag</th>
-                <th>Version</th>
-                <th>Assigned</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {detail.tags.map((assignment) => (
-                <tr key={assignment.tag}>
-                  <td>
-                    <span className="badge">{assignment.tag}</span>
-                  </td>
-                  <td>v{assignment.version}</td>
-                  <td className="muted">{formatDate(assignment.assignedAt)}</td>
-                  <td className="row-actions">
-                    <button type="button" className="secondary" onClick={() => onResolve(assignment.tag)}>
-                      Resolve
-                    </button>
-                    <button type="button" className="danger" onClick={() => onUnassign(assignment.tag)}>
-                      Remove
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-
-        <form className="assign-form" onSubmit={onAssign}>
-          <label>
-            <span>Tag</span>
-            <input
-              value={tagInput}
-              onChange={(event) => setTagInput(event.target.value)}
-              placeholder="prod"
-            />
-          </label>
-          <label>
-            <span>Version</span>
-            <input
-              type="number"
-              min={1}
-              value={versionInput}
-              onChange={(event) => setVersionInput(event.target.value)}
-              placeholder="1"
-            />
-          </label>
-          <button type="submit">Assign tag</button>
-        </form>
-
-        {resolved ? (
-          <div className="resolved">
-            <h3>
-              <span className="badge">{resolved.tag}</span> resolves to v{resolved.version.number}
-            </h3>
-            <pre className="code">{resolved.version.content}</pre>
-          </div>
-        ) : null}
-      </section>
-
-      <p className="muted small">
-        Kinds use the server vocabulary: {KINDS.join(', ')}.
-      </p>
-    </div>
+      <ConfirmDialog
+        open={confirmDelete}
+        tone="danger"
+        title="Delete this entry?"
+        description="The entry and its entire version history and tags are removed. This cannot be undone."
+        confirmLabel="Delete entry"
+        onConfirm={onDelete}
+        onCancel={() => setConfirmDelete(false)}
+      />
+    </Stack>
   );
 }

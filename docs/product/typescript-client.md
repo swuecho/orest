@@ -52,15 +52,35 @@ npm run check
 
 ## Authentication
 
-The API uses an `apiKey` security scheme in the `Authorization` header. It is not the
-standard Bearer scheme. Supply the complete header value to the generated client:
+The API exposes two schemes, derived from the endpoints' authentication policies:
+
+- **Registry** endpoints (`/api/registry/...`) declare an OpenAPI HTTP bearer
+  scheme (`BearerAuth`), so the generated client formats the header itself. Pass
+  the raw JWT as the client's `auth` value.
+- **RealWorld** endpoints declare the RealWorld `Token` scheme (`TokenAuth`), an
+  `apiKey` in the `Authorization` header. The generated client passes an `apiKey`
+  value through unchanged, so pass the complete header value:
 
 ```text
 Token <jwt>
 ```
 
-Do not pass only the JWT and do not use the `Bearer` prefix unless the server's
-authentication protocol is changed too.
+A client that calls both surfaces, such as the web UI, inspects the scheme it is
+asked to satisfy:
+
+```ts
+client.setConfig({
+  auth: (auth) => {
+    const token = tokenStore.get();
+    if (!token) return undefined;
+    return auth.scheme ? token : `Token ${token}`;
+  },
+});
+```
+
+The `Token` scheme is required for RealWorld compatibility; it is not the
+standard Bearer form, so do not send `Bearer` to the RealWorld endpoints and do
+not send a bare JWT to any endpoint.
 
 ## `int64` and JavaScript numbers
 

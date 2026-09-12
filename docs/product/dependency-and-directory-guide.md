@@ -179,7 +179,8 @@ keep reusable policy and request handling in their owning libraries.
 ### `db`
 
 `schema.sql` is the sqlc schema snapshot, `queries.sql` defines generated query
-inputs, and `migrations/` contains immutable runtime database changes.
+inputs, `migrations/` contains immutable runtime database changes, and `seed/`
+holds idempotent development data applied with `make seed-demo`.
 
 ### `test`
 

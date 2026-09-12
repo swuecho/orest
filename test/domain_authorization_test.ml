@@ -64,6 +64,35 @@ let test_comment_deletion _ =
   OUnit2.assert_bool "non-author may not delete comment"
     (not (Realworld_comment.can_be_deleted_by other_id value))
 
+let test_role_capability_matrix _ =
+  let allow role capability = Access.allows role capability in
+  assert_bool "viewer may view" (allow Team_role.Viewer Capability.View);
+  assert_bool "viewer may not create"
+    (not (allow Team_role.Viewer Capability.Create_entry));
+  assert_bool "member may create" (allow Team_role.Member Capability.Create_entry);
+  assert_bool "member may move a normal tag"
+    (allow Team_role.Member Capability.Move_tag);
+  assert_bool "member may not move a protected tag"
+    (not (allow Team_role.Member Capability.Move_protected_tag));
+  assert_bool "admin may move a protected tag"
+    (allow Team_role.Admin Capability.Move_protected_tag);
+  assert_bool "admin may manage members"
+    (allow Team_role.Admin Capability.Manage_members);
+  assert_bool "admin may not delete the project"
+    (not (allow Team_role.Admin Capability.Manage_project));
+  assert_bool "owner may delete the project"
+    (allow Team_role.Owner Capability.Manage_project)
+
+let test_role_order _ =
+  assert_equal ~printer:Team_role.to_string Team_role.Admin
+    (Team_role.max Team_role.Viewer Team_role.Admin);
+  assert_equal ~printer:Team_role.to_string Team_role.Owner
+    (Team_role.max Team_role.Owner Team_role.Member);
+  assert_bool "ranks are ordered"
+    (Team_role.rank Team_role.Viewer < Team_role.rank Team_role.Member
+    && Team_role.rank Team_role.Member < Team_role.rank Team_role.Admin
+    && Team_role.rank Team_role.Admin < Team_role.rank Team_role.Owner)
+
 let () =
   OUnit2.run_test_tt_main
     ("domain authorization"
@@ -71,4 +100,6 @@ let () =
            "article modification" >:: test_article_modification;
            "comment article membership" >:: test_comment_article_membership;
            "comment deletion" >:: test_comment_deletion;
+           "role capability matrix" >:: test_role_capability_matrix;
+           "role order" >:: test_role_order;
          ])

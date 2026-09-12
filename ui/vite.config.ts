@@ -7,6 +7,11 @@ import { defineConfig } from 'vite';
 // browser sees one origin; in production set VITE_API_BASE_URL instead.
 export default defineConfig({
   plugins: [react()],
+  // The CodeMirror editor is code-split into its own on-demand chunk, which is
+  // intentionally larger than the default warning threshold.
+  build: {
+    chunkSizeWarningLimit: 800,
+  },
   resolve: {
     alias: [
       {

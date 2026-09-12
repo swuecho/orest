@@ -1,0 +1,15 @@
+type t = string
+
+let allowed = function 'a' .. 'z' | '0' .. '9' | '-' -> true | _ -> false
+
+let parse value =
+  let value = String.lowercase_ascii (String.trim value) in
+  if value = "" then Error "can't be blank"
+  else if String.length value > 48 then Error "is too long (maximum is 48 characters)"
+  else if not (String.for_all allowed value) then
+    Error "may only contain lowercase letters, digits, and '-'"
+  else Ok value
+
+let to_string value = value
+let compare = String.compare
+let equal = String.equal

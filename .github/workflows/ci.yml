@@ -91,3 +91,5 @@ jobs:
         run: opam exec -- ./test/integration/migrations.sh
       - name: Run versioned migrations and official RealWorld specification
         run: opam exec -- ./test/integration/realworld.sh
+      - name: Verify the registry demo seed is complete and idempotent
+        run: ./test/integration/registry_seed.sh

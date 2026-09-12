@@ -44,6 +44,7 @@ support/openapi_document/    OpenAPI renderer for API contracts
 support/ppx_openapi_schema/  Compile-time JSON Schema derivation
 support/validation/          Framework- and domain-neutral validation primitives
 db/migrations/               Ordered, transactional SQL migrations
+db/seed/                     Idempotent registry demo data (make seed-demo)
 lib/web/framework/           orest_web: the reusable typed HTTP framework (see its README)
 lib/web/{todo,realworld}/    Feature slices: controllers and DTOs built on orest_web
 db/                          PostgreSQL schema and source SQL queries
@@ -127,6 +128,7 @@ make check          # Build, test, and check formatting; also used by CI
 make format         # Apply formatting changes
 make watch          # Rebuild on edits
 make openapi        # Export openapi.json without starting the API
+make seed-demo      # Load registry demo data (idempotent; safe to re-run)
 ```
 
 Commands use the active OPAM switch. `make check` checks formatting without
@@ -212,7 +214,8 @@ A config, template, and prompt registry is available under `/api/registry`:
 named entries hold immutable, author-stamped versions, a save only appends a
 version when the content changed, and free-form tags such as `prod` or `staging`
 point at a version. See the [registry plan](docs/product/registry-plan.md) for
-the data model, save rule, and endpoint list.
+the data model, save rule, and endpoint list. Run `make seed-demo` to load
+idempotent [demo data](db/seed/README.md) for local use.
 
 ## Tests
 
@@ -227,8 +230,9 @@ dune runtest
 ```
 
 The database integration workflow verifies migration apply/rollback/reapply,
-starts the real server, and runs the pinned official RealWorld Hurl contract
-(13 files and 154 requests at the currently pinned revision):
+starts the real server, runs the pinned official RealWorld Hurl contract
+(13 files and 154 requests at the currently pinned revision), and checks that
+the registry demo seed is complete and idempotent:
 
 ```sh
 createdb todobackend_test
@@ -236,10 +240,12 @@ DATABASE_URL=postgresql://localhost/todobackend_test \
   ./test/integration/migrations.sh
 DATABASE_URL=postgresql://localhost/todobackend_test \
   ./test/integration/realworld.sh
+DATABASE_URL=postgresql://localhost/todobackend_test \
+  ./test/integration/registry_seed.sh
 ```
 
-Both scripts refuse database URLs whose database name does not contain `test`
-or `integration`. GitHub Actions runs the same workflow against a PostgreSQL 17
+All three scripts refuse database URLs whose database name does not contain
+`test` or `integration`. GitHub Actions runs the same workflow against a PostgreSQL 17
 service container.
 
 Manual requests:

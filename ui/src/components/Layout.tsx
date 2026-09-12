@@ -1,38 +1,77 @@
-import type { ReactNode } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, NavLink, useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
+import { Badge, Button, cx } from '../design-system';
+import { canEdit } from '../workspace/roles';
+import { useWorkspace } from '../workspace/WorkspaceContext';
+import { LayersIcon, LogOutIcon, SettingsIcon, UsersIcon } from './icons';
+import { ProjectSwitcher } from './ProjectSwitcher';
 
-export function Layout({ children }: { children: ReactNode }) {
+export function Layout({ children }: { children: React.ReactNode }) {
   const { user, logout } = useAuth();
+  const { project, team } = useWorkspace();
   const navigate = useNavigate();
+  const params = useParams();
+  const projectId = params.project ? Number(params.project) : null;
+  const current = projectId !== null ? project(projectId) : null;
+  const currentTeam = current ? team(current.teamId) : null;
+  const role = current?.role ?? null;
+
+  const navClass = ({ isActive }: { isActive: boolean }) =>
+    cx('app-nav__link', isActive && 'app-nav__link--active');
 
   return (
-    <div className="app">
-      <header className="topbar">
-        <Link className="brand" to="/entries">
-          Registry
+    <div className="app-shell">
+      <header className="app-topbar">
+        <Link to="/" className="app-brand">
+          <span className="app-brand__mark">
+            <LayersIcon size={16} />
+          </span>
+          <span className="app-brand__name">Registry</span>
         </Link>
-        <nav className="nav">
-          <Link to="/entries">Entries</Link>
+        <ProjectSwitcher />
+        <nav className="app-nav">
+          {current ? (
+            <>
+              <NavLink to={`/projects/${current.id}/entries`} className={navClass}>
+                Entries
+              </NavLink>
+              <NavLink to={`/projects/${current.id}/settings`} className={navClass}>
+                <SettingsIcon size={15} />
+                Settings
+              </NavLink>
+              {currentTeam ? (
+                <NavLink to={`/teams/${current.teamId}`} className={navClass}>
+                  <UsersIcon size={15} />
+                  Team
+                </NavLink>
+              ) : null}
+            </>
+          ) : null}
         </nav>
-        <div className="spacer" />
-        {user ? (
-          <div className="session">
-            <span className="username">{user.username}</span>
-            <button
-              type="button"
-              className="secondary"
-              onClick={() => {
-                logout();
-                navigate('/login', { replace: true });
-              }}
-            >
-              Log out
-            </button>
-          </div>
-        ) : null}
+        <div className="app-session">
+          {current && !canEdit(role) ? <Badge tone="neutral">View only</Badge> : null}
+          {user ? (
+            <>
+              <span className="app-user" title={user.email}>
+                <span className="app-avatar">{user.username.slice(0, 1)}</span>
+                <span className="app-user__name">{user.username}</span>
+              </span>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  logout();
+                  navigate('/login', { replace: true });
+                }}
+              >
+                <LogOutIcon size={15} />
+                Log out
+              </Button>
+            </>
+          ) : null}
+        </div>
       </header>
-      <main className="content">{children}</main>
+      <main className="app-content">{children}</main>
     </div>
   );
 }

@@ -139,9 +139,13 @@ type get_comment_row = {
 
 type registry_entry_row = {
   id : int64;
+  project_id : int64;
   kind : string;
   name : string;
   description : string option;
+  visibility : string;
+  status : string;
+  archived_at : Ptime.t option;
   created_by : int64;
   created_at : Ptime.t;
   updated_at : Ptime.t;
@@ -156,6 +160,76 @@ type registry_entry_version_row = {
   format : string;
   message : string option;
   author_id : int64;
+  created_at : Ptime.t;
+}
+
+type team_row = {
+  id : int64;
+  slug : string;
+  name : string;
+  is_personal : bool;
+  created_by : int64;
+  created_at : Ptime.t;
+}
+
+type team_member_row = {
+  team_id : int64;
+  user_id : int64;
+  role : string;
+  created_at : Ptime.t;
+}
+
+type project_row = {
+  id : int64;
+  team_id : int64;
+  slug : string;
+  name : string;
+  description : string option;
+  settings : string;
+  created_by : int64;
+  created_at : Ptime.t;
+  archived_at : Ptime.t option;
+}
+
+type project_member_row = {
+  project_id : int64;
+  user_id : int64;
+  role : string;
+  created_at : Ptime.t;
+}
+
+type project_tag_row = {
+  project_id : int64;
+  name : string;
+  display_name : string option;
+  color : string option;
+  protected : bool;
+  position : int32;
+  created_by : int64 option;
+  created_at : Ptime.t;
+}
+
+type registry_entry_comment_row = {
+  id : int64;
+  entry_id : int64;
+  version_number : int32 option;
+  parent_id : int64 option;
+  author_id : int64;
+  body : string;
+  created_at : Ptime.t;
+  edited_at : Ptime.t option;
+  resolved_at : Ptime.t option;
+  resolved_by : int64 option;
+}
+
+type registry_activity_row = {
+  id : int64;
+  project_id : int64;
+  entry_id : int64 option;
+  actor_id : int64 option;
+  verb : string;
+  summary : string;
+  metadata : string;
   created_at : Ptime.t;
 }
 
@@ -1301,6 +1375,7 @@ module CreateRegistryEntry = struct
   let operation = "CreateRegistryEntry"
 
   type params = {
+    project_id : int64;
     kind : string;
     name : string;
     description : string option;
@@ -1309,21 +1384,22 @@ module CreateRegistryEntry = struct
   type row = registry_entry_row
 
   let sql =
-    {sql|INSERT INTO registry_entries (kind, name, description, created_by)
-VALUES (?, ?, ?, ?)
-RETURNING id, kind, name, description, created_by, created_at, updated_at|sql}
+    {sql|INSERT INTO registry_entries (project_id, kind, name, description, created_by)
+VALUES (?, ?, ?, ?, ?)
+RETURNING id, project_id, kind, name, description, visibility, status, archived_at,
+          created_by, created_at, updated_at|sql}
 
   let params_type =
-    Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.string) (Caqti_type.string)) (Caqti_type.option (Caqti_type.string))) (Caqti_type.int64)
+    Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.int64) (Caqti_type.string)) (Caqti_type.string)) (Caqti_type.option (Caqti_type.string))) (Caqti_type.int64)
 
   let row_type =
-    Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.int64) (Caqti_type.string)) (Caqti_type.string)) (Caqti_type.option (Caqti_type.string))) (Caqti_type.int64)) (Caqti_type.ptime)) (Caqti_type.ptime)
+    Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.int64) (Caqti_type.int64)) (Caqti_type.string)) (Caqti_type.string)) (Caqti_type.option (Caqti_type.string))) (Caqti_type.string)) (Caqti_type.string)) (Caqti_type.option (Caqti_type.ptime))) (Caqti_type.int64)) (Caqti_type.ptime)) (Caqti_type.ptime)
 
   let encode_params (params : params) =
-    (((params.kind, params.name), params.description), params.created_by)
+    ((((params.project_id, params.kind), params.name), params.description), params.created_by)
 
-  let decode_row ((((((v_id, v_kind), v_name), v_description), v_created_by), v_created_at), v_updated_at) =
-    { id = v_id; kind = v_kind; name = v_name; description = v_description; created_by = v_created_by; created_at = v_created_at; updated_at = v_updated_at }
+  let decode_row ((((((((((v_id, v_project_id), v_kind), v_name), v_description), v_visibility), v_status), v_archived_at), v_created_by), v_created_at), v_updated_at) =
+    { id = v_id; project_id = v_project_id; kind = v_kind; name = v_name; description = v_description; visibility = v_visibility; status = v_status; archived_at = v_archived_at; created_by = v_created_by; created_at = v_created_at; updated_at = v_updated_at }
 
   let request =
     let open Caqti_request.Infix in
@@ -1345,7 +1421,8 @@ module GetRegistryEntry = struct
   type row = registry_entry_row
 
   let sql =
-    {sql|SELECT id, kind, name, description, created_by, created_at, updated_at
+    {sql|SELECT id, project_id, kind, name, description, visibility, status, archived_at,
+       created_by, created_at, updated_at
 FROM registry_entries
 WHERE id = ?|sql}
 
@@ -1353,13 +1430,13 @@ WHERE id = ?|sql}
     Caqti_type.int64
 
   let row_type =
-    Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.int64) (Caqti_type.string)) (Caqti_type.string)) (Caqti_type.option (Caqti_type.string))) (Caqti_type.int64)) (Caqti_type.ptime)) (Caqti_type.ptime)
+    Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.int64) (Caqti_type.int64)) (Caqti_type.string)) (Caqti_type.string)) (Caqti_type.option (Caqti_type.string))) (Caqti_type.string)) (Caqti_type.string)) (Caqti_type.option (Caqti_type.ptime))) (Caqti_type.int64)) (Caqti_type.ptime)) (Caqti_type.ptime)
 
   let encode_params (params : params) =
     params.id
 
-  let decode_row ((((((v_id, v_kind), v_name), v_description), v_created_by), v_created_at), v_updated_at) =
-    { id = v_id; kind = v_kind; name = v_name; description = v_description; created_by = v_created_by; created_at = v_created_at; updated_at = v_updated_at }
+  let decode_row ((((((((((v_id, v_project_id), v_kind), v_name), v_description), v_visibility), v_status), v_archived_at), v_created_by), v_created_at), v_updated_at) =
+    { id = v_id; project_id = v_project_id; kind = v_kind; name = v_name; description = v_description; visibility = v_visibility; status = v_status; archived_at = v_archived_at; created_by = v_created_by; created_at = v_created_at; updated_at = v_updated_at }
 
   let request =
     let open Caqti_request.Infix in
@@ -1384,7 +1461,8 @@ module GetRegistryEntryForUpdate = struct
   type row = registry_entry_row
 
   let sql =
-    {sql|SELECT id, kind, name, description, created_by, created_at, updated_at
+    {sql|SELECT id, project_id, kind, name, description, visibility, status, archived_at,
+       created_by, created_at, updated_at
 FROM registry_entries
 WHERE id = ?
 FOR UPDATE|sql}
@@ -1393,13 +1471,13 @@ FOR UPDATE|sql}
     Caqti_type.int64
 
   let row_type =
-    Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.int64) (Caqti_type.string)) (Caqti_type.string)) (Caqti_type.option (Caqti_type.string))) (Caqti_type.int64)) (Caqti_type.ptime)) (Caqti_type.ptime)
+    Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.int64) (Caqti_type.int64)) (Caqti_type.string)) (Caqti_type.string)) (Caqti_type.option (Caqti_type.string))) (Caqti_type.string)) (Caqti_type.string)) (Caqti_type.option (Caqti_type.ptime))) (Caqti_type.int64)) (Caqti_type.ptime)) (Caqti_type.ptime)
 
   let encode_params (params : params) =
     params.id
 
-  let decode_row ((((((v_id, v_kind), v_name), v_description), v_created_by), v_created_at), v_updated_at) =
-    { id = v_id; kind = v_kind; name = v_name; description = v_description; created_by = v_created_by; created_at = v_created_at; updated_at = v_updated_at }
+  let decode_row ((((((((((v_id, v_project_id), v_kind), v_name), v_description), v_visibility), v_status), v_archived_at), v_created_by), v_created_at), v_updated_at) =
+    { id = v_id; project_id = v_project_id; kind = v_kind; name = v_name; description = v_description; visibility = v_visibility; status = v_status; archived_at = v_archived_at; created_by = v_created_by; created_at = v_created_at; updated_at = v_updated_at }
 
   let request =
     let open Caqti_request.Infix in
@@ -1419,8 +1497,11 @@ module ListRegistryEntries = struct
   let operation = "ListRegistryEntries"
 
   type params = {
+    project_id : int64;
     kind : string option;
     tag : string option;
+    status : string option;
+    starred_by : int64 option;
     query : string option;
     entry_limit : int32;
     entry_offset : int32;
@@ -1428,26 +1509,31 @@ module ListRegistryEntries = struct
   type row = registry_entry_row
 
   let sql =
-    {sql|SELECT e.id, e.kind, e.name, e.description, e.created_by, e.created_at, e.updated_at
+    {sql|SELECT e.id, e.project_id, e.kind, e.name, e.description, e.visibility,
+       e.status, e.archived_at, e.created_by, e.created_at, e.updated_at
 FROM registry_entries e
-WHERE (?::text IS NULL OR e.kind = ?)
+WHERE e.project_id = ?
+  AND (?::text IS NULL OR e.kind = ?)
   AND (?::text IS NULL OR EXISTS (
         SELECT 1 FROM registry_entry_tags t WHERE t.entry_id = e.id AND t.tag = ?))
+  AND (?::text IS NULL OR e.status = ?)
+  AND (?::bigint IS NULL OR EXISTS (
+        SELECT 1 FROM registry_entry_stars s WHERE s.entry_id = e.id AND s.user_id = ?))
   AND (?::text IS NULL OR e.name ILIKE '%' || ? || '%')
 ORDER BY e.kind, e.name
 LIMIT ? OFFSET ?|sql}
 
   let params_type =
-    Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.option (Caqti_type.string)) (Caqti_type.option (Caqti_type.string))) (Caqti_type.option (Caqti_type.string))) (Caqti_type.option (Caqti_type.string))) (Caqti_type.option (Caqti_type.string))) (Caqti_type.option (Caqti_type.string))) (Caqti_type.int32)) (Caqti_type.int32)
+    Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.int64) (Caqti_type.option (Caqti_type.string))) (Caqti_type.option (Caqti_type.string))) (Caqti_type.option (Caqti_type.string))) (Caqti_type.option (Caqti_type.string))) (Caqti_type.option (Caqti_type.string))) (Caqti_type.option (Caqti_type.string))) (Caqti_type.option (Caqti_type.int64))) (Caqti_type.option (Caqti_type.int64))) (Caqti_type.option (Caqti_type.string))) (Caqti_type.option (Caqti_type.string))) (Caqti_type.int32)) (Caqti_type.int32)
 
   let row_type =
-    Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.int64) (Caqti_type.string)) (Caqti_type.string)) (Caqti_type.option (Caqti_type.string))) (Caqti_type.int64)) (Caqti_type.ptime)) (Caqti_type.ptime)
+    Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.int64) (Caqti_type.int64)) (Caqti_type.string)) (Caqti_type.string)) (Caqti_type.option (Caqti_type.string))) (Caqti_type.string)) (Caqti_type.string)) (Caqti_type.option (Caqti_type.ptime))) (Caqti_type.int64)) (Caqti_type.ptime)) (Caqti_type.ptime)
 
   let encode_params (params : params) =
-    (((((((params.kind, params.kind), params.tag), params.tag), params.query), params.query), params.entry_limit), params.entry_offset)
+    ((((((((((((params.project_id, params.kind), params.kind), params.tag), params.tag), params.status), params.status), params.starred_by), params.starred_by), params.query), params.query), params.entry_limit), params.entry_offset)
 
-  let decode_row ((((((v_id, v_kind), v_name), v_description), v_created_by), v_created_at), v_updated_at) =
-    { id = v_id; kind = v_kind; name = v_name; description = v_description; created_by = v_created_by; created_at = v_created_at; updated_at = v_updated_at }
+  let decode_row ((((((((((v_id, v_project_id), v_kind), v_name), v_description), v_visibility), v_status), v_archived_at), v_created_by), v_created_at), v_updated_at) =
+    { id = v_id; project_id = v_project_id; kind = v_kind; name = v_name; description = v_description; visibility = v_visibility; status = v_status; archived_at = v_archived_at; created_by = v_created_by; created_at = v_created_at; updated_at = v_updated_at }
 
   let request =
     let open Caqti_request.Infix in
@@ -1463,11 +1549,13 @@ LIMIT ? OFFSET ?|sql}
   let query = Many (operation, execute)
 end
 
-module UpdateRegistryEntryDescription = struct
-  let operation = "UpdateRegistryEntryDescription"
+module UpdateRegistryEntryMetadata = struct
+  let operation = "UpdateRegistryEntryMetadata"
 
   type params = {
     description : string option;
+    visibility : string;
+    status : string;
     id : int64;
   }
   type row = registry_entry_row
@@ -1475,21 +1563,28 @@ module UpdateRegistryEntryDescription = struct
   let sql =
     {sql|UPDATE registry_entries
 SET description = ?,
+    visibility = ?,
+    status = ?,
+    archived_at = CASE
+      WHEN ? = 'archived' THEN COALESCE(archived_at, CURRENT_TIMESTAMP)
+      ELSE NULL
+    END,
     updated_at = CURRENT_TIMESTAMP
 WHERE id = ?
-RETURNING id, kind, name, description, created_by, created_at, updated_at|sql}
+RETURNING id, project_id, kind, name, description, visibility, status, archived_at,
+          created_by, created_at, updated_at|sql}
 
   let params_type =
-    Caqti_type.t2 (Caqti_type.option (Caqti_type.string)) (Caqti_type.int64)
+    Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.option (Caqti_type.string)) (Caqti_type.string)) (Caqti_type.string)) (Caqti_type.string)) (Caqti_type.int64)
 
   let row_type =
-    Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.int64) (Caqti_type.string)) (Caqti_type.string)) (Caqti_type.option (Caqti_type.string))) (Caqti_type.int64)) (Caqti_type.ptime)) (Caqti_type.ptime)
+    Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.int64) (Caqti_type.int64)) (Caqti_type.string)) (Caqti_type.string)) (Caqti_type.option (Caqti_type.string))) (Caqti_type.string)) (Caqti_type.string)) (Caqti_type.option (Caqti_type.ptime))) (Caqti_type.int64)) (Caqti_type.ptime)) (Caqti_type.ptime)
 
   let encode_params (params : params) =
-    (params.description, params.id)
+    ((((params.description, params.visibility), params.status), params.status), params.id)
 
-  let decode_row ((((((v_id, v_kind), v_name), v_description), v_created_by), v_created_at), v_updated_at) =
-    { id = v_id; kind = v_kind; name = v_name; description = v_description; created_by = v_created_by; created_at = v_created_at; updated_at = v_updated_at }
+  let decode_row ((((((((((v_id, v_project_id), v_kind), v_name), v_description), v_visibility), v_status), v_archived_at), v_created_by), v_created_at), v_updated_at) =
+    { id = v_id; project_id = v_project_id; kind = v_kind; name = v_name; description = v_description; visibility = v_visibility; status = v_status; archived_at = v_archived_at; created_by = v_created_by; created_at = v_created_at; updated_at = v_updated_at }
 
   let request =
     let open Caqti_request.Infix in
@@ -1722,17 +1817,20 @@ module DeleteRegistryTag = struct
   let operation = "DeleteRegistryTag"
 
   type params = {
+    project_id : int64;
     tag : string;
   }
 
   let sql =
-    {sql|DELETE FROM registry_entry_tags WHERE tag = ?|sql}
+    {sql|DELETE FROM registry_entry_tags t
+USING registry_entries e
+WHERE t.entry_id = e.id AND e.project_id = ? AND t.tag = ?|sql}
 
   let params_type =
-    Caqti_type.string
+    Caqti_type.t2 (Caqti_type.int64) (Caqti_type.string)
 
   let encode_params (params : params) =
-    params.tag
+    (params.project_id, params.tag)
 
   let request =
     let open Caqti_request.Infix in
@@ -1747,22 +1845,28 @@ end
 module ListRegistryTags = struct
   let operation = "ListRegistryTags"
 
-  type params = unit
+  type params = {
+    project_id : int64;
+  }
   type row = {
     tag : string;
   }
 
   let sql =
-    {sql|SELECT DISTINCT tag FROM registry_entry_tags ORDER BY tag|sql}
+    {sql|SELECT DISTINCT t.tag
+FROM registry_entry_tags t
+JOIN registry_entries e ON e.id = t.entry_id
+WHERE e.project_id = ?
+ORDER BY t.tag|sql}
 
   let params_type =
-    Caqti_type.unit
+    Caqti_type.int64
 
   let row_type =
     Caqti_type.string
 
-  let encode_params (_params : params) =
-    ()
+  let encode_params (params : params) =
+    params.project_id
 
   let decode_row v_tag =
     { tag = v_tag }
@@ -1855,6 +1959,1586 @@ WHERE t.entry_id = ? AND t.tag = ?|sql}
 
   let decode_row ((((((((v_id, v_entry_id), v_version_number), v_content), v_content_hash), v_format), v_message), v_author_id), v_created_at) =
     { id = v_id; entry_id = v_entry_id; version_number = v_version_number; content = v_content; content_hash = v_content_hash; format = v_format; message = v_message; author_id = v_author_id; created_at = v_created_at }
+
+  let request =
+    let open Caqti_request.Infix in
+    (params_type ->* row_type) sql
+
+  let execute (module Db : Caqti_lwt.CONNECTION) (params : params) =
+    Db.collect_list request (encode_params params)
+    |> Lwt.map (Result.map (List.map decode_row))
+
+  let fold (module Db : Caqti_lwt.CONNECTION) (params : params) ~init ~f =
+    Db.fold request (fun raw acc -> f (decode_row raw) acc) (encode_params params) init
+
+  let query = Many (operation, execute)
+end
+
+module CreateTeam = struct
+  let operation = "CreateTeam"
+
+  type params = {
+    slug : string;
+    name : string;
+    is_personal : bool;
+    created_by : int64;
+  }
+  type row = team_row
+
+  let sql =
+    {sql|INSERT INTO teams (slug, name, is_personal, created_by)
+VALUES (?, ?, ?, ?)
+RETURNING id, slug, name, is_personal, created_by, created_at|sql}
+
+  let params_type =
+    Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.string) (Caqti_type.string)) (Caqti_type.bool)) (Caqti_type.int64)
+
+  let row_type =
+    Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.int64) (Caqti_type.string)) (Caqti_type.string)) (Caqti_type.bool)) (Caqti_type.int64)) (Caqti_type.ptime)
+
+  let encode_params (params : params) =
+    (((params.slug, params.name), params.is_personal), params.created_by)
+
+  let decode_row (((((v_id, v_slug), v_name), v_is_personal), v_created_by), v_created_at) =
+    { id = v_id; slug = v_slug; name = v_name; is_personal = v_is_personal; created_by = v_created_by; created_at = v_created_at }
+
+  let request =
+    let open Caqti_request.Infix in
+    (params_type ->! row_type) sql
+
+  let execute (module Db : Caqti_lwt.CONNECTION) (params : params) =
+    Db.find request (encode_params params)
+    |> Lwt.map (Result.map decode_row)
+
+  let query = One (operation, execute)
+end
+
+module GetTeamById = struct
+  let operation = "GetTeamById"
+
+  type params = {
+    id : int64;
+  }
+  type row = team_row
+
+  let sql =
+    {sql|SELECT id, slug, name, is_personal, created_by, created_at
+FROM teams
+WHERE id = ?|sql}
+
+  let params_type =
+    Caqti_type.int64
+
+  let row_type =
+    Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.int64) (Caqti_type.string)) (Caqti_type.string)) (Caqti_type.bool)) (Caqti_type.int64)) (Caqti_type.ptime)
+
+  let encode_params (params : params) =
+    params.id
+
+  let decode_row (((((v_id, v_slug), v_name), v_is_personal), v_created_by), v_created_at) =
+    { id = v_id; slug = v_slug; name = v_name; is_personal = v_is_personal; created_by = v_created_by; created_at = v_created_at }
+
+  let request =
+    let open Caqti_request.Infix in
+    (params_type ->* row_type) sql
+
+  let execute (module Db : Caqti_lwt.CONNECTION) (params : params) =
+    Db.collect_list request (encode_params params)
+    |> Lwt.map (Result.map (List.map decode_row))
+
+  let fold (module Db : Caqti_lwt.CONNECTION) (params : params) ~init ~f =
+    Db.fold request (fun raw acc -> f (decode_row raw) acc) (encode_params params) init
+
+  let query = Many (operation, execute)
+end
+
+module GetTeamBySlug = struct
+  let operation = "GetTeamBySlug"
+
+  type params = {
+    slug : string;
+  }
+  type row = team_row
+
+  let sql =
+    {sql|SELECT id, slug, name, is_personal, created_by, created_at
+FROM teams
+WHERE slug = ?|sql}
+
+  let params_type =
+    Caqti_type.string
+
+  let row_type =
+    Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.int64) (Caqti_type.string)) (Caqti_type.string)) (Caqti_type.bool)) (Caqti_type.int64)) (Caqti_type.ptime)
+
+  let encode_params (params : params) =
+    params.slug
+
+  let decode_row (((((v_id, v_slug), v_name), v_is_personal), v_created_by), v_created_at) =
+    { id = v_id; slug = v_slug; name = v_name; is_personal = v_is_personal; created_by = v_created_by; created_at = v_created_at }
+
+  let request =
+    let open Caqti_request.Infix in
+    (params_type ->* row_type) sql
+
+  let execute (module Db : Caqti_lwt.CONNECTION) (params : params) =
+    Db.collect_list request (encode_params params)
+    |> Lwt.map (Result.map (List.map decode_row))
+
+  let fold (module Db : Caqti_lwt.CONNECTION) (params : params) ~init ~f =
+    Db.fold request (fun raw acc -> f (decode_row raw) acc) (encode_params params) init
+
+  let query = Many (operation, execute)
+end
+
+module ListTeamsForUser = struct
+  let operation = "ListTeamsForUser"
+
+  type params = {
+    user_id : int64;
+  }
+  type row = team_row
+
+  let sql =
+    {sql|SELECT t.id, t.slug, t.name, t.is_personal, t.created_by, t.created_at
+FROM teams t
+JOIN team_members m ON m.team_id = t.id
+WHERE m.user_id = ?
+ORDER BY t.name|sql}
+
+  let params_type =
+    Caqti_type.int64
+
+  let row_type =
+    Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.int64) (Caqti_type.string)) (Caqti_type.string)) (Caqti_type.bool)) (Caqti_type.int64)) (Caqti_type.ptime)
+
+  let encode_params (params : params) =
+    params.user_id
+
+  let decode_row (((((v_id, v_slug), v_name), v_is_personal), v_created_by), v_created_at) =
+    { id = v_id; slug = v_slug; name = v_name; is_personal = v_is_personal; created_by = v_created_by; created_at = v_created_at }
+
+  let request =
+    let open Caqti_request.Infix in
+    (params_type ->* row_type) sql
+
+  let execute (module Db : Caqti_lwt.CONNECTION) (params : params) =
+    Db.collect_list request (encode_params params)
+    |> Lwt.map (Result.map (List.map decode_row))
+
+  let fold (module Db : Caqti_lwt.CONNECTION) (params : params) ~init ~f =
+    Db.fold request (fun raw acc -> f (decode_row raw) acc) (encode_params params) init
+
+  let query = Many (operation, execute)
+end
+
+module UpdateTeam = struct
+  let operation = "UpdateTeam"
+
+  type params = {
+    name : string;
+    id : int64;
+  }
+  type row = team_row
+
+  let sql =
+    {sql|UPDATE teams
+SET name = ?
+WHERE id = ?
+RETURNING id, slug, name, is_personal, created_by, created_at|sql}
+
+  let params_type =
+    Caqti_type.t2 (Caqti_type.string) (Caqti_type.int64)
+
+  let row_type =
+    Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.int64) (Caqti_type.string)) (Caqti_type.string)) (Caqti_type.bool)) (Caqti_type.int64)) (Caqti_type.ptime)
+
+  let encode_params (params : params) =
+    (params.name, params.id)
+
+  let decode_row (((((v_id, v_slug), v_name), v_is_personal), v_created_by), v_created_at) =
+    { id = v_id; slug = v_slug; name = v_name; is_personal = v_is_personal; created_by = v_created_by; created_at = v_created_at }
+
+  let request =
+    let open Caqti_request.Infix in
+    (params_type ->* row_type) sql
+
+  let execute (module Db : Caqti_lwt.CONNECTION) (params : params) =
+    Db.collect_list request (encode_params params)
+    |> Lwt.map (Result.map (List.map decode_row))
+
+  let fold (module Db : Caqti_lwt.CONNECTION) (params : params) ~init ~f =
+    Db.fold request (fun raw acc -> f (decode_row raw) acc) (encode_params params) init
+
+  let query = Many (operation, execute)
+end
+
+module DeleteTeam = struct
+  let operation = "DeleteTeam"
+
+  type params = {
+    id : int64;
+  }
+
+  let sql =
+    {sql|DELETE FROM teams WHERE id = ?|sql}
+
+  let params_type =
+    Caqti_type.int64
+
+  let encode_params (params : params) =
+    params.id
+
+  let request =
+    let open Caqti_request.Infix in
+    (params_type ->. Caqti_type.unit) sql
+
+  let execute (module Db : Caqti_lwt.CONNECTION) (params : params) =
+    Db.exec request (encode_params params)
+
+  let query = Exec (operation, execute)
+end
+
+module AddTeamMember = struct
+  let operation = "AddTeamMember"
+
+  type params = {
+    team_id : int64;
+    user_id : int64;
+    role : string;
+  }
+
+  let sql =
+    {sql|INSERT INTO team_members (team_id, user_id, role)
+VALUES (?, ?, ?)
+ON CONFLICT (team_id, user_id) DO UPDATE SET role = EXCLUDED.role|sql}
+
+  let params_type =
+    Caqti_type.t2 (Caqti_type.t2 (Caqti_type.int64) (Caqti_type.int64)) (Caqti_type.string)
+
+  let encode_params (params : params) =
+    ((params.team_id, params.user_id), params.role)
+
+  let request =
+    let open Caqti_request.Infix in
+    (params_type ->. Caqti_type.unit) sql
+
+  let execute (module Db : Caqti_lwt.CONNECTION) (params : params) =
+    Db.exec request (encode_params params)
+
+  let query = Exec (operation, execute)
+end
+
+module RemoveTeamMember = struct
+  let operation = "RemoveTeamMember"
+
+  type params = {
+    team_id : int64;
+    user_id : int64;
+  }
+
+  let sql =
+    {sql|DELETE FROM team_members WHERE team_id = ? AND user_id = ?|sql}
+
+  let params_type =
+    Caqti_type.t2 (Caqti_type.int64) (Caqti_type.int64)
+
+  let encode_params (params : params) =
+    (params.team_id, params.user_id)
+
+  let request =
+    let open Caqti_request.Infix in
+    (params_type ->. Caqti_type.unit) sql
+
+  let execute (module Db : Caqti_lwt.CONNECTION) (params : params) =
+    Db.exec request (encode_params params)
+
+  let query = Exec (operation, execute)
+end
+
+module ListTeamMembers = struct
+  let operation = "ListTeamMembers"
+
+  type params = {
+    team_id : int64;
+  }
+  type row = team_member_row
+
+  let sql =
+    {sql|SELECT team_id, user_id, role, created_at
+FROM team_members
+WHERE team_id = ?
+ORDER BY created_at|sql}
+
+  let params_type =
+    Caqti_type.int64
+
+  let row_type =
+    Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.int64) (Caqti_type.int64)) (Caqti_type.string)) (Caqti_type.ptime)
+
+  let encode_params (params : params) =
+    params.team_id
+
+  let decode_row (((v_team_id, v_user_id), v_role), v_created_at) =
+    { team_id = v_team_id; user_id = v_user_id; role = v_role; created_at = v_created_at }
+
+  let request =
+    let open Caqti_request.Infix in
+    (params_type ->* row_type) sql
+
+  let execute (module Db : Caqti_lwt.CONNECTION) (params : params) =
+    Db.collect_list request (encode_params params)
+    |> Lwt.map (Result.map (List.map decode_row))
+
+  let fold (module Db : Caqti_lwt.CONNECTION) (params : params) ~init ~f =
+    Db.fold request (fun raw acc -> f (decode_row raw) acc) (encode_params params) init
+
+  let query = Many (operation, execute)
+end
+
+module GetTeamRole = struct
+  let operation = "GetTeamRole"
+
+  type params = {
+    team_id : int64;
+    user_id : int64;
+  }
+  type row = {
+    role : string;
+  }
+
+  let sql =
+    {sql|SELECT role FROM team_members WHERE team_id = ? AND user_id = ?|sql}
+
+  let params_type =
+    Caqti_type.t2 (Caqti_type.int64) (Caqti_type.int64)
+
+  let row_type =
+    Caqti_type.string
+
+  let encode_params (params : params) =
+    (params.team_id, params.user_id)
+
+  let decode_row v_role =
+    { role = v_role }
+
+  let request =
+    let open Caqti_request.Infix in
+    (params_type ->* row_type) sql
+
+  let execute (module Db : Caqti_lwt.CONNECTION) (params : params) =
+    Db.collect_list request (encode_params params)
+    |> Lwt.map (Result.map (List.map decode_row))
+
+  let fold (module Db : Caqti_lwt.CONNECTION) (params : params) ~init ~f =
+    Db.fold request (fun raw acc -> f (decode_row raw) acc) (encode_params params) init
+
+  let query = Many (operation, execute)
+end
+
+module CreateProject = struct
+  let operation = "CreateProject"
+
+  type params = {
+    team_id : int64;
+    slug : string;
+    name : string;
+    description : string option;
+    created_by : int64;
+  }
+  type row = project_row
+
+  let sql =
+    {sql|INSERT INTO projects (team_id, slug, name, description, created_by)
+VALUES (?, ?, ?, ?, ?)
+RETURNING id, team_id, slug, name, description, settings::text AS settings,
+          created_by, created_at, archived_at|sql}
+
+  let params_type =
+    Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.int64) (Caqti_type.string)) (Caqti_type.string)) (Caqti_type.option (Caqti_type.string))) (Caqti_type.int64)
+
+  let row_type =
+    Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.int64) (Caqti_type.int64)) (Caqti_type.string)) (Caqti_type.string)) (Caqti_type.option (Caqti_type.string))) (Caqti_type.string)) (Caqti_type.int64)) (Caqti_type.ptime)) (Caqti_type.option (Caqti_type.ptime))
+
+  let encode_params (params : params) =
+    ((((params.team_id, params.slug), params.name), params.description), params.created_by)
+
+  let decode_row ((((((((v_id, v_team_id), v_slug), v_name), v_description), v_settings), v_created_by), v_created_at), v_archived_at) =
+    { id = v_id; team_id = v_team_id; slug = v_slug; name = v_name; description = v_description; settings = v_settings; created_by = v_created_by; created_at = v_created_at; archived_at = v_archived_at }
+
+  let request =
+    let open Caqti_request.Infix in
+    (params_type ->! row_type) sql
+
+  let execute (module Db : Caqti_lwt.CONNECTION) (params : params) =
+    Db.find request (encode_params params)
+    |> Lwt.map (Result.map decode_row)
+
+  let query = One (operation, execute)
+end
+
+module GetProjectById = struct
+  let operation = "GetProjectById"
+
+  type params = {
+    id : int64;
+  }
+  type row = project_row
+
+  let sql =
+    {sql|SELECT id, team_id, slug, name, description, settings::text AS settings,
+       created_by, created_at, archived_at
+FROM projects
+WHERE id = ?|sql}
+
+  let params_type =
+    Caqti_type.int64
+
+  let row_type =
+    Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.int64) (Caqti_type.int64)) (Caqti_type.string)) (Caqti_type.string)) (Caqti_type.option (Caqti_type.string))) (Caqti_type.string)) (Caqti_type.int64)) (Caqti_type.ptime)) (Caqti_type.option (Caqti_type.ptime))
+
+  let encode_params (params : params) =
+    params.id
+
+  let decode_row ((((((((v_id, v_team_id), v_slug), v_name), v_description), v_settings), v_created_by), v_created_at), v_archived_at) =
+    { id = v_id; team_id = v_team_id; slug = v_slug; name = v_name; description = v_description; settings = v_settings; created_by = v_created_by; created_at = v_created_at; archived_at = v_archived_at }
+
+  let request =
+    let open Caqti_request.Infix in
+    (params_type ->* row_type) sql
+
+  let execute (module Db : Caqti_lwt.CONNECTION) (params : params) =
+    Db.collect_list request (encode_params params)
+    |> Lwt.map (Result.map (List.map decode_row))
+
+  let fold (module Db : Caqti_lwt.CONNECTION) (params : params) ~init ~f =
+    Db.fold request (fun raw acc -> f (decode_row raw) acc) (encode_params params) init
+
+  let query = Many (operation, execute)
+end
+
+module GetProjectBySlug = struct
+  let operation = "GetProjectBySlug"
+
+  type params = {
+    slug : string;
+  }
+  type row = project_row
+
+  let sql =
+    {sql|SELECT id, team_id, slug, name, description, settings::text AS settings,
+       created_by, created_at, archived_at
+FROM projects
+WHERE slug = ?|sql}
+
+  let params_type =
+    Caqti_type.string
+
+  let row_type =
+    Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.int64) (Caqti_type.int64)) (Caqti_type.string)) (Caqti_type.string)) (Caqti_type.option (Caqti_type.string))) (Caqti_type.string)) (Caqti_type.int64)) (Caqti_type.ptime)) (Caqti_type.option (Caqti_type.ptime))
+
+  let encode_params (params : params) =
+    params.slug
+
+  let decode_row ((((((((v_id, v_team_id), v_slug), v_name), v_description), v_settings), v_created_by), v_created_at), v_archived_at) =
+    { id = v_id; team_id = v_team_id; slug = v_slug; name = v_name; description = v_description; settings = v_settings; created_by = v_created_by; created_at = v_created_at; archived_at = v_archived_at }
+
+  let request =
+    let open Caqti_request.Infix in
+    (params_type ->* row_type) sql
+
+  let execute (module Db : Caqti_lwt.CONNECTION) (params : params) =
+    Db.collect_list request (encode_params params)
+    |> Lwt.map (Result.map (List.map decode_row))
+
+  let fold (module Db : Caqti_lwt.CONNECTION) (params : params) ~init ~f =
+    Db.fold request (fun raw acc -> f (decode_row raw) acc) (encode_params params) init
+
+  let query = Many (operation, execute)
+end
+
+module ListProjectsForUser = struct
+  let operation = "ListProjectsForUser"
+
+  type params = {
+    user_id : int64;
+  }
+  type row = project_row
+
+  let sql =
+    {sql|SELECT p.id, p.team_id, p.slug, p.name, p.description, p.settings::text AS settings,
+       p.created_by, p.created_at, p.archived_at
+FROM projects p
+LEFT JOIN team_members tm ON tm.team_id = p.team_id AND tm.user_id = ?
+LEFT JOIN project_members pm ON pm.project_id = p.id AND pm.user_id = ?
+WHERE tm.user_id = ? OR pm.user_id = ?
+ORDER BY p.name|sql}
+
+  let params_type =
+    Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.int64) (Caqti_type.int64)) (Caqti_type.int64)) (Caqti_type.int64)
+
+  let row_type =
+    Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.int64) (Caqti_type.int64)) (Caqti_type.string)) (Caqti_type.string)) (Caqti_type.option (Caqti_type.string))) (Caqti_type.string)) (Caqti_type.int64)) (Caqti_type.ptime)) (Caqti_type.option (Caqti_type.ptime))
+
+  let encode_params (params : params) =
+    (((params.user_id, params.user_id), params.user_id), params.user_id)
+
+  let decode_row ((((((((v_id, v_team_id), v_slug), v_name), v_description), v_settings), v_created_by), v_created_at), v_archived_at) =
+    { id = v_id; team_id = v_team_id; slug = v_slug; name = v_name; description = v_description; settings = v_settings; created_by = v_created_by; created_at = v_created_at; archived_at = v_archived_at }
+
+  let request =
+    let open Caqti_request.Infix in
+    (params_type ->* row_type) sql
+
+  let execute (module Db : Caqti_lwt.CONNECTION) (params : params) =
+    Db.collect_list request (encode_params params)
+    |> Lwt.map (Result.map (List.map decode_row))
+
+  let fold (module Db : Caqti_lwt.CONNECTION) (params : params) ~init ~f =
+    Db.fold request (fun raw acc -> f (decode_row raw) acc) (encode_params params) init
+
+  let query = Many (operation, execute)
+end
+
+module UpdateProject = struct
+  let operation = "UpdateProject"
+
+  type params = {
+    name : string;
+    description : string option;
+    id : int64;
+  }
+  type row = project_row
+
+  let sql =
+    {sql|UPDATE projects
+SET name = ?,
+    description = ?
+WHERE id = ?
+RETURNING id, team_id, slug, name, description, settings::text AS settings,
+          created_by, created_at, archived_at|sql}
+
+  let params_type =
+    Caqti_type.t2 (Caqti_type.t2 (Caqti_type.string) (Caqti_type.option (Caqti_type.string))) (Caqti_type.int64)
+
+  let row_type =
+    Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.int64) (Caqti_type.int64)) (Caqti_type.string)) (Caqti_type.string)) (Caqti_type.option (Caqti_type.string))) (Caqti_type.string)) (Caqti_type.int64)) (Caqti_type.ptime)) (Caqti_type.option (Caqti_type.ptime))
+
+  let encode_params (params : params) =
+    ((params.name, params.description), params.id)
+
+  let decode_row ((((((((v_id, v_team_id), v_slug), v_name), v_description), v_settings), v_created_by), v_created_at), v_archived_at) =
+    { id = v_id; team_id = v_team_id; slug = v_slug; name = v_name; description = v_description; settings = v_settings; created_by = v_created_by; created_at = v_created_at; archived_at = v_archived_at }
+
+  let request =
+    let open Caqti_request.Infix in
+    (params_type ->* row_type) sql
+
+  let execute (module Db : Caqti_lwt.CONNECTION) (params : params) =
+    Db.collect_list request (encode_params params)
+    |> Lwt.map (Result.map (List.map decode_row))
+
+  let fold (module Db : Caqti_lwt.CONNECTION) (params : params) ~init ~f =
+    Db.fold request (fun raw acc -> f (decode_row raw) acc) (encode_params params) init
+
+  let query = Many (operation, execute)
+end
+
+module DeleteProject = struct
+  let operation = "DeleteProject"
+
+  type params = {
+    id : int64;
+  }
+
+  let sql =
+    {sql|DELETE FROM projects WHERE id = ?|sql}
+
+  let params_type =
+    Caqti_type.int64
+
+  let encode_params (params : params) =
+    params.id
+
+  let request =
+    let open Caqti_request.Infix in
+    (params_type ->. Caqti_type.unit) sql
+
+  let execute (module Db : Caqti_lwt.CONNECTION) (params : params) =
+    Db.exec request (encode_params params)
+
+  let query = Exec (operation, execute)
+end
+
+module AddProjectMember = struct
+  let operation = "AddProjectMember"
+
+  type params = {
+    project_id : int64;
+    user_id : int64;
+    role : string;
+  }
+
+  let sql =
+    {sql|INSERT INTO project_members (project_id, user_id, role)
+VALUES (?, ?, ?)
+ON CONFLICT (project_id, user_id) DO UPDATE SET role = EXCLUDED.role|sql}
+
+  let params_type =
+    Caqti_type.t2 (Caqti_type.t2 (Caqti_type.int64) (Caqti_type.int64)) (Caqti_type.string)
+
+  let encode_params (params : params) =
+    ((params.project_id, params.user_id), params.role)
+
+  let request =
+    let open Caqti_request.Infix in
+    (params_type ->. Caqti_type.unit) sql
+
+  let execute (module Db : Caqti_lwt.CONNECTION) (params : params) =
+    Db.exec request (encode_params params)
+
+  let query = Exec (operation, execute)
+end
+
+module RemoveProjectMember = struct
+  let operation = "RemoveProjectMember"
+
+  type params = {
+    project_id : int64;
+    user_id : int64;
+  }
+
+  let sql =
+    {sql|DELETE FROM project_members WHERE project_id = ? AND user_id = ?|sql}
+
+  let params_type =
+    Caqti_type.t2 (Caqti_type.int64) (Caqti_type.int64)
+
+  let encode_params (params : params) =
+    (params.project_id, params.user_id)
+
+  let request =
+    let open Caqti_request.Infix in
+    (params_type ->. Caqti_type.unit) sql
+
+  let execute (module Db : Caqti_lwt.CONNECTION) (params : params) =
+    Db.exec request (encode_params params)
+
+  let query = Exec (operation, execute)
+end
+
+module ListProjectMembers = struct
+  let operation = "ListProjectMembers"
+
+  type params = {
+    project_id : int64;
+  }
+  type row = project_member_row
+
+  let sql =
+    {sql|SELECT project_id, user_id, role, created_at
+FROM project_members
+WHERE project_id = ?
+ORDER BY created_at|sql}
+
+  let params_type =
+    Caqti_type.int64
+
+  let row_type =
+    Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.int64) (Caqti_type.int64)) (Caqti_type.string)) (Caqti_type.ptime)
+
+  let encode_params (params : params) =
+    params.project_id
+
+  let decode_row (((v_project_id, v_user_id), v_role), v_created_at) =
+    { project_id = v_project_id; user_id = v_user_id; role = v_role; created_at = v_created_at }
+
+  let request =
+    let open Caqti_request.Infix in
+    (params_type ->* row_type) sql
+
+  let execute (module Db : Caqti_lwt.CONNECTION) (params : params) =
+    Db.collect_list request (encode_params params)
+    |> Lwt.map (Result.map (List.map decode_row))
+
+  let fold (module Db : Caqti_lwt.CONNECTION) (params : params) ~init ~f =
+    Db.fold request (fun raw acc -> f (decode_row raw) acc) (encode_params params) init
+
+  let query = Many (operation, execute)
+end
+
+module GetProjectRole = struct
+  let operation = "GetProjectRole"
+
+  type params = {
+    project_id : int64;
+    user_id : int64;
+  }
+  type row = {
+    role : string;
+  }
+
+  let sql =
+    {sql|SELECT role FROM project_members WHERE project_id = ? AND user_id = ?|sql}
+
+  let params_type =
+    Caqti_type.t2 (Caqti_type.int64) (Caqti_type.int64)
+
+  let row_type =
+    Caqti_type.string
+
+  let encode_params (params : params) =
+    (params.project_id, params.user_id)
+
+  let decode_row v_role =
+    { role = v_role }
+
+  let request =
+    let open Caqti_request.Infix in
+    (params_type ->* row_type) sql
+
+  let execute (module Db : Caqti_lwt.CONNECTION) (params : params) =
+    Db.collect_list request (encode_params params)
+    |> Lwt.map (Result.map (List.map decode_row))
+
+  let fold (module Db : Caqti_lwt.CONNECTION) (params : params) ~init ~f =
+    Db.fold request (fun raw acc -> f (decode_row raw) acc) (encode_params params) init
+
+  let query = Many (operation, execute)
+end
+
+module UpsertProjectTag = struct
+  let operation = "UpsertProjectTag"
+
+  type params = {
+    project_id : int64;
+    name : string;
+    display_name : string option;
+    color : string option;
+    protected : bool;
+    position : int32;
+    created_by : int64 option;
+  }
+
+  let sql =
+    {sql|INSERT INTO project_tags
+  (project_id, name, display_name, color, protected, position, created_by)
+VALUES (?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT (project_id, name)
+DO UPDATE SET display_name = EXCLUDED.display_name,
+              color = EXCLUDED.color,
+              protected = EXCLUDED.protected,
+              position = EXCLUDED.position|sql}
+
+  let params_type =
+    Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.int64) (Caqti_type.string)) (Caqti_type.option (Caqti_type.string))) (Caqti_type.option (Caqti_type.string))) (Caqti_type.bool)) (Caqti_type.int32)) (Caqti_type.option (Caqti_type.int64))
+
+  let encode_params (params : params) =
+    ((((((params.project_id, params.name), params.display_name), params.color), params.protected), params.position), params.created_by)
+
+  let request =
+    let open Caqti_request.Infix in
+    (params_type ->. Caqti_type.unit) sql
+
+  let execute (module Db : Caqti_lwt.CONNECTION) (params : params) =
+    Db.exec request (encode_params params)
+
+  let query = Exec (operation, execute)
+end
+
+module ListProjectTags = struct
+  let operation = "ListProjectTags"
+
+  type params = {
+    project_id : int64;
+  }
+  type row = project_tag_row
+
+  let sql =
+    {sql|SELECT project_id, name, display_name, color, protected, position, created_by,
+       created_at
+FROM project_tags
+WHERE project_id = ?
+ORDER BY position, name|sql}
+
+  let params_type =
+    Caqti_type.int64
+
+  let row_type =
+    Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.int64) (Caqti_type.string)) (Caqti_type.option (Caqti_type.string))) (Caqti_type.option (Caqti_type.string))) (Caqti_type.bool)) (Caqti_type.int32)) (Caqti_type.option (Caqti_type.int64))) (Caqti_type.ptime)
+
+  let encode_params (params : params) =
+    params.project_id
+
+  let decode_row (((((((v_project_id, v_name), v_display_name), v_color), v_protected), v_position), v_created_by), v_created_at) =
+    { project_id = v_project_id; name = v_name; display_name = v_display_name; color = v_color; protected = v_protected; position = v_position; created_by = v_created_by; created_at = v_created_at }
+
+  let request =
+    let open Caqti_request.Infix in
+    (params_type ->* row_type) sql
+
+  let execute (module Db : Caqti_lwt.CONNECTION) (params : params) =
+    Db.collect_list request (encode_params params)
+    |> Lwt.map (Result.map (List.map decode_row))
+
+  let fold (module Db : Caqti_lwt.CONNECTION) (params : params) ~init ~f =
+    Db.fold request (fun raw acc -> f (decode_row raw) acc) (encode_params params) init
+
+  let query = Many (operation, execute)
+end
+
+module DeleteProjectTag = struct
+  let operation = "DeleteProjectTag"
+
+  type params = {
+    project_id : int64;
+    name : string;
+  }
+
+  let sql =
+    {sql|DELETE FROM project_tags WHERE project_id = ? AND name = ?|sql}
+
+  let params_type =
+    Caqti_type.t2 (Caqti_type.int64) (Caqti_type.string)
+
+  let encode_params (params : params) =
+    (params.project_id, params.name)
+
+  let request =
+    let open Caqti_request.Infix in
+    (params_type ->. Caqti_type.unit) sql
+
+  let execute (module Db : Caqti_lwt.CONNECTION) (params : params) =
+    Db.exec request (encode_params params)
+
+  let query = Exec (operation, execute)
+end
+
+module ListRegistryEntryOwners = struct
+  let operation = "ListRegistryEntryOwners"
+
+  type params = {
+    entry_id : int64;
+  }
+  type row = {
+    user_id : int64;
+  }
+
+  let sql =
+    {sql|SELECT user_id FROM registry_entry_owners WHERE entry_id = ? ORDER BY created_at|sql}
+
+  let params_type =
+    Caqti_type.int64
+
+  let row_type =
+    Caqti_type.int64
+
+  let encode_params (params : params) =
+    params.entry_id
+
+  let decode_row v_user_id =
+    { user_id = v_user_id }
+
+  let request =
+    let open Caqti_request.Infix in
+    (params_type ->* row_type) sql
+
+  let execute (module Db : Caqti_lwt.CONNECTION) (params : params) =
+    Db.collect_list request (encode_params params)
+    |> Lwt.map (Result.map (List.map decode_row))
+
+  let fold (module Db : Caqti_lwt.CONNECTION) (params : params) ~init ~f =
+    Db.fold request (fun raw acc -> f (decode_row raw) acc) (encode_params params) init
+
+  let query = Many (operation, execute)
+end
+
+module AddRegistryEntryOwner = struct
+  let operation = "AddRegistryEntryOwner"
+
+  type params = {
+    entry_id : int64;
+    user_id : int64;
+    added_by : int64 option;
+  }
+
+  let sql =
+    {sql|INSERT INTO registry_entry_owners (entry_id, user_id, added_by)
+VALUES (?, ?, ?)
+ON CONFLICT (entry_id, user_id) DO NOTHING|sql}
+
+  let params_type =
+    Caqti_type.t2 (Caqti_type.t2 (Caqti_type.int64) (Caqti_type.int64)) (Caqti_type.option (Caqti_type.int64))
+
+  let encode_params (params : params) =
+    ((params.entry_id, params.user_id), params.added_by)
+
+  let request =
+    let open Caqti_request.Infix in
+    (params_type ->. Caqti_type.unit) sql
+
+  let execute (module Db : Caqti_lwt.CONNECTION) (params : params) =
+    Db.exec request (encode_params params)
+
+  let query = Exec (operation, execute)
+end
+
+module RemoveRegistryEntryOwner = struct
+  let operation = "RemoveRegistryEntryOwner"
+
+  type params = {
+    entry_id : int64;
+    user_id : int64;
+  }
+
+  let sql =
+    {sql|DELETE FROM registry_entry_owners WHERE entry_id = ? AND user_id = ?|sql}
+
+  let params_type =
+    Caqti_type.t2 (Caqti_type.int64) (Caqti_type.int64)
+
+  let encode_params (params : params) =
+    (params.entry_id, params.user_id)
+
+  let request =
+    let open Caqti_request.Infix in
+    (params_type ->. Caqti_type.unit) sql
+
+  let execute (module Db : Caqti_lwt.CONNECTION) (params : params) =
+    Db.exec request (encode_params params)
+
+  let query = Exec (operation, execute)
+end
+
+module ListRegistryEntryWatchers = struct
+  let operation = "ListRegistryEntryWatchers"
+
+  type params = {
+    entry_id : int64;
+  }
+  type row = {
+    user_id : int64;
+  }
+
+  let sql =
+    {sql|SELECT user_id FROM registry_entry_watchers WHERE entry_id = ? ORDER BY created_at|sql}
+
+  let params_type =
+    Caqti_type.int64
+
+  let row_type =
+    Caqti_type.int64
+
+  let encode_params (params : params) =
+    params.entry_id
+
+  let decode_row v_user_id =
+    { user_id = v_user_id }
+
+  let request =
+    let open Caqti_request.Infix in
+    (params_type ->* row_type) sql
+
+  let execute (module Db : Caqti_lwt.CONNECTION) (params : params) =
+    Db.collect_list request (encode_params params)
+    |> Lwt.map (Result.map (List.map decode_row))
+
+  let fold (module Db : Caqti_lwt.CONNECTION) (params : params) ~init ~f =
+    Db.fold request (fun raw acc -> f (decode_row raw) acc) (encode_params params) init
+
+  let query = Many (operation, execute)
+end
+
+module AddRegistryEntryWatcher = struct
+  let operation = "AddRegistryEntryWatcher"
+
+  type params = {
+    entry_id : int64;
+    user_id : int64;
+  }
+
+  let sql =
+    {sql|INSERT INTO registry_entry_watchers (entry_id, user_id)
+VALUES (?, ?)
+ON CONFLICT (entry_id, user_id) DO NOTHING|sql}
+
+  let params_type =
+    Caqti_type.t2 (Caqti_type.int64) (Caqti_type.int64)
+
+  let encode_params (params : params) =
+    (params.entry_id, params.user_id)
+
+  let request =
+    let open Caqti_request.Infix in
+    (params_type ->. Caqti_type.unit) sql
+
+  let execute (module Db : Caqti_lwt.CONNECTION) (params : params) =
+    Db.exec request (encode_params params)
+
+  let query = Exec (operation, execute)
+end
+
+module RemoveRegistryEntryWatcher = struct
+  let operation = "RemoveRegistryEntryWatcher"
+
+  type params = {
+    entry_id : int64;
+    user_id : int64;
+  }
+
+  let sql =
+    {sql|DELETE FROM registry_entry_watchers WHERE entry_id = ? AND user_id = ?|sql}
+
+  let params_type =
+    Caqti_type.t2 (Caqti_type.int64) (Caqti_type.int64)
+
+  let encode_params (params : params) =
+    (params.entry_id, params.user_id)
+
+  let request =
+    let open Caqti_request.Infix in
+    (params_type ->. Caqti_type.unit) sql
+
+  let execute (module Db : Caqti_lwt.CONNECTION) (params : params) =
+    Db.exec request (encode_params params)
+
+  let query = Exec (operation, execute)
+end
+
+module AddRegistryEntryStar = struct
+  let operation = "AddRegistryEntryStar"
+
+  type params = {
+    entry_id : int64;
+    user_id : int64;
+  }
+
+  let sql =
+    {sql|INSERT INTO registry_entry_stars (entry_id, user_id)
+VALUES (?, ?)
+ON CONFLICT (entry_id, user_id) DO NOTHING|sql}
+
+  let params_type =
+    Caqti_type.t2 (Caqti_type.int64) (Caqti_type.int64)
+
+  let encode_params (params : params) =
+    (params.entry_id, params.user_id)
+
+  let request =
+    let open Caqti_request.Infix in
+    (params_type ->. Caqti_type.unit) sql
+
+  let execute (module Db : Caqti_lwt.CONNECTION) (params : params) =
+    Db.exec request (encode_params params)
+
+  let query = Exec (operation, execute)
+end
+
+module RemoveRegistryEntryStar = struct
+  let operation = "RemoveRegistryEntryStar"
+
+  type params = {
+    entry_id : int64;
+    user_id : int64;
+  }
+
+  let sql =
+    {sql|DELETE FROM registry_entry_stars WHERE entry_id = ? AND user_id = ?|sql}
+
+  let params_type =
+    Caqti_type.t2 (Caqti_type.int64) (Caqti_type.int64)
+
+  let encode_params (params : params) =
+    (params.entry_id, params.user_id)
+
+  let request =
+    let open Caqti_request.Infix in
+    (params_type ->. Caqti_type.unit) sql
+
+  let execute (module Db : Caqti_lwt.CONNECTION) (params : params) =
+    Db.exec request (encode_params params)
+
+  let query = Exec (operation, execute)
+end
+
+module IsRegistryEntryStarred = struct
+  let operation = "IsRegistryEntryStarred"
+
+  type params = {
+    entry_id : int64;
+    user_id : int64;
+  }
+  type row = {
+    starred : bool;
+  }
+
+  let sql =
+    {sql|SELECT EXISTS (
+  SELECT 1 FROM registry_entry_stars WHERE entry_id = ? AND user_id = ?
+) AS starred|sql}
+
+  let params_type =
+    Caqti_type.t2 (Caqti_type.int64) (Caqti_type.int64)
+
+  let row_type =
+    Caqti_type.bool
+
+  let encode_params (params : params) =
+    (params.entry_id, params.user_id)
+
+  let decode_row v_starred =
+    { starred = v_starred }
+
+  let request =
+    let open Caqti_request.Infix in
+    (params_type ->* row_type) sql
+
+  let execute (module Db : Caqti_lwt.CONNECTION) (params : params) =
+    Db.collect_list request (encode_params params)
+    |> Lwt.map (Result.map (List.map decode_row))
+
+  let fold (module Db : Caqti_lwt.CONNECTION) (params : params) ~init ~f =
+    Db.fold request (fun raw acc -> f (decode_row raw) acc) (encode_params params) init
+
+  let query = Many (operation, execute)
+end
+
+module CountRegistryEntryComments = struct
+  let operation = "CountRegistryEntryComments"
+
+  type params = {
+    entry_id : int64;
+  }
+  type row = {
+    count : int64;
+  }
+
+  let sql =
+    {sql|SELECT COUNT(*) AS count FROM registry_entry_comments WHERE entry_id = ?|sql}
+
+  let params_type =
+    Caqti_type.int64
+
+  let row_type =
+    Caqti_type.int64
+
+  let encode_params (params : params) =
+    params.entry_id
+
+  let decode_row v_count =
+    { count = v_count }
+
+  let request =
+    let open Caqti_request.Infix in
+    (params_type ->* row_type) sql
+
+  let execute (module Db : Caqti_lwt.CONNECTION) (params : params) =
+    Db.collect_list request (encode_params params)
+    |> Lwt.map (Result.map (List.map decode_row))
+
+  let fold (module Db : Caqti_lwt.CONNECTION) (params : params) ~init ~f =
+    Db.fold request (fun raw acc -> f (decode_row raw) acc) (encode_params params) init
+
+  let query = Many (operation, execute)
+end
+
+module CreateRegistryEntryComment = struct
+  let operation = "CreateRegistryEntryComment"
+
+  type params = {
+    entry_id : int64;
+    version_number : int32 option;
+    parent_id : int64 option;
+    author_id : int64;
+    body : string;
+  }
+  type row = registry_entry_comment_row
+
+  let sql =
+    {sql|INSERT INTO registry_entry_comments
+  (entry_id, version_number, parent_id, author_id, body)
+VALUES (?, ?, ?, ?, ?)
+RETURNING id, entry_id, version_number, parent_id, author_id, body, created_at,
+          edited_at, resolved_at, resolved_by|sql}
+
+  let params_type =
+    Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.int64) (Caqti_type.option (Caqti_type.int32))) (Caqti_type.option (Caqti_type.int64))) (Caqti_type.int64)) (Caqti_type.string)
+
+  let row_type =
+    Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.int64) (Caqti_type.int64)) (Caqti_type.option (Caqti_type.int32))) (Caqti_type.option (Caqti_type.int64))) (Caqti_type.int64)) (Caqti_type.string)) (Caqti_type.ptime)) (Caqti_type.option (Caqti_type.ptime))) (Caqti_type.option (Caqti_type.ptime))) (Caqti_type.option (Caqti_type.int64))
+
+  let encode_params (params : params) =
+    ((((params.entry_id, params.version_number), params.parent_id), params.author_id), params.body)
+
+  let decode_row (((((((((v_id, v_entry_id), v_version_number), v_parent_id), v_author_id), v_body), v_created_at), v_edited_at), v_resolved_at), v_resolved_by) =
+    { id = v_id; entry_id = v_entry_id; version_number = v_version_number; parent_id = v_parent_id; author_id = v_author_id; body = v_body; created_at = v_created_at; edited_at = v_edited_at; resolved_at = v_resolved_at; resolved_by = v_resolved_by }
+
+  let request =
+    let open Caqti_request.Infix in
+    (params_type ->! row_type) sql
+
+  let execute (module Db : Caqti_lwt.CONNECTION) (params : params) =
+    Db.find request (encode_params params)
+    |> Lwt.map (Result.map decode_row)
+
+  let query = One (operation, execute)
+end
+
+module ListRegistryEntryComments = struct
+  let operation = "ListRegistryEntryComments"
+
+  type params = {
+    entry_id : int64;
+  }
+  type row = registry_entry_comment_row
+
+  let sql =
+    {sql|SELECT id, entry_id, version_number, parent_id, author_id, body, created_at,
+       edited_at, resolved_at, resolved_by
+FROM registry_entry_comments
+WHERE entry_id = ?
+ORDER BY id|sql}
+
+  let params_type =
+    Caqti_type.int64
+
+  let row_type =
+    Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.int64) (Caqti_type.int64)) (Caqti_type.option (Caqti_type.int32))) (Caqti_type.option (Caqti_type.int64))) (Caqti_type.int64)) (Caqti_type.string)) (Caqti_type.ptime)) (Caqti_type.option (Caqti_type.ptime))) (Caqti_type.option (Caqti_type.ptime))) (Caqti_type.option (Caqti_type.int64))
+
+  let encode_params (params : params) =
+    params.entry_id
+
+  let decode_row (((((((((v_id, v_entry_id), v_version_number), v_parent_id), v_author_id), v_body), v_created_at), v_edited_at), v_resolved_at), v_resolved_by) =
+    { id = v_id; entry_id = v_entry_id; version_number = v_version_number; parent_id = v_parent_id; author_id = v_author_id; body = v_body; created_at = v_created_at; edited_at = v_edited_at; resolved_at = v_resolved_at; resolved_by = v_resolved_by }
+
+  let request =
+    let open Caqti_request.Infix in
+    (params_type ->* row_type) sql
+
+  let execute (module Db : Caqti_lwt.CONNECTION) (params : params) =
+    Db.collect_list request (encode_params params)
+    |> Lwt.map (Result.map (List.map decode_row))
+
+  let fold (module Db : Caqti_lwt.CONNECTION) (params : params) ~init ~f =
+    Db.fold request (fun raw acc -> f (decode_row raw) acc) (encode_params params) init
+
+  let query = Many (operation, execute)
+end
+
+module GetRegistryEntryComment = struct
+  let operation = "GetRegistryEntryComment"
+
+  type params = {
+    id : int64;
+  }
+  type row = registry_entry_comment_row
+
+  let sql =
+    {sql|SELECT id, entry_id, version_number, parent_id, author_id, body, created_at,
+       edited_at, resolved_at, resolved_by
+FROM registry_entry_comments
+WHERE id = ?|sql}
+
+  let params_type =
+    Caqti_type.int64
+
+  let row_type =
+    Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.int64) (Caqti_type.int64)) (Caqti_type.option (Caqti_type.int32))) (Caqti_type.option (Caqti_type.int64))) (Caqti_type.int64)) (Caqti_type.string)) (Caqti_type.ptime)) (Caqti_type.option (Caqti_type.ptime))) (Caqti_type.option (Caqti_type.ptime))) (Caqti_type.option (Caqti_type.int64))
+
+  let encode_params (params : params) =
+    params.id
+
+  let decode_row (((((((((v_id, v_entry_id), v_version_number), v_parent_id), v_author_id), v_body), v_created_at), v_edited_at), v_resolved_at), v_resolved_by) =
+    { id = v_id; entry_id = v_entry_id; version_number = v_version_number; parent_id = v_parent_id; author_id = v_author_id; body = v_body; created_at = v_created_at; edited_at = v_edited_at; resolved_at = v_resolved_at; resolved_by = v_resolved_by }
+
+  let request =
+    let open Caqti_request.Infix in
+    (params_type ->* row_type) sql
+
+  let execute (module Db : Caqti_lwt.CONNECTION) (params : params) =
+    Db.collect_list request (encode_params params)
+    |> Lwt.map (Result.map (List.map decode_row))
+
+  let fold (module Db : Caqti_lwt.CONNECTION) (params : params) ~init ~f =
+    Db.fold request (fun raw acc -> f (decode_row raw) acc) (encode_params params) init
+
+  let query = Many (operation, execute)
+end
+
+module UpdateRegistryEntryComment = struct
+  let operation = "UpdateRegistryEntryComment"
+
+  type params = {
+    body : string;
+    id : int64;
+    entry_id : int64;
+  }
+  type row = registry_entry_comment_row
+
+  let sql =
+    {sql|UPDATE registry_entry_comments
+SET body = ?,
+    edited_at = CURRENT_TIMESTAMP
+WHERE id = ? AND entry_id = ?
+RETURNING id, entry_id, version_number, parent_id, author_id, body, created_at,
+          edited_at, resolved_at, resolved_by|sql}
+
+  let params_type =
+    Caqti_type.t2 (Caqti_type.t2 (Caqti_type.string) (Caqti_type.int64)) (Caqti_type.int64)
+
+  let row_type =
+    Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.int64) (Caqti_type.int64)) (Caqti_type.option (Caqti_type.int32))) (Caqti_type.option (Caqti_type.int64))) (Caqti_type.int64)) (Caqti_type.string)) (Caqti_type.ptime)) (Caqti_type.option (Caqti_type.ptime))) (Caqti_type.option (Caqti_type.ptime))) (Caqti_type.option (Caqti_type.int64))
+
+  let encode_params (params : params) =
+    ((params.body, params.id), params.entry_id)
+
+  let decode_row (((((((((v_id, v_entry_id), v_version_number), v_parent_id), v_author_id), v_body), v_created_at), v_edited_at), v_resolved_at), v_resolved_by) =
+    { id = v_id; entry_id = v_entry_id; version_number = v_version_number; parent_id = v_parent_id; author_id = v_author_id; body = v_body; created_at = v_created_at; edited_at = v_edited_at; resolved_at = v_resolved_at; resolved_by = v_resolved_by }
+
+  let request =
+    let open Caqti_request.Infix in
+    (params_type ->* row_type) sql
+
+  let execute (module Db : Caqti_lwt.CONNECTION) (params : params) =
+    Db.collect_list request (encode_params params)
+    |> Lwt.map (Result.map (List.map decode_row))
+
+  let fold (module Db : Caqti_lwt.CONNECTION) (params : params) ~init ~f =
+    Db.fold request (fun raw acc -> f (decode_row raw) acc) (encode_params params) init
+
+  let query = Many (operation, execute)
+end
+
+module DeleteRegistryEntryComment = struct
+  let operation = "DeleteRegistryEntryComment"
+
+  type params = {
+    id : int64;
+    entry_id : int64;
+  }
+
+  let sql =
+    {sql|DELETE FROM registry_entry_comments WHERE id = ? AND entry_id = ?|sql}
+
+  let params_type =
+    Caqti_type.t2 (Caqti_type.int64) (Caqti_type.int64)
+
+  let encode_params (params : params) =
+    (params.id, params.entry_id)
+
+  let request =
+    let open Caqti_request.Infix in
+    (params_type ->. Caqti_type.unit) sql
+
+  let execute (module Db : Caqti_lwt.CONNECTION) (params : params) =
+    Db.exec request (encode_params params)
+
+  let query = Exec (operation, execute)
+end
+
+module ResolveRegistryEntryComment = struct
+  let operation = "ResolveRegistryEntryComment"
+
+  type params = {
+    resolved_by : int64;
+    id : int64;
+    entry_id : int64;
+  }
+  type row = registry_entry_comment_row
+
+  let sql =
+    {sql|UPDATE registry_entry_comments
+SET resolved_at = CURRENT_TIMESTAMP,
+    resolved_by = ?
+WHERE id = ? AND entry_id = ?
+RETURNING id, entry_id, version_number, parent_id, author_id, body, created_at,
+          edited_at, resolved_at, resolved_by|sql}
+
+  let params_type =
+    Caqti_type.t2 (Caqti_type.t2 (Caqti_type.int64) (Caqti_type.int64)) (Caqti_type.int64)
+
+  let row_type =
+    Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.int64) (Caqti_type.int64)) (Caqti_type.option (Caqti_type.int32))) (Caqti_type.option (Caqti_type.int64))) (Caqti_type.int64)) (Caqti_type.string)) (Caqti_type.ptime)) (Caqti_type.option (Caqti_type.ptime))) (Caqti_type.option (Caqti_type.ptime))) (Caqti_type.option (Caqti_type.int64))
+
+  let encode_params (params : params) =
+    ((params.resolved_by, params.id), params.entry_id)
+
+  let decode_row (((((((((v_id, v_entry_id), v_version_number), v_parent_id), v_author_id), v_body), v_created_at), v_edited_at), v_resolved_at), v_resolved_by) =
+    { id = v_id; entry_id = v_entry_id; version_number = v_version_number; parent_id = v_parent_id; author_id = v_author_id; body = v_body; created_at = v_created_at; edited_at = v_edited_at; resolved_at = v_resolved_at; resolved_by = v_resolved_by }
+
+  let request =
+    let open Caqti_request.Infix in
+    (params_type ->* row_type) sql
+
+  let execute (module Db : Caqti_lwt.CONNECTION) (params : params) =
+    Db.collect_list request (encode_params params)
+    |> Lwt.map (Result.map (List.map decode_row))
+
+  let fold (module Db : Caqti_lwt.CONNECTION) (params : params) ~init ~f =
+    Db.fold request (fun raw acc -> f (decode_row raw) acc) (encode_params params) init
+
+  let query = Many (operation, execute)
+end
+
+module UnresolveRegistryEntryComment = struct
+  let operation = "UnresolveRegistryEntryComment"
+
+  type params = {
+    id : int64;
+    entry_id : int64;
+  }
+  type row = registry_entry_comment_row
+
+  let sql =
+    {sql|UPDATE registry_entry_comments
+SET resolved_at = NULL,
+    resolved_by = NULL
+WHERE id = ? AND entry_id = ?
+RETURNING id, entry_id, version_number, parent_id, author_id, body, created_at,
+          edited_at, resolved_at, resolved_by|sql}
+
+  let params_type =
+    Caqti_type.t2 (Caqti_type.int64) (Caqti_type.int64)
+
+  let row_type =
+    Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.int64) (Caqti_type.int64)) (Caqti_type.option (Caqti_type.int32))) (Caqti_type.option (Caqti_type.int64))) (Caqti_type.int64)) (Caqti_type.string)) (Caqti_type.ptime)) (Caqti_type.option (Caqti_type.ptime))) (Caqti_type.option (Caqti_type.ptime))) (Caqti_type.option (Caqti_type.int64))
+
+  let encode_params (params : params) =
+    (params.id, params.entry_id)
+
+  let decode_row (((((((((v_id, v_entry_id), v_version_number), v_parent_id), v_author_id), v_body), v_created_at), v_edited_at), v_resolved_at), v_resolved_by) =
+    { id = v_id; entry_id = v_entry_id; version_number = v_version_number; parent_id = v_parent_id; author_id = v_author_id; body = v_body; created_at = v_created_at; edited_at = v_edited_at; resolved_at = v_resolved_at; resolved_by = v_resolved_by }
+
+  let request =
+    let open Caqti_request.Infix in
+    (params_type ->* row_type) sql
+
+  let execute (module Db : Caqti_lwt.CONNECTION) (params : params) =
+    Db.collect_list request (encode_params params)
+    |> Lwt.map (Result.map (List.map decode_row))
+
+  let fold (module Db : Caqti_lwt.CONNECTION) (params : params) ~init ~f =
+    Db.fold request (fun raw acc -> f (decode_row raw) acc) (encode_params params) init
+
+  let query = Many (operation, execute)
+end
+
+module CreateRegistryActivity = struct
+  let operation = "CreateRegistryActivity"
+
+  type params = {
+    project_id : int64;
+    entry_id : int64 option;
+    actor_id : int64 option;
+    verb : string;
+    summary : string;
+    metadata : string;
+  }
+  type row = registry_activity_row
+
+  let sql =
+    {sql|INSERT INTO registry_activity (project_id, entry_id, actor_id, verb, summary, metadata)
+VALUES (?, ?, ?, ?, ?, ?::jsonb)
+RETURNING id, project_id, entry_id, actor_id, verb, summary,
+          metadata::text AS metadata, created_at|sql}
+
+  let params_type =
+    Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.int64) (Caqti_type.option (Caqti_type.int64))) (Caqti_type.option (Caqti_type.int64))) (Caqti_type.string)) (Caqti_type.string)) (Caqti_type.string)
+
+  let row_type =
+    Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.int64) (Caqti_type.int64)) (Caqti_type.option (Caqti_type.int64))) (Caqti_type.option (Caqti_type.int64))) (Caqti_type.string)) (Caqti_type.string)) (Caqti_type.string)) (Caqti_type.ptime)
+
+  let encode_params (params : params) =
+    (((((params.project_id, params.entry_id), params.actor_id), params.verb), params.summary), params.metadata)
+
+  let decode_row (((((((v_id, v_project_id), v_entry_id), v_actor_id), v_verb), v_summary), v_metadata), v_created_at) =
+    { id = v_id; project_id = v_project_id; entry_id = v_entry_id; actor_id = v_actor_id; verb = v_verb; summary = v_summary; metadata = v_metadata; created_at = v_created_at }
+
+  let request =
+    let open Caqti_request.Infix in
+    (params_type ->! row_type) sql
+
+  let execute (module Db : Caqti_lwt.CONNECTION) (params : params) =
+    Db.find request (encode_params params)
+    |> Lwt.map (Result.map decode_row)
+
+  let query = One (operation, execute)
+end
+
+module ListProjectActivity = struct
+  let operation = "ListProjectActivity"
+
+  type params = {
+    project_id : int64;
+    activity_limit : int32;
+    activity_offset : int32;
+  }
+  type row = registry_activity_row
+
+  let sql =
+    {sql|SELECT id, project_id, entry_id, actor_id, verb, summary,
+       metadata::text AS metadata, created_at
+FROM registry_activity
+WHERE project_id = ?
+ORDER BY id DESC
+LIMIT ? OFFSET ?|sql}
+
+  let params_type =
+    Caqti_type.t2 (Caqti_type.t2 (Caqti_type.int64) (Caqti_type.int32)) (Caqti_type.int32)
+
+  let row_type =
+    Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.int64) (Caqti_type.int64)) (Caqti_type.option (Caqti_type.int64))) (Caqti_type.option (Caqti_type.int64))) (Caqti_type.string)) (Caqti_type.string)) (Caqti_type.string)) (Caqti_type.ptime)
+
+  let encode_params (params : params) =
+    ((params.project_id, params.activity_limit), params.activity_offset)
+
+  let decode_row (((((((v_id, v_project_id), v_entry_id), v_actor_id), v_verb), v_summary), v_metadata), v_created_at) =
+    { id = v_id; project_id = v_project_id; entry_id = v_entry_id; actor_id = v_actor_id; verb = v_verb; summary = v_summary; metadata = v_metadata; created_at = v_created_at }
+
+  let request =
+    let open Caqti_request.Infix in
+    (params_type ->* row_type) sql
+
+  let execute (module Db : Caqti_lwt.CONNECTION) (params : params) =
+    Db.collect_list request (encode_params params)
+    |> Lwt.map (Result.map (List.map decode_row))
+
+  let fold (module Db : Caqti_lwt.CONNECTION) (params : params) ~init ~f =
+    Db.fold request (fun raw acc -> f (decode_row raw) acc) (encode_params params) init
+
+  let query = Many (operation, execute)
+end
+
+module ListEntryActivity = struct
+  let operation = "ListEntryActivity"
+
+  type params = {
+    project_id : int64;
+    entry_id : int64;
+    activity_limit : int32;
+    activity_offset : int32;
+  }
+  type row = registry_activity_row
+
+  let sql =
+    {sql|SELECT id, project_id, entry_id, actor_id, verb, summary,
+       metadata::text AS metadata, created_at
+FROM registry_activity
+WHERE project_id = ? AND entry_id = ?
+ORDER BY id DESC
+LIMIT ? OFFSET ?|sql}
+
+  let params_type =
+    Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.int64) (Caqti_type.int64)) (Caqti_type.int32)) (Caqti_type.int32)
+
+  let row_type =
+    Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.int64) (Caqti_type.int64)) (Caqti_type.option (Caqti_type.int64))) (Caqti_type.option (Caqti_type.int64))) (Caqti_type.string)) (Caqti_type.string)) (Caqti_type.string)) (Caqti_type.ptime)
+
+  let encode_params (params : params) =
+    (((params.project_id, params.entry_id), params.activity_limit), params.activity_offset)
+
+  let decode_row (((((((v_id, v_project_id), v_entry_id), v_actor_id), v_verb), v_summary), v_metadata), v_created_at) =
+    { id = v_id; project_id = v_project_id; entry_id = v_entry_id; actor_id = v_actor_id; verb = v_verb; summary = v_summary; metadata = v_metadata; created_at = v_created_at }
 
   let request =
     let open Caqti_request.Infix in

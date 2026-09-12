@@ -12,6 +12,7 @@ type ports = {
   comments : Realworld_comment_port.t;
   tags : Realworld_tag_port.t;
   entries : Entry_port.t;
+  workspace : Workspace_port.t;
 }
 (** One implementation of every outbound port. *)
 

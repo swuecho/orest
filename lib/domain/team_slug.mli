@@ -1,0 +1,7 @@
+type t
+(** A globally unique, lowercase team slug. *)
+
+val parse : string -> (t, string) result
+val to_string : t -> string
+val compare : t -> t -> int
+val equal : t -> t -> bool

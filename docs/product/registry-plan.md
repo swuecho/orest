@@ -149,8 +149,11 @@ This yields:
 ## 4. HTTP API
 
 All routes live under `/api/registry` to avoid colliding with the existing
-RealWorld `GET /api/tags`. Every endpoint requires the existing RealWorld
-`Token` authentication (writer identity comes from the authenticated user).
+RealWorld `GET /api/tags`. Every endpoint requires an authenticated user and
+declares a standard HTTP **bearer** security scheme (`Authorization: Bearer
+<jwt>`), verified with the same JWT as RealWorld. The server also accepts the
+legacy `Token <jwt>` form on registry routes during migration; RealWorld routes
+keep the RealWorld `Token` scheme for specification compatibility.
 
 ```text
 Tags
@@ -348,7 +351,7 @@ version; one table with a `kind` discriminator; secrets out of scope.
 
 Still open (non-blocking for v1):
 
-1. **Consumer auth.** Management API uses the user `Token`; should runtime
-   consumers later get a separate read-only service token?
+1. **Consumer auth.** The registry uses standard bearer JWTs. Runtime consumers
+   may later need a separate read-only service token.
 2. **Retention.** Keep all versions forever (v1 default) or add a retention
    policy.

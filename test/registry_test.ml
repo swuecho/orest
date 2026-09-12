@@ -197,6 +197,261 @@ let test_description_update_keeps_versions _ =
   in
   assert_equal 1 (List.length (list_at [ "versions" ] (Harness.json versions)))
 
+let test_workspace_and_scoped_routes _ =
+  let harness = Harness.create () in
+  let owner = register harness ~username:"erin" ~email:"erin@example.com" in
+  let member_token = register harness ~username:"frank" ~email:"frank@example.com" in
+  let member_id =
+    int_at [ "id" ] (Harness.json (Harness.send harness ~token:member_token "/api/me"))
+  in
+  let team =
+    Harness.send harness ~token:owner ~method_:`POST "/api/teams"
+      ~json:(body [ ("slug", str "core"); ("name", str "Core") ])
+  in
+  expect_status 201 team;
+  let team_id = int_at [ "id" ] (Harness.json team) in
+  let project =
+    Harness.send harness ~token:owner ~method_:`POST
+      (Printf.sprintf "/api/teams/%d/projects" team_id)
+      ~json:(body [ ("slug", str "checkout"); ("name", str "Checkout") ])
+  in
+  expect_status 201 project;
+  let project_id = int_at [ "id" ] (Harness.json project) in
+
+  (* A non-member cannot see the project's entries. *)
+  expect_status 404
+    (Harness.send harness ~token:member_token
+       (Printf.sprintf "/api/projects/%d/entries" project_id));
+
+  let created =
+    Harness.send harness ~token:owner ~method_:`POST
+      (Printf.sprintf "/api/projects/%d/entries" project_id)
+      ~json:
+        (body
+           [
+             ("kind", str "config");
+             ("name", str "gateway");
+             ("content", str "{}");
+             ("format", str "json");
+           ])
+  in
+  expect_status 201 created;
+  let created_json = Harness.json created in
+  let entry_id = int_at [ "entry"; "id" ] created_json in
+  assert_equal project_id (int_at [ "entry"; "projectId" ] created_json);
+
+  (* The catalogue marks prod protected, and captures the owner as a member. *)
+  expect_status 200
+    (Harness.send harness ~token:owner ~method_:`PUT
+       (Printf.sprintf "/api/projects/%d/tags/prod" project_id)
+       ~json:(body [ ("protected", `Bool true) ]));
+  expect_status 200
+    (Harness.send harness ~token:owner ~method_:`PUT
+       (Printf.sprintf "/api/projects/%d/members/%d" project_id member_id)
+       ~json:(body [ ("role", str "member") ]));
+
+  (* The member can read, but only an admin may move a protected tag. *)
+  expect_status 200
+    (Harness.send harness ~token:member_token
+       (Printf.sprintf "/api/projects/%d/entries" project_id));
+  expect_status 403
+    (Harness.send harness ~token:member_token ~method_:`PUT
+       (Printf.sprintf "/api/projects/%d/entries/%d/tags/prod" project_id entry_id)
+       ~json:(body [ ("version", int 1) ]));
+  expect_status 200
+    (Harness.send harness ~token:member_token ~method_:`PUT
+       (Printf.sprintf "/api/projects/%d/entries/%d/tags/dev" project_id entry_id)
+       ~json:(body [ ("version", int 1) ]))
+
+let verbs_of json =
+  list_at [ "activity" ] json |> List.map (fun event -> string_at [ "verb" ] event)
+
+let test_activity_feed _ =
+  let harness = Harness.create () in
+  let token = register harness ~username:"gina" ~email:"gina@example.com" in
+  let created =
+    create_entry harness ~token ~kind:"config" ~name:"feed" ~content:"one"
+  in
+  expect_status 201 created;
+  let created_json = Harness.json created in
+  let project_id = int_at [ "entry"; "projectId" ] created_json in
+  let entry_id = string_of_int (int_at [ "entry"; "id" ] created_json) in
+
+  expect_status 200 (save harness ~token ~entry_id "two");
+  expect_status 200
+    (Harness.send harness ~token ~method_:`PUT
+       (Printf.sprintf "/api/projects/%d/entries/%s/tags/dev" project_id entry_id)
+       ~json:(body [ ("version", int 2) ]));
+  expect_status 200
+    (Harness.send harness ~token ~method_:`PATCH
+       (Printf.sprintf "/api/projects/%d/entries/%s" project_id entry_id)
+       ~json:(body [ ("status", str "archived") ]));
+
+  let feed =
+    Harness.send harness ~token (Printf.sprintf "/api/projects/%d/activity" project_id)
+  in
+  expect_status 200 feed;
+  let verbs = verbs_of (Harness.json feed) in
+  assert_equal ~printer:(fun value -> value) "entry.archived" (List.hd verbs);
+  List.iter
+    (fun verb -> assert_bool (verb ^ " recorded") (List.mem verb verbs))
+    [ "entry.created"; "version.saved"; "tag.assigned"; "entry.archived" ];
+
+  let entry_feed =
+    Harness.send harness ~token
+      (Printf.sprintf "/api/projects/%d/entries/%s/activity" project_id entry_id)
+  in
+  expect_status 200 entry_feed;
+  assert_equal (List.length verbs) (List.length (verbs_of (Harness.json entry_feed)))
+
+let test_comments _ =
+  let harness = Harness.create () in
+  let author = register harness ~username:"hana" ~email:"hana@example.com" in
+  let outsider = register harness ~username:"ivan" ~email:"ivan@example.com" in
+  let created =
+    create_entry harness ~token:author ~kind:"prompt" ~name:"discuss" ~content:"x"
+  in
+  let created_json = Harness.json created in
+  let project_id = int_at [ "entry"; "projectId" ] created_json in
+  let entry_id = string_of_int (int_at [ "entry"; "id" ] created_json) in
+  let comments_path =
+    Printf.sprintf "/api/projects/%d/entries/%s/comments" project_id entry_id
+  in
+
+  let comment =
+    Harness.send harness ~token:author ~method_:`POST comments_path
+      ~json:(body [ ("body", str "please review"); ("version", int 1) ])
+  in
+  expect_status 201 comment;
+  let comment_json = Harness.json comment in
+  let comment_id = int_at [ "id" ] comment_json in
+  assert_equal "please review" (string_at [ "body" ] comment_json);
+  assert_equal 1 (int_at [ "version" ] comment_json);
+
+  let listed = Harness.send harness ~token:author comments_path in
+  expect_status 200 listed;
+  assert_equal 1 (List.length (list_at [ "comments" ] (Harness.json listed)));
+
+  (* Only the author may edit. *)
+  expect_status 404
+    (Harness.send harness ~token:outsider ~method_:`PATCH
+       (Printf.sprintf "/api/projects/%d/comments/%d" project_id comment_id)
+       ~json:(body [ ("body", str "nope") ]));
+  let updated =
+    Harness.send harness ~token:author ~method_:`PATCH
+      (Printf.sprintf "/api/projects/%d/comments/%d" project_id comment_id)
+      ~json:(body [ ("body", str "please review soon") ])
+  in
+  expect_status 200 updated;
+  assert_equal "please review soon" (string_at [ "body" ] (Harness.json updated));
+
+  (* Resolve toggles the resolved timestamp. *)
+  let resolved =
+    Harness.send harness ~token:author ~method_:`POST
+      (Printf.sprintf "/api/projects/%d/comments/%d/resolve" project_id comment_id)
+  in
+  expect_status 200 resolved;
+  assert_bool "resolved timestamp set"
+    (match at [ "resolvedAt" ] (Harness.json resolved) with
+    | `String _ -> true
+    | _ -> false);
+  expect_status 200
+    (Harness.send harness ~token:author ~method_:`POST
+       (Printf.sprintf "/api/projects/%d/comments/%d/unresolve" project_id comment_id));
+
+  (* An outsider cannot see the entry's comments. *)
+  expect_status 404 (Harness.send harness ~token:outsider comments_path);
+
+  (* The comment shows up in the activity feed. *)
+  let feed =
+    Harness.send harness ~token:author
+      (Printf.sprintf "/api/projects/%d/activity" project_id)
+  in
+  assert_bool "comment.created recorded"
+    (List.mem "comment.created" (verbs_of (Harness.json feed)));
+
+  expect_status 204
+    (Harness.send harness ~token:author ~method_:`DELETE
+       (Printf.sprintf "/api/projects/%d/comments/%d" project_id comment_id));
+  expect_status 200 (Harness.send harness ~token:author comments_path);
+  let after = Harness.send harness ~token:author comments_path in
+  assert_equal 0 (List.length (list_at [ "comments" ] (Harness.json after)))
+
+let test_ownership_and_stars _ =
+  let harness = Harness.create () in
+  let owner = register harness ~username:"jill" ~email:"jill@example.com" in
+  let peer = register harness ~username:"kyle" ~email:"kyle@example.com" in
+  let owner_id =
+    int_at [ "id" ] (Harness.json (Harness.send harness ~token:owner "/api/me"))
+  in
+  let peer_id =
+    int_at [ "id" ] (Harness.json (Harness.send harness ~token:peer "/api/me"))
+  in
+  let created =
+    create_entry harness ~token:owner ~kind:"config" ~name:"owned" ~content:"x"
+  in
+  let created_json = Harness.json created in
+  let project_id = int_at [ "entry"; "projectId" ] created_json in
+  let entry_id = int_at [ "entry"; "id" ] created_json in
+  let base = Printf.sprintf "/api/projects/%d/entries/%d" project_id entry_id in
+
+  (* The creator becomes an owner. *)
+  assert_equal [ `Int owner_id ] (list_at [ "owners" ] created_json);
+
+  (* Owners can be added and removed. *)
+  let added =
+    Harness.send harness ~token:owner ~method_:`POST
+      (Printf.sprintf "%s/owners/%d" base peer_id)
+  in
+  expect_status 200 added;
+  assert_bool "peer is an owner"
+    (List.mem (`Int peer_id) (list_at [ "owners" ] (Harness.json added)));
+  let removed =
+    Harness.send harness ~token:owner ~method_:`DELETE
+      (Printf.sprintf "%s/owners/%d" base peer_id)
+  in
+  expect_status 200 removed;
+  assert_bool "peer removed"
+    (not (List.mem (`Int peer_id) (list_at [ "owners" ] (Harness.json removed))));
+
+  (* Star and watch are per user. *)
+  let starred = Harness.send harness ~token:owner ~method_:`POST (base ^ "/star") in
+  expect_status 200 starred;
+  assert_bool "starred" (bool_at [ "starred" ] (Harness.json starred));
+  let watched = Harness.send harness ~token:owner ~method_:`POST (base ^ "/watch") in
+  expect_status 200 watched;
+  assert_equal [ `Int owner_id ] (list_at [ "watchers" ] (Harness.json watched));
+
+  (* The starred filter is scoped to the caller. *)
+  let filtered =
+    Harness.send harness ~token:owner
+      (Printf.sprintf "/api/projects/%d/entries?starred=true" project_id)
+  in
+  expect_status 200 filtered;
+  assert_equal 1 (List.length (list_at [ "entries" ] (Harness.json filtered)));
+  expect_status 200
+    (Harness.send harness ~token:owner ~method_:`DELETE (base ^ "/star"));
+  let cleared =
+    Harness.send harness ~token:owner
+      (Printf.sprintf "/api/projects/%d/entries?starred=true" project_id)
+  in
+  assert_equal 0 (List.length (list_at [ "entries" ] (Harness.json cleared)));
+
+  let unwatched =
+    Harness.send harness ~token:owner ~method_:`DELETE (base ^ "/watch")
+  in
+  expect_status 200 unwatched;
+  assert_equal [] (list_at [ "watchers" ] (Harness.json unwatched));
+
+  (* Owner changes are recorded in the feed. *)
+  let feed =
+    Harness.send harness ~token:owner
+      (Printf.sprintf "/api/projects/%d/activity" project_id)
+  in
+  let verbs = verbs_of (Harness.json feed) in
+  assert_bool "owner.added recorded" (List.mem "owner.added" verbs);
+  assert_bool "owner.removed recorded" (List.mem "owner.removed" verbs)
+
 let suite =
   "registry"
   >::: [
@@ -204,6 +459,10 @@ let suite =
          "tags and resolution" >:: test_tags_and_resolution;
          "authorization and conflicts" >:: test_authorization_and_conflicts;
          "description update keeps versions" >:: test_description_update_keeps_versions;
+         "workspace and scoped routes" >:: test_workspace_and_scoped_routes;
+         "activity feed" >:: test_activity_feed;
+         "comments" >:: test_comments;
+         "ownership and stars" >:: test_ownership_and_stars;
        ]
 
 let () = run_test_tt_main suite

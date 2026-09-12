@@ -198,8 +198,7 @@ let test_security_schemes_are_derived _ =
   let authenticate credential = Lwt_result.return credential in
   let token = Authentication.scheme ~scheme:"Token" authenticate in
   let bearer =
-    Authentication.scheme ~scheme:"Bearer" ~name:"BearerAuth"
-      ~description:"A bearer token" authenticate
+    Authentication.bearer ~name:"BearerAuth" ~description:"A bearer token" authenticate
   in
   let secured ~auth ~operation_id route =
     Endpoint.Json.get route
@@ -219,8 +218,12 @@ let test_security_schemes_are_derived _ =
   (match schemes with
   | `Assoc entries -> assert_equal [ "BearerAuth"; "TokenAuth" ] (List.map fst entries)
   | _ -> assert_failure "securitySchemes is not an object");
+  assert_equal (`String "http") (schemes |> assoc "BearerAuth" |> assoc "type");
+  assert_equal (`String "bearer") (schemes |> assoc "BearerAuth" |> assoc "scheme");
   assert_equal (`String "A bearer token")
     (schemes |> assoc "BearerAuth" |> assoc "description");
+  assert_equal (`String "apiKey") (schemes |> assoc "TokenAuth" |> assoc "type");
+  assert_equal (`String "Authorization") (schemes |> assoc "TokenAuth" |> assoc "name");
   assert_equal (`String "Use the complete value: Token <credential>")
     (schemes |> assoc "TokenAuth" |> assoc "description");
   let operation_security path =

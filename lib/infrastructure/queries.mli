@@ -139,9 +139,13 @@ type get_comment_row = {
 
 type registry_entry_row = {
   id : int64;
+  project_id : int64;
   kind : string;
   name : string;
   description : string option;
+  visibility : string;
+  status : string;
+  archived_at : Ptime.t option;
   created_by : int64;
   created_at : Ptime.t;
   updated_at : Ptime.t;
@@ -159,7 +163,77 @@ type registry_entry_version_row = {
   created_at : Ptime.t;
 }
 
+type team_row = {
+  id : int64;
+  slug : string;
+  name : string;
+  is_personal : bool;
+  created_by : int64;
+  created_at : Ptime.t;
+}
+
+type team_member_row = {
+  team_id : int64;
+  user_id : int64;
+  role : string;
+  created_at : Ptime.t;
+}
+
+type project_row = {
+  id : int64;
+  team_id : int64;
+  slug : string;
+  name : string;
+  description : string option;
+  settings : string;
+  created_by : int64;
+  created_at : Ptime.t;
+  archived_at : Ptime.t option;
+}
+
+type project_member_row = {
+  project_id : int64;
+  user_id : int64;
+  role : string;
+  created_at : Ptime.t;
+}
+
+type project_tag_row = {
+  project_id : int64;
+  name : string;
+  display_name : string option;
+  color : string option;
+  protected : bool;
+  position : int32;
+  created_by : int64 option;
+  created_at : Ptime.t;
+}
+
 (** Query [CreateTodo] (returns exactly one row). *)
+type registry_entry_comment_row = {
+  id : int64;
+  entry_id : int64;
+  version_number : int32 option;
+  parent_id : int64 option;
+  author_id : int64;
+  body : string;
+  created_at : Ptime.t;
+  edited_at : Ptime.t option;
+  resolved_at : Ptime.t option;
+  resolved_by : int64 option;
+}
+
+type registry_activity_row = {
+  id : int64;
+  project_id : int64;
+  entry_id : int64 option;
+  actor_id : int64 option;
+  verb : string;
+  summary : string;
+  metadata : string;
+  created_at : Ptime.t;
+}
+
 module CreateTodo : sig
   (** Stable operation name declared in the SQL source. *)
   val operation : string
@@ -925,6 +999,7 @@ module CreateRegistryEntry : sig
   val operation : string
 
   type params = {
+    project_id : int64;
     kind : string;
     name : string;
     description : string option;
@@ -1004,8 +1079,11 @@ module ListRegistryEntries : sig
   val operation : string
 
   type params = {
+    project_id : int64;
     kind : string option;
     tag : string option;
+    status : string option;
+    starred_by : int64 option;
     query : string option;
     entry_limit : int32;
     entry_offset : int32;
@@ -1030,18 +1108,20 @@ module ListRegistryEntries : sig
     ('a, [> Caqti_error.call_or_retrieve ]) result Lwt.t
 end
 
-(** Query [UpdateRegistryEntryDescription] (returns zero or more rows). *)
-module UpdateRegistryEntryDescription : sig
+(** Query [UpdateRegistryEntryMetadata] (returns zero or more rows). *)
+module UpdateRegistryEntryMetadata : sig
   (** Stable operation name declared in the SQL source. *)
   val operation : string
 
   type params = {
     description : string option;
+    visibility : string;
+    status : string;
     id : int64;
   }
   type row = registry_entry_row
 
-  (** Execute [UpdateRegistryEntryDescription]. *)
+  (** Execute [UpdateRegistryEntryMetadata]. *)
   val execute :
     (module Caqti_lwt.CONNECTION) ->
     params ->
@@ -1209,6 +1289,7 @@ module DeleteRegistryTag : sig
   val operation : string
 
   type params = {
+    project_id : int64;
     tag : string;
   }
 
@@ -1227,7 +1308,9 @@ module ListRegistryTags : sig
   (** Stable operation name declared in the SQL source. *)
   val operation : string
 
-  type params = unit
+  type params = {
+    project_id : int64;
+  }
   type row = {
     tag : string;
   }
@@ -1296,6 +1379,1108 @@ module ResolveRegistryEntryVersion : sig
   type row = registry_entry_version_row
 
   (** Execute [ResolveRegistryEntryVersion]. *)
+  val execute :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    (row list, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+
+  (** Named query descriptor for database helpers. *)
+  val query : (params, row list, many) query
+
+  (** Fold rows without materializing the complete result list. *)
+  val fold :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    init:'a ->
+    f:(row -> 'a -> 'a) ->
+    ('a, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+end
+
+(** Query [CreateTeam] (returns exactly one row). *)
+module CreateTeam : sig
+  (** Stable operation name declared in the SQL source. *)
+  val operation : string
+
+  type params = {
+    slug : string;
+    name : string;
+    is_personal : bool;
+    created_by : int64;
+  }
+  type row = team_row
+
+  (** Execute [CreateTeam]. *)
+  val execute :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    (row, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+
+  (** Named query descriptor for database helpers. *)
+  val query : (params, row, one) query
+end
+
+(** Query [GetTeamById] (returns zero or more rows). *)
+module GetTeamById : sig
+  (** Stable operation name declared in the SQL source. *)
+  val operation : string
+
+  type params = {
+    id : int64;
+  }
+  type row = team_row
+
+  (** Execute [GetTeamById]. *)
+  val execute :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    (row list, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+
+  (** Named query descriptor for database helpers. *)
+  val query : (params, row list, many) query
+
+  (** Fold rows without materializing the complete result list. *)
+  val fold :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    init:'a ->
+    f:(row -> 'a -> 'a) ->
+    ('a, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+end
+
+(** Query [GetTeamBySlug] (returns zero or more rows). *)
+module GetTeamBySlug : sig
+  (** Stable operation name declared in the SQL source. *)
+  val operation : string
+
+  type params = {
+    slug : string;
+  }
+  type row = team_row
+
+  (** Execute [GetTeamBySlug]. *)
+  val execute :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    (row list, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+
+  (** Named query descriptor for database helpers. *)
+  val query : (params, row list, many) query
+
+  (** Fold rows without materializing the complete result list. *)
+  val fold :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    init:'a ->
+    f:(row -> 'a -> 'a) ->
+    ('a, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+end
+
+(** Query [ListTeamsForUser] (returns zero or more rows). *)
+module ListTeamsForUser : sig
+  (** Stable operation name declared in the SQL source. *)
+  val operation : string
+
+  type params = {
+    user_id : int64;
+  }
+  type row = team_row
+
+  (** Execute [ListTeamsForUser]. *)
+  val execute :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    (row list, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+
+  (** Named query descriptor for database helpers. *)
+  val query : (params, row list, many) query
+
+  (** Fold rows without materializing the complete result list. *)
+  val fold :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    init:'a ->
+    f:(row -> 'a -> 'a) ->
+    ('a, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+end
+
+(** Query [UpdateTeam] (returns zero or more rows). *)
+module UpdateTeam : sig
+  (** Stable operation name declared in the SQL source. *)
+  val operation : string
+
+  type params = {
+    name : string;
+    id : int64;
+  }
+  type row = team_row
+
+  (** Execute [UpdateTeam]. *)
+  val execute :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    (row list, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+
+  (** Named query descriptor for database helpers. *)
+  val query : (params, row list, many) query
+
+  (** Fold rows without materializing the complete result list. *)
+  val fold :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    init:'a ->
+    f:(row -> 'a -> 'a) ->
+    ('a, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+end
+
+(** Query [DeleteTeam] (executes without returning rows). *)
+module DeleteTeam : sig
+  (** Stable operation name declared in the SQL source. *)
+  val operation : string
+
+  type params = {
+    id : int64;
+  }
+
+  (** Execute [DeleteTeam]. *)
+  val execute :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    (unit, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+
+  (** Named query descriptor for database helpers. *)
+  val query : (params, unit, exec) query
+end
+
+(** Query [AddTeamMember] (executes without returning rows). *)
+module AddTeamMember : sig
+  (** Stable operation name declared in the SQL source. *)
+  val operation : string
+
+  type params = {
+    team_id : int64;
+    user_id : int64;
+    role : string;
+  }
+
+  (** Execute [AddTeamMember]. *)
+  val execute :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    (unit, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+
+  (** Named query descriptor for database helpers. *)
+  val query : (params, unit, exec) query
+end
+
+(** Query [RemoveTeamMember] (executes without returning rows). *)
+module RemoveTeamMember : sig
+  (** Stable operation name declared in the SQL source. *)
+  val operation : string
+
+  type params = {
+    team_id : int64;
+    user_id : int64;
+  }
+
+  (** Execute [RemoveTeamMember]. *)
+  val execute :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    (unit, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+
+  (** Named query descriptor for database helpers. *)
+  val query : (params, unit, exec) query
+end
+
+(** Query [ListTeamMembers] (returns zero or more rows). *)
+module ListTeamMembers : sig
+  (** Stable operation name declared in the SQL source. *)
+  val operation : string
+
+  type params = {
+    team_id : int64;
+  }
+  type row = team_member_row
+
+  (** Execute [ListTeamMembers]. *)
+  val execute :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    (row list, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+
+  (** Named query descriptor for database helpers. *)
+  val query : (params, row list, many) query
+
+  (** Fold rows without materializing the complete result list. *)
+  val fold :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    init:'a ->
+    f:(row -> 'a -> 'a) ->
+    ('a, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+end
+
+(** Query [GetTeamRole] (returns zero or more rows). *)
+module GetTeamRole : sig
+  (** Stable operation name declared in the SQL source. *)
+  val operation : string
+
+  type params = {
+    team_id : int64;
+    user_id : int64;
+  }
+  type row = {
+    role : string;
+  }
+
+  (** Execute [GetTeamRole]. *)
+  val execute :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    (row list, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+
+  (** Named query descriptor for database helpers. *)
+  val query : (params, row list, many) query
+
+  (** Fold rows without materializing the complete result list. *)
+  val fold :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    init:'a ->
+    f:(row -> 'a -> 'a) ->
+    ('a, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+end
+
+(** Query [CreateProject] (returns exactly one row). *)
+module CreateProject : sig
+  (** Stable operation name declared in the SQL source. *)
+  val operation : string
+
+  type params = {
+    team_id : int64;
+    slug : string;
+    name : string;
+    description : string option;
+    created_by : int64;
+  }
+  type row = project_row
+
+  (** Execute [CreateProject]. *)
+  val execute :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    (row, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+
+  (** Named query descriptor for database helpers. *)
+  val query : (params, row, one) query
+end
+
+(** Query [GetProjectById] (returns zero or more rows). *)
+module GetProjectById : sig
+  (** Stable operation name declared in the SQL source. *)
+  val operation : string
+
+  type params = {
+    id : int64;
+  }
+  type row = project_row
+
+  (** Execute [GetProjectById]. *)
+  val execute :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    (row list, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+
+  (** Named query descriptor for database helpers. *)
+  val query : (params, row list, many) query
+
+  (** Fold rows without materializing the complete result list. *)
+  val fold :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    init:'a ->
+    f:(row -> 'a -> 'a) ->
+    ('a, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+end
+
+(** Query [GetProjectBySlug] (returns zero or more rows). *)
+module GetProjectBySlug : sig
+  (** Stable operation name declared in the SQL source. *)
+  val operation : string
+
+  type params = {
+    slug : string;
+  }
+  type row = project_row
+
+  (** Execute [GetProjectBySlug]. *)
+  val execute :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    (row list, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+
+  (** Named query descriptor for database helpers. *)
+  val query : (params, row list, many) query
+
+  (** Fold rows without materializing the complete result list. *)
+  val fold :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    init:'a ->
+    f:(row -> 'a -> 'a) ->
+    ('a, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+end
+
+(** Query [ListProjectsForUser] (returns zero or more rows). *)
+module ListProjectsForUser : sig
+  (** Stable operation name declared in the SQL source. *)
+  val operation : string
+
+  type params = {
+    user_id : int64;
+  }
+  type row = project_row
+
+  (** Execute [ListProjectsForUser]. *)
+  val execute :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    (row list, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+
+  (** Named query descriptor for database helpers. *)
+  val query : (params, row list, many) query
+
+  (** Fold rows without materializing the complete result list. *)
+  val fold :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    init:'a ->
+    f:(row -> 'a -> 'a) ->
+    ('a, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+end
+
+(** Query [UpdateProject] (returns zero or more rows). *)
+module UpdateProject : sig
+  (** Stable operation name declared in the SQL source. *)
+  val operation : string
+
+  type params = {
+    name : string;
+    description : string option;
+    id : int64;
+  }
+  type row = project_row
+
+  (** Execute [UpdateProject]. *)
+  val execute :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    (row list, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+
+  (** Named query descriptor for database helpers. *)
+  val query : (params, row list, many) query
+
+  (** Fold rows without materializing the complete result list. *)
+  val fold :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    init:'a ->
+    f:(row -> 'a -> 'a) ->
+    ('a, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+end
+
+(** Query [DeleteProject] (executes without returning rows). *)
+module DeleteProject : sig
+  (** Stable operation name declared in the SQL source. *)
+  val operation : string
+
+  type params = {
+    id : int64;
+  }
+
+  (** Execute [DeleteProject]. *)
+  val execute :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    (unit, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+
+  (** Named query descriptor for database helpers. *)
+  val query : (params, unit, exec) query
+end
+
+(** Query [AddProjectMember] (executes without returning rows). *)
+module AddProjectMember : sig
+  (** Stable operation name declared in the SQL source. *)
+  val operation : string
+
+  type params = {
+    project_id : int64;
+    user_id : int64;
+    role : string;
+  }
+
+  (** Execute [AddProjectMember]. *)
+  val execute :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    (unit, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+
+  (** Named query descriptor for database helpers. *)
+  val query : (params, unit, exec) query
+end
+
+(** Query [RemoveProjectMember] (executes without returning rows). *)
+module RemoveProjectMember : sig
+  (** Stable operation name declared in the SQL source. *)
+  val operation : string
+
+  type params = {
+    project_id : int64;
+    user_id : int64;
+  }
+
+  (** Execute [RemoveProjectMember]. *)
+  val execute :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    (unit, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+
+  (** Named query descriptor for database helpers. *)
+  val query : (params, unit, exec) query
+end
+
+(** Query [ListProjectMembers] (returns zero or more rows). *)
+module ListProjectMembers : sig
+  (** Stable operation name declared in the SQL source. *)
+  val operation : string
+
+  type params = {
+    project_id : int64;
+  }
+  type row = project_member_row
+
+  (** Execute [ListProjectMembers]. *)
+  val execute :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    (row list, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+
+  (** Named query descriptor for database helpers. *)
+  val query : (params, row list, many) query
+
+  (** Fold rows without materializing the complete result list. *)
+  val fold :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    init:'a ->
+    f:(row -> 'a -> 'a) ->
+    ('a, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+end
+
+(** Query [GetProjectRole] (returns zero or more rows). *)
+module GetProjectRole : sig
+  (** Stable operation name declared in the SQL source. *)
+  val operation : string
+
+  type params = {
+    project_id : int64;
+    user_id : int64;
+  }
+  type row = {
+    role : string;
+  }
+
+  (** Execute [GetProjectRole]. *)
+  val execute :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    (row list, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+
+  (** Named query descriptor for database helpers. *)
+  val query : (params, row list, many) query
+
+  (** Fold rows without materializing the complete result list. *)
+  val fold :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    init:'a ->
+    f:(row -> 'a -> 'a) ->
+    ('a, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+end
+
+(** Query [UpsertProjectTag] (executes without returning rows). *)
+module UpsertProjectTag : sig
+  (** Stable operation name declared in the SQL source. *)
+  val operation : string
+
+  type params = {
+    project_id : int64;
+    name : string;
+    display_name : string option;
+    color : string option;
+    protected : bool;
+    position : int32;
+    created_by : int64 option;
+  }
+
+  (** Execute [UpsertProjectTag]. *)
+  val execute :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    (unit, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+
+  (** Named query descriptor for database helpers. *)
+  val query : (params, unit, exec) query
+end
+
+(** Query [ListProjectTags] (returns zero or more rows). *)
+module ListProjectTags : sig
+  (** Stable operation name declared in the SQL source. *)
+  val operation : string
+
+  type params = {
+    project_id : int64;
+  }
+  type row = project_tag_row
+
+  (** Execute [ListProjectTags]. *)
+  val execute :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    (row list, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+
+  (** Named query descriptor for database helpers. *)
+  val query : (params, row list, many) query
+
+  (** Fold rows without materializing the complete result list. *)
+  val fold :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    init:'a ->
+    f:(row -> 'a -> 'a) ->
+    ('a, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+end
+
+(** Query [DeleteProjectTag] (executes without returning rows). *)
+module DeleteProjectTag : sig
+  (** Stable operation name declared in the SQL source. *)
+  val operation : string
+
+  type params = {
+    project_id : int64;
+    name : string;
+  }
+
+  (** Execute [DeleteProjectTag]. *)
+  val execute :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    (unit, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+
+  (** Named query descriptor for database helpers. *)
+  val query : (params, unit, exec) query
+end
+
+(** Query [ListRegistryEntryOwners] (returns zero or more rows). *)
+module ListRegistryEntryOwners : sig
+  (** Stable operation name declared in the SQL source. *)
+  val operation : string
+
+  type params = {
+    entry_id : int64;
+  }
+  type row = {
+    user_id : int64;
+  }
+
+  (** Execute [ListRegistryEntryOwners]. *)
+  val execute :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    (row list, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+
+  (** Named query descriptor for database helpers. *)
+  val query : (params, row list, many) query
+
+  (** Fold rows without materializing the complete result list. *)
+  val fold :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    init:'a ->
+    f:(row -> 'a -> 'a) ->
+    ('a, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+end
+
+(** Query [AddRegistryEntryOwner] (executes without returning rows). *)
+module AddRegistryEntryOwner : sig
+  (** Stable operation name declared in the SQL source. *)
+  val operation : string
+
+  type params = {
+    entry_id : int64;
+    user_id : int64;
+    added_by : int64 option;
+  }
+
+  (** Execute [AddRegistryEntryOwner]. *)
+  val execute :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    (unit, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+
+  (** Named query descriptor for database helpers. *)
+  val query : (params, unit, exec) query
+end
+
+(** Query [RemoveRegistryEntryOwner] (executes without returning rows). *)
+module RemoveRegistryEntryOwner : sig
+  (** Stable operation name declared in the SQL source. *)
+  val operation : string
+
+  type params = {
+    entry_id : int64;
+    user_id : int64;
+  }
+
+  (** Execute [RemoveRegistryEntryOwner]. *)
+  val execute :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    (unit, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+
+  (** Named query descriptor for database helpers. *)
+  val query : (params, unit, exec) query
+end
+
+(** Query [ListRegistryEntryWatchers] (returns zero or more rows). *)
+module ListRegistryEntryWatchers : sig
+  (** Stable operation name declared in the SQL source. *)
+  val operation : string
+
+  type params = {
+    entry_id : int64;
+  }
+  type row = {
+    user_id : int64;
+  }
+
+  (** Execute [ListRegistryEntryWatchers]. *)
+  val execute :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    (row list, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+
+  (** Named query descriptor for database helpers. *)
+  val query : (params, row list, many) query
+
+  (** Fold rows without materializing the complete result list. *)
+  val fold :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    init:'a ->
+    f:(row -> 'a -> 'a) ->
+    ('a, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+end
+
+(** Query [AddRegistryEntryWatcher] (executes without returning rows). *)
+module AddRegistryEntryWatcher : sig
+  (** Stable operation name declared in the SQL source. *)
+  val operation : string
+
+  type params = {
+    entry_id : int64;
+    user_id : int64;
+  }
+
+  (** Execute [AddRegistryEntryWatcher]. *)
+  val execute :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    (unit, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+
+  (** Named query descriptor for database helpers. *)
+  val query : (params, unit, exec) query
+end
+
+(** Query [RemoveRegistryEntryWatcher] (executes without returning rows). *)
+module RemoveRegistryEntryWatcher : sig
+  (** Stable operation name declared in the SQL source. *)
+  val operation : string
+
+  type params = {
+    entry_id : int64;
+    user_id : int64;
+  }
+
+  (** Execute [RemoveRegistryEntryWatcher]. *)
+  val execute :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    (unit, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+
+  (** Named query descriptor for database helpers. *)
+  val query : (params, unit, exec) query
+end
+
+(** Query [AddRegistryEntryStar] (executes without returning rows). *)
+module AddRegistryEntryStar : sig
+  (** Stable operation name declared in the SQL source. *)
+  val operation : string
+
+  type params = {
+    entry_id : int64;
+    user_id : int64;
+  }
+
+  (** Execute [AddRegistryEntryStar]. *)
+  val execute :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    (unit, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+
+  (** Named query descriptor for database helpers. *)
+  val query : (params, unit, exec) query
+end
+
+(** Query [RemoveRegistryEntryStar] (executes without returning rows). *)
+module RemoveRegistryEntryStar : sig
+  (** Stable operation name declared in the SQL source. *)
+  val operation : string
+
+  type params = {
+    entry_id : int64;
+    user_id : int64;
+  }
+
+  (** Execute [RemoveRegistryEntryStar]. *)
+  val execute :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    (unit, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+
+  (** Named query descriptor for database helpers. *)
+  val query : (params, unit, exec) query
+end
+
+(** Query [IsRegistryEntryStarred] (returns zero or more rows). *)
+module IsRegistryEntryStarred : sig
+  (** Stable operation name declared in the SQL source. *)
+  val operation : string
+
+  type params = {
+    entry_id : int64;
+    user_id : int64;
+  }
+  type row = {
+    starred : bool;
+  }
+
+  (** Execute [IsRegistryEntryStarred]. *)
+  val execute :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    (row list, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+
+  (** Named query descriptor for database helpers. *)
+  val query : (params, row list, many) query
+
+  (** Fold rows without materializing the complete result list. *)
+  val fold :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    init:'a ->
+    f:(row -> 'a -> 'a) ->
+    ('a, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+end
+
+(** Query [CountRegistryEntryComments] (returns zero or more rows). *)
+module CountRegistryEntryComments : sig
+  (** Stable operation name declared in the SQL source. *)
+  val operation : string
+
+  type params = {
+    entry_id : int64;
+  }
+  type row = {
+    count : int64;
+  }
+
+  (** Execute [CountRegistryEntryComments]. *)
+  val execute :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    (row list, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+
+  (** Named query descriptor for database helpers. *)
+  val query : (params, row list, many) query
+
+  (** Fold rows without materializing the complete result list. *)
+  val fold :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    init:'a ->
+    f:(row -> 'a -> 'a) ->
+    ('a, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+end
+
+(** Query [CreateRegistryEntryComment] (returns exactly one row). *)
+module CreateRegistryEntryComment : sig
+  (** Stable operation name declared in the SQL source. *)
+  val operation : string
+
+  type params = {
+    entry_id : int64;
+    version_number : int32 option;
+    parent_id : int64 option;
+    author_id : int64;
+    body : string;
+  }
+  type row = registry_entry_comment_row
+
+  (** Execute [CreateRegistryEntryComment]. *)
+  val execute :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    (row, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+
+  (** Named query descriptor for database helpers. *)
+  val query : (params, row, one) query
+end
+
+(** Query [ListRegistryEntryComments] (returns zero or more rows). *)
+module ListRegistryEntryComments : sig
+  (** Stable operation name declared in the SQL source. *)
+  val operation : string
+
+  type params = {
+    entry_id : int64;
+  }
+  type row = registry_entry_comment_row
+
+  (** Execute [ListRegistryEntryComments]. *)
+  val execute :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    (row list, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+
+  (** Named query descriptor for database helpers. *)
+  val query : (params, row list, many) query
+
+  (** Fold rows without materializing the complete result list. *)
+  val fold :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    init:'a ->
+    f:(row -> 'a -> 'a) ->
+    ('a, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+end
+
+(** Query [GetRegistryEntryComment] (returns zero or more rows). *)
+module GetRegistryEntryComment : sig
+  (** Stable operation name declared in the SQL source. *)
+  val operation : string
+
+  type params = {
+    id : int64;
+  }
+  type row = registry_entry_comment_row
+
+  (** Execute [GetRegistryEntryComment]. *)
+  val execute :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    (row list, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+
+  (** Named query descriptor for database helpers. *)
+  val query : (params, row list, many) query
+
+  (** Fold rows without materializing the complete result list. *)
+  val fold :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    init:'a ->
+    f:(row -> 'a -> 'a) ->
+    ('a, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+end
+
+(** Query [UpdateRegistryEntryComment] (returns zero or more rows). *)
+module UpdateRegistryEntryComment : sig
+  (** Stable operation name declared in the SQL source. *)
+  val operation : string
+
+  type params = {
+    body : string;
+    id : int64;
+    entry_id : int64;
+  }
+  type row = registry_entry_comment_row
+
+  (** Execute [UpdateRegistryEntryComment]. *)
+  val execute :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    (row list, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+
+  (** Named query descriptor for database helpers. *)
+  val query : (params, row list, many) query
+
+  (** Fold rows without materializing the complete result list. *)
+  val fold :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    init:'a ->
+    f:(row -> 'a -> 'a) ->
+    ('a, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+end
+
+(** Query [DeleteRegistryEntryComment] (executes without returning rows). *)
+module DeleteRegistryEntryComment : sig
+  (** Stable operation name declared in the SQL source. *)
+  val operation : string
+
+  type params = {
+    id : int64;
+    entry_id : int64;
+  }
+
+  (** Execute [DeleteRegistryEntryComment]. *)
+  val execute :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    (unit, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+
+  (** Named query descriptor for database helpers. *)
+  val query : (params, unit, exec) query
+end
+
+(** Query [ResolveRegistryEntryComment] (returns zero or more rows). *)
+module ResolveRegistryEntryComment : sig
+  (** Stable operation name declared in the SQL source. *)
+  val operation : string
+
+  type params = {
+    resolved_by : int64;
+    id : int64;
+    entry_id : int64;
+  }
+  type row = registry_entry_comment_row
+
+  (** Execute [ResolveRegistryEntryComment]. *)
+  val execute :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    (row list, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+
+  (** Named query descriptor for database helpers. *)
+  val query : (params, row list, many) query
+
+  (** Fold rows without materializing the complete result list. *)
+  val fold :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    init:'a ->
+    f:(row -> 'a -> 'a) ->
+    ('a, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+end
+
+(** Query [UnresolveRegistryEntryComment] (returns zero or more rows). *)
+module UnresolveRegistryEntryComment : sig
+  (** Stable operation name declared in the SQL source. *)
+  val operation : string
+
+  type params = {
+    id : int64;
+    entry_id : int64;
+  }
+  type row = registry_entry_comment_row
+
+  (** Execute [UnresolveRegistryEntryComment]. *)
+  val execute :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    (row list, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+
+  (** Named query descriptor for database helpers. *)
+  val query : (params, row list, many) query
+
+  (** Fold rows without materializing the complete result list. *)
+  val fold :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    init:'a ->
+    f:(row -> 'a -> 'a) ->
+    ('a, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+end
+
+(** Query [CreateRegistryActivity] (returns exactly one row). *)
+module CreateRegistryActivity : sig
+  (** Stable operation name declared in the SQL source. *)
+  val operation : string
+
+  type params = {
+    project_id : int64;
+    entry_id : int64 option;
+    actor_id : int64 option;
+    verb : string;
+    summary : string;
+    metadata : string;
+  }
+  type row = registry_activity_row
+
+  (** Execute [CreateRegistryActivity]. *)
+  val execute :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    (row, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+
+  (** Named query descriptor for database helpers. *)
+  val query : (params, row, one) query
+end
+
+(** Query [ListProjectActivity] (returns zero or more rows). *)
+module ListProjectActivity : sig
+  (** Stable operation name declared in the SQL source. *)
+  val operation : string
+
+  type params = {
+    project_id : int64;
+    activity_limit : int32;
+    activity_offset : int32;
+  }
+  type row = registry_activity_row
+
+  (** Execute [ListProjectActivity]. *)
+  val execute :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    (row list, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+
+  (** Named query descriptor for database helpers. *)
+  val query : (params, row list, many) query
+
+  (** Fold rows without materializing the complete result list. *)
+  val fold :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    init:'a ->
+    f:(row -> 'a -> 'a) ->
+    ('a, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+end
+
+(** Query [ListEntryActivity] (returns zero or more rows). *)
+module ListEntryActivity : sig
+  (** Stable operation name declared in the SQL source. *)
+  val operation : string
+
+  type params = {
+    project_id : int64;
+    entry_id : int64;
+    activity_limit : int32;
+    activity_offset : int32;
+  }
+  type row = registry_activity_row
+
+  (** Execute [ListEntryActivity]. *)
   val execute :
     (module Caqti_lwt.CONNECTION) ->
     params ->

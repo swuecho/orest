@@ -18,7 +18,7 @@ else
 TEST_COMMAND = runtest --build-dir "$(BUILD_DIR)" $(TEST_WATCH_FLAGS)
 endif
 
-.PHONY: help dev doctor build test test-watch validate-test test-framework check format watch run openapi
+.PHONY: help dev doctor build test test-watch validate-test test-framework check format watch run openapi seed-demo
 
 help:
 	@echo "dev             Start the database, migrate, and restart the API on edits"
@@ -32,6 +32,7 @@ help:
 	@echo "watch           Rebuild on changes using the active OPAM switch"
 	@echo "run             Start the API using environment configuration"
 	@echo "openapi         Export the API contract without starting the server"
+	@echo "seed-demo       Load registry demo data (idempotent)"
 	@echo "Set BUILD_DIR=_build_check to work alongside a running watcher."
 
 dev:
@@ -76,3 +77,6 @@ run:
 
 openapi:
 	$(DUNE) exec --build-dir "$(BUILD_DIR)" ./scripts/export_openapi.exe -- --output "$(OPENAPI_OUTPUT)"
+
+seed-demo:
+	@sh scripts/seed_demo.sh

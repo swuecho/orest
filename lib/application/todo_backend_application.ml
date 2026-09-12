@@ -10,3 +10,4 @@ module Realworld_user_input = Realworld_user_input
 module Realworld_user_service = Realworld_user_service
 module Runtime = Runtime
 module Todo_service = Todo_service
+module Workspace_service = Workspace_service

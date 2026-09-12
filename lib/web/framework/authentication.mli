@@ -14,16 +14,25 @@ val public : unit policy
 val optional :
   ?name:string ->
   ?description:string ->
+  ?kind:Api_contract.scheme_kind ->
+  ?accept:string list ->
   scheme:string ->
   'principal authenticate ->
   'principal authenticated option policy
-(** [scheme] is the [Authorization] scheme clients send. The OpenAPI security scheme is
-    derived from it: its key is [name] (default [<scheme>Auth]) and its text is
-    [description] (default ["Use the complete value: <scheme> <credential>"]). *)
+(** [scheme] is the [Authorization] scheme clients send and the scheme documented in
+    OpenAPI. [accept] lists the wire schemes the policy will parse, defaulting to
+    [[scheme]]; it lets a standard scheme be introduced while old clients keep sending
+    the previous one. [kind] selects the documented shape: [Header_token] (default,
+    OpenAPI [apiKey] with the complete value) or [Http_bearer] (OpenAPI HTTP bearer, so
+    generated clients format the header). The OpenAPI security scheme is derived from
+    [scheme]: its key is [name] (default [<scheme>Auth]) and its text is [description]
+    (default depends on [kind]). *)
 
 val required :
   ?name:string ->
   ?description:string ->
+  ?kind:Api_contract.scheme_kind ->
+  ?accept:string list ->
   scheme:string ->
   'principal authenticate ->
   'principal authenticated policy
@@ -38,9 +47,20 @@ type 'principal scheme = {
 val scheme :
   ?name:string ->
   ?description:string ->
+  ?kind:Api_contract.scheme_kind ->
+  ?accept:string list ->
   scheme:string ->
   'principal authenticate ->
   'principal scheme
+
+val bearer :
+  ?name:string ->
+  ?description:string ->
+  ?accept:string list ->
+  'principal authenticate ->
+  'principal scheme
+(** The standard [Authorization: Bearer <token>] form, documented as an OpenAPI HTTP
+    bearer scheme. Equivalent to [scheme ~kind:Http_bearer ~scheme:"Bearer"]. *)
 
 val security : 'context policy -> Api_contract.security
 val resolve : 'context policy -> Dream.request -> 'context App_effect.t

@@ -68,14 +68,25 @@ let security_schemes (endpoints : Api_contract.operation list) =
     [] endpoints
   |> List.sort (fun (left, _) (right, _) -> String.compare left right)
   |> List.map (fun (name, (scheme : Api_contract.security_scheme)) ->
-      ( name,
-        `Assoc
-          [
-            ("type", `String "apiKey");
-            ("in", `String "header");
-            ("name", `String "Authorization");
-            ("description", `String scheme.description);
-          ] ))
+      let definition =
+        match scheme.scheme_kind with
+        | Api_contract.Http_bearer ->
+            `Assoc
+              [
+                ("type", `String "http");
+                ("scheme", `String "bearer");
+                ("description", `String scheme.description);
+              ]
+        | Api_contract.Header_token ->
+            `Assoc
+              [
+                ("type", `String "apiKey");
+                ("in", `String "header");
+                ("name", `String "Authorization");
+                ("description", `String scheme.description);
+              ]
+      in
+      (name, definition))
 
 let operation_json (endpoint : Api_contract.operation) =
   let request_body =

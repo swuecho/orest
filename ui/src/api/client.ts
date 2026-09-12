@@ -2,10 +2,11 @@ import { client } from '@api/client';
 
 const TOKEN_KEY = 'orest.token';
 
-// The server's security scheme is a non-standard `apiKey` in the Authorization
-// header whose value is the complete `Token <jwt>`, not a bearer token. The
-// generated client passes an `apiKey` auth value through unchanged, so the raw
-// JWT must be prefixed here.
+// RealWorld endpoints use a custom `Token <jwt>` scheme, documented as an
+// apiKey in the Authorization header. Registry endpoints use the standard
+// `Bearer <jwt>` scheme, documented as an HTTP bearer scheme. The generated
+// client already wraps `bearer` values, so only the custom scheme needs the
+// prefix here.
 const AUTH_SCHEME = 'Token';
 
 export const tokenStore = {
@@ -18,8 +19,9 @@ export const tokenStore = {
 // keeps every request same-origin. For a deployed build set VITE_API_BASE_URL.
 client.setConfig({
   baseUrl: import.meta.env.VITE_API_BASE_URL ?? '',
-  auth: () => {
+  auth: (auth) => {
     const token = tokenStore.get();
-    return token ? `${AUTH_SCHEME} ${token}` : undefined;
+    if (!token) return undefined;
+    return auth.scheme ? token : `${AUTH_SCHEME} ${token}`;
   },
 });
