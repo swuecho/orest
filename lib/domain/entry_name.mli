@@ -1,0 +1,7 @@
+type t
+(** An entry's stable, human-readable identity within its kind. *)
+
+val parse : string -> (t, string) result
+val to_string : t -> string
+val compare : t -> t -> int
+val equal : t -> t -> bool

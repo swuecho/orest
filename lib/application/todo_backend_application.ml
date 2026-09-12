@@ -1,5 +1,6 @@
 (** Public application API. Keep implementation helpers out of this namespace. *)
 
+module Entry_service = Entry_service
 module Mutation_authorization = Mutation_authorization
 module Realworld_article_service = Realworld_article_service
 module Realworld_comment_service = Realworld_comment_service

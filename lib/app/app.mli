@@ -11,6 +11,7 @@ type ports = {
   articles : Realworld_article_port.t;
   comments : Realworld_comment_port.t;
   tags : Realworld_tag_port.t;
+  entries : Entry_port.t;
 }
 (** One implementation of every outbound port. *)
 
@@ -23,7 +24,7 @@ type runtime = {
 (** Process-level services that are neither configuration nor persistence. *)
 
 val endpoints : config:Config.t -> runtime:runtime -> ports -> Endpoint.t list
-(** Every documented endpoint: health, Todo, and RealWorld. *)
+(** Every documented endpoint: health, Todo, RealWorld, and registry. *)
 
 val api_title : string
 (** The title of the OpenAPI document and the documentation page. *)

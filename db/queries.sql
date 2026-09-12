@@ -185,3 +185,90 @@ DELETE FROM comments WHERE id = $1 AND author_id = $2;
 
 -- name: ListTags :many
 SELECT DISTINCT tag FROM article_tags ORDER BY tag;
+
+-- name: CreateRegistryEntry :one
+INSERT INTO registry_entries (kind, name, description, created_by)
+VALUES ($1, $2, $3, $4)
+RETURNING id, kind, name, description, created_by, created_at, updated_at;
+
+-- name: GetRegistryEntry :many
+SELECT id, kind, name, description, created_by, created_at, updated_at
+FROM registry_entries
+WHERE id = $1;
+
+-- name: GetRegistryEntryForUpdate :many
+SELECT id, kind, name, description, created_by, created_at, updated_at
+FROM registry_entries
+WHERE id = $1
+FOR UPDATE;
+
+-- name: ListRegistryEntries :many
+SELECT e.id, e.kind, e.name, e.description, e.created_by, e.created_at, e.updated_at
+FROM registry_entries e
+WHERE (sqlc.narg(kind)::text IS NULL OR e.kind = sqlc.narg(kind))
+  AND (sqlc.narg(tag)::text IS NULL OR EXISTS (
+        SELECT 1 FROM registry_entry_tags t WHERE t.entry_id = e.id AND t.tag = sqlc.narg(tag)))
+  AND (sqlc.narg(query)::text IS NULL OR e.name ILIKE '%' || sqlc.narg(query) || '%')
+ORDER BY e.kind, e.name
+LIMIT sqlc.arg(entry_limit) OFFSET sqlc.arg(entry_offset);
+
+-- name: UpdateRegistryEntryDescription :many
+UPDATE registry_entries
+SET description = $1,
+    updated_at = CURRENT_TIMESTAMP
+WHERE id = $2
+RETURNING id, kind, name, description, created_by, created_at, updated_at;
+
+-- name: DeleteRegistryEntry :exec
+DELETE FROM registry_entries WHERE id = $1;
+
+-- name: CreateRegistryEntryVersion :one
+INSERT INTO registry_entry_versions
+  (entry_id, version_number, content, content_hash, format, message, author_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+RETURNING id, entry_id, version_number, content, content_hash, format, message,
+          author_id, created_at;
+
+-- name: ListRegistryEntryVersions :many
+SELECT id, entry_id, version_number, content, content_hash, format, message,
+       author_id, created_at
+FROM registry_entry_versions
+WHERE entry_id = $1
+ORDER BY version_number DESC;
+
+-- name: GetRegistryEntryVersion :many
+SELECT id, entry_id, version_number, content, content_hash, format, message,
+       author_id, created_at
+FROM registry_entry_versions
+WHERE entry_id = $1 AND version_number = $2;
+
+-- name: AssignRegistryEntryTag :exec
+INSERT INTO registry_entry_tags (entry_id, tag, version_id, assigned_by, assigned_at)
+VALUES ($1, $2, $3, $4, CURRENT_TIMESTAMP)
+ON CONFLICT (entry_id, tag)
+DO UPDATE SET version_id = EXCLUDED.version_id,
+              assigned_by = EXCLUDED.assigned_by,
+              assigned_at = CURRENT_TIMESTAMP;
+
+-- name: UnassignRegistryEntryTag :exec
+DELETE FROM registry_entry_tags WHERE entry_id = $1 AND tag = $2;
+
+-- name: DeleteRegistryTag :exec
+DELETE FROM registry_entry_tags WHERE tag = $1;
+
+-- name: ListRegistryTags :many
+SELECT DISTINCT tag FROM registry_entry_tags ORDER BY tag;
+
+-- name: ListRegistryEntryTags :many
+SELECT t.tag, t.version_id, v.version_number, t.assigned_by, t.assigned_at
+FROM registry_entry_tags t
+JOIN registry_entry_versions v ON v.id = t.version_id
+WHERE t.entry_id = $1
+ORDER BY t.tag;
+
+-- name: ResolveRegistryEntryVersion :many
+SELECT v.id, v.entry_id, v.version_number, v.content, v.content_hash, v.format,
+       v.message, v.author_id, v.created_at
+FROM registry_entry_versions v
+JOIN registry_entry_tags t ON t.version_id = v.id
+WHERE t.entry_id = $1 AND t.tag = $2;

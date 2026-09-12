@@ -208,6 +208,12 @@ Todo, health, and RealWorld endpoints use the generated endpoint pipeline, so
 the OpenAPI document describes every public API route, including request and
 response schemas, parameters, authentication requirements, and error responses.
 
+A config, template, and prompt registry is available under `/api/registry`:
+named entries hold immutable, author-stamped versions, a save only appends a
+version when the content changed, and free-form tags such as `prod` or `staging`
+point at a version. See the [registry plan](docs/product/registry-plan.md) for
+the data model, save rule, and endpoint list.
+
 ## Tests
 
 Fast unit tests do not require PostgreSQL. They include an in-process router suite

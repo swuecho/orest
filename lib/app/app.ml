@@ -5,6 +5,7 @@ type ports = {
   articles : Realworld_article_port.t;
   comments : Realworld_comment_port.t;
   tags : Realworld_tag_port.t;
+  entries : Entry_port.t;
 }
 
 type runtime = {
@@ -29,11 +30,15 @@ let endpoints ~(config : Config.t) ~runtime ports =
       ~comments:ports.comments
   in
   let tags = Realworld_tag_service.create ports.tags in
+  let entries = Entry_service.create ports.entries in
   Health.endpoints ~readiness:runtime.readiness
   @ Todo_controller.endpoints
       ~service:(Todo_service.create ports.todos)
       ~public_todos_url:(Config.Public_url.to_string config.public_todos_url)
   @ Realworld_controller.endpoints ~users ~profiles ~articles ~comments ~tags
+  @ Registry_controller.endpoints
+      ~auth:(Realworld_endpoint.authentication users.authenticate)
+      entries
 
 let api_title = "OCaml Todo and RealWorld APIs"
 

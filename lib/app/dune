@@ -6,6 +6,8 @@
    -open
    Todo_backend_realworld_web
    -open
+   Todo_backend_registry_web
+   -open
    Todo_backend_todo_web
    -open
    Orest_web
@@ -26,4 +28,5 @@
   orest_web
   todo_backend_todo_web
   todo_backend_realworld_web
+  todo_backend_registry_web
   dream))

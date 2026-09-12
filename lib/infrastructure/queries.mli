@@ -137,6 +137,28 @@ type get_comment_row = {
   following : bool;
 }
 
+type registry_entry_row = {
+  id : int64;
+  kind : string;
+  name : string;
+  description : string option;
+  created_by : int64;
+  created_at : Ptime.t;
+  updated_at : Ptime.t;
+}
+
+type registry_entry_version_row = {
+  id : int64;
+  entry_id : int64;
+  version_number : int32;
+  content : string;
+  content_hash : string;
+  format : string;
+  message : string option;
+  author_id : int64;
+  created_at : Ptime.t;
+}
+
 (** Query [CreateTodo] (returns exactly one row). *)
 module CreateTodo : sig
   (** Stable operation name declared in the SQL source. *)
@@ -896,3 +918,397 @@ module ListTags : sig
     ('a, [> Caqti_error.call_or_retrieve ]) result Lwt.t
 end
 
+
+(** Query [CreateRegistryEntry] (returns exactly one row). *)
+module CreateRegistryEntry : sig
+  (** Stable operation name declared in the SQL source. *)
+  val operation : string
+
+  type params = {
+    kind : string;
+    name : string;
+    description : string option;
+    created_by : int64;
+  }
+  type row = registry_entry_row
+
+  (** Execute [CreateRegistryEntry]. *)
+  val execute :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    (row, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+
+  (** Named query descriptor for database helpers. *)
+  val query : (params, row, one) query
+end
+
+(** Query [GetRegistryEntry] (returns zero or more rows). *)
+module GetRegistryEntry : sig
+  (** Stable operation name declared in the SQL source. *)
+  val operation : string
+
+  type params = {
+    id : int64;
+  }
+  type row = registry_entry_row
+
+  (** Execute [GetRegistryEntry]. *)
+  val execute :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    (row list, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+
+  (** Named query descriptor for database helpers. *)
+  val query : (params, row list, many) query
+
+  (** Fold rows without materializing the complete result list. *)
+  val fold :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    init:'a ->
+    f:(row -> 'a -> 'a) ->
+    ('a, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+end
+
+(** Query [GetRegistryEntryForUpdate] (returns zero or more rows). *)
+module GetRegistryEntryForUpdate : sig
+  (** Stable operation name declared in the SQL source. *)
+  val operation : string
+
+  type params = {
+    id : int64;
+  }
+  type row = registry_entry_row
+
+  (** Execute [GetRegistryEntryForUpdate]. *)
+  val execute :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    (row list, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+
+  (** Named query descriptor for database helpers. *)
+  val query : (params, row list, many) query
+
+  (** Fold rows without materializing the complete result list. *)
+  val fold :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    init:'a ->
+    f:(row -> 'a -> 'a) ->
+    ('a, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+end
+
+(** Query [ListRegistryEntries] (returns zero or more rows). *)
+module ListRegistryEntries : sig
+  (** Stable operation name declared in the SQL source. *)
+  val operation : string
+
+  type params = {
+    kind : string option;
+    tag : string option;
+    query : string option;
+    entry_limit : int32;
+    entry_offset : int32;
+  }
+  type row = registry_entry_row
+
+  (** Execute [ListRegistryEntries]. *)
+  val execute :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    (row list, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+
+  (** Named query descriptor for database helpers. *)
+  val query : (params, row list, many) query
+
+  (** Fold rows without materializing the complete result list. *)
+  val fold :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    init:'a ->
+    f:(row -> 'a -> 'a) ->
+    ('a, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+end
+
+(** Query [UpdateRegistryEntryDescription] (returns zero or more rows). *)
+module UpdateRegistryEntryDescription : sig
+  (** Stable operation name declared in the SQL source. *)
+  val operation : string
+
+  type params = {
+    description : string option;
+    id : int64;
+  }
+  type row = registry_entry_row
+
+  (** Execute [UpdateRegistryEntryDescription]. *)
+  val execute :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    (row list, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+
+  (** Named query descriptor for database helpers. *)
+  val query : (params, row list, many) query
+
+  (** Fold rows without materializing the complete result list. *)
+  val fold :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    init:'a ->
+    f:(row -> 'a -> 'a) ->
+    ('a, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+end
+
+(** Query [DeleteRegistryEntry] (executes without returning rows). *)
+module DeleteRegistryEntry : sig
+  (** Stable operation name declared in the SQL source. *)
+  val operation : string
+
+  type params = {
+    id : int64;
+  }
+
+  (** Execute [DeleteRegistryEntry]. *)
+  val execute :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    (unit, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+
+  (** Named query descriptor for database helpers. *)
+  val query : (params, unit, exec) query
+end
+
+(** Query [CreateRegistryEntryVersion] (returns exactly one row). *)
+module CreateRegistryEntryVersion : sig
+  (** Stable operation name declared in the SQL source. *)
+  val operation : string
+
+  type params = {
+    entry_id : int64;
+    version_number : int32;
+    content : string;
+    content_hash : string;
+    format : string;
+    message : string option;
+    author_id : int64;
+  }
+  type row = registry_entry_version_row
+
+  (** Execute [CreateRegistryEntryVersion]. *)
+  val execute :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    (row, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+
+  (** Named query descriptor for database helpers. *)
+  val query : (params, row, one) query
+end
+
+(** Query [ListRegistryEntryVersions] (returns zero or more rows). *)
+module ListRegistryEntryVersions : sig
+  (** Stable operation name declared in the SQL source. *)
+  val operation : string
+
+  type params = {
+    entry_id : int64;
+  }
+  type row = registry_entry_version_row
+
+  (** Execute [ListRegistryEntryVersions]. *)
+  val execute :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    (row list, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+
+  (** Named query descriptor for database helpers. *)
+  val query : (params, row list, many) query
+
+  (** Fold rows without materializing the complete result list. *)
+  val fold :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    init:'a ->
+    f:(row -> 'a -> 'a) ->
+    ('a, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+end
+
+(** Query [GetRegistryEntryVersion] (returns zero or more rows). *)
+module GetRegistryEntryVersion : sig
+  (** Stable operation name declared in the SQL source. *)
+  val operation : string
+
+  type params = {
+    entry_id : int64;
+    version_number : int32;
+  }
+  type row = registry_entry_version_row
+
+  (** Execute [GetRegistryEntryVersion]. *)
+  val execute :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    (row list, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+
+  (** Named query descriptor for database helpers. *)
+  val query : (params, row list, many) query
+
+  (** Fold rows without materializing the complete result list. *)
+  val fold :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    init:'a ->
+    f:(row -> 'a -> 'a) ->
+    ('a, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+end
+
+(** Query [AssignRegistryEntryTag] (executes without returning rows). *)
+module AssignRegistryEntryTag : sig
+  (** Stable operation name declared in the SQL source. *)
+  val operation : string
+
+  type params = {
+    entry_id : int64;
+    tag : string;
+    version_id : int64;
+    assigned_by : int64;
+  }
+
+  (** Execute [AssignRegistryEntryTag]. *)
+  val execute :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    (unit, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+
+  (** Named query descriptor for database helpers. *)
+  val query : (params, unit, exec) query
+end
+
+(** Query [UnassignRegistryEntryTag] (executes without returning rows). *)
+module UnassignRegistryEntryTag : sig
+  (** Stable operation name declared in the SQL source. *)
+  val operation : string
+
+  type params = {
+    entry_id : int64;
+    tag : string;
+  }
+
+  (** Execute [UnassignRegistryEntryTag]. *)
+  val execute :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    (unit, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+
+  (** Named query descriptor for database helpers. *)
+  val query : (params, unit, exec) query
+end
+
+(** Query [DeleteRegistryTag] (executes without returning rows). *)
+module DeleteRegistryTag : sig
+  (** Stable operation name declared in the SQL source. *)
+  val operation : string
+
+  type params = {
+    tag : string;
+  }
+
+  (** Execute [DeleteRegistryTag]. *)
+  val execute :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    (unit, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+
+  (** Named query descriptor for database helpers. *)
+  val query : (params, unit, exec) query
+end
+
+(** Query [ListRegistryTags] (returns zero or more rows). *)
+module ListRegistryTags : sig
+  (** Stable operation name declared in the SQL source. *)
+  val operation : string
+
+  type params = unit
+  type row = {
+    tag : string;
+  }
+
+  (** Execute [ListRegistryTags]. *)
+  val execute :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    (row list, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+
+  (** Named query descriptor for database helpers. *)
+  val query : (params, row list, many) query
+
+  (** Fold rows without materializing the complete result list. *)
+  val fold :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    init:'a ->
+    f:(row -> 'a -> 'a) ->
+    ('a, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+end
+
+(** Query [ListRegistryEntryTags] (returns zero or more rows). *)
+module ListRegistryEntryTags : sig
+  (** Stable operation name declared in the SQL source. *)
+  val operation : string
+
+  type params = {
+    entry_id : int64;
+  }
+  type row = {
+    tag : string;
+    version_id : int64;
+    version_number : int32;
+    assigned_by : int64;
+    assigned_at : Ptime.t;
+  }
+
+  (** Execute [ListRegistryEntryTags]. *)
+  val execute :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    (row list, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+
+  (** Named query descriptor for database helpers. *)
+  val query : (params, row list, many) query
+
+  (** Fold rows without materializing the complete result list. *)
+  val fold :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    init:'a ->
+    f:(row -> 'a -> 'a) ->
+    ('a, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+end
+
+(** Query [ResolveRegistryEntryVersion] (returns zero or more rows). *)
+module ResolveRegistryEntryVersion : sig
+  (** Stable operation name declared in the SQL source. *)
+  val operation : string
+
+  type params = {
+    entry_id : int64;
+    tag : string;
+  }
+  type row = registry_entry_version_row
+
+  (** Execute [ResolveRegistryEntryVersion]. *)
+  val execute :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    (row list, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+
+  (** Named query descriptor for database helpers. *)
+  val query : (params, row list, many) query
+
+  (** Fold rows without materializing the complete result list. *)
+  val fold :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    init:'a ->
+    f:(row -> 'a -> 'a) ->
+    ('a, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+end

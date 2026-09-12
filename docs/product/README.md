@@ -22,6 +22,7 @@ Use these guides to work on and operate the Todo and RealWorld APIs.
 - [JSON error policies and codec helpers](error-policies-and-codecs.md)
 - [DTO convention](dto-convention.md)
 - [Generated TypeScript client](typescript-client.md)
+- [Registry web UI (`ui/`)](../../ui/README.md)
 - [Running the RealWorld Hurl specification tests](realworld-hurl.md)
 
 ## Domain, application, and infrastructure
@@ -32,6 +33,7 @@ Use these guides to work on and operate the Todo and RealWorld APIs.
 - [Database query and row-decoding combinators](database-decoding-combinators.md)
 - [Typed sqlc query cardinality](typed-query-cardinality.md)
 - [Reader + Result + Lwt application effect plan](application-effect-plan.md)
+- [Registry plan: config, template, and prompt management](registry-plan.md)
 
 ## Design background
 

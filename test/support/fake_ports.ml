@@ -3,12 +3,30 @@ type article_record = {
   mutable favorited_by : User_id.t list;
 }
 
+type registry_version_record = {
+  id : int64;
+  entry_id : int64;
+  number : int;
+  content : Entry_content.t;
+  format : Entry_format.t;
+  message : string option;
+  author_id : User_id.t;
+  created_at : Ptime.t;
+}
+
+type registry_entry_record = {
+  entry : Entry.t;
+  mutable versions : registry_version_record list;  (** newest first *)
+  mutable assignments : (Tag_name.t * int64 * User_id.t * Ptime.t) list;
+}
+
 type store = {
   todos : (int64, Todo.t) Hashtbl.t;
   users : (int64, Realworld_user.login_record) Hashtbl.t;
   mutable follows : (int64 * int64) list;  (** follower, followed *)
   articles : (string, article_record) Hashtbl.t;  (** keyed by slug *)
   comments : (int64, Realworld_comment.t) Hashtbl.t;
+  registry_entries : (int64, registry_entry_record) Hashtbl.t;
   mutable next_id : int64;
   mutable ticks : int;
 }
@@ -405,6 +423,258 @@ let tags store : Realworld_tag_port.t =
         |> List.sort_uniq String.compare |> ok);
   }
 
+let entries store : Entry_port.t =
+  let domain_version (version : registry_version_record) : Entry_version.t =
+    {
+      id = version.id;
+      entry_id = Entry_id.of_int64 version.entry_id;
+      number = version.number;
+      content = version.content;
+      format = version.format;
+      message = version.message;
+      author_id = version.author_id;
+      created_at = version.created_at;
+    }
+  in
+  let find_record id = Hashtbl.find_opt store.registry_entries (Entry_id.to_int64 id) in
+  let version_by_id record id =
+    List.find_opt (fun version -> Int64.equal version.id id) record.versions
+  in
+  let assignment_of record (tag, version_id, assigned_by, assigned_at) =
+    Option.map
+      (fun version ->
+        ({ tag; version_id; version_number = version.number; assigned_by; assigned_at }
+          : Tag_assignment.t))
+      (version_by_id record version_id)
+  in
+  let newest record = match record.versions with [] -> None | v :: _ -> Some v in
+  let create (request : Entry_port.new_entry) =
+    let duplicate =
+      Hashtbl.fold
+        (fun _ record found ->
+          found
+          || Entry_kind.equal record.entry.kind request.kind
+             && Entry_name.equal record.entry.name request.name)
+        store.registry_entries false
+    in
+    if duplicate then App_effect.fail (App_error.Conflict "entry")
+    else begin
+      let entry_id = fresh_id store in
+      let created_at = now store in
+      let entry : Entry.t =
+        {
+          id = Entry_id.of_int64 entry_id;
+          kind = request.kind;
+          name = request.name;
+          description = request.description;
+          created_by = request.author_id;
+          created_at;
+          updated_at = created_at;
+        }
+      in
+      let version : registry_version_record =
+        {
+          id = fresh_id store;
+          entry_id;
+          number = 1;
+          content = request.content;
+          format = request.format;
+          message = request.message;
+          author_id = request.author_id;
+          created_at;
+        }
+      in
+      Hashtbl.replace store.registry_entries entry_id
+        { entry; versions = [ version ]; assignments = [] };
+      ok (entry, domain_version version)
+    end
+  in
+  let find id = Option.map (fun record -> record.entry) (find_record id) |> ok in
+  let list (filter : Entry_filter.t) =
+    let matches record =
+      let entry = record.entry in
+      let by_kind =
+        match filter.kind with
+        | None -> true
+        | Some kind -> Entry_kind.equal entry.kind kind
+      in
+      let by_tag =
+        match filter.tag with
+        | None -> true
+        | Some tag ->
+            List.exists
+              (fun (name, _, _, _) -> Tag_name.equal name tag)
+              record.assignments
+      in
+      let by_query =
+        match filter.query with
+        | None -> true
+        | Some query ->
+            let needle = String.lowercase_ascii query in
+            let haystack = String.lowercase_ascii (Entry_name.to_string entry.name) in
+            let n = String.length needle in
+            let rec contains index =
+              index + n <= String.length haystack
+              && (String.sub haystack index n = needle || contains (index + 1))
+            in
+            n = 0 || contains 0
+      in
+      by_kind && by_tag && by_query
+    in
+    Hashtbl.fold
+      (fun _ record acc -> if matches record then record.entry :: acc else acc)
+      store.registry_entries []
+    |> List.sort (fun (a : Entry.t) (b : Entry.t) ->
+        let by_kind =
+          String.compare (Entry_kind.to_string a.kind) (Entry_kind.to_string b.kind)
+        in
+        if by_kind <> 0 then by_kind
+        else String.compare (Entry_name.to_string a.name) (Entry_name.to_string b.name))
+    |> page filter.pagination |> ok
+  in
+  let update_description id description =
+    match find_record id with
+    | None -> ok None
+    | Some record ->
+        let entry = { record.entry with description; updated_at = now store } in
+        Hashtbl.replace store.registry_entries (Entry_id.to_int64 id)
+          { record with entry };
+        ok (Some entry)
+  in
+  let delete id =
+    Hashtbl.remove store.registry_entries (Entry_id.to_int64 id);
+    ok ()
+  in
+  let list_versions id =
+    match find_record id with
+    | None -> ok []
+    | Some record -> ok (List.map domain_version record.versions)
+  in
+  let find_version id number =
+    match find_record id with
+    | None -> ok None
+    | Some record ->
+        List.find_opt (fun version -> version.number = number) record.versions
+        |> Option.map domain_version |> ok
+  in
+  let save (request : Entry_port.save) =
+    match find_record request.entry_id with
+    | None -> ok Entry_port.Entry_missing
+    | Some record -> (
+        match newest record with
+        | None -> ok Entry_port.Entry_missing
+        | Some latest ->
+            let stale =
+              match request.base_version with
+              | Some base -> base <> latest.number
+              | None -> false
+            in
+            if stale then ok (Entry_port.Stale latest.number)
+            else if
+              String.equal
+                (Entry_content.hash latest.content)
+                (Entry_content.hash request.content)
+            then
+              ok (Entry_port.Saved { version = domain_version latest; created = false })
+            else begin
+              let created_at = now store in
+              let version : registry_version_record =
+                {
+                  id = fresh_id store;
+                  entry_id = Entry_id.to_int64 request.entry_id;
+                  number = latest.number + 1;
+                  content = request.content;
+                  format = request.format;
+                  message = request.message;
+                  author_id = request.author_id;
+                  created_at;
+                }
+              in
+              record.versions <- version :: record.versions;
+              Hashtbl.replace store.registry_entries
+                (Entry_id.to_int64 request.entry_id)
+                { record with entry = { record.entry with updated_at = created_at } };
+              ok (Entry_port.Saved { version = domain_version version; created = true })
+            end)
+  in
+  let resolve id tag =
+    match find_record id with
+    | None -> ok None
+    | Some record -> (
+        match tag with
+        | None -> ok (Option.map domain_version (newest record))
+        | Some tag -> (
+            match
+              List.find_opt
+                (fun (name, _, _, _) -> Tag_name.equal name tag)
+                record.assignments
+            with
+            | None -> ok None
+            | Some (_, version_id, _, _) ->
+                Option.map domain_version (version_by_id record version_id) |> ok))
+  in
+  let list_assignments id =
+    match find_record id with
+    | None -> ok []
+    | Some record -> List.filter_map (assignment_of record) record.assignments |> ok
+  in
+  let assign id tag version_id author =
+    match find_record id with
+    | None -> ok ()
+    | Some record ->
+        let without =
+          List.filter
+            (fun (name, _, _, _) -> not (Tag_name.equal name tag))
+            record.assignments
+        in
+        record.assignments <- (tag, version_id, author, now store) :: without;
+        ok ()
+  in
+  let unassign id tag =
+    match find_record id with
+    | None -> ok ()
+    | Some record ->
+        record.assignments <-
+          List.filter
+            (fun (name, _, _, _) -> not (Tag_name.equal name tag))
+            record.assignments;
+        ok ()
+  in
+  let list_tags () =
+    Hashtbl.fold
+      (fun _ record acc ->
+        List.map (fun (tag, _, _, _) -> tag) record.assignments @ acc)
+      store.registry_entries []
+    |> List.sort_uniq Tag_name.compare
+    |> ok
+  in
+  let delete_tag tag =
+    Hashtbl.iter
+      (fun _ record ->
+        record.assignments <-
+          List.filter
+            (fun (name, _, _, _) -> not (Tag_name.equal name tag))
+            record.assignments)
+      store.registry_entries;
+    ok ()
+  in
+  {
+    create;
+    find;
+    list;
+    update_description;
+    delete;
+    list_versions;
+    find_version;
+    save;
+    resolve;
+    list_assignments;
+    assign;
+    unassign;
+    list_tags;
+    delete_tag;
+  }
+
 let create () : App.ports =
   let store =
     {
@@ -413,6 +683,7 @@ let create () : App.ports =
       follows = [];
       articles = Hashtbl.create 16;
       comments = Hashtbl.create 16;
+      registry_entries = Hashtbl.create 16;
       next_id = 0L;
       ticks = 0;
     }
@@ -424,6 +695,7 @@ let create () : App.ports =
     articles = articles store;
     comments = comments store;
     tags = tags store;
+    entries = entries store;
   }
 
 let with_todos update (ports : App.ports) = { ports with todos = update ports.todos }
@@ -439,3 +711,6 @@ let with_comments update (ports : App.ports) =
   { ports with comments = update ports.comments }
 
 let with_tags update (ports : App.ports) = { ports with tags = update ports.tags }
+
+let with_entries update (ports : App.ports) =
+  { ports with entries = update ports.entries }

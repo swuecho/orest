@@ -1,4 +1,4 @@
 (library
  (name todo_backend_domain)
  (wrapped true)
- (libraries ptime))
+ (libraries ptime digestif))

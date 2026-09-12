@@ -230,3 +230,34 @@
   ounit2
   dream
   yojson))
+
+(test
+ (name registry_test)
+ (flags
+  (:standard
+   -open
+   Todo_backend_test_support
+   -open
+   Todo_backend_app
+   -open
+   Orest_web
+   -open
+   Todo_backend_domain
+   -open
+   Todo_backend_ports
+   -open
+   Todo_backend_application))
+ (libraries
+  lwt
+  orest_web_testing
+  todo_backend_config
+  todo_backend_domain
+  todo_backend_ports
+  app_kernel
+  todo_backend_application
+  orest_web
+  todo_backend_app
+  todo_backend_test_support
+  ounit2
+  dream
+  yojson))

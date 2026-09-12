@@ -7,6 +7,7 @@ let serve (config : Config.t) database =
       articles = Postgres_realworld_article_repository.create database;
       comments = Postgres_realworld_comment_repository.create database;
       tags = Postgres_realworld_tag_repository.create database;
+      entries = Postgres_entry_repository.create database;
     }
   in
   let runtime : App.runtime =

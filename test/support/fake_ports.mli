@@ -28,3 +28,4 @@ val with_comments :
   (Realworld_comment_port.t -> Realworld_comment_port.t) -> App.ports -> App.ports
 
 val with_tags : (Realworld_tag_port.t -> Realworld_tag_port.t) -> App.ports -> App.ports
+val with_entries : (Entry_port.t -> Entry_port.t) -> App.ports -> App.ports
