@@ -27,7 +27,8 @@
   /* Text */
   --color-text: #101828;
   --color-text-muted: #5c6470;
-  --color-text-subtle: #98a0ac;
+  /* Kept lighter than muted, but still >= 4.5:1 on surface, muted, and sunken. */
+  --color-text-subtle: #626b7a;
   --color-text-inverse: #ffffff;
 
   /* Accent */
@@ -149,7 +150,7 @@
 
     --color-text: #e6e9ef;
     --color-text-muted: #9aa4b6;
-    --color-text-subtle: #6b7689;
+    --color-text-subtle: #8690a2;
     --color-text-inverse: #0b0f1a;
 
     --color-accent: #6366f1;
@@ -205,7 +206,7 @@
   --color-border-strong: #33405a;
   --color-text: #e6e9ef;
   --color-text-muted: #9aa4b6;
-  --color-text-subtle: #6b7689;
+  --color-text-subtle: #8690a2;
   --color-text-inverse: #0b0f1a;
   --color-accent: #6366f1;
   --color-accent-hover: #7c7ff5;

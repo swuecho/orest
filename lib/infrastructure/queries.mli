@@ -315,6 +315,12 @@ type project_row = {
   archived_at : Ptime.t option;
 }
 
+type list_team_users_row = {
+  id : int64;
+  username : string;
+  image : string option;
+}
+
 type list_registry_entry_owners_row = {
   user_id : int64;
 }
@@ -2002,6 +2008,62 @@ module GetProjectRole : sig
   type row = get_team_role_row
 
   (** Execute [GetProjectRole]. *)
+  val execute :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    (row list, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+
+  (** Named query descriptor for database helpers. *)
+  val query : (params, row list, many) query
+
+  (** Fold rows without materializing the complete result list. *)
+  val fold :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    init:'a ->
+    f:(row -> 'a -> 'a) ->
+    ('a, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+end
+
+(** Query [ListTeamUsers] (returns zero or more rows). *)
+module ListTeamUsers : sig
+  (** Stable operation name declared in the SQL source. *)
+  val operation : string
+
+  type params = {
+    team_id : int64;
+  }
+  type row = list_team_users_row
+
+  (** Execute [ListTeamUsers]. *)
+  val execute :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    (row list, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+
+  (** Named query descriptor for database helpers. *)
+  val query : (params, row list, many) query
+
+  (** Fold rows without materializing the complete result list. *)
+  val fold :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    init:'a ->
+    f:(row -> 'a -> 'a) ->
+    ('a, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+end
+
+(** Query [ListProjectUsers] (returns zero or more rows). *)
+module ListProjectUsers : sig
+  (** Stable operation name declared in the SQL source. *)
+  val operation : string
+
+  type params = {
+    project_id : int64;
+  }
+  type row = list_team_users_row
+
+  (** Execute [ListProjectUsers]. *)
   val execute :
     (module Caqti_lwt.CONNECTION) ->
     params ->

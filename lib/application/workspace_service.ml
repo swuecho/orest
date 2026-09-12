@@ -19,6 +19,7 @@ type t = {
   update_team : actor:User_id.t -> Team_id.t -> string -> Team.t App_effect.t;
   delete_team : actor:User_id.t -> Team_id.t -> unit App_effect.t;
   list_team_members : actor:User_id.t -> Team_id.t -> Team_member.t list App_effect.t;
+  list_team_users : actor:User_id.t -> Team_id.t -> User_summary.t list App_effect.t;
   upsert_team_member :
     actor:User_id.t -> Team_id.t -> User_id.t -> Team_role.t -> unit App_effect.t;
   remove_team_member : actor:User_id.t -> Team_id.t -> User_id.t -> unit App_effect.t;
@@ -37,6 +38,8 @@ type t = {
   delete_project : actor:User_id.t -> Project_id.t -> unit App_effect.t;
   list_project_members :
     actor:User_id.t -> Project_id.t -> Project_member.t list App_effect.t;
+  list_project_users :
+    actor:User_id.t -> Project_id.t -> User_summary.t list App_effect.t;
   upsert_project_member :
     actor:User_id.t -> Project_id.t -> User_id.t -> Team_role.t -> unit App_effect.t;
   remove_project_member :
@@ -119,6 +122,10 @@ let create (workspace : Workspace_port.t) =
     let* _ = require_team ~actor ~team:team_id ~min_role:Team_role.Viewer in
     workspace.list_team_members team_id
   in
+  let list_team_users ~actor team_id =
+    let* _ = require_team ~actor ~team:team_id ~min_role:Team_role.Viewer in
+    workspace.list_team_users team_id
+  in
   let upsert_team_member ~actor team_id user_id role =
     let* _ = require_team ~actor ~team:team_id ~min_role:Team_role.Admin in
     workspace.upsert_team_member team_id user_id role
@@ -155,6 +162,10 @@ let create (workspace : Workspace_port.t) =
   let list_project_members ~actor project_id =
     let* _ = require_project ~actor ~project:project_id ~min_role:Team_role.Viewer in
     workspace.list_project_members project_id
+  in
+  let list_project_users ~actor project_id =
+    let* _ = require_project ~actor ~project:project_id ~min_role:Team_role.Viewer in
+    workspace.list_project_users project_id
   in
   let upsert_project_member ~actor project_id user_id role =
     let* _ = require_project ~actor ~project:project_id ~min_role:Team_role.Admin in
@@ -198,6 +209,7 @@ let create (workspace : Workspace_port.t) =
     update_team;
     delete_team;
     list_team_members;
+    list_team_users;
     upsert_team_member;
     remove_team_member;
     create_project;
@@ -207,6 +219,7 @@ let create (workspace : Workspace_port.t) =
     update_project;
     delete_project;
     list_project_members;
+    list_project_users;
     upsert_project_member;
     remove_project_member;
     list_project_tags;

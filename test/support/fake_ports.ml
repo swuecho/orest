@@ -94,6 +94,12 @@ let find_user_by_username store username =
   find_user_by store (fun (user : Realworld_user.t) ->
       same_username user.username username)
 
+let user_summary_of store user_id : User_summary.t option =
+  find_user store user_id
+  |> Option.map (fun (user : Realworld_user.t) ->
+         User_summary.
+           { id = user.id; username = user.username; image = user.image })
+
 let follows store ~follower ~followed =
   List.mem (User_id.to_int64 follower, User_id.to_int64 followed) store.follows
 
@@ -1162,6 +1168,13 @@ let workspace store : Workspace_port.t =
                })
              team.team_members)
   in
+  let list_team_users team_id =
+    match find_team_record (Team_id.to_int64 team_id) with
+    | None -> ok []
+    | Some team ->
+        let ids = List.sort_uniq Int64.compare (List.map fst team.team_members) in
+        ok (List.filter_map (user_summary_of store) (List.map User_id.of_int64 ids))
+  in
   let upsert_team_member team_id user_id role =
     match find_team_record (Team_id.to_int64 team_id) with
     | None -> ok ()
@@ -1251,6 +1264,40 @@ let workspace store : Workspace_port.t =
                  created_at = project.created_at;
                })
              project.project_members)
+  in
+  let list_project_users project_id =
+    let id = Project_id.to_int64 project_id in
+    let project_entry entry_id =
+      match Hashtbl.find_opt store.registry_entries entry_id with
+      | Some record -> Int64.equal (Project_id.to_int64 record.entry.project_id) id
+      | None -> false
+    in
+    let member_ids =
+      match find_project_record id with
+      | None -> []
+      | Some project -> List.map fst project.project_members
+    in
+    let entry_user_ids rows =
+      List.filter_map
+        (fun (entry_id, user) -> if project_entry entry_id then Some user else None)
+        rows
+    in
+    let comment_ids =
+      List.filter_map
+        (fun (comment : Entry_comment.t) ->
+          if project_entry (Entry_id.to_int64 comment.entry_id) then
+            Some (User_id.to_int64 comment.author_id)
+          else None)
+        store.registry_comments
+    in
+    let ids =
+      List.sort_uniq Int64.compare
+        (member_ids
+        @ entry_user_ids store.registry_owners
+        @ entry_user_ids store.registry_watchers
+        @ comment_ids)
+    in
+    ok (List.filter_map (user_summary_of store) (List.map User_id.of_int64 ids))
   in
   let upsert_project_member project_id user_id role =
     match find_project_record (Project_id.to_int64 project_id) with
@@ -1342,6 +1389,7 @@ let workspace store : Workspace_port.t =
     delete_team;
     team_role;
     list_team_members;
+    list_team_users;
     upsert_team_member;
     remove_team_member;
     create_project;
@@ -1351,6 +1399,7 @@ let workspace store : Workspace_port.t =
     update_project;
     delete_project;
     list_project_members;
+    list_project_users;
     upsert_project_member;
     remove_project_member;
     list_project_tags;

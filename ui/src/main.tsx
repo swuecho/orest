@@ -1,8 +1,8 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { BrowserRouter } from 'react-router-dom';
 import { App } from './App';
 import { AuthProvider } from './auth/AuthContext';
+import { ToastProvider } from './design-system';
 import './design-system/index.css';
 import './app.css';
 
@@ -11,10 +11,10 @@ if (!container) throw new Error('missing #root element');
 
 createRoot(container).render(
   <StrictMode>
-    <BrowserRouter>
-      <AuthProvider>
+    <AuthProvider>
+      <ToastProvider>
         <App />
-      </AuthProvider>
-    </BrowserRouter>
+      </ToastProvider>
+    </AuthProvider>
   </StrictMode>,
 );

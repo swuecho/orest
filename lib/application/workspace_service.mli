@@ -21,6 +21,7 @@ type t = {
   update_team : actor:User_id.t -> Team_id.t -> string -> Team.t App_effect.t;
   delete_team : actor:User_id.t -> Team_id.t -> unit App_effect.t;
   list_team_members : actor:User_id.t -> Team_id.t -> Team_member.t list App_effect.t;
+  list_team_users : actor:User_id.t -> Team_id.t -> User_summary.t list App_effect.t;
   upsert_team_member :
     actor:User_id.t -> Team_id.t -> User_id.t -> Team_role.t -> unit App_effect.t;
   remove_team_member : actor:User_id.t -> Team_id.t -> User_id.t -> unit App_effect.t;
@@ -39,6 +40,8 @@ type t = {
   delete_project : actor:User_id.t -> Project_id.t -> unit App_effect.t;
   list_project_members :
     actor:User_id.t -> Project_id.t -> Project_member.t list App_effect.t;
+  list_project_users :
+    actor:User_id.t -> Project_id.t -> User_summary.t list App_effect.t;
   upsert_project_member :
     actor:User_id.t -> Project_id.t -> User_id.t -> Team_role.t -> unit App_effect.t;
   remove_project_member :

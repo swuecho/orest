@@ -1,5 +1,5 @@
-import { useEffect, useState, type FormEvent } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   createProjectRegistryEntry,
   listProjectRegistryEntries,
@@ -14,6 +14,7 @@ import {
   Button,
   Card,
   CardBody,
+  CardFooter,
   CardHeader,
   Cluster,
   EmptyState,
@@ -31,6 +32,8 @@ import { useWorkspace } from '../workspace/WorkspaceContext';
 export const KINDS = ['config', 'template', 'prompt'];
 export const FORMATS = ['text', 'json', 'yaml', 'markdown'];
 
+const PAGE_SIZE = 25;
+
 function formatDate(value: string): string {
   return new Date(value).toLocaleString();
 }
@@ -43,14 +46,24 @@ export function EntriesPage() {
   const role = findProject(projectId)?.role ?? null;
   const editable = canEdit(role);
 
+  const [searchParams, setSearchParams] = useSearchParams();
+  const kindFilter = searchParams.get('kind') ?? '';
+  const tagFilter = searchParams.get('tag') ?? '';
+  const statusFilter = searchParams.get('status') ?? 'active';
+  const starredOnly = searchParams.get('starred') === 'true';
+  const qFilter = searchParams.get('q') ?? '';
+  const page = Math.max(1, Number(searchParams.get('page')) || 1);
+
   const [entries, setEntries] = useState<RegistryEntry[]>([]);
+  const [hasNext, setHasNext] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [kindFilter, setKindFilter] = useState('');
-  const [tagFilter, setTagFilter] = useState('');
-  const [statusFilter, setStatusFilter] = useState('active');
-  const [starredOnly, setStarredOnly] = useState(false);
   const [reload, setReload] = useState(0);
+
+  // Free-text fields are debounced before they reach the URL (and the request).
+  const [searchInput, setSearchInput] = useState(qFilter);
+  const [tagInput, setTagInput] = useState(tagFilter);
+  const isFirstRender = useRef(true);
 
   const [showCreate, setShowCreate] = useState(false);
   const [newKind, setNewKind] = useState('prompt');
@@ -61,6 +74,47 @@ export function EntriesPage() {
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
 
+  function updateParams(
+    updates: Record<string, string | null>,
+    options?: { keepPage?: boolean },
+  ) {
+    setSearchParams(
+      (current) => {
+        const next = new URLSearchParams(current);
+        for (const [key, value] of Object.entries(updates)) {
+          if (value === null || value === '') next.delete(key);
+          else next.set(key, value);
+        }
+        if (!options?.keepPage) next.delete('page');
+        return next;
+      },
+      { replace: true },
+    );
+  }
+
+  // Push debounced search/tag edits into the URL, resetting to the first page.
+  useEffect(() => {
+    if (isFirstRender.current) {
+      isFirstRender.current = false;
+      return;
+    }
+    const timer = setTimeout(() => {
+      setSearchParams(
+        (current) => {
+          const next = new URLSearchParams(current);
+          if (searchInput) next.set('q', searchInput);
+          else next.delete('q');
+          if (tagInput) next.set('tag', tagInput);
+          else next.delete('tag');
+          next.delete('page');
+          return next;
+        },
+        { replace: true },
+      );
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [searchInput, tagInput, setSearchParams]);
+
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
@@ -70,19 +124,29 @@ export function EntriesPage() {
       query: {
         kind: kindFilter || undefined,
         tag: tagFilter || undefined,
-        status: statusFilter || undefined,
+        status: statusFilter === 'all' ? undefined : statusFilter || undefined,
         starred: starredOnly ? 'true' : undefined,
+        q: qFilter || undefined,
+        limit: PAGE_SIZE + 1,
+        offset: (page - 1) * PAGE_SIZE,
       },
     }).then((result) => {
       if (cancelled) return;
-      if (result.data) setEntries(result.data.entries);
-      else setError(apiErrorMessage(result.error));
+      if (result.data) {
+        // One extra row is requested to detect whether a next page exists.
+        setHasNext(result.data.entries.length > PAGE_SIZE);
+        setEntries(result.data.entries.slice(0, PAGE_SIZE));
+      } else {
+        setError(apiErrorMessage(result.error));
+        setEntries([]);
+        setHasNext(false);
+      }
       setLoading(false);
     });
     return () => {
       cancelled = true;
     };
-  }, [projectId, kindFilter, tagFilter, statusFilter, starredOnly, reload]);
+  }, [projectId, kindFilter, tagFilter, statusFilter, starredOnly, qFilter, page, reload]);
 
   async function onCreate(event: FormEvent) {
     event.preventDefault();
@@ -194,7 +258,7 @@ export function EntriesPage() {
       <Card>
         <CardHeader
           title="All entries"
-          description={loading ? 'Loading…' : `${entries.length} shown`}
+          description={loading ? 'Loading…' : `${entries.length} on this page`}
           actions={
             <Button variant="secondary" size="sm" onClick={() => setReload((value) => value + 1)}>
               <RefreshIcon size={15} />
@@ -204,10 +268,18 @@ export function EntriesPage() {
         />
         <div className="app-toolbar">
           <div className="app-toolbar__field">
+            <TextField
+              label="Search"
+              value={searchInput}
+              onChange={(event) => setSearchInput(event.target.value)}
+              placeholder="Name"
+            />
+          </div>
+          <div className="app-toolbar__field">
             <SelectField
               label="Kind"
               value={kindFilter}
-              onChange={(event) => setKindFilter(event.target.value)}
+              onChange={(event) => updateParams({ kind: event.target.value })}
             >
               <option value="">All kinds</option>
               {KINDS.map((kind) => (
@@ -221,18 +293,18 @@ export function EntriesPage() {
             <SelectField
               label="Status"
               value={statusFilter}
-              onChange={(event) => setStatusFilter(event.target.value)}
+              onChange={(event) => updateParams({ status: event.target.value })}
             >
               <option value="active">Active</option>
               <option value="archived">Archived</option>
-              <option value="">All</option>
+              <option value="all">All</option>
             </SelectField>
           </div>
           <div className="app-toolbar__field">
             <TextField
               label="Tag"
-              value={tagFilter}
-              onChange={(event) => setTagFilter(event.target.value)}
+              value={tagInput}
+              onChange={(event) => setTagInput(event.target.value)}
               placeholder="prod"
             />
           </div>
@@ -240,7 +312,7 @@ export function EntriesPage() {
             <input
               type="checkbox"
               checked={starredOnly}
-              onChange={(event) => setStarredOnly(event.target.checked)}
+              onChange={(event) => updateParams({ starred: event.target.checked ? 'true' : null })}
             />
             <span>Starred only</span>
           </label>
@@ -271,32 +343,57 @@ export function EntriesPage() {
             }
           />
         ) : (
-          <Table>
-            <thead>
-              <tr>
-                <th>Kind</th>
-                <th>Name</th>
-                <th>Description</th>
-                <th>Status</th>
-                <th>Updated</th>
-              </tr>
-            </thead>
-            <tbody>
-              {entries.map((entry) => (
-                <tr key={entry.id}>
-                  <td>
-                    <KindBadge kind={entry.kind} />
-                  </td>
-                  <td>
-                    <Link to={`/projects/${projectId}/entries/${entry.id}`}>{entry.name}</Link>
-                  </td>
-                  <td className="ds-muted">{entry.description ?? '—'}</td>
-                  <td className="ds-muted ds-small">{entry.status}</td>
-                  <td className="ds-muted ds-small">{formatDate(entry.updatedAt)}</td>
+          <>
+            <Table>
+              <thead>
+                <tr>
+                  <th>Kind</th>
+                  <th>Name</th>
+                  <th>Description</th>
+                  <th>Status</th>
+                  <th>Updated</th>
                 </tr>
-              ))}
-            </tbody>
-          </Table>
+              </thead>
+              <tbody>
+                {entries.map((entry) => (
+                  <tr key={entry.id}>
+                    <td>
+                      <KindBadge kind={entry.kind} />
+                    </td>
+                    <td>
+                      <Link to={`/projects/${projectId}/entries/${entry.id}`}>{entry.name}</Link>
+                    </td>
+                    <td className="ds-muted">{entry.description ?? '—'}</td>
+                    <td className="ds-muted ds-small">{entry.status}</td>
+                    <td className="ds-muted ds-small">{formatDate(entry.updatedAt)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </Table>
+            <CardFooter>
+              <Cluster justify="space-between" style={{ width: '100%' }}>
+                <span className="ds-muted ds-small">Page {page}</span>
+                <Cluster gap={2}>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    disabled={page <= 1}
+                    onClick={() => updateParams({ page: String(page - 1) }, { keepPage: true })}
+                  >
+                    Previous
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    disabled={!hasNext}
+                    onClick={() => updateParams({ page: String(page + 1) }, { keepPage: true })}
+                  >
+                    Next
+                  </Button>
+                </Cluster>
+              </Cluster>
+            </CardFooter>
+          </>
         )}
       </Card>
     </Stack>

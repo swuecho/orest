@@ -12,11 +12,12 @@ and talks to the API over the same endpoints the server publishes.
   `/login`. The client sends `Bearer <jwt>` to the registry (standard HTTP
   bearer, wrapped by the generated client) and the RealWorld `Token <jwt>` to
   `/api/user`.
-- **Entry management** — list and filter entries by kind, tag, and status,
-  create entries, edit content and save new versions (with an optional change
-  note and optimistic `baseVersion`), browse version history, edit the
-  description, visibility, and status, delete entries, and assign/resolve/remove
-  free-form tags (protected tags need an admin).
+- **Entry management** — list and filter entries by kind, tag, and status, plus
+  name search, with pagination; filters live in the URL so a view can be shared
+  or bookmarked. Create entries, edit content and save new versions (with an
+  optional change note and optimistic `baseVersion`), browse version history,
+  edit the description, visibility, and status, delete entries, and
+  assign/resolve/remove free-form tags (protected tags need an admin).
 - **Projects and teams** — a project switcher (with inline new-project and
   new-team forms), project-scoped entry routes (`/projects/:project/entries`),
   a project settings page (general, members, tag catalogue), and a team page
@@ -25,14 +26,21 @@ and talks to the API over the same endpoints the server publishes.
   The workspace is loaded once from `GET /api/me` and shared through
   `WorkspaceProvider`.
 - **Collaboration** — star and watch toggles, entry owners and watchers, a
-  discussion panel (comment, edit, resolve, delete), and an activity timeline,
-  with a **Starred only** filter on the entries list.
+  threaded discussion panel (reply to any comment, edit, resolve, delete, with a
+  cascade warning when deleting a comment that has replies), and an activity
+  timeline, with a **Starred only** filter on the entries list. Authors, owners,
+  watchers, and members render as names (with avatars) resolved through a
+  project/team user directory, falling back to `#id`.
 - **Format-aware editor** — a CodeMirror 6 editor themed with the design system:
   JSON and YAML are syntax-highlighted and validated inline, JSON can be
   reformatted, Markdown is highlighted, and template content highlights
   `{{placeholder}}` / `{placeholder}` variables with a sample-data preview.
   Versions and resolved tags render JSON as a collapsible tree or source. The
   editor is code-split so it only loads on pages that use it.
+- **Feedback and safeguards** — action outcomes surface as toast notifications
+  (`useToast`), while page-load and form-validation errors stay inline. Free-text
+  filters are debounced, and unsaved entry edits are guarded by a confirmation
+  dialog (plus the browser prompt on refresh or close).
 
 ## Design system
 

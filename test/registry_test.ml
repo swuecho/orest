@@ -452,6 +452,72 @@ let test_ownership_and_stars _ =
   assert_bool "owner.added recorded" (List.mem "owner.added" verbs);
   assert_bool "owner.removed recorded" (List.mem "owner.removed" verbs)
 
+let test_user_directory _ =
+  let harness = Harness.create () in
+  let owner = register harness ~username:"helen" ~email:"helen@example.com" in
+  let colleague = register harness ~username:"ivan" ~email:"ivan@example.com" in
+  let colleague_id =
+    int_at [ "id" ] (Harness.json (Harness.send harness ~token:colleague "/api/me"))
+  in
+  let team =
+    Harness.send harness ~token:owner ~method_:`POST "/api/teams"
+      ~json:(body [ ("slug", str "directory"); ("name", str "Directory") ])
+  in
+  expect_status 201 team;
+  let team_id = int_at [ "id" ] (Harness.json team) in
+  let project =
+    Harness.send harness ~token:owner ~method_:`POST
+      (Printf.sprintf "/api/teams/%d/projects" team_id)
+      ~json:(body [ ("slug", str "listing"); ("name", str "Listing") ])
+  in
+  expect_status 201 project;
+  let project_id = int_at [ "id" ] (Harness.json project) in
+
+  (* The creator is captured as a project member, so they resolve to a name. *)
+  let before =
+    Harness.send harness ~token:owner
+      (Printf.sprintf "/api/projects/%d/users" project_id)
+  in
+  expect_status 200 before;
+  let before_users = list_at [ "users" ] (Harness.json before) in
+  assert_equal 1 (List.length before_users);
+  assert_equal "helen" (string_at [ "username" ] (List.hd before_users));
+
+  expect_status 200
+    (Harness.send harness ~token:owner ~method_:`PUT
+       (Printf.sprintf "/api/teams/%d/members/%d" team_id colleague_id)
+       ~json:(body [ ("role", str "member") ]));
+  expect_status 200
+    (Harness.send harness ~token:owner ~method_:`PUT
+       (Printf.sprintf "/api/projects/%d/members/%d" project_id colleague_id)
+       ~json:(body [ ("role", str "member") ]));
+
+  let usernames_of reply =
+    list_at [ "users" ] (Harness.json reply)
+    |> List.map (fun user -> string_at [ "username" ] user)
+  in
+  let project_users =
+    Harness.send harness ~token:owner
+      (Printf.sprintf "/api/projects/%d/users" project_id)
+  in
+  expect_status 200 project_users;
+  let project_usernames = usernames_of project_users in
+  assert_bool "project owner listed" (List.mem "helen" project_usernames);
+  assert_bool "project colleague listed" (List.mem "ivan" project_usernames);
+
+  let team_users =
+    Harness.send harness ~token:owner (Printf.sprintf "/api/teams/%d/users" team_id)
+  in
+  expect_status 200 team_users;
+  assert_equal ~printer:(String.concat ", ") [ "helen"; "ivan" ]
+    (List.sort String.compare (usernames_of team_users));
+
+  (* A non-member cannot enumerate the directory. *)
+  let outsider = register harness ~username:"judy" ~email:"judy@example.com" in
+  expect_status 404
+    (Harness.send harness ~token:outsider
+       (Printf.sprintf "/api/projects/%d/users" project_id))
+
 let suite =
   "registry"
   >::: [
@@ -463,6 +529,7 @@ let suite =
          "activity feed" >:: test_activity_feed;
          "comments" >:: test_comments;
          "ownership and stars" >:: test_ownership_and_stars;
+         "user directory" >:: test_user_directory;
        ]
 
 let () = run_test_tt_main suite

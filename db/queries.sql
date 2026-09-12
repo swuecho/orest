@@ -398,6 +398,40 @@ ORDER BY created_at;
 -- name: GetProjectRole :many
 SELECT role FROM project_members WHERE project_id = $1 AND user_id = $2;
 
+-- name: ListTeamUsers :many
+SELECT u.id, u.username, u.image
+FROM app_users u
+JOIN team_members tm ON tm.user_id = u.id
+WHERE tm.team_id = $1
+ORDER BY u.username;
+
+-- name: ListProjectUsers :many
+SELECT DISTINCT u.id, u.username, u.image
+FROM app_users u
+WHERE u.id IN (
+  SELECT pm.user_id FROM project_members pm WHERE pm.project_id = $1
+  UNION
+  SELECT o.user_id FROM registry_entry_owners o
+    JOIN registry_entries e ON e.id = o.entry_id WHERE e.project_id = $1
+  UNION
+  SELECT w.user_id FROM registry_entry_watchers w
+    JOIN registry_entries e ON e.id = w.entry_id WHERE e.project_id = $1
+  UNION
+  SELECT c.author_id FROM registry_entry_comments c
+    JOIN registry_entries e ON e.id = c.entry_id WHERE e.project_id = $1
+  UNION
+  SELECT v.author_id FROM registry_entry_versions v
+    JOIN registry_entries e ON e.id = v.entry_id WHERE e.project_id = $1
+  UNION
+  SELECT a.actor_id FROM registry_activity a
+    WHERE a.project_id = $1 AND a.actor_id IS NOT NULL
+  UNION
+  SELECT c.resolved_by FROM registry_entry_comments c
+    JOIN registry_entries e ON e.id = c.entry_id
+    WHERE e.project_id = $1 AND c.resolved_by IS NOT NULL
+)
+ORDER BY u.username;
+
 -- name: UpsertProjectTag :exec
 INSERT INTO project_tags
   (project_id, name, display_name, color, protected, position, created_by)

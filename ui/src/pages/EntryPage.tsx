@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   addEntryOwner,
@@ -32,9 +32,11 @@ import {
   type RegistryVersionSummary,
 } from '@api';
 import { apiErrorMessage } from '../api/errors';
+import { buildCommentTree, CommentThread, countDescendants } from '../components/Comments';
 import { ContentView, EntryEditor } from '../components/editors';
 import { InboxIcon, TagIcon, TrashIcon } from '../components/icons';
 import { KindBadge } from '../components/KindBadge';
+import { formatDateTime as formatDate } from '../lib/format';
 import {
   Alert,
   Badge,
@@ -54,14 +56,13 @@ import {
   TextField,
   Textarea,
   cx,
+  useToast,
 } from '../design-system';
 import { atLeast, canDeleteEntry, canEdit, canManageTags } from '../workspace/roles';
 import { useWorkspace } from '../workspace/WorkspaceContext';
+import { useProjectUserDirectory } from '../workspace/useUserDirectory';
 import { FORMATS } from './EntriesPage';
-
-function formatDate(value: string): string {
-  return new Date(value).toLocaleString();
-}
+import { useUnsavedChanges } from '../hooks/useUnsavedChanges';
 
 export function EntryPage() {
   const params = useParams();
@@ -75,6 +76,8 @@ export function EntryPage() {
   const deletable = canDeleteEntry(role);
   const manageTags = canManageTags(role);
   const isAdmin = atLeast(role, 'admin');
+  const toast = useToast();
+  const directory = useProjectUserDirectory(projectId);
 
   const [detail, setDetail] = useState<RegistryEntryDetail | null>(null);
   const [versions, setVersions] = useState<RegistryVersionSummary[]>([]);
@@ -90,7 +93,6 @@ export function EntryPage() {
   const [latestNumber, setLatestNumber] = useState<number | null>(null);
   const [message, setMessage] = useState('');
   const [saving, setSaving] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
 
   const [selected, setSelected] = useState<RegistryVersion | null>(null);
 
@@ -101,6 +103,11 @@ export function EntryPage() {
   const [description, setDescription] = useState('');
   const [visibility, setVisibility] = useState('project');
   const [status, setStatus] = useState('active');
+  const [originalMeta, setOriginalMeta] = useState({
+    description: '',
+    visibility: 'project',
+    status: 'active',
+  });
   const [savingDescription, setSavingDescription] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
@@ -109,6 +116,10 @@ export function EntryPage() {
   const [creatingComment, setCreatingComment] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editBody, setEditBody] = useState('');
+  const [replyParentId, setReplyParentId] = useState<number | null>(null);
+  const [replyBody, setReplyBody] = useState('');
+  const [submittingReply, setSubmittingReply] = useState(false);
+  const [pendingDelete, setPendingDelete] = useState<RegistryComment | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -130,6 +141,11 @@ export function EntryPage() {
     setDescription(detailResult.data.entry.description ?? '');
     setVisibility(detailResult.data.entry.visibility);
     setStatus(detailResult.data.entry.status);
+    setOriginalMeta({
+      description: detailResult.data.entry.description ?? '',
+      visibility: detailResult.data.entry.visibility,
+      status: detailResult.data.entry.status,
+    });
     setVersions(versionsResult.data?.versions ?? []);
     setCatalogue(tagsResult.data?.tags ?? []);
     setComments(commentsResult.data?.comments ?? []);
@@ -152,7 +168,14 @@ export function EntryPage() {
     void load();
   }, [load]);
 
+  const metaChanged =
+    description !== originalMeta.description ||
+    visibility !== originalMeta.visibility ||
+    status !== originalMeta.status;
+  const { blocker, allow } = useUnsavedChanges(content !== originalContent || metaChanged);
+
   const protectedTags = new Set(catalogue.filter((tag) => tag.protected).map((tag) => tag.name));
+  const commentTree = useMemo(() => buildCommentTree(comments), [comments]);
 
   async function reloadDiscussion() {
     const [detailResult, commentsResult, activityResult] = await Promise.all([
@@ -168,18 +191,16 @@ export function EntryPage() {
   async function onSave(event: FormEvent) {
     event.preventDefault();
     setSaving(true);
-    setNotice(null);
-    setError(null);
     const result = await saveProjectRegistryVersion({
       path: { project: projectId, id },
       body: { content, format, message: message || null, baseVersion: latestNumber },
     });
     setSaving(false);
     if (!result.data) {
-      setError(apiErrorMessage(result.error));
+      toast.error(apiErrorMessage(result.error), 'Could not save');
       return;
     }
-    setNotice(
+    toast.success(
       result.data.created
         ? `Saved version ${result.data.version}.`
         : 'No changes — the content matches the newest version.',
@@ -194,7 +215,7 @@ export function EntryPage() {
       ? await unstarEntry({ path: { project: projectId, id } })
       : await starEntry({ path: { project: projectId, id } });
     if (result.data) setDetail(result.data);
-    else setError(apiErrorMessage(result.error));
+    else toast.error(apiErrorMessage(result.error));
   }
 
   async function onToggleWatch() {
@@ -204,27 +225,30 @@ export function EntryPage() {
       ? await unwatchEntry({ path: { project: projectId, id } })
       : await watchEntry({ path: { project: projectId, id } });
     if (result.data) setDetail(result.data);
-    else setError(apiErrorMessage(result.error));
+    else toast.error(apiErrorMessage(result.error));
   }
 
   async function onAddOwner(event: FormEvent) {
     event.preventDefault();
     const userId = Number(ownerInput);
     if (!Number.isInteger(userId) || userId < 1) {
-      setError('Enter a numeric user id.');
+      toast.error('Enter a numeric user id.');
       return;
     }
     const result = await addEntryOwner({ path: { project: projectId, id, user: userId } });
     if (result.data) {
       setDetail(result.data);
       setOwnerInput('');
-    } else setError(apiErrorMessage(result.error));
+      toast.success(`Added owner #${userId}.`);
+    } else toast.error(apiErrorMessage(result.error));
   }
 
   async function onRemoveOwner(userId: number) {
     const result = await removeEntryOwner({ path: { project: projectId, id, user: userId } });
-    if (result.data) setDetail(result.data);
-    else setError(apiErrorMessage(result.error));
+    if (result.data) {
+      setDetail(result.data);
+      toast.success(`Removed owner #${userId}.`);
+    } else toast.error(apiErrorMessage(result.error));
   }
 
   async function onCreateComment(event: FormEvent) {
@@ -237,11 +261,43 @@ export function EntryPage() {
     });
     setCreatingComment(false);
     if (!result.data) {
-      setError(apiErrorMessage(result.error));
+      toast.error(apiErrorMessage(result.error));
       return;
     }
     setCommentBody('');
     await reloadDiscussion();
+  }
+
+  function onStartReply(comment: RegistryComment) {
+    setReplyParentId(comment.id);
+    setReplyBody('');
+  }
+
+  function onCancelReply() {
+    setReplyParentId(null);
+    setReplyBody('');
+  }
+
+  async function onSubmitReply(parentId: number) {
+    if (!replyBody.trim()) return;
+    setSubmittingReply(true);
+    const result = await createEntryComment({
+      path: { project: projectId, id },
+      body: { body: replyBody, version: latestNumber ?? null, parentId },
+    });
+    setSubmittingReply(false);
+    if (!result.data) {
+      toast.error(apiErrorMessage(result.error));
+      return;
+    }
+    setReplyParentId(null);
+    setReplyBody('');
+    await reloadDiscussion();
+  }
+
+  function onStartEdit(comment: RegistryComment) {
+    setEditingId(comment.id);
+    setEditBody(comment.body);
   }
 
   async function onSaveComment(commentId: number) {
@@ -250,7 +306,7 @@ export function EntryPage() {
       body: { body: editBody },
     });
     if (!result.data) {
-      setError(apiErrorMessage(result.error));
+      toast.error(apiErrorMessage(result.error));
       return;
     }
     setEditingId(null);
@@ -261,10 +317,18 @@ export function EntryPage() {
   async function onDeleteComment(commentId: number) {
     const result = await deleteEntryComment({ path: { project: projectId, comment: commentId } });
     if (result.error) {
-      setError(apiErrorMessage(result.error));
+      toast.error(apiErrorMessage(result.error));
       return;
     }
+    toast.success('Comment deleted.');
     await reloadDiscussion();
+  }
+
+  async function onConfirmDeleteComment() {
+    if (!pendingDelete) return;
+    const commentId = pendingDelete.id;
+    setPendingDelete(null);
+    await onDeleteComment(commentId);
   }
 
   async function onToggleResolve(comment: RegistryComment) {
@@ -272,7 +336,7 @@ export function EntryPage() {
       ? await unresolveEntryComment({ path: { project: projectId, comment: comment.id } })
       : await resolveEntryComment({ path: { project: projectId, comment: comment.id } });
     if (!result.data) {
-      setError(apiErrorMessage(result.error));
+      toast.error(apiErrorMessage(result.error));
       return;
     }
     await reloadDiscussion();
@@ -284,11 +348,11 @@ export function EntryPage() {
     const tag = tagInput.trim();
     const version = Number(versionInput);
     if (!tag || !Number.isInteger(version) || version < 1) {
-      setError('Enter a tag and a version number of 1 or greater.');
+      toast.error('Enter a tag and a version number of 1 or greater.');
       return;
     }
     if (protectedTags.has(tag) && !manageTags) {
-      setError(`"${tag}" is a protected tag; an admin must move it.`);
+      toast.error(`"${tag}" is a protected tag; an admin must move it.`);
       return;
     }
     const result = await assignProjectRegistryTag({
@@ -299,8 +363,9 @@ export function EntryPage() {
       setTagInput('');
       setVersionInput('');
       setDetail(result.data);
+      toast.success(`Tagged ${tag} at v${version}.`);
     } else {
-      setError(apiErrorMessage(result.error));
+      toast.error(apiErrorMessage(result.error));
     }
   }
 
@@ -309,9 +374,10 @@ export function EntryPage() {
     if (result.data) {
       if (resolved?.tag === tag) setResolved(null);
       setDetail(result.data);
+      toast.success(`Removed tag ${tag}.`);
       await reloadDiscussion();
     } else {
-      setError(apiErrorMessage(result.error));
+      toast.error(apiErrorMessage(result.error));
     }
   }
 
@@ -322,7 +388,7 @@ export function EntryPage() {
       query: { tag },
     });
     if (result.data) setResolved({ tag, version: result.data });
-    else setError(apiErrorMessage(result.error));
+    else toast.error(apiErrorMessage(result.error));
   }
 
   async function onViewVersion(number: number) {
@@ -330,7 +396,7 @@ export function EntryPage() {
       path: { project: projectId, id, number },
     });
     if (result.data) setSelected(result.data);
-    else setError(apiErrorMessage(result.error));
+    else toast.error(apiErrorMessage(result.error));
   }
 
   async function onSaveMetadata(event: FormEvent) {
@@ -341,16 +407,23 @@ export function EntryPage() {
       body: { description: description || null, visibility, status },
     });
     setSavingDescription(false);
-    if (result.data)
+    if (result.data) {
       setDetail((current) => (current ? { ...current, entry: result.data! } : current));
-    else setError(apiErrorMessage(result.error));
+      setOriginalMeta({ description: description || '', visibility, status });
+      toast.success('Details saved.');
+    } else {
+      toast.error(apiErrorMessage(result.error));
+    }
   }
 
   async function onDelete() {
     setConfirmDelete(false);
     const result = await deleteProjectRegistryEntry({ path: { project: projectId, id } });
-    if (result.error) setError(apiErrorMessage(result.error));
-    else navigate(`/projects/${projectId}/entries`, { replace: true });
+    if (result.error) toast.error(apiErrorMessage(result.error));
+    else {
+      allow();
+      navigate(`/projects/${projectId}/entries`, { replace: true });
+    }
   }
 
   if (loading) {
@@ -373,6 +446,7 @@ export function EntryPage() {
   const entry = detail.entry;
   const changed = content !== originalContent;
   const watching = currentUserId !== null && detail.watchers.includes(currentUserId);
+  const pendingDeleteReplies = pendingDelete ? countDescendants(comments, pendingDelete.id) : 0;
 
   return (
     <Stack gap={6}>
@@ -462,7 +536,6 @@ export function EntryPage() {
                         Uses v{latestNumber ?? 0} as the base for conflict detection.
                       </span>
                     </Cluster>
-                    {notice ? <Alert tone="success">{notice}</Alert> : null}
                   </Stack>
                 </form>
               ) : (
@@ -497,6 +570,7 @@ export function EntryPage() {
                       v{version.number}
                     </LinkButton>
                     <span className="ds-muted ds-small">{formatDate(version.createdAt)}</span>
+                    <span className="ds-muted ds-small">{directory.name(version.authorId)}</span>
                     <span className="ds-muted ds-mono ds-small">
                       {version.contentHash.slice(0, 10)}
                     </span>
@@ -532,80 +606,32 @@ export function EntryPage() {
               {comments.length === 0 ? (
                 <p className="ds-muted ds-small">No comments yet.</p>
               ) : (
-                <ul className="comment-list">
-                  {comments.map((comment) => {
-                    const authored = currentUserId === comment.authorId;
-                    return (
-                      <li
-                        key={comment.id}
-                        className={cx('comment', comment.resolvedAt && 'comment--resolved')}
-                      >
-                        <div className="comment__head">
-                          <span className="comment__author">#{comment.authorId}</span>
-                          {comment.version != null ? (
-                            <Badge tone="neutral">v{comment.version}</Badge>
-                          ) : null}
-                          {comment.resolvedAt ? <Badge tone="success">resolved</Badge> : null}
-                          <span className="ds-muted ds-small">{formatDate(comment.createdAt)}</span>
-                        </div>
-                        {editingId === comment.id ? (
-                          <Stack gap={2}>
-                            <Textarea
-                              value={editBody}
-                              onChange={(event) => setEditBody(event.target.value)}
-                            />
-                            <Cluster>
-                              <Button size="sm" onClick={() => void onSaveComment(comment.id)}>
-                                Save
-                              </Button>
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                onClick={() => setEditingId(null)}
-                              >
-                                Cancel
-                              </Button>
-                            </Cluster>
-                          </Stack>
-                        ) : (
-                          <p className="comment__body">{comment.body}</p>
-                        )}
-                        <div className="comment__actions">
-                          {authored && editingId !== comment.id ? (
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => {
-                                setEditingId(comment.id);
-                                setEditBody(comment.body);
-                              }}
-                            >
-                              Edit
-                            </Button>
-                          ) : null}
-                          {authored || isAdmin ? (
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => void onToggleResolve(comment)}
-                            >
-                              {comment.resolvedAt ? 'Unresolve' : 'Resolve'}
-                            </Button>
-                          ) : null}
-                          {authored || isAdmin ? (
-                            <Button
-                              variant="danger-ghost"
-                              size="sm"
-                              onClick={() => void onDeleteComment(comment.id)}
-                            >
-                              Delete
-                            </Button>
-                          ) : null}
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ul>
+                <CommentThread
+                  nodes={commentTree}
+                  actions={{
+                    editable,
+                    currentUserId,
+                    isAdmin,
+                    editingId,
+                    editBody,
+                    setEditBody,
+                    onStartEdit,
+                    onCancelEdit: () => setEditingId(null),
+                    onSaveEdit: (commentId) => void onSaveComment(commentId),
+                    onDelete: (comment) => setPendingDelete(comment),
+                    onToggleResolve: (comment) => void onToggleResolve(comment),
+                    authorName: directory.name,
+                    authorImage: directory.image,
+                    replyParentId,
+                    replyBody,
+                    setReplyBody,
+                    onStartReply,
+                    onCancelReply,
+                    onSubmitReply: (parentId) => void onSubmitReply(parentId),
+                    submittingReply,
+                    formatDate,
+                  }}
+                />
               )}
 
               {editable ? (
@@ -639,7 +665,7 @@ export function EntryPage() {
                         <div className="activity-item__summary">{event.summary}</div>
                         <div className="ds-muted ds-small">
                           <span className="activity-item__verb">{event.verb}</span>
-                          {event.actorId != null ? ` · #${event.actorId}` : ''} ·{' '}
+                          {event.actorId != null ? ` · ${directory.name(event.actorId)}` : ''} ·{' '}
                           {formatDate(event.createdAt)}
                         </div>
                       </div>
@@ -711,7 +737,7 @@ export function EntryPage() {
                       <Cluster gap={2}>
                         {detail.owners.map((ownerId) => (
                           <span key={ownerId} className="person-chip">
-                            #{ownerId}
+                            {directory.name(ownerId)}
                             {editable ? (
                               <button
                                 type="button"
@@ -737,7 +763,7 @@ export function EntryPage() {
                       <Cluster gap={2}>
                         {detail.watchers.map((watcherId) => (
                           <span key={watcherId} className="person-chip">
-                            #{watcherId}
+                            {directory.name(watcherId)}
                           </span>
                         ))}
                       </Cluster>
@@ -854,6 +880,33 @@ export function EntryPage() {
         confirmLabel="Delete entry"
         onConfirm={onDelete}
         onCancel={() => setConfirmDelete(false)}
+      />
+
+      <ConfirmDialog
+        open={pendingDelete !== null}
+        tone="danger"
+        title="Delete this comment?"
+        description={
+          pendingDeleteReplies > 0
+            ? `This comment and its ${pendingDeleteReplies} ${
+                pendingDeleteReplies === 1 ? 'reply' : 'replies'
+              } are removed. This cannot be undone.`
+            : 'This comment is removed. This cannot be undone.'
+        }
+        confirmLabel="Delete comment"
+        onConfirm={() => void onConfirmDeleteComment()}
+        onCancel={() => setPendingDelete(null)}
+      />
+
+      <ConfirmDialog
+        open={blocker.state === 'blocked'}
+        tone="danger"
+        title="Discard unsaved changes?"
+        description="This entry has edits that have not been saved. Leaving now will lose them."
+        confirmLabel="Discard changes"
+        cancelLabel="Keep editing"
+        onConfirm={() => blocker.proceed?.()}
+        onCancel={() => blocker.reset?.()}
       />
     </Stack>
   );

@@ -30,6 +30,7 @@ import {
   Table,
   TextField,
   PageHeader,
+  useToast,
 } from '../design-system';
 import {
   ASSIGNABLE_ROLES,
@@ -38,6 +39,7 @@ import {
   roleLabel,
 } from '../workspace/roles';
 import { useWorkspace } from '../workspace/WorkspaceContext';
+import { useTeamUserDirectory } from '../workspace/useUserDirectory';
 
 function formatDate(value: string): string {
   return new Date(value).toLocaleString();
@@ -51,6 +53,8 @@ export function TeamPage() {
   const role = findTeam(teamId)?.role ?? null;
   const canManage = canManageTeam(role);
   const canDelete = canDeleteTeam(role);
+  const toast = useToast();
+  const directory = useTeamUserDirectory(teamId);
 
   const [team, setTeam] = useState<Team | null>(null);
   const [members, setMembers] = useState<TeamMember[]>([]);
@@ -100,14 +104,15 @@ export function TeamPage() {
     if (result.data) {
       setTeam(result.data);
       await reload();
-    } else setError(apiErrorMessage(result.error));
+      toast.success('Team renamed.');
+    } else toast.error(apiErrorMessage(result.error));
   }
 
   async function onDeleteTeam() {
     setConfirmDelete(false);
     const result = await deleteTeam({ path: { team: teamId } });
     if (result.error) {
-      setError(apiErrorMessage(result.error));
+      toast.error(apiErrorMessage(result.error));
       return;
     }
     await reload();
@@ -118,7 +123,7 @@ export function TeamPage() {
     event.preventDefault();
     const userId = Number(memberId);
     if (!Number.isInteger(userId) || userId < 1) {
-      setError('Enter a numeric user id.');
+      toast.error('Enter a numeric user id.');
       return;
     }
     const result = await upsertTeamMember({
@@ -129,18 +134,20 @@ export function TeamPage() {
       setMembers(result.data.members);
       setMemberId('');
       await reload();
-    } else setError(apiErrorMessage(result.error));
+      toast.success(`Saved member #${userId}.`);
+    } else toast.error(apiErrorMessage(result.error));
   }
 
   async function onRemoveMember(userId: number) {
     const result = await removeTeamMember({ path: { team: teamId, user: userId } });
     if (result.error) {
-      setError(apiErrorMessage(result.error));
+      toast.error(apiErrorMessage(result.error));
       return;
     }
     const listed = await listTeamMembers({ path: { team: teamId } });
     setMembers(listed.data?.members ?? []);
     await reload();
+    toast.success(`Removed member #${userId}.`);
   }
 
   async function onCreateProject(event: FormEvent) {
@@ -149,7 +156,7 @@ export function TeamPage() {
       const project = await createProject(teamId, projectSlug.trim(), projectName.trim());
       navigate(`/projects/${project.id}/entries`);
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : apiErrorMessage(caught));
+      toast.error(caught instanceof Error ? caught.message : apiErrorMessage(caught));
     }
   }
 
@@ -224,7 +231,7 @@ export function TeamPage() {
             <tbody>
               {members.map((member) => (
                 <tr key={member.userId}>
-                  <td className="ds-mono">#{member.userId}</td>
+                  <td>{directory.name(member.userId)}</td>
                   <td>
                     <Badge tone="neutral">{roleLabel(member.role)}</Badge>
                   </td>

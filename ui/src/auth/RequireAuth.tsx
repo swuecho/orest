@@ -1,9 +1,9 @@
-import type { ReactNode } from 'react';
-import { Navigate, useLocation } from 'react-router-dom';
+import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from './AuthContext';
 import { Spinner } from '../design-system';
 
-export function RequireAuth({ children }: { children: ReactNode }) {
+/** Route guard for the authenticated area; renders the matched child route. */
+export function RequireAuth() {
   const { status } = useAuth();
   const location = useLocation();
 
@@ -17,5 +17,5 @@ export function RequireAuth({ children }: { children: ReactNode }) {
   if (status === 'anonymous') {
     return <Navigate to="/login" replace state={{ from: location.pathname }} />;
   }
-  return <>{children}</>;
+  return <Outlet />;
 }

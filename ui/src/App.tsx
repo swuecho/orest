@@ -1,4 +1,4 @@
-import { Navigate, Outlet, Route, Routes, useParams } from 'react-router-dom';
+import { createBrowserRouter, Navigate, Outlet, RouterProvider, useParams } from 'react-router-dom';
 import { RequireAuth } from './auth/RequireAuth';
 import { Layout } from './components/Layout';
 import { EmptyState, PageHeader, Spinner, Stack } from './design-system';
@@ -35,34 +35,59 @@ function ProjectIndexRedirect() {
   return <Navigate to={`/projects/${project}/entries`} replace />;
 }
 
-export function App() {
+/** Makes the loaded workspace available to every authenticated route. */
+function WorkspaceBoundary() {
   return (
-    <Routes>
-      <Route path="/login" element={<LoginPage />} />
-      <Route
-        path="/*"
-        element={
-          <RequireAuth>
-            <WorkspaceProvider>
-              <Routes>
-                <Route path="/" element={<Layout><Outlet /></Layout>}>
-                  <Route index element={<ProjectRedirect />} />
-                </Route>
-                <Route path="/projects/:project" element={<Layout><Outlet /></Layout>}>
-                  <Route index element={<ProjectIndexRedirect />} />
-                  <Route path="entries" element={<EntriesPage />} />
-                  <Route path="entries/:id" element={<EntryPage />} />
-                  <Route path="settings" element={<ProjectSettingsPage />} />
-                </Route>
-                <Route path="/teams/:team" element={<Layout><Outlet /></Layout>}>
-                  <Route index element={<TeamPage />} />
-                </Route>
-                <Route path="*" element={<ProjectRedirect />} />
-              </Routes>
-            </WorkspaceProvider>
-          </RequireAuth>
-        }
-      />
-    </Routes>
+    <WorkspaceProvider>
+      <Outlet />
+    </WorkspaceProvider>
   );
+}
+
+/** App chrome shared by every page in the authenticated area. */
+function AppLayout() {
+  return (
+    <Layout>
+      <Outlet />
+    </Layout>
+  );
+}
+
+const router = createBrowserRouter([
+  { path: '/login', element: <LoginPage /> },
+  {
+    element: <RequireAuth />,
+    children: [
+      {
+        element: <WorkspaceBoundary />,
+        children: [
+          {
+            path: '/',
+            element: <AppLayout />,
+            children: [
+              { index: true, element: <ProjectRedirect /> },
+              {
+                path: 'projects/:project',
+                children: [
+                  { index: true, element: <ProjectIndexRedirect /> },
+                  { path: 'entries', element: <EntriesPage /> },
+                  { path: 'entries/:id', element: <EntryPage /> },
+                  { path: 'settings', element: <ProjectSettingsPage /> },
+                ],
+              },
+              {
+                path: 'teams/:team',
+                children: [{ index: true, element: <TeamPage /> }],
+              },
+              { path: '*', element: <ProjectRedirect /> },
+            ],
+          },
+        ],
+      },
+    ],
+  },
+]);
+
+export function App() {
+  return <RouterProvider router={router} />;
 }

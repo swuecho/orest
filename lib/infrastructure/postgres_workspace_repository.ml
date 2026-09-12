@@ -60,6 +60,14 @@ let decode_project_member ~operation (row : Queries.ListProjectMembers.row) :
    }
     : Project_member.t)
 
+let decode_user_summary ~operation (row : Queries.list_team_users_row) :
+    (User_summary.t, App_error.t) result =
+  let open Result.Syntax in
+  let+ username =
+    Stored_value.parse ~operation ~field:"username" Username.parse row.username
+  in
+  ({ id = User_id.of_int64 row.id; username; image = row.image } : User_summary.t)
+
 let decode_project_tag ~operation (row : Queries.ListProjectTags.row) :
     (Project_tag.t, App_error.t) result =
   let open Result.Syntax in
@@ -252,6 +260,11 @@ let create (database : Database.t) : Workspace_port.t =
       { team_id = Team_id.to_int64 team_id }
       ~decode:(decode_team_member ~operation:Queries.ListTeamMembers.operation)
   in
+  let list_team_users team_id =
+    Database.execute_list database Queries.ListTeamUsers.query
+      { team_id = Team_id.to_int64 team_id }
+      ~decode:(decode_user_summary ~operation:Queries.ListTeamUsers.operation)
+  in
   let upsert_team_member team_id user_id role =
     Database.execute database Queries.AddTeamMember.query
       {
@@ -329,6 +342,11 @@ let create (database : Database.t) : Workspace_port.t =
       { project_id = Project_id.to_int64 project_id }
       ~decode:(decode_project_member ~operation:Queries.ListProjectMembers.operation)
   in
+  let list_project_users project_id =
+    Database.execute_list database Queries.ListProjectUsers.query
+      { project_id = Project_id.to_int64 project_id }
+      ~decode:(decode_user_summary ~operation:Queries.ListProjectUsers.operation)
+  in
   let upsert_project_member project_id user_id role =
     Database.execute database Queries.AddProjectMember.query
       {
@@ -377,6 +395,7 @@ let create (database : Database.t) : Workspace_port.t =
     delete_team;
     team_role;
     list_team_members;
+    list_team_users;
     upsert_team_member;
     remove_team_member;
     create_project;
@@ -386,6 +405,7 @@ let create (database : Database.t) : Workspace_port.t =
     update_project;
     delete_project;
     list_project_members;
+    list_project_users;
     upsert_project_member;
     remove_project_member;
     list_project_tags;

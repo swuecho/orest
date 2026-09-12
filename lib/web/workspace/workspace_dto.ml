@@ -37,6 +37,13 @@ type project_member = {
 }
 [@@deriving to_yojson, openapi_schema] [@@openapi.component "ProjectMember"]
 
+type user_summary = {
+  id : int64; [@openapi.format "int64"]
+  username : string;
+  image : string option; [@default None]
+}
+[@@deriving to_yojson, openapi_schema] [@@openapi.component "UserSummary"]
+
 type project_tag = {
   name : string;
   display_name : string option; [@key "displayName"] [@default None]
@@ -210,6 +217,13 @@ let project_member_of (member : Project_member.t) : project_member =
     created_at = member.created_at;
   }
 
+let user_summary_of (user : User_summary.t) : user_summary =
+  {
+    id = User_id.to_int64 user.id;
+    username = Username.to_string user.username;
+    image = user.image;
+  }
+
 let project_tag_of (tag : Project_tag.t) : project_tag =
   {
     name = Tag_name.to_string tag.name;
@@ -306,6 +320,15 @@ let project_member_list_codec =
   Api_codec.Response.(
     wrap ~key:"members" ~component:"ProjectMemberListResponse"
       (list project_member_codec))
+
+let user_summary_codec =
+  Api_codec.Response.make ~schema:user_summary_openapi_schema
+    ~encode:user_summary_to_yojson
+  |> Api_codec.Response.contramap user_summary_of
+
+let user_directory_codec =
+  Api_codec.Response.(
+    wrap ~key:"users" ~component:"UserDirectory" (list user_summary_codec))
 
 let project_tag_codec =
   Api_codec.Response.make ~schema:project_tag_openapi_schema

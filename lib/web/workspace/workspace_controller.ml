@@ -57,6 +57,9 @@ let endpoints ~(auth : authentication)
   let list_team_members id context =
     service.list_team_members ~actor:(actor context) (Team_id.of_int64 id)
   in
+  let list_team_users id context =
+    service.list_team_users ~actor:(actor context) (Team_id.of_int64 id)
+  in
   let upsert_team_member id user context =
     let (request : Workspace_dto.member_input) = Handler_context.body context in
     let open App_effect.Syntax in
@@ -92,6 +95,9 @@ let endpoints ~(auth : authentication)
   in
   let list_project_members id context =
     service.list_project_members ~actor:(actor context) (Project_id.of_int64 id)
+  in
+  let list_project_users id context =
+    service.list_project_users ~actor:(actor context) (Project_id.of_int64 id)
   in
   let upsert_project_member id user context =
     let (request : Workspace_dto.member_input) = Handler_context.body context in
@@ -160,6 +166,13 @@ let endpoints ~(auth : authentication)
         (Endpoint.json_response ~description:"Team members"
            Workspace_dto.team_member_list_codec)
       ~summary:"List team members" ~operation_id:"listTeamMembers" ~group;
+    Endpoint.Json.get
+      Route.(root / "teams" /: team_id / "users")
+      list_team_users ~auth:required ~request:Endpoint.no_request
+      ~response:
+        (Endpoint.json_response ~description:"Team users"
+           Workspace_dto.user_directory_codec)
+      ~summary:"List team users" ~operation_id:"listTeamUsers" ~group;
     Endpoint.Json.put
       Route.(root / "teams" /: team_id / "members" /: member_id)
       upsert_team_member ~auth:required ~request:Endpoint.no_request
@@ -217,6 +230,13 @@ let endpoints ~(auth : authentication)
         (Endpoint.json_response ~description:"Project members"
            Workspace_dto.project_member_list_codec)
       ~summary:"List project members" ~operation_id:"listProjectMembers" ~group;
+    Endpoint.Json.get
+      Route.(root / "projects" /: project_id / "users")
+      list_project_users ~auth:required ~request:Endpoint.no_request
+      ~response:
+        (Endpoint.json_response ~description:"Project users"
+           Workspace_dto.user_directory_codec)
+      ~summary:"List project users" ~operation_id:"listProjectUsers" ~group;
     Endpoint.Json.put
       Route.(root / "projects" /: project_id / "members" /: member_id)
       upsert_project_member ~auth:required ~request:Endpoint.no_request

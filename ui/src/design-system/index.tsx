@@ -7,9 +7,14 @@
  */
 
 import {
+  createContext,
+  useCallback,
+  useContext,
   useEffect,
   useId,
+  useMemo,
   useRef,
+  useState,
   type ButtonHTMLAttributes,
   type CSSProperties,
   type HTMLAttributes,
@@ -96,6 +101,27 @@ export function Badge({
   return <span className={cx('ds-badge', `ds-badge--${tone}`, className)} {...rest} />;
 }
 
+type AvatarProps = {
+  name: string;
+  src?: string;
+  size?: 'sm' | 'md';
+  className?: string;
+};
+
+/** A user avatar: the image when available, otherwise the name's initial. */
+export function Avatar({ name, src, size = 'sm', className }: AvatarProps) {
+  const className_ = cx('ds-avatar', `ds-avatar--${size}`, className);
+  if (src) {
+    return <img className={className_} src={src} alt="" loading="lazy" />;
+  }
+  const initial = name.trim().charAt(0).toUpperCase() || '?';
+  return (
+    <span className={className_} aria-hidden="true">
+      {initial}
+    </span>
+  );
+}
+
 type AlertTone = 'info' | 'success' | 'warning' | 'danger';
 
 type AlertProps = {
@@ -142,6 +168,115 @@ export function EmptyState({ icon, title, description, action, className }: Empt
       {action}
     </div>
   );
+}
+
+/* ----------------------------------------------------------------- toasts */
+
+type ToastTone = 'info' | 'success' | 'warning' | 'danger';
+
+type ToastInput = {
+  message: ReactNode;
+  title?: ReactNode;
+  tone?: ToastTone;
+  /** Auto-dismiss delay in ms; 0 keeps the toast until dismissed. */
+  duration?: number;
+};
+
+type ToastRecord = ToastInput & { id: number };
+
+type ToastContextValue = {
+  show: (toast: ToastInput) => number;
+  dismiss: (id: number) => void;
+  success: (message: ReactNode, title?: ReactNode) => number;
+  error: (message: ReactNode, title?: ReactNode) => number;
+  info: (message: ReactNode, title?: ReactNode) => number;
+  warning: (message: ReactNode, title?: ReactNode) => number;
+};
+
+const ToastContext = createContext<ToastContextValue | undefined>(undefined);
+
+let toastSequence = 0;
+
+/** Renders transient notifications and exposes `useToast` to descendants. */
+export function ToastProvider({ children }: { children: ReactNode }) {
+  const [toasts, setToasts] = useState<ToastRecord[]>([]);
+  const timers = useRef(new Map<number, ReturnType<typeof setTimeout>>());
+
+  const dismiss = useCallback((id: number) => {
+    const timer = timers.current.get(id);
+    if (timer) {
+      clearTimeout(timer);
+      timers.current.delete(id);
+    }
+    setToasts((current) => current.filter((toast) => toast.id !== id));
+  }, []);
+
+  const show = useCallback(
+    (toast: ToastInput) => {
+      const id = ++toastSequence;
+      const duration = toast.duration ?? 5000;
+      setToasts((current) => [...current, { ...toast, id }]);
+      if (duration > 0) {
+        const timer = setTimeout(() => dismiss(id), duration);
+        timers.current.set(id, timer);
+      }
+      return id;
+    },
+    [dismiss],
+  );
+
+  useEffect(() => {
+    const pending = timers.current;
+    return () => {
+      pending.forEach((timer) => clearTimeout(timer));
+    };
+  }, []);
+
+  const value = useMemo<ToastContextValue>(
+    () => ({
+      show,
+      dismiss,
+      success: (message, title) => show({ message, title, tone: 'success' }),
+      error: (message, title) => show({ message, title, tone: 'danger', duration: 8000 }),
+      info: (message, title) => show({ message, title, tone: 'info' }),
+      warning: (message, title) => show({ message, title, tone: 'warning' }),
+    }),
+    [show, dismiss],
+  );
+
+  return (
+    <ToastContext.Provider value={value}>
+      {children}
+      <div className="ds-toast-region" role="region" aria-label="Notifications">
+        {toasts.map((toast) => (
+          <div
+            key={toast.id}
+            className={cx('ds-toast', `ds-toast--${toast.tone ?? 'info'}`)}
+            role={toast.tone === 'danger' ? 'alert' : 'status'}
+          >
+            <div className="ds-toast__content">
+              {toast.title ? <span className="ds-toast__title">{toast.title}</span> : null}
+              <span>{toast.message}</span>
+            </div>
+            <button
+              type="button"
+              className="ds-toast__dismiss"
+              onClick={() => dismiss(toast.id)}
+              aria-label="Dismiss notification"
+            >
+              ×
+            </button>
+          </div>
+        ))}
+      </div>
+    </ToastContext.Provider>
+  );
+}
+
+export function useToast(): ToastContextValue {
+  const context = useContext(ToastContext);
+  if (!context) throw new Error('useToast must be used inside ToastProvider');
+  return context;
 }
 
 /* --------------------------------------------------------------- controls */
@@ -196,11 +331,22 @@ type FieldProps = {
   error?: ReactNode;
   required?: boolean;
   htmlFor?: string;
+  /** Id of the element that describes the control (hint or error text). */
+  descriptionId?: string;
   className?: string;
   children: ReactNode;
 };
 
-export function Field({ label, hint, error, required, htmlFor, className, children }: FieldProps) {
+export function Field({
+  label,
+  hint,
+  error,
+  required,
+  htmlFor,
+  descriptionId,
+  className,
+  children,
+}: FieldProps) {
   return (
     <div className={cx('ds-field', className)}>
       {label ? (
@@ -215,9 +361,13 @@ export function Field({ label, hint, error, required, htmlFor, className, childr
       ) : null}
       {children}
       {error ? (
-        <p className="ds-field__error">{error}</p>
+        <p className="ds-field__error" id={descriptionId} role="alert">
+          {error}
+        </p>
       ) : hint ? (
-        <p className="ds-field__hint">{hint}</p>
+        <p className="ds-field__hint" id={descriptionId}>
+          {hint}
+        </p>
       ) : null}
     </div>
   );
@@ -228,7 +378,13 @@ export function Input({
   invalid,
   ...rest
 }: InputHTMLAttributes<HTMLInputElement> & { invalid?: boolean }) {
-  return <input className={cx('ds-input', invalid && 'ds-input--invalid', className)} {...rest} />;
+  return (
+    <input
+      className={cx('ds-input', invalid && 'ds-input--invalid', className)}
+      aria-invalid={invalid || undefined}
+      {...rest}
+    />
+  );
 }
 
 export function Textarea({
@@ -237,7 +393,11 @@ export function Textarea({
   ...rest
 }: TextareaHTMLAttributes<HTMLTextAreaElement> & { invalid?: boolean }) {
   return (
-    <textarea className={cx('ds-textarea', invalid && 'ds-textarea--invalid', className)} {...rest} />
+    <textarea
+      className={cx('ds-textarea', invalid && 'ds-textarea--invalid', className)}
+      aria-invalid={invalid || undefined}
+      {...rest}
+    />
   );
 }
 
@@ -246,7 +406,13 @@ export function Select({
   invalid,
   ...rest
 }: SelectHTMLAttributes<HTMLSelectElement> & { invalid?: boolean }) {
-  return <select className={cx('ds-select', invalid && 'ds-select--invalid', className)} {...rest} />;
+  return (
+    <select
+      className={cx('ds-select', invalid && 'ds-select--invalid', className)}
+      aria-invalid={invalid || undefined}
+      {...rest}
+    />
+  );
 }
 
 type FieldControlProps = {
@@ -266,9 +432,27 @@ export function TextField({
   ...rest
 }: Omit<InputHTMLAttributes<HTMLInputElement>, 'id'> & FieldControlProps) {
   const id = useId();
+  const descriptionId = `${id}-description`;
+  const hasDescription = Boolean(error || hint);
   return (
-    <Field label={label} hint={hint} error={error} required={required} htmlFor={id} className={className}>
-      <Input id={id} invalid={Boolean(error)} required={required} {...rest} />
+    <Field
+      label={label}
+      hint={hint}
+      error={error}
+      required={required}
+      htmlFor={id}
+      descriptionId={hasDescription ? descriptionId : undefined}
+      className={className}
+    >
+      <Input
+        {...rest}
+        id={id}
+        invalid={Boolean(error)}
+        required={required}
+        aria-describedby={
+          rest['aria-describedby'] ?? (hasDescription ? descriptionId : undefined)
+        }
+      />
     </Field>
   );
 }
@@ -282,9 +466,27 @@ export function TextareaField({
   ...rest
 }: Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, 'id'> & FieldControlProps) {
   const id = useId();
+  const descriptionId = `${id}-description`;
+  const hasDescription = Boolean(error || hint);
   return (
-    <Field label={label} hint={hint} error={error} required={required} htmlFor={id} className={className}>
-      <Textarea id={id} invalid={Boolean(error)} required={required} {...rest} />
+    <Field
+      label={label}
+      hint={hint}
+      error={error}
+      required={required}
+      htmlFor={id}
+      descriptionId={hasDescription ? descriptionId : undefined}
+      className={className}
+    >
+      <Textarea
+        {...rest}
+        id={id}
+        invalid={Boolean(error)}
+        required={required}
+        aria-describedby={
+          rest['aria-describedby'] ?? (hasDescription ? descriptionId : undefined)
+        }
+      />
     </Field>
   );
 }
@@ -299,9 +501,27 @@ export function SelectField({
   ...rest
 }: Omit<SelectHTMLAttributes<HTMLSelectElement>, 'id'> & FieldControlProps) {
   const id = useId();
+  const descriptionId = `${id}-description`;
+  const hasDescription = Boolean(error || hint);
   return (
-    <Field label={label} hint={hint} error={error} required={required} htmlFor={id} className={className}>
-      <Select id={id} invalid={Boolean(error)} required={required} {...rest}>
+    <Field
+      label={label}
+      hint={hint}
+      error={error}
+      required={required}
+      htmlFor={id}
+      descriptionId={hasDescription ? descriptionId : undefined}
+      className={className}
+    >
+      <Select
+        {...rest}
+        id={id}
+        invalid={Boolean(error)}
+        required={required}
+        aria-describedby={
+          rest['aria-describedby'] ?? (hasDescription ? descriptionId : undefined)
+        }
+      >
         {children}
       </Select>
     </Field>

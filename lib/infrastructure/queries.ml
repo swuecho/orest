@@ -315,6 +315,12 @@ type project_row = {
   archived_at : Ptime.t option;
 }
 
+type list_team_users_row = {
+  id : int64;
+  username : string;
+  image : string option;
+}
+
 type list_registry_entry_owners_row = {
   user_id : int64;
 }
@@ -2804,6 +2810,108 @@ module GetProjectRole = struct
 
   let decode_row v_role =
     { role = v_role }
+
+  let request =
+    let open Caqti_request.Infix in
+    (params_type ->* row_type) sql
+
+  let execute (module Db : Caqti_lwt.CONNECTION) (params : params) =
+    Db.collect_list request (encode_params params)
+    |> Lwt.map (Result.map (List.map decode_row))
+
+  let fold (module Db : Caqti_lwt.CONNECTION) (params : params) ~init ~f =
+    Db.fold request (fun raw acc -> f (decode_row raw) acc) (encode_params params) init
+
+  let query = Many (operation, execute)
+end
+
+module ListTeamUsers = struct
+  let operation = "ListTeamUsers"
+
+  type params = {
+    team_id : int64;
+  }
+  type row = list_team_users_row
+
+  let sql =
+    {sql|SELECT u.id, u.username, u.image
+FROM app_users u
+JOIN team_members tm ON tm.user_id = u.id
+WHERE tm.team_id = ?
+ORDER BY u.username|sql}
+
+  let params_type =
+    Caqti_type.int64
+
+  let row_type =
+    Caqti_type.t2 (Caqti_type.t2 (Caqti_type.int64) (Caqti_type.string)) (Caqti_type.option (Caqti_type.string))
+
+  let encode_params (params : params) =
+    params.team_id
+
+  let decode_row ((v_id, v_username), v_image) =
+    { id = v_id; username = v_username; image = v_image }
+
+  let request =
+    let open Caqti_request.Infix in
+    (params_type ->* row_type) sql
+
+  let execute (module Db : Caqti_lwt.CONNECTION) (params : params) =
+    Db.collect_list request (encode_params params)
+    |> Lwt.map (Result.map (List.map decode_row))
+
+  let fold (module Db : Caqti_lwt.CONNECTION) (params : params) ~init ~f =
+    Db.fold request (fun raw acc -> f (decode_row raw) acc) (encode_params params) init
+
+  let query = Many (operation, execute)
+end
+
+module ListProjectUsers = struct
+  let operation = "ListProjectUsers"
+
+  type params = {
+    project_id : int64;
+  }
+  type row = list_team_users_row
+
+  let sql =
+    {sql|SELECT DISTINCT u.id, u.username, u.image
+FROM app_users u
+WHERE u.id IN (
+  SELECT pm.user_id FROM project_members pm WHERE pm.project_id = ?
+  UNION
+  SELECT o.user_id FROM registry_entry_owners o
+    JOIN registry_entries e ON e.id = o.entry_id WHERE e.project_id = ?
+  UNION
+  SELECT w.user_id FROM registry_entry_watchers w
+    JOIN registry_entries e ON e.id = w.entry_id WHERE e.project_id = ?
+  UNION
+  SELECT c.author_id FROM registry_entry_comments c
+    JOIN registry_entries e ON e.id = c.entry_id WHERE e.project_id = ?
+  UNION
+  SELECT v.author_id FROM registry_entry_versions v
+    JOIN registry_entries e ON e.id = v.entry_id WHERE e.project_id = ?
+  UNION
+  SELECT a.actor_id FROM registry_activity a
+    WHERE a.project_id = ? AND a.actor_id IS NOT NULL
+  UNION
+  SELECT c.resolved_by FROM registry_entry_comments c
+    JOIN registry_entries e ON e.id = c.entry_id
+    WHERE e.project_id = ? AND c.resolved_by IS NOT NULL
+)
+ORDER BY u.username|sql}
+
+  let params_type =
+    Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.int64) (Caqti_type.int64)) (Caqti_type.int64)) (Caqti_type.int64)) (Caqti_type.int64)) (Caqti_type.int64)) (Caqti_type.int64)
+
+  let row_type =
+    Caqti_type.t2 (Caqti_type.t2 (Caqti_type.int64) (Caqti_type.string)) (Caqti_type.option (Caqti_type.string))
+
+  let encode_params (params : params) =
+    ((((((params.project_id, params.project_id), params.project_id), params.project_id), params.project_id), params.project_id), params.project_id)
+
+  let decode_row ((v_id, v_username), v_image) =
+    { id = v_id; username = v_username; image = v_image }
 
   let request =
     let open Caqti_request.Infix in

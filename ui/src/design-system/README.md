@@ -56,9 +56,11 @@ Override any token on a subtree to theme part of the app:
 | `SegmentedControl` | Accessible pressed-state group for view toggles. |
 | `Card` + `CardHeader` / `CardBody` / `CardFooter` | Surface with optional title, description, and actions. |
 | `Badge` | `tone`: `neutral`, `accent`, `success`, `warning`, `danger`, `info`. |
+| `Avatar` | User avatar: the image when available, otherwise the name's initial. `size`: `sm`, `md`. |
 | `Alert` | `tone` and optional `title` / `onDismiss`. |
 | `Spinner` | `size`: `sm`, `md`. |
 | `EmptyState` | Icon, title, description, optional action. |
+| `ToastProvider` + `useToast` | Transient notifications (`success`, `error`, `info`, `warning`) with auto-dismiss and an `aria-live` region. Mount once near the app root. |
 | `Table` | Wrapped, horizontally scrollable table. |
 | `CodeBlock` | Monospace, scrollable block. |
 | `PageHeader` | Title, description, breadcrumb, and actions. |

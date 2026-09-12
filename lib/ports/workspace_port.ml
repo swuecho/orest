@@ -35,6 +35,7 @@ type t = {
   delete_team : Team_id.t -> unit App_effect.t;
   team_role : User_id.t -> Team_id.t -> Team_role.t option App_effect.t;
   list_team_members : Team_id.t -> Team_member.t list App_effect.t;
+  list_team_users : Team_id.t -> User_summary.t list App_effect.t;
   upsert_team_member : Team_id.t -> User_id.t -> Team_role.t -> unit App_effect.t;
   remove_team_member : Team_id.t -> User_id.t -> unit App_effect.t;
   create_project : new_project -> Project.t App_effect.t;
@@ -44,6 +45,7 @@ type t = {
   update_project : Project_id.t -> project_update -> Project.t option App_effect.t;
   delete_project : Project_id.t -> unit App_effect.t;
   list_project_members : Project_id.t -> Project_member.t list App_effect.t;
+  list_project_users : Project_id.t -> User_summary.t list App_effect.t;
   upsert_project_member : Project_id.t -> User_id.t -> Team_role.t -> unit App_effect.t;
   remove_project_member : Project_id.t -> User_id.t -> unit App_effect.t;
   list_project_tags : Project_id.t -> Project_tag.t list App_effect.t;

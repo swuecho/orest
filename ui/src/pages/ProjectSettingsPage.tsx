@@ -33,9 +33,11 @@ import {
   Table,
   TextField,
   PageHeader,
+  useToast,
 } from '../design-system';
 import { ASSIGNABLE_ROLES, canManageMembers, canManageProject, canManageTags, roleLabel } from '../workspace/roles';
 import { useWorkspace } from '../workspace/WorkspaceContext';
+import { useProjectUserDirectory } from '../workspace/useUserDirectory';
 
 type Tab = 'general' | 'members' | 'tags';
 
@@ -52,6 +54,8 @@ export function ProjectSettingsPage() {
   const canEditProject = canManageProject(role);
   const canEditMembers = canManageMembers(role);
   const canEditTags = canManageTags(role);
+  const toast = useToast();
+  const directory = useProjectUserDirectory(projectId);
 
   const [tab, setTab] = useState<Tab>('general');
   const [project, setProject] = useState<Project | null>(null);
@@ -110,14 +114,15 @@ export function ProjectSettingsPage() {
     if (result.data) {
       setProject(result.data);
       await reloadWorkspace();
-    } else setError(apiErrorMessage(result.error));
+      toast.success('Project updated.');
+    } else toast.error(apiErrorMessage(result.error));
   }
 
   async function onDeleteProject() {
     setConfirmDelete(false);
     const result = await deleteProject({ path: { project: projectId } });
     if (result.error) {
-      setError(apiErrorMessage(result.error));
+      toast.error(apiErrorMessage(result.error));
       return;
     }
     await reloadWorkspace();
@@ -128,7 +133,7 @@ export function ProjectSettingsPage() {
     event.preventDefault();
     const userId = Number(memberId);
     if (!Number.isInteger(userId) || userId < 1) {
-      setError('Enter a numeric user id.');
+      toast.error('Enter a numeric user id.');
       return;
     }
     const result = await upsertProjectMember({
@@ -138,15 +143,17 @@ export function ProjectSettingsPage() {
     if (result.data) {
       setMembers(result.data.members);
       setMemberId('');
-    } else setError(apiErrorMessage(result.error));
+      toast.success(`Saved member #${userId}.`);
+    } else toast.error(apiErrorMessage(result.error));
   }
 
   async function onRemoveMember(userId: number) {
     const result = await removeProjectMember({ path: { project: projectId, user: userId } });
-    if (result.error) setError(apiErrorMessage(result.error));
+    if (result.error) toast.error(apiErrorMessage(result.error));
     else {
       const listed = await listProjectMembers({ path: { project: projectId } });
       setMembers(listed.data?.members ?? []);
+      toast.success(`Removed member #${userId}.`);
     }
   }
 
@@ -154,7 +161,7 @@ export function ProjectSettingsPage() {
     event.preventDefault();
     const name = tagName.trim().toLowerCase();
     if (!name) {
-      setError('Enter a tag name.');
+      toast.error('Enter a tag name.');
       return;
     }
     const result = await upsertProjectTag({
@@ -174,15 +181,17 @@ export function ProjectSettingsPage() {
       setTagColor('');
       setTagProtected(false);
       setTagPosition('0');
-    } else setError(apiErrorMessage(result.error));
+      toast.success(`Saved tag ${name}.`);
+    } else toast.error(apiErrorMessage(result.error));
   }
 
   async function onDeleteTag(name: string) {
     const result = await deleteProjectTag({ path: { project: projectId, tag: name } });
-    if (result.error) setError(apiErrorMessage(result.error));
+    if (result.error) toast.error(apiErrorMessage(result.error));
     else {
       const listed = await listProjectTags({ path: { project: projectId } });
       setTags(listed.data?.tags ?? []);
+      toast.success(`Removed tag ${name}.`);
     }
   }
 
@@ -285,7 +294,7 @@ export function ProjectSettingsPage() {
               <tbody>
                 {members.map((member) => (
                   <tr key={member.userId}>
-                    <td className="ds-mono">#{member.userId}</td>
+                    <td>{directory.name(member.userId)}</td>
                     <td>
                       <Badge tone="neutral">{roleLabel(member.role)}</Badge>
                     </td>
