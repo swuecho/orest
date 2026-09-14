@@ -23,7 +23,7 @@ import { useWorkspace } from '../workspace/WorkspaceContext';
 
 function formatDate(value: string | null | undefined): string {
   if (!value) return '—';
-  return new Date(value).toLocaleString();
+  return new Date(value).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
 /** The one-time secret is only ever shown right after creation. */
@@ -94,26 +94,34 @@ export function ApiKeysPage() {
     toast.success(`Revoked "${target.name}".`);
   }
 
-  function copySecret() {
+  async function copySecret() {
     if (!revealed) return;
-    void navigator.clipboard?.writeText(revealed.secret);
-    toast.success('Secret copied to clipboard.');
+    try {
+      await navigator.clipboard.writeText(revealed.secret);
+      toast.success('Secret copied to clipboard.');
+    } catch {
+      toast.error('Could not copy the secret. Select and copy it manually.');
+    }
   }
 
   return (
-    <Stack gap={6}>
+    <Stack gap={6} className="api-keys-page">
       <PageHeader
         title="API keys"
-        description="Long-lived credentials for services that read this registry. A key acts as you, so grant only the access it needs."
+        description="Manage credentials for services and integrations that read your registry."
       />
 
-      <Alert tone="info" title="Account-wide, not project-scoped">
-        A key authenticates as your account and inherits your roles in every project
-        you belong to
-        {projects.length > 0 ? ` (${projects.map((project) => project.name).join(', ')})` : ''}
-        . To limit what a service can reach, create a dedicated user and add it to the
-        team or project with the least role it needs.
-      </Alert>
+      <aside className="api-keys-access" aria-label="API key access">
+        <span className="api-keys-access__icon"><KeyIcon size={20} /></span>
+        <div>
+          <h2>Account-wide access</h2>
+          <p>Keys act as your account and inherit your roles across all your projects.
+            {' '}For limited access, use a dedicated user with only the roles it needs.</p>
+          {projects.length > 0 ? <div className="api-keys-access__projects" aria-label="Accessible projects">
+            {projects.map((project) => <span key={project.id}>{project.name}</span>)}
+          </div> : null}
+        </div>
+      </aside>
 
       {error ? <Alert tone="danger">{error}</Alert> : null}
 
@@ -137,43 +145,44 @@ export function ApiKeysPage() {
         </Alert>
       ) : null}
 
-      <Card>
+      <Card className="api-keys-create">
         <CardHeader
           title="Create a key"
-          description="Give it a recognizable name and, optionally, an expiry."
+          description="Name your integration so you can recognize it later."
         />
         <CardBody>
           <form onSubmit={onCreate}>
-            <Cluster gap={3} align="flex-end">
+            <div className="api-keys-form">
               <TextField
                 label="Name"
                 value={name}
                 onChange={(event) => setName(event.target.value)}
-                placeholder="billing-service prod"
+                placeholder="e.g. billing-service production"
+                hint="Use a service name and environment."
                 required
               />
               <TextField
-                label="Expires at"
+                label="Expiration (optional)"
                 type="datetime-local"
                 value={expiresAt}
                 onChange={(event) => setExpiresAt(event.target.value)}
-                hint="Optional"
+                hint="Local time. Leave blank for no expiration."
               />
-              <Button type="submit" loading={creating}>
+              <Button type="submit" loading={creating} disabled={!name.trim()}>
                 <PlusIcon size={15} />
                 Create key
               </Button>
-            </Cluster>
+            </div>
           </form>
         </CardBody>
       </Card>
 
-      <Card>
+      <Card className="api-keys-list">
         <CardHeader
           title="Your keys"
-          description="Revoke any key that is no longer needed."
+          description={loading ? 'Loading credentials…' : `${keys.length} ${keys.length === 1 ? 'key' : 'keys'} · Revoke credentials you no longer use.`}
           actions={
-            <Button variant="secondary" size="sm" onClick={() => setReload((v) => v + 1)}>
+            <Button variant="secondary" size="sm" disabled={loading} onClick={() => setReload((v) => v + 1)}>
               <RefreshIcon size={15} />
               Refresh
             </Button>
@@ -183,6 +192,8 @@ export function ApiKeysPage() {
           <CardBody>
             <span className="ds-muted ds-small">Loading…</span>
           </CardBody>
+        ) : error ? (
+          <CardBody><p className="ds-muted">Unable to load keys. Try refreshing the list.</p></CardBody>
         ) : keys.length === 0 ? (
           <EmptyState
             icon={<KeyIcon size={20} />}
@@ -190,36 +201,40 @@ export function ApiKeysPage() {
             description="Create one above to let a service authenticate."
           />
         ) : (
-          <Table>
+          <Table className="api-keys-table" aria-label="API keys">
             <thead>
               <tr>
-                <th>Name</th>
-                <th>Prefix</th>
-                <th>Created</th>
-                <th>Last used</th>
-                <th>Status</th>
-                <th />
+                <th scope="col">Key</th>
+                <th scope="col">Created</th>
+                <th scope="col">Last used</th>
+                <th scope="col">Expires</th>
+                <th scope="col">Status</th>
+                <th scope="col"><span className="api-keys-sr-only">Actions</span></th>
               </tr>
             </thead>
             <tbody>
               {keys.map((key) => {
                 const revoked = Boolean(key.revokedAt);
+                const expired = Boolean(key.expiresAt && new Date(key.expiresAt).getTime() <= Date.now());
                 return (
                   <tr key={key.id}>
-                    <td>{key.name}</td>
-                    <td className="ds-mono ds-small">{key.prefix}…</td>
+                    <td><div className="api-keys-identity"><span className="api-keys-identity__icon"><KeyIcon size={18} /></span><div><strong>{key.name}</strong><code>{key.prefix}…</code></div></div></td>
                     <td className="ds-muted ds-small">{formatDate(key.createdAt)}</td>
-                    <td className="ds-muted ds-small">{formatDate(key.lastUsedAt)}</td>
+                    <td className="ds-muted ds-small">{key.lastUsedAt ? formatDate(key.lastUsedAt) : 'Never used'}</td>
+                    <td className="ds-muted ds-small">{key.expiresAt ? formatDate(key.expiresAt) : 'No expiration'}</td>
                     <td>
                       {revoked ? (
-                        <Badge tone="neutral">revoked</Badge>
+                        <Badge tone="neutral">Revoked</Badge>
+                      ) : expired ? (
+                        <Badge tone="warning">Expired</Badge>
                       ) : (
-                        <Badge tone="success">active</Badge>
+                        <Badge tone="success">Active</Badge>
                       )}
                     </td>
                     <td className="ds-table__actions">
                       {revoked ? null : (
                         <Button
+                          aria-label={`Revoke ${key.name}`}
                           variant="danger-ghost"
                           size="sm"
                           onClick={() => setConfirmRevoke(key)}
@@ -240,7 +255,7 @@ export function ApiKeysPage() {
       <ConfirmDialog
         open={confirmRevoke !== null}
         tone="danger"
-        title="Revoke this API key?"
+        title={confirmRevoke ? `Revoke “${confirmRevoke.name}”?` : "Revoke this API key?"}
         description="Any service using this key will be signed out immediately. This cannot be undone."
         confirmLabel="Revoke key"
         onConfirm={onRevoke}

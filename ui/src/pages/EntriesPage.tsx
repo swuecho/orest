@@ -35,7 +35,7 @@ export const FORMATS = ['text', 'json', 'yaml', 'markdown'];
 const PAGE_SIZE = 25;
 
 function formatDate(value: string): string {
-  return new Date(value).toLocaleString();
+  return new Date(value).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
 export function EntriesPage() {
@@ -148,6 +148,14 @@ export function EntriesPage() {
     };
   }, [projectId, kindFilter, tagFilter, statusFilter, starredOnly, qFilter, page, reload]);
 
+  const hasFilters = Boolean(searchInput || tagInput || kindFilter || statusFilter !== 'active' || starredOnly);
+
+  function clearFilters() {
+    setSearchInput('');
+    setTagInput('');
+    setSearchParams({}, { replace: true });
+  }
+
   async function onCreate(event: FormEvent) {
     event.preventDefault();
     setCreating(true);
@@ -171,7 +179,7 @@ export function EntriesPage() {
   }
 
   return (
-    <Stack gap={6}>
+    <Stack gap={6} className="entries-page">
       <PageHeader
         title="Entries"
         description="Config, template, and prompt documents with immutable version history."
@@ -255,24 +263,24 @@ export function EntriesPage() {
         </Card>
       ) : null}
 
-      <Card>
+      <Card className="entries-card">
         <CardHeader
-          title="All entries"
-          description={loading ? 'Loading…' : `${entries.length} on this page`}
+          title="Entry library"
+          description={loading ? 'Loading…' : `${entries.length} ${entries.length === 1 ? 'entry' : 'entries'} on this page`}
           actions={
-            <Button variant="secondary" size="sm" onClick={() => setReload((value) => value + 1)}>
+            <Button variant="secondary" size="sm" disabled={loading} onClick={() => setReload((value) => value + 1)}>
               <RefreshIcon size={15} />
               Refresh
             </Button>
           }
         />
-        <div className="app-toolbar">
+        <div className="app-toolbar entries-filters">
           <div className="app-toolbar__field">
             <TextField
               label="Search"
               value={searchInput}
               onChange={(event) => setSearchInput(event.target.value)}
-              placeholder="Name"
+              placeholder="Search by name…"
             />
           </div>
           <div className="app-toolbar__field">
@@ -305,7 +313,7 @@ export function EntriesPage() {
               label="Tag"
               value={tagInput}
               onChange={(event) => setTagInput(event.target.value)}
-              placeholder="prod"
+              placeholder="Filter by tag…"
             />
           </div>
           <label className="ds-check app-toolbar__check">
@@ -317,6 +325,13 @@ export function EntriesPage() {
             <span>Starred only</span>
           </label>
         </div>
+
+        {hasFilters ? (
+          <div className="entries-filter-summary">
+            <span>Filters applied</span>
+            <Button variant="ghost" size="sm" onClick={clearFilters}>Clear filters</Button>
+          </div>
+        ) : null}
 
         {loading ? (
           <CardBody>
@@ -331,10 +346,10 @@ export function EntriesPage() {
         ) : entries.length === 0 ? (
           <EmptyState
             icon={<InboxIcon size={20} />}
-            title="No entries"
-            description="Nothing matches these filters yet."
+            title={hasFilters ? "No matching entries" : "No entries yet"}
+            description={hasFilters ? "Try a different name, kind, status, or tag." : "Create your first config, template, or prompt to get started."}
             action={
-              editable ? (
+              hasFilters ? <Button variant="secondary" onClick={clearFilters}>Clear filters</Button> : editable ? (
                 <Button onClick={() => setShowCreate(true)}>
                   <PlusIcon size={16} />
                   New entry
@@ -344,28 +359,27 @@ export function EntriesPage() {
           />
         ) : (
           <>
-            <Table>
+            <Table className="entries-table" aria-label="Registry entries">
               <thead>
                 <tr>
-                  <th>Kind</th>
-                  <th>Name</th>
-                  <th>Description</th>
-                  <th>Status</th>
-                  <th>Updated</th>
+                  <th scope="col">Entry</th>
+                  <th scope="col">Kind</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Updated</th>
                 </tr>
               </thead>
               <tbody>
                 {entries.map((entry) => (
                   <tr key={entry.id}>
-                    <td>
-                      <KindBadge kind={entry.kind} />
+                    <td className="entries-table__identity">
+                      <Link className="entries-table__name" to={`/projects/${projectId}/entries/${entry.id}`}>{entry.name}</Link>
+                      <p className="entries-table__description">{entry.description || 'No description'}</p>
                     </td>
-                    <td>
-                      <Link to={`/projects/${projectId}/entries/${entry.id}`}>{entry.name}</Link>
+                    <td><KindBadge kind={entry.kind} /></td>
+                    <td><span className={`entries-status entries-status--${entry.status}`}>{entry.status}</span></td>
+                    <td className="entries-table__date">
+                      <time dateTime={entry.updatedAt} title={new Date(entry.updatedAt).toLocaleString()}>{formatDate(entry.updatedAt)}</time>
                     </td>
-                    <td className="ds-muted">{entry.description ?? '—'}</td>
-                    <td className="ds-muted ds-small">{entry.status}</td>
-                    <td className="ds-muted ds-small">{formatDate(entry.updatedAt)}</td>
                   </tr>
                 ))}
               </tbody>
