@@ -163,6 +163,18 @@ type registry_activity = {
   created_at : Ptime.t;
 }
 
+type api_keys = {
+  id : int64;
+  user_id : int64;
+  name : string;
+  prefix : string;
+  token_hash : string;
+  created_at : Ptime.t;
+  last_used_at : Ptime.t option;
+  expires_at : Ptime.t option;
+  revoked_at : Ptime.t option;
+}
+
 type app_user_row = {
   id : int64;
   email : string;
@@ -255,6 +267,17 @@ type create_registry_activity_row = {
   summary : string;
   metadata : string;
   created_at : Ptime.t;
+}
+
+type create_api_key_row = {
+  id : int64;
+  user_id : int64;
+  name : string;
+  prefix : string;
+  created_at : Ptime.t;
+  last_used_at : Ptime.t option;
+  expires_at : Ptime.t option;
+  revoked_at : Ptime.t option;
 }
 
 module CreateAppUser = struct
@@ -2692,5 +2715,197 @@ LIMIT ? OFFSET ?|sql}
     Db.fold request (fun raw acc -> f (decode_row raw) acc) (encode_params params) init
 
   let query = Many (operation, execute)
+end
+
+module CreateApiKey = struct
+  let operation = "CreateApiKey"
+
+  type params = {
+    user_id : int64;
+    name : string;
+    prefix : string;
+    token_hash : string;
+    expires_at : Ptime.t option;
+  }
+  type row = create_api_key_row
+
+  let sql =
+    {sql|INSERT INTO api_keys (user_id, name, prefix, token_hash, expires_at)
+VALUES (?, ?, ?, ?, ?)
+RETURNING id, user_id, name, prefix, created_at, last_used_at, expires_at, revoked_at|sql}
+
+  let params_type =
+    Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.int64) (Caqti_type.string)) (Caqti_type.string)) (Caqti_type.string)) (Caqti_type.option (Caqti_type.ptime))
+
+  let row_type =
+    Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.int64) (Caqti_type.int64)) (Caqti_type.string)) (Caqti_type.string)) (Caqti_type.ptime)) (Caqti_type.option (Caqti_type.ptime))) (Caqti_type.option (Caqti_type.ptime))) (Caqti_type.option (Caqti_type.ptime))
+
+  let encode_params (params : params) =
+    ((((params.user_id, params.name), params.prefix), params.token_hash), params.expires_at)
+
+  let decode_row (((((((v_id, v_user_id), v_name), v_prefix), v_created_at), v_last_used_at), v_expires_at), v_revoked_at) =
+    { id = v_id; user_id = v_user_id; name = v_name; prefix = v_prefix; created_at = v_created_at; last_used_at = v_last_used_at; expires_at = v_expires_at; revoked_at = v_revoked_at }
+
+  let request =
+    let open Caqti_request.Infix in
+    (params_type ->! row_type) sql
+
+  let execute (module Db : Caqti_lwt.CONNECTION) (params : params) =
+    Db.find request (encode_params params)
+    |> Lwt.map (Result.map decode_row)
+
+  let query = One (operation, execute)
+end
+
+module ListApiKeysForUser = struct
+  let operation = "ListApiKeysForUser"
+
+  type params = {
+    user_id : int64;
+  }
+  type row = create_api_key_row
+
+  let sql =
+    {sql|SELECT id, user_id, name, prefix, created_at, last_used_at, expires_at, revoked_at
+FROM api_keys
+WHERE user_id = ?
+ORDER BY created_at DESC, id DESC|sql}
+
+  let params_type =
+    Caqti_type.int64
+
+  let row_type =
+    Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.int64) (Caqti_type.int64)) (Caqti_type.string)) (Caqti_type.string)) (Caqti_type.ptime)) (Caqti_type.option (Caqti_type.ptime))) (Caqti_type.option (Caqti_type.ptime))) (Caqti_type.option (Caqti_type.ptime))
+
+  let encode_params (params : params) =
+    params.user_id
+
+  let decode_row (((((((v_id, v_user_id), v_name), v_prefix), v_created_at), v_last_used_at), v_expires_at), v_revoked_at) =
+    { id = v_id; user_id = v_user_id; name = v_name; prefix = v_prefix; created_at = v_created_at; last_used_at = v_last_used_at; expires_at = v_expires_at; revoked_at = v_revoked_at }
+
+  let request =
+    let open Caqti_request.Infix in
+    (params_type ->* row_type) sql
+
+  let execute (module Db : Caqti_lwt.CONNECTION) (params : params) =
+    Db.collect_list request (encode_params params)
+    |> Lwt.map (Result.map (List.map decode_row))
+
+  let fold (module Db : Caqti_lwt.CONNECTION) (params : params) ~init ~f =
+    Db.fold request (fun raw acc -> f (decode_row raw) acc) (encode_params params) init
+
+  let query = Many (operation, execute)
+end
+
+module FindActiveApiKeyByHash = struct
+  let operation = "FindActiveApiKeyByHash"
+
+  type params = {
+    token_hash : string;
+  }
+  type row = create_api_key_row
+
+  let sql =
+    {sql|SELECT id, user_id, name, prefix, created_at, last_used_at, expires_at, revoked_at
+FROM api_keys
+WHERE token_hash = ?
+  AND revoked_at IS NULL
+  AND (expires_at IS NULL OR expires_at > CURRENT_TIMESTAMP)|sql}
+
+  let params_type =
+    Caqti_type.string
+
+  let row_type =
+    Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.int64) (Caqti_type.int64)) (Caqti_type.string)) (Caqti_type.string)) (Caqti_type.ptime)) (Caqti_type.option (Caqti_type.ptime))) (Caqti_type.option (Caqti_type.ptime))) (Caqti_type.option (Caqti_type.ptime))
+
+  let encode_params (params : params) =
+    params.token_hash
+
+  let decode_row (((((((v_id, v_user_id), v_name), v_prefix), v_created_at), v_last_used_at), v_expires_at), v_revoked_at) =
+    { id = v_id; user_id = v_user_id; name = v_name; prefix = v_prefix; created_at = v_created_at; last_used_at = v_last_used_at; expires_at = v_expires_at; revoked_at = v_revoked_at }
+
+  let request =
+    let open Caqti_request.Infix in
+    (params_type ->* row_type) sql
+
+  let execute (module Db : Caqti_lwt.CONNECTION) (params : params) =
+    Db.collect_list request (encode_params params)
+    |> Lwt.map (Result.map (List.map decode_row))
+
+  let fold (module Db : Caqti_lwt.CONNECTION) (params : params) ~init ~f =
+    Db.fold request (fun raw acc -> f (decode_row raw) acc) (encode_params params) init
+
+  let query = Many (operation, execute)
+end
+
+module RevokeApiKey = struct
+  let operation = "RevokeApiKey"
+
+  type params = {
+    id : int64;
+    user_id : int64;
+  }
+  type row = create_api_key_row
+
+  let sql =
+    {sql|UPDATE api_keys
+SET revoked_at = CURRENT_TIMESTAMP
+WHERE id = ? AND user_id = ? AND revoked_at IS NULL
+RETURNING id, user_id, name, prefix, created_at, last_used_at, expires_at, revoked_at|sql}
+
+  let params_type =
+    Caqti_type.t2 (Caqti_type.int64) (Caqti_type.int64)
+
+  let row_type =
+    Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.int64) (Caqti_type.int64)) (Caqti_type.string)) (Caqti_type.string)) (Caqti_type.ptime)) (Caqti_type.option (Caqti_type.ptime))) (Caqti_type.option (Caqti_type.ptime))) (Caqti_type.option (Caqti_type.ptime))
+
+  let encode_params (params : params) =
+    (params.id, params.user_id)
+
+  let decode_row (((((((v_id, v_user_id), v_name), v_prefix), v_created_at), v_last_used_at), v_expires_at), v_revoked_at) =
+    { id = v_id; user_id = v_user_id; name = v_name; prefix = v_prefix; created_at = v_created_at; last_used_at = v_last_used_at; expires_at = v_expires_at; revoked_at = v_revoked_at }
+
+  let request =
+    let open Caqti_request.Infix in
+    (params_type ->* row_type) sql
+
+  let execute (module Db : Caqti_lwt.CONNECTION) (params : params) =
+    Db.collect_list request (encode_params params)
+    |> Lwt.map (Result.map (List.map decode_row))
+
+  let fold (module Db : Caqti_lwt.CONNECTION) (params : params) ~init ~f =
+    Db.fold request (fun raw acc -> f (decode_row raw) acc) (encode_params params) init
+
+  let query = Many (operation, execute)
+end
+
+module TouchApiKeyLastUsed = struct
+  let operation = "TouchApiKeyLastUsed"
+
+  type params = {
+    id : int64;
+  }
+
+  let sql =
+    {sql|UPDATE api_keys
+SET last_used_at = CURRENT_TIMESTAMP
+WHERE id = ?
+  AND (last_used_at IS NULL
+       OR last_used_at < CURRENT_TIMESTAMP - INTERVAL '1 hour')|sql}
+
+  let params_type =
+    Caqti_type.int64
+
+  let encode_params (params : params) =
+    params.id
+
+  let request =
+    let open Caqti_request.Infix in
+    (params_type ->. Caqti_type.unit) sql
+
+  let execute (module Db : Caqti_lwt.CONNECTION) (params : params) =
+    Db.exec request (encode_params params)
+
+  let query = Exec (operation, execute)
 end
 

@@ -1,4 +1,4 @@
-import { Link, useParams } from 'react-router-dom';
+import { Link, useLocation, useParams } from 'react-router-dom';
 import { useWorkspace } from '../workspace/WorkspaceContext';
 import { ChevronRightIcon } from './icons';
 
@@ -11,11 +11,23 @@ import { ChevronRightIcon } from './icons';
  * page inventing its own context.
  */
 export function Breadcrumbs() {
+  const location = useLocation();
   const params = useParams();
   const { project: findProject, team: findTeam } = useWorkspace();
   const project = params.project ? findProject(params.project) : null;
   const teamId = project?.teamId ?? params.team ?? null;
   const team = teamId ? findTeam(teamId) : null;
+
+  // Account-level routes are outside any team or project.
+  if (location.pathname.startsWith('/account')) {
+    return (
+      <nav className="app-breadcrumbs" aria-label="Breadcrumb">
+        <span className="app-breadcrumbs__current">Account</span>
+        <ChevronRightIcon size={14} className="app-breadcrumbs__sep" />
+        <span className="app-breadcrumbs__current">API keys</span>
+      </nav>
+    );
+  }
 
   if (!team && !project) return null;
 

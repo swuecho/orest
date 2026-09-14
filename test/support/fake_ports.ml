@@ -44,6 +44,7 @@ type registry_workspace = {
 
 type store = {
   accounts : (int64, Account.login_record) Hashtbl.t;
+  api_keys : (int64, Api_key.t * string) Hashtbl.t;
   registry_entries : (int64, registry_entry_record) Hashtbl.t;
   mutable registry_activity : Activity.t list;
   mutable registry_comments : Entry_comment.t list;
@@ -65,6 +66,9 @@ let fresh_id store =
 let now store =
   store.ticks <- store.ticks + 1;
   Option.get (Ptime.of_float_s (float_of_int store.ticks))
+
+(** The current time without advancing the clock, for read-only checks. *)
+let clock store = Option.get (Ptime.of_float_s (float_of_int store.ticks))
 
 let page pagination records =
   let offset = Int32.to_int (Pagination.offset pagination) in
@@ -1069,10 +1073,72 @@ let workspace store : Workspace_port.t =
     delete_project_tag;
   }
 
+let api_keys store : Api_key_port.t =
+  let find_active_by_hash token_hash =
+    let current = clock store in
+    Hashtbl.fold
+      (fun _ ((key : Api_key.t), stored_hash) found ->
+        match found with
+        | Some _ -> found
+        | None ->
+            if String.equal stored_hash token_hash && Api_key.is_active ~now:current key
+            then Some key
+            else None)
+      store.api_keys None
+    |> ok
+  in
+  let create (new_key : Api_key_port.new_key) =
+    let id = Api_key_id.of_int64 (fresh_id store) in
+    let key : Api_key.t =
+      {
+        id;
+        user_id = new_key.user_id;
+        name = new_key.name;
+        prefix = new_key.prefix;
+        created_at = now store;
+        last_used_at = None;
+        expires_at = new_key.expires_at;
+        revoked_at = None;
+      }
+    in
+    Hashtbl.replace store.api_keys (Api_key_id.to_int64 id) (key, new_key.token_hash);
+    ok key
+  in
+  let list_for_user user_id =
+    Hashtbl.fold
+      (fun _ ((key : Api_key.t), _) acc ->
+        if User_id.equal key.user_id user_id then key :: acc else acc)
+      store.api_keys []
+    |> List.sort (fun (left : Api_key.t) (right : Api_key.t) ->
+        Int64.compare (Api_key_id.to_int64 right.id) (Api_key_id.to_int64 left.id))
+    |> ok
+  in
+  let revoke user_id key_id =
+    let id = Api_key_id.to_int64 key_id in
+    match Hashtbl.find_opt store.api_keys id with
+    | Some (key, stored_hash)
+      when User_id.equal key.user_id user_id && key.revoked_at = None ->
+        let revoked = { key with revoked_at = Some (now store) } in
+        Hashtbl.replace store.api_keys id (revoked, stored_hash);
+        ok (Some revoked)
+    | _ -> ok None
+  in
+  let touch_last_used key_id =
+    let id = Api_key_id.to_int64 key_id in
+    (match Hashtbl.find_opt store.api_keys id with
+    | Some (key, stored_hash) ->
+        Hashtbl.replace store.api_keys id
+          ({ key with last_used_at = Some (now store) }, stored_hash)
+    | None -> ());
+    ok ()
+  in
+  { create; list_for_user; find_active_by_hash; revoke; touch_last_used }
+
 let create () : App.ports =
   let store =
     {
       accounts = Hashtbl.create 16;
+      api_keys = Hashtbl.create 16;
       registry_entries = Hashtbl.create 16;
       registry_activity = [];
       registry_comments = [];
@@ -1084,7 +1150,12 @@ let create () : App.ports =
       ticks = 0;
     }
   in
-  { accounts = accounts store; entries = entries store; workspace = workspace store }
+  {
+    accounts = accounts store;
+    entries = entries store;
+    workspace = workspace store;
+    api_keys = api_keys store;
+  }
 
 let with_accounts update (ports : App.ports) =
   { ports with accounts = update ports.accounts }
@@ -1094,3 +1165,6 @@ let with_entries update (ports : App.ports) =
 
 let with_workspace update (ports : App.ports) =
   { ports with workspace = update ports.workspace }
+
+let with_api_keys update (ports : App.ports) =
+  { ports with api_keys = update ports.api_keys }

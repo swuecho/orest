@@ -103,6 +103,37 @@
   yojson))
 
 (test
+ (name api_key_test)
+ (flags
+  (:standard
+   -open
+   Orest_test_support
+   -open
+   Orest_app
+   -open
+   Orest_web
+   -open
+   Orest_domain
+   -open
+   Orest_ports
+   -open
+   Orest_application))
+ (libraries
+  lwt
+  orest_web_testing
+  orest_config
+  orest_domain
+  orest_ports
+  app_kernel
+  orest_application
+  orest_web
+  orest_app
+  orest_test_support
+  ounit2
+  dream
+  yojson))
+
+(test
  (name registry_test)
  (flags
   (:standard

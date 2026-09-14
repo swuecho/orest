@@ -1,17 +1,17 @@
-import { Link, NavLink, useNavigate, useParams } from 'react-router-dom';
-import { useAuth } from '../auth/AuthContext';
-import { Badge, Button, cx } from '../design-system';
+import { Link, NavLink, useLocation, useParams } from 'react-router-dom';
+import { Badge, cx } from '../design-system';
 import { canEdit } from '../workspace/roles';
 import { useWorkspace } from '../workspace/WorkspaceContext';
 import { Breadcrumbs } from './Breadcrumbs';
-import { LayersIcon, LogOutIcon, SettingsIcon, UsersIcon } from './icons';
+import { ChevronLeftIcon, LayersIcon, SettingsIcon, UsersIcon } from './icons';
 import { ProjectSwitcher } from './ProjectSwitcher';
+import { UserMenu } from './UserMenu';
 
 export function Layout({ children }: { children: React.ReactNode }) {
-  const { user, logout } = useAuth();
   const { project, team } = useWorkspace();
-  const navigate = useNavigate();
+  const location = useLocation();
   const params = useParams();
+  const isAccount = location.pathname.startsWith('/account');
   const projectId = params.project ?? null;
   const current = projectId !== null ? project(projectId) : null;
   const currentTeam = current ? team(current.teamId) : null;
@@ -28,7 +28,14 @@ export function Layout({ children }: { children: React.ReactNode }) {
           </span>
           <span className="app-brand__name">Registry</span>
         </Link>
-        <ProjectSwitcher />
+        {isAccount ? (
+          <Link to="/" className="app-back" title="Back to the registry">
+            <ChevronLeftIcon size={16} />
+            Back to registry
+          </Link>
+        ) : (
+          <ProjectSwitcher />
+        )}
         <nav className="app-nav">
           {current ? (
             <>
@@ -59,25 +66,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
         </nav>
         <div className="app-session">
           {current && !canEdit(role) ? <Badge tone="neutral">View only</Badge> : null}
-          {user ? (
-            <>
-              <span className="app-user" title={user.email}>
-                <span className="app-avatar">{user.username.slice(0, 1)}</span>
-                <span className="app-user__name">{user.username}</span>
-              </span>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  logout();
-                  navigate('/login', { replace: true });
-                }}
-              >
-                <LogOutIcon size={15} />
-                Log out
-              </Button>
-            </>
-          ) : null}
+          <UserMenu />
         </div>
       </header>
       <main className="app-content">

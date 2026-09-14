@@ -4,6 +4,7 @@ let serve (config : Config.t) database =
       accounts = Postgres_account_repository.create database;
       entries = Postgres_entry_repository.create database;
       workspace = Postgres_workspace_repository.create database;
+      api_keys = Postgres_api_key_repository.create database;
     }
   in
   let runtime : App.runtime =
@@ -13,6 +14,7 @@ let serve (config : Config.t) database =
           ~secret:(Config.Jwt_secret.to_string config.jwt_secret)
           ~lifetime:(float_of_int config.jwt_lifetime_seconds);
       password_hasher = Argon2_password_hasher.service;
+      api_key_secret = Random_api_key_secret.create ();
       readiness = (fun () -> Database.readiness database);
     }
   in

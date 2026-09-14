@@ -3,4 +3,4 @@
  (wrapped true)
  (flags
   (:standard -open Orest_domain))
- (libraries orest_domain app_kernel validation_support lwt))
+ (libraries orest_domain app_kernel validation_support lwt ptime))

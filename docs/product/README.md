@@ -13,6 +13,7 @@ Use these guides to work on and operate the registry API.
 
 ## HTTP API and contracts
 
+- [Consuming the registry API](consuming-the-registry-api.md)
 - [Framework README (`orest_web`)](../../lib/web/framework/README.md)
 - [Endpoint groups](endpoint-groups.md)
 - [Endpoint combinator pattern](endpoint-combinator-pattern.md)

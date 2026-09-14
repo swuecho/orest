@@ -15,6 +15,9 @@
   lwt.unix
   ptime
   yojson
+  digestif
+  base64
+  mirage-crypto-rng.unix
   sqlc-ocaml-runtime-lwt
   caqti
   caqti-lwt

@@ -163,6 +163,18 @@ type registry_activity = {
   created_at : Ptime.t;
 }
 
+type api_keys = {
+  id : int64;
+  user_id : int64;
+  name : string;
+  prefix : string;
+  token_hash : string;
+  created_at : Ptime.t;
+  last_used_at : Ptime.t option;
+  expires_at : Ptime.t option;
+  revoked_at : Ptime.t option;
+}
+
 type app_user_row = {
   id : int64;
   email : string;
@@ -255,6 +267,17 @@ type create_registry_activity_row = {
   summary : string;
   metadata : string;
   created_at : Ptime.t;
+}
+
+type create_api_key_row = {
+  id : int64;
+  user_id : int64;
+  name : string;
+  prefix : string;
+  created_at : Ptime.t;
+  last_used_at : Ptime.t option;
+  expires_at : Ptime.t option;
+  revoked_at : Ptime.t option;
 }
 
 (** Query [CreateAppUser] (returns exactly one row). *)
@@ -1925,5 +1948,133 @@ module ListEntryActivity : sig
     init:'a ->
     f:(row -> 'a -> 'a) ->
     ('a, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+end
+
+(** Query [CreateApiKey] (returns exactly one row). *)
+module CreateApiKey : sig
+  (** Stable operation name declared in the SQL source. *)
+  val operation : string
+
+  type params = {
+    user_id : int64;
+    name : string;
+    prefix : string;
+    token_hash : string;
+    expires_at : Ptime.t option;
+  }
+  type row = create_api_key_row
+
+  (** Execute [CreateApiKey]. *)
+  val execute :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    (row, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+
+  (** Named query descriptor for database helpers. *)
+  val query : (params, row, one) query
+end
+
+(** Query [ListApiKeysForUser] (returns zero or more rows). *)
+module ListApiKeysForUser : sig
+  (** Stable operation name declared in the SQL source. *)
+  val operation : string
+
+  type params = {
+    user_id : int64;
+  }
+  type row = create_api_key_row
+
+  (** Execute [ListApiKeysForUser]. *)
+  val execute :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    (row list, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+
+  (** Named query descriptor for database helpers. *)
+  val query : (params, row list, many) query
+
+  (** Fold rows without materializing the complete result list. *)
+  val fold :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    init:'a ->
+    f:(row -> 'a -> 'a) ->
+    ('a, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+end
+
+(** Query [FindActiveApiKeyByHash] (returns zero or more rows). *)
+module FindActiveApiKeyByHash : sig
+  (** Stable operation name declared in the SQL source. *)
+  val operation : string
+
+  type params = {
+    token_hash : string;
+  }
+  type row = create_api_key_row
+
+  (** Execute [FindActiveApiKeyByHash]. *)
+  val execute :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    (row list, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+
+  (** Named query descriptor for database helpers. *)
+  val query : (params, row list, many) query
+
+  (** Fold rows without materializing the complete result list. *)
+  val fold :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    init:'a ->
+    f:(row -> 'a -> 'a) ->
+    ('a, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+end
+
+(** Query [RevokeApiKey] (returns zero or more rows). *)
+module RevokeApiKey : sig
+  (** Stable operation name declared in the SQL source. *)
+  val operation : string
+
+  type params = {
+    id : int64;
+    user_id : int64;
+  }
+  type row = create_api_key_row
+
+  (** Execute [RevokeApiKey]. *)
+  val execute :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    (row list, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+
+  (** Named query descriptor for database helpers. *)
+  val query : (params, row list, many) query
+
+  (** Fold rows without materializing the complete result list. *)
+  val fold :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    init:'a ->
+    f:(row -> 'a -> 'a) ->
+    ('a, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+end
+
+(** Query [TouchApiKeyLastUsed] (executes without returning rows). *)
+module TouchApiKeyLastUsed : sig
+  (** Stable operation name declared in the SQL source. *)
+  val operation : string
+
+  type params = {
+    id : int64;
+  }
+
+  (** Execute [TouchApiKeyLastUsed]. *)
+  val execute :
+    (module Caqti_lwt.CONNECTION) ->
+    params ->
+    (unit, [> Caqti_error.call_or_retrieve ]) result Lwt.t
+
+  (** Named query descriptor for database helpers. *)
+  val query : (params, unit, exec) query
 end
 

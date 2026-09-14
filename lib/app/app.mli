@@ -8,12 +8,14 @@ type ports = {
   accounts : Account_port.t;
   entries : Entry_port.t;
   workspace : Workspace_port.t;
+  api_keys : Api_key_port.t;
 }
 (** One implementation of every outbound port. *)
 
 type runtime = {
   tokens : Token_service.t;
   password_hasher : Password_hasher.t;
+  api_key_secret : Api_key_secret.t;
   readiness : unit -> unit App_effect.t;
 }
 (** Process-level services that are neither configuration nor persistence. *)

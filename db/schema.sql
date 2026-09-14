@@ -160,3 +160,17 @@ CREATE INDEX registry_entry_owners_user_idx ON registry_entry_owners(user_id);
 CREATE INDEX registry_activity_project_idx
   ON registry_activity(project_id, id DESC);
 CREATE INDEX registry_activity_entry_idx ON registry_activity(entry_id, id DESC);
+
+CREATE TABLE api_keys (
+  id BIGSERIAL PRIMARY KEY,
+  user_id BIGINT NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  prefix TEXT NOT NULL,
+  token_hash TEXT NOT NULL UNIQUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  last_used_at TIMESTAMPTZ,
+  expires_at TIMESTAMPTZ,
+  revoked_at TIMESTAMPTZ
+);
+
+CREATE INDEX api_keys_user_idx ON api_keys(user_id, created_at DESC);

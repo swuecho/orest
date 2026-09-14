@@ -15,3 +15,4 @@ val create : unit -> App.ports
 val with_accounts : (Account_port.t -> Account_port.t) -> App.ports -> App.ports
 val with_entries : (Entry_port.t -> Entry_port.t) -> App.ports -> App.ports
 val with_workspace : (Workspace_port.t -> Workspace_port.t) -> App.ports -> App.ports
+val with_api_keys : (Api_key_port.t -> Api_key_port.t) -> App.ports -> App.ports

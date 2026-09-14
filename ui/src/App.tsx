@@ -4,6 +4,7 @@ import { Layout } from './components/Layout';
 import { EmptyState, PageHeader, Spinner, Stack } from './design-system';
 import { EntriesPage } from './pages/EntriesPage';
 import { EntryPage } from './pages/EntryPage';
+import { ApiKeysPage } from './pages/ApiKeysPage';
 import { LoginPage } from './pages/LoginPage';
 import { ProjectSettingsPage } from './pages/ProjectSettingsPage';
 import { TeamPage } from './pages/TeamPage';
@@ -78,6 +79,11 @@ const router = createBrowserRouter([
               {
                 path: 'teams/:team',
                 children: [{ index: true, element: <TeamPage /> }],
+              },
+              { path: 'account/api-keys', element: <ApiKeysPage /> },
+              {
+                path: 'settings/api-keys',
+                element: <Navigate to="/account/api-keys" replace />,
               },
               { path: '*', element: <ProjectRedirect /> },
             ],

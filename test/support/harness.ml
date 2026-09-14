@@ -26,6 +26,23 @@ let password_hasher =
     ~verify:(fun ~password hash ->
       String.equal (Password_hash.to_string hash) ("fake:" ^ Password.to_string password))
 
+(* Deterministic, hash-free machine credentials: the stored hash is the secret itself,
+   so a test can assert on the returned value directly. *)
+let api_key_counter = ref 0
+
+let api_key_secret : Api_key_secret.t =
+  let generate () =
+    incr api_key_counter;
+    let secret = Printf.sprintf "osk_test%d" !api_key_counter in
+    ({ Api_key_secret.secret; prefix = "osk_test"; token_hash = secret }
+      : Api_key_secret.generated)
+  in
+  {
+    Api_key_secret.generate;
+    hash = (fun value -> value);
+    is_key = (fun value -> String.starts_with ~prefix:"osk_" value);
+  }
+
 let runtime ?(readiness = fun () -> App_effect.return ()) ~(config : Config.t) () :
     App.runtime =
   {
@@ -34,6 +51,7 @@ let runtime ?(readiness = fun () -> App_effect.return ()) ~(config : Config.t) (
         ~secret:(Config.Jwt_secret.to_string config.jwt_secret)
         ~lifetime:(float_of_int config.jwt_lifetime_seconds);
     password_hasher;
+    api_key_secret;
     readiness;
   }
 
