@@ -18,7 +18,7 @@ type Mode = 'login' | 'register';
 export function LoginPage() {
   const { status, login, register } = useAuth();
   const location = useLocation();
-  const from = (location.state as LocationState | null)?.from ?? '/entries';
+  const from = (location.state as LocationState | null)?.from ?? '/';
 
   const [mode, setMode] = useState<Mode>('login');
   const [username, setUsername] = useState('');

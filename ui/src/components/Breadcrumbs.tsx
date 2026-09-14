@@ -23,7 +23,12 @@ export function Breadcrumbs({ entryName }: { entryName?: string }) {
     }
   } else if (team) {
     crumbs.push({ label: team.name, to: `/teams/${team.id}/projects` });
-    crumbs.push({ label: pathname.endsWith('/members') ? 'Members' : pathname.endsWith('/settings') ? 'Team settings' : 'Projects' });
+    if (pathname.endsWith('/projects/new')) {
+      crumbs.push({ label: 'Projects', to: `/teams/${team.id}/projects` });
+      crumbs.push({ label: 'New project' });
+    } else {
+      crumbs.push({ label: pathname.endsWith('/members') ? 'Members' : pathname.endsWith('/settings') ? 'Team settings' : 'Projects' });
+    }
   } else if (pathname === '/shared-projects') crumbs.push({ label: 'Shared with me' });
   else {
     crumbs.push({ label: 'All teams', to: '/teams' });

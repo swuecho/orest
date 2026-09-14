@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
-import { isAccessibleLocation, locationKey, readLastLocation, rememberLocation } from '../src/workspace/navigation.ts';
+import { isAccessibleLocation, locationKey, readLastLocation, readSelection, rememberLocation, resolveSelection, selectionKey, writeSelection } from '../src/workspace/navigation.ts';
 
-const access = { projects: [{ id: '2' }, { id: '7' }], teams: [{ id: '3' }] };
+const access = { projects: [{ id: '2', teamId: '3' }, { id: '7', teamId: '9' }], teams: [{ id: '3' }] };
 const memory = new Map<string, string>();
 Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
   getItem: (key: string) => memory.get(key) ?? null,
@@ -62,4 +62,36 @@ test('this tab retains its destination when another tab changes the saved prefer
     memory.set(locationKey('alice'), '/projects/2/entries');
     assert.equal(readLastLocation('alice', access), '/teams/3/members');
   } finally { Reflect.deleteProperty(globalThis, 'sessionStorage'); }
+});
+
+test('persists the chosen team and project per user', () => {
+  writeSelection('alice', { teamId: '3', projectId: '2' });
+  assert.deepEqual(readSelection('alice'), { teamId: '3', projectId: '2' });
+  assert.equal(readSelection('bob'), null);
+  assert.equal(memory.has(selectionKey('alice')), true);
+});
+
+test('selection survives malformed storage without throwing', () => {
+  memory.set(selectionKey('alice'), 'not json');
+  assert.equal(readSelection('alice'), null);
+  memory.set(selectionKey('alice'), JSON.stringify({ projectId: '' }));
+  assert.equal(readSelection('alice'), null);
+  memory.set(selectionKey('alice'), JSON.stringify({ teamId: 5, projectId: '2' }));
+  assert.deepEqual(readSelection('alice'), { teamId: null, projectId: '2' });
+});
+
+test('resolveSelection validates the project and derives its owning team', () => {
+  writeSelection('alice', { teamId: '3', projectId: '2' });
+  assert.deepEqual(resolveSelection('alice', access), { teamId: '3', projectId: '2' });
+  // Project 7 belongs to team 9, which Alice is not a member of: Shared with me.
+  writeSelection('alice', { teamId: '3', projectId: '7' });
+  assert.deepEqual(resolveSelection('alice', access), { teamId: null, projectId: '7' });
+  // A revoked project clears the remembered scope.
+  writeSelection('alice', { teamId: '3', projectId: '404' });
+  assert.equal(resolveSelection('alice', access), null);
+});
+
+test('a stale team id cannot outlive project access', () => {
+  writeSelection('alice', { teamId: '999', projectId: '2' });
+  assert.deepEqual(resolveSelection('alice', access), { teamId: '3', projectId: '2' });
 });

@@ -32,48 +32,51 @@ This survey inspected checked-in schema, migrations, SQL queries, repositories, 
 
 Use a persistent desktop sidebar and a mobile navigation drawer with the same labels and selected state. Keep account navigation available throughout.
 
-Implemented as a two-level topbar scope switcher plus a **contextual** sidebar: the
-sidebar renders exactly one level (registry directory, team, or project) so team
-and project navigation are never shown at the same time. A project links back up
-to its owning team (or *Shared with me*) via an explicit parent link.
+Implemented as a **Home workspace picker** plus a contextual sidebar:
+
+- Sign-in lands on Home (`/`), which asks the user to choose a team and then a
+  project. The choice is persisted in `localStorage` per signed-in user and is
+  revalidated against `/me`; an invalid or revoked selection is cleared.
+- Home offers a “Continue where you left off” action for the remembered project
+  and remembers the last screen inside it.
+- There are no inline team/project selectors in the app chrome. The topbar shows
+  the current `Team ▸ Project` as a link back to Home with a `Switch` hint, and a
+  persistent **Home** item sits at the top of the sidebar. Changing scope is a
+  deliberate trip to Home.
+- The sidebar renders exactly one level (registry directory, team, or project) so
+  team and project navigation are never mixed. A project links back up to its
+  owning team (or *Shared with me*).
 
 ```text
-Registry
-[Team ▾ Acme] ▸ [Project ▾ Customer Support]        [account menu]
+Home (/)                              APP (after choosing)
+Choose a team and a project           [Acme ▸ Customer Support  Switch]  [account]
 
-SIDEBAR (team scope)          SIDEBAR (project scope)
-TEAM                          PROJECT
-Acme                          Customer Support
-  Projects                      Entries
-  Members                       Project settings
-  Team settings                TEAM  Acme →
-All teams / Shared with me
-
-SIDEBAR (directory scope)
-REGISTRY
-All teams
-Shared with me
+TEAMS            PROJECTS             SIDEBAR (project)
+Acme (3)         Customer Support        PROJECT  Customer Support
+Beta (1)         Billing                 Entries
+Shared with me                           Project settings
++ New team                               TEAM  Acme →
 ```
 
-The `Team ▸ Project` switcher in the topbar makes the parent/child relationship
-explicit and keeps scope switching available on every page. Entries are the
-everyday surface, so a project is the primary context: while a project is open
-the team selector reads as a quiet parent crumb, the project sidebar shows only
-`Entries` and `Project settings`, and `/` opens the first project's entries when
-there is no saved location. Team management (Projects/Members/Team settings) is
-reached deliberately and its links are kept out of the project sidebar.
-Show the project selector only while a project is open; team management pages
-and *Shared with me* are not project-scoped and must not imply a selected
-project. Team pages remain reachable while inside a project through the sidebar
-parent link. On a direct-access project with no team membership, show “Shared
-with me” as context and omit inaccessible team management links. Do not invent a
-team name when /me only returns a team ID.
+Entries are the everyday surface, so a project is the primary context: the
+project sidebar shows only `Entries` and `Project settings`, and team management
+(Projects/Members/Team settings) is reached deliberately. Show project context
+only while a project is open; team management pages and *Shared with me* are not
+project-scoped and must not imply a selected project. Team pages remain reachable
+while inside a project through the sidebar parent link. On a direct-access project
+with no team membership, show “Shared with me” as context and omit inaccessible
+team management links. Do not invent a team name when /me only returns a team ID.
 
-The team selector changes scope. The project selector lists projects in that team. Place project creation on the Projects page and team creation as a distinct selector action that opens a dedicated form. Do not put nested creation workflows into the switcher menu.
+Project creation and team creation use the same pattern: a primary `+ New
+project` / `+ New team` action on the Projects / All teams page opens a dedicated
+form page (`/teams/:team/projects/new`, `/teams/new`). Breadcrumbs describe
+location: `Acme / Customer Support / Entries /
+support-reply`. Ancestors are links where authorized; the current page uses
+aria-current. Slugs remain secondary metadata.
 
-Breadcrumbs describe location: `Acme / Customer Support / Entries / support-reply`. Ancestors are links where authorized; current page uses aria-current. Explicit Team and Project selector labels resolve duplicate names such as Default/Default. Slugs remain secondary metadata.
-
-Persist the last valid project/location locally, scoped by signed-in user. Treat this only as a navigation preference: revalidate against /me on return, fall back to an accessible team or Shared with me, and clear invalid selections. Brand and “Back to registry” restore useful context rather than selecting the alphabetically first project.
+Persist the last valid location (tab-scoped) as a navigation preference and the
+chosen team/project (user-scoped, in `localStorage`) as the workspace selection.
+Revalidate both against `/me` on return and clear invalid values.
 
 ## Proposed frontend routes
 
@@ -81,6 +84,7 @@ These are browser routes, not API renames. Keep current numeric identifiers and 
 
 | Page | Browser route |
 | --- | --- |
+| Home (team + project picker) | `/` |
 | Team projects | `/teams/:team/projects` |
 | Team members | `/teams/:team/members` |
 | Team settings | `/teams/:team/settings` |
@@ -104,7 +108,7 @@ Use URLs for section selection and existing query parameters for list filters/pa
 
 Title includes team name, with Projects as the section. List project name, description when available, and effective role. Use a clear New project primary action for admins/owners. Avoid unsupported aggregate entry counts or last-edited metrics. Empty states distinguish no projects, no permission to create, and load failure.
 
-Creation asks for Name first and derives an editable slug. Make owning team explicit and handle globally unique slug conflicts without discarding input. A newly created team must become the target of its subsequent project creation; the current switcher can retain the previously active team when moving between its create modes.
+Creation asks for Name first and derives an editable slug. The owning team is explicit in the route, and globally unique slug conflicts keep the user's input. A newly created team becomes the target of its subsequent project creation.
 
 ### Team Members and project Access
 

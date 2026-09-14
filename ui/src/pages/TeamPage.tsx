@@ -15,7 +15,7 @@ import {
 import { apiErrorMessage } from '../api/errors';
 import { useApi } from '../api/useApi';
 import { MembersCard } from '../components/MembersCard';
-import { PlusIcon, TrashIcon } from '../components/icons';
+import { TrashIcon } from '../components/icons';
 import {
   Alert,
   Button,
@@ -46,7 +46,7 @@ export function TeamPage({ section: tab = 'projects' }: { section?: Tab }) {
   const { team: teamParam } = useParams();
   const teamId = teamParam ?? '';
   const navigate = useNavigate();
-  const { team: findTeam, createProject, reload } = useWorkspace();
+  const { team: findTeam, reload } = useWorkspace();
   const role = findTeam(teamId)?.role ?? null;
   const canManage = canManageTeam(role);
   const canDelete = canDeleteTeam(role);
@@ -63,9 +63,6 @@ export function TeamPage({ section: tab = 'projects' }: { section?: Tab }) {
   const [name, setName] = useState('');
   const [savingName, setSavingName] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
-
-  const [projectSlug, setProjectSlug] = useState('');
-  const [projectName, setProjectName] = useState('');
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -132,16 +129,6 @@ export function TeamPage({ section: tab = 'projects' }: { section?: Tab }) {
     return true;
   }
 
-  async function onCreateProject(event: FormEvent) {
-    event.preventDefault();
-    try {
-      const project = await createProject(teamId, projectSlug.trim(), projectName.trim());
-      navigate(`/projects/${project.id}/entries`);
-    } catch (caught) {
-      toast.error(caught instanceof Error ? caught.message : apiErrorMessage(caught));
-    }
-  }
-
   if (loading) {
     return (
       <div className="app-centered">
@@ -159,6 +146,13 @@ export function TeamPage({ section: tab = 'projects' }: { section?: Tab }) {
       <PageHeader
         title={tab === 'projects' ? 'Projects' : tab === 'people' ? 'Members' : 'Team settings'}
         description={`${team.name}${team.isPersonal ? ' · Personal team' : ' · Team'}`}
+        actions={
+          tab === 'projects' && canManage ? (
+            <Link className="ds-button ds-button--primary" to={`/teams/${teamId}/projects/new`}>
+              + New project
+            </Link>
+          ) : undefined
+        }
       />
 
       {error ? <Alert tone="danger">{error}</Alert> : null}
@@ -173,7 +167,12 @@ export function TeamPage({ section: tab = 'projects' }: { section?: Tab }) {
             <EmptyState
               title="No projects"
               description={
-                canManage ? 'Create the first project below.' : 'Nothing has been created yet.'
+                canManage ? 'Create the first project for this team.' : 'Nothing has been created yet.'
+              }
+              action={
+                canManage ? (
+                  <Link to={`/teams/${teamId}/projects/new`}>+ New project</Link>
+                ) : undefined
               }
             />
           ) : (
@@ -198,30 +197,6 @@ export function TeamPage({ section: tab = 'projects' }: { section?: Tab }) {
               </tbody>
             </Table>
           )}
-          {canManage ? (
-            <CardBody>
-              <form onSubmit={onCreateProject}>
-                <Cluster gap={3} align="flex-end">
-                  <TextField
-                    label="Slug"
-                    value={projectSlug}
-                    onChange={(event) => setProjectSlug(event.target.value)}
-                    placeholder="checkout"
-                  />
-                  <TextField
-                    label="Name"
-                    value={projectName}
-                    onChange={(event) => setProjectName(event.target.value)}
-                    placeholder="Checkout"
-                  />
-                  <Button type="submit" variant="secondary">
-                    <PlusIcon size={15} />
-                    New project
-                  </Button>
-                </Cluster>
-              </form>
-            </CardBody>
-          ) : null}
         </Card>
       ) : null}
 

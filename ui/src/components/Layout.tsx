@@ -3,10 +3,10 @@ import { Link, NavLink, useLocation, useParams } from 'react-router-dom';
 import { Badge, Button, cx } from '../design-system';
 import { canEdit, roleLabel } from '../workspace/roles';
 import { useWorkspace } from '../workspace/WorkspaceContext';
-import { isAccessibleLocation, rememberLocation } from '../workspace/navigation';
+import { isAccessibleLocation, rememberLocation, writeSelection } from '../workspace/navigation';
 import { Breadcrumbs } from './Breadcrumbs';
-import { KeyIcon, LayersIcon, SettingsIcon, UsersIcon } from './icons';
-import { ScopeSwitcher, type WorkspaceScope } from './ScopeSwitcher';
+import { HomeIcon, KeyIcon, LayersIcon, SettingsIcon, UsersIcon } from './icons';
+import { ScopeButton } from './ScopeButton';
 import { UserMenu } from './UserMenu';
 
 const EntryContext = createContext<(value: { id: string; name: string } | null) => void>(() => {});
@@ -63,9 +63,6 @@ function DirectoryLinks() {
       <NavLink to="/shared-projects" className={navClass}>
         Shared with me
       </NavLink>
-      <NavLink to="/teams/new" className={navClass}>
-        + New team
-      </NavLink>
     </div>
   );
 }
@@ -87,20 +84,18 @@ export function Layout({ children }: { children: React.ReactNode }) {
     if (drawer.current?.open) drawer.current.close();
   };
 
-  const scope: WorkspaceScope = isAccount
-    ? { kind: 'directory' }
-    : currentTeam
-      ? { kind: 'team', teamId: currentTeam.id }
-      : current || isShared
-        ? { kind: 'shared' }
-        : { kind: 'directory' };
-
   useEffect(() => {
-    if (me && !loading && isAccessibleLocation(location.pathname + location.search, workspace)) {
-      rememberLocation(me.id, location.pathname + location.search);
+    if (me && !loading) {
+      // Remember the working project so Home can offer it for the next visit.
+      if (current) {
+        writeSelection(me.id, { teamId: currentTeam?.id ?? null, projectId: current.id });
+      }
+      if (isAccessibleLocation(location.pathname + location.search, workspace)) {
+        rememberLocation(me.id, location.pathname + location.search);
+      }
     }
     closeDrawer();
-  }, [location.pathname, location.search, me, loading]);
+  }, [location.pathname, location.search, me, loading, current, currentTeam]);
 
   useEffect(() => {
     const media = window.matchMedia('(min-width: 801px)');
@@ -112,7 +107,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
   }, []);
 
   /** Contextual navigation for exactly one level: directory, team, or project. */
-  function navigation() {
+  function scopeSection() {
     if (isAccount) {
       return (
         <nav aria-label="Account navigation" className="shell-nav">
@@ -191,11 +186,6 @@ export function Layout({ children }: { children: React.ReactNode }) {
             Shared with me
           </NavLink>
         </nav>
-        <div className="shell-sidebar-footer">
-          <NavLink to="/teams/new" className={navClass}>
-            + New team
-          </NavLink>
-        </div>
       </>
     );
   }
@@ -227,9 +217,12 @@ export function Layout({ children }: { children: React.ReactNode }) {
           </Link>
           {isAccount ? (
             <span className="shell-topbar-context">Personal account</span>
-          ) : (
-            <ScopeSwitcher scope={scope} projectId={current?.id} />
-          )}
+          ) : current || currentTeam || isShared ? (
+            <ScopeButton
+              parent={current ? currentTeam?.name ?? 'Shared with me' : undefined}
+              current={current?.name ?? currentTeam?.name ?? 'Shared with me'}
+            />
+          ) : null}
           <div className="app-session">
             {current && !canEdit(current.role) ? <Badge tone="neutral">View only</Badge> : null}
             <UserMenu />
@@ -237,7 +230,13 @@ export function Layout({ children }: { children: React.ReactNode }) {
         </header>
         <div className="shell-body">
           <aside className="shell-sidebar" aria-label="Main navigation">
-            {navigation()}
+            <div className="shell-home">
+              <NavLink to="/" end className={navClass}>
+                <HomeIcon size={16} />
+                Home
+              </NavLink>
+            </div>
+            {scopeSection()}
           </aside>
           <dialog
             className="shell-drawer"
@@ -259,7 +258,13 @@ export function Layout({ children }: { children: React.ReactNode }) {
                     Close
                   </Button>
                 </div>
-                {navigation()}
+                <div className="shell-home">
+                  <NavLink to="/" end className={navClass} onClick={closeDrawer}>
+                    <HomeIcon size={16} />
+                    Home
+                  </NavLink>
+                </div>
+                {scopeSection()}
               </div>
             ) : null}
           </dialog>
