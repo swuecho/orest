@@ -47,7 +47,7 @@ function ScopeHeading({
 /** A project always sits inside a team; this links back up that hierarchy. */
 function ParentLink({ to, label, name }: { to: string; label: string; name: string }) {
   return (
-    <Link className="shell-parent" to={to}>
+    <Link className="shell-parent" to={to} title={`${label}: ${name}`}>
       <span className="shell-parent__label">{label}</span>
       <span className="shell-parent__name">{name}</span>
     </Link>
@@ -253,7 +253,10 @@ export function Layout({ children }: { children: React.ReactNode }) {
             {drawerOpen ? (
               <div className="shell-drawer-content">
                 <div className="shell-drawer-heading">
-                  <strong>Navigation</strong>
+                  <div className="shell-drawer-title">
+                    <span className="app-brand__mark"><LayersIcon size={16} /></span>
+                    <span><strong>Registry</strong><small>{current ? `${currentTeam?.name ?? 'Shared'} / ${current.name}` : currentTeam?.name ?? 'Workspace navigation'}</small></span>
+                  </div>
                   <Button variant="ghost" onClick={closeDrawer} autoFocus>
                     Close
                   </Button>

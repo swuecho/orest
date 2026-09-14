@@ -436,7 +436,7 @@ export function EntryPage() {
     return (
       <Stack gap={4}>
         <Alert tone="danger">{error ?? 'Entry not found.'}</Alert>
-        <Link to={`/projects/${projectId}/entries`}>Back to entries</Link>
+        <Link className="ds-button ds-button--secondary ds-button--md" to={`/projects/${projectId}/entries`}>Back to entries</Link>
       </Stack>
     );
   }

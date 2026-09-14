@@ -92,7 +92,7 @@ export function NewProjectPage() {
               />
               {error ? <Alert tone="danger">{error}</Alert> : null}
               <Cluster justify="flex-end">
-                <Link to={`/teams/${teamId}/projects`}>Cancel</Link>
+                <Link className="ds-button ds-button--secondary ds-button--md" to={`/teams/${teamId}/projects`}>Cancel</Link>
                 <Button type="submit" loading={busy} disabled={!name.trim() || !slug.trim()}>
                   Create project
                 </Button>

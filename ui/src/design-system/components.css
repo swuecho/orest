@@ -46,6 +46,10 @@
     box-shadow var(--transition-fast);
 }
 
+a.ds-button:hover {
+  text-decoration: none;
+}
+
 .ds-button:disabled {
   opacity: 0.55;
   cursor: not-allowed;

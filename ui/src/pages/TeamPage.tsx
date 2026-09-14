@@ -15,7 +15,8 @@ import {
 import { apiErrorMessage } from '../api/errors';
 import { useApi } from '../api/useApi';
 import { MembersCard } from '../components/MembersCard';
-import { TrashIcon } from '../components/icons';
+import { PlusIcon, TrashIcon } from '../components/icons';
+import { formatDateTime } from '../lib/format';
 import {
   Alert,
   Button,
@@ -37,10 +38,6 @@ import { useWorkspace } from '../workspace/WorkspaceContext';
 import { useTeamUserDirectory } from '../workspace/useUserDirectory';
 
 type Tab = 'projects' | 'people' | 'settings';
-
-function formatDate(value: string): string {
-  return new Date(value).toLocaleString();
-}
 
 export function TeamPage({ section: tab = 'projects' }: { section?: Tab }) {
   const { team: teamParam } = useParams();
@@ -148,8 +145,9 @@ export function TeamPage({ section: tab = 'projects' }: { section?: Tab }) {
         description={`${team.name}${team.isPersonal ? ' · Personal team' : ' · Team'}`}
         actions={
           tab === 'projects' && canManage ? (
-            <Link className="ds-button ds-button--primary" to={`/teams/${teamId}/projects/new`}>
-              + New project
+            <Link className="ds-button ds-button--primary ds-button--md" to={`/teams/${teamId}/projects/new`}>
+              <PlusIcon size={16} />
+              New project
             </Link>
           ) : undefined
         }
@@ -171,7 +169,10 @@ export function TeamPage({ section: tab = 'projects' }: { section?: Tab }) {
               }
               action={
                 canManage ? (
-                  <Link to={`/teams/${teamId}/projects/new`}>+ New project</Link>
+                  <Link className="ds-button ds-button--primary ds-button--md" to={`/teams/${teamId}/projects/new`}>
+                    <PlusIcon size={16} />
+                    New project
+                  </Link>
                 ) : undefined
               }
             />
@@ -191,7 +192,7 @@ export function TeamPage({ section: tab = 'projects' }: { section?: Tab }) {
                       <Link to={`/projects/${project.id}/entries`}>{project.name}</Link>
                     </td>
                     <td className="ds-muted ds-mono ds-small">{project.slug}</td>
-                    <td className="ds-muted ds-small">{formatDate(project.createdAt)}</td>
+                    <td className="ds-muted ds-small"><time dateTime={project.createdAt}>{formatDateTime(project.createdAt)}</time></td>
                   </tr>
                 ))}
               </tbody>

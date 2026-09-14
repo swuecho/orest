@@ -12,7 +12,7 @@ import {
   Stack,
   cx,
 } from '../design-system';
-import { ChevronRightIcon, LayersIcon } from '../components/icons';
+import { ChevronRightIcon, LayersIcon, UsersIcon } from '../components/icons';
 import { readLastLocation, resolveSelection, writeSelection } from '../workspace/navigation';
 import { roleLabel } from '../workspace/roles';
 import { useWorkspace } from '../workspace/WorkspaceContext';
@@ -120,7 +120,8 @@ export function HomePage() {
         title="Home"
         description="Choose a team and a project to work in. Your choice is remembered on this device."
         actions={
-          <Link className="ds-button ds-button--secondary" to="/teams">
+          <Link className="home-manage-link" to="/teams">
+            <UsersIcon size={15} />
             Manage teams
           </Link>
         }
@@ -221,7 +222,7 @@ export function HomePage() {
               }
               action={
                 activeTeam ? (
-                  <Link to={`/teams/${activeTeam.id}/projects`}>Go to team Projects</Link>
+                  <Link className="ds-button ds-button--secondary ds-button--md" to={`/teams/${activeTeam.id}/projects`}>Go to team projects</Link>
                 ) : undefined
               }
             />

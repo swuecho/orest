@@ -4,6 +4,7 @@ import { Alert, Badge, Button, Card, CardBody, Cluster, EmptyState, PageHeader, 
 import { apiErrorMessage } from '../api/errors';
 import { useWorkspace } from '../workspace/WorkspaceContext';
 import { roleLabel } from '../workspace/roles';
+import { ChevronRightIcon, PlusIcon } from '../components/icons';
 
 export function TeamsPage({ shared = false }: { shared?: boolean }) {
   const { teams, projects, loading, error, reload } = useWorkspace();
@@ -12,15 +13,20 @@ export function TeamsPage({ shared = false }: { shared?: boolean }) {
   return <Stack gap={6}>
     <PageHeader title={shared ? 'Shared with me' : 'Your teams'}
       description={shared ? 'Projects you can access directly without being a member of their team.' : 'Choose a team to explore its projects and manage shared access.'}
-      actions={!shared ? <Link className="ds-button ds-button--primary" to="/teams/new">+ New team</Link> : undefined} />
+      actions={!shared ? (
+        <Link className="ds-button ds-button--primary ds-button--md" to="/teams/new">
+          <PlusIcon size={16} />
+          New team
+        </Link>
+      ) : undefined} />
     {loading ? <Spinner /> : error ? <Alert tone="danger">{error}<Button variant="secondary" onClick={() => void reload()}>Try again</Button></Alert> : items.length === 0 ?
       <EmptyState title={shared ? 'No shared projects' : 'No teams yet'} description={shared ? 'Projects shared directly with you appear here when you do not belong to their team.' : 'Create a team, or open Shared with me to find projects you can access.'}
-        action={!shared ? <Link to="/shared-projects">Open Shared with me</Link> : undefined} /> :
+        action={!shared ? <Link className="ds-button ds-button--secondary ds-button--md" to="/shared-projects">Open Shared with me</Link> : undefined} /> :
       <div className="team-directory">{items.map((item) => <Link className="team-directory-card" key={item.id}
         to={shared ? `/projects/${item.id}/entries` : `/teams/${item.id}/projects`}>
         <span className="team-directory-card__mark">{item.name.slice(0, 1).toUpperCase()}</span>
         <div><strong>{item.name}</strong><p>{shared ? 'Shared project' : `${projects.filter((project) => project.teamId === item.id).length} projects`}</p></div>
-        <Badge tone="neutral">{roleLabel(item.role)}</Badge><span aria-hidden>→</span>
+        <Badge tone="neutral">{roleLabel(item.role)}</Badge><ChevronRightIcon size={16} aria-hidden />
       </Link>)}</div>}
   </Stack>;
 }
@@ -52,7 +58,7 @@ export function NewTeamPage() {
       }} />
       <TextField label="Team identifier" hint="A unique identifier, using lowercase letters, numbers and hyphens." required value={slug} onChange={(event) => { setSlugEdited(true); setSlug(event.target.value); }} />
       {error ? <Alert tone="danger">{error}</Alert> : null}
-      <Cluster justify="flex-end"><Link to="/teams">Cancel</Link><Button type="submit" loading={busy} disabled={!name.trim() || !slug.trim()}>Create team</Button></Cluster>
+      <Cluster justify="flex-end"><Link className="ds-button ds-button--secondary ds-button--md" to="/teams">Cancel</Link><Button type="submit" loading={busy} disabled={!name.trim() || !slug.trim()}>Create team</Button></Cluster>
     </Stack></form></CardBody></Card>
   </Stack>;
 }
