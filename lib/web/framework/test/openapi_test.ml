@@ -296,6 +296,16 @@ let test_security_schemes_are_derived _ =
   in
   assert_equal (`Assoc []) (public_only |> assoc "components" |> assoc "securitySchemes")
 
+let test_generated_document_is_structurally_valid _ =
+  let document =
+    [
+      get Route.(root / "items") (fun _context -> Lwt_result.return ());
+      post ~operation_id:"create" Route.(root / "items");
+    ]
+    |> Endpoint.contracts |> Openapi_document.json
+  in
+  Openapi_assert.validate document
+
 let suite =
   "openapi"
   >::: [
@@ -312,6 +322,8 @@ let suite =
          "request error statuses are documented once"
          >:: test_request_error_statuses_are_documented_once;
          "security schemes are derived" >:: test_security_schemes_are_derived;
+         "generated document is structurally valid"
+         >:: test_generated_document_is_structurally_valid;
        ]
 
 let () = run_test_tt_main suite

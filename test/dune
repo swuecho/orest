@@ -261,3 +261,26 @@
   ounit2
   dream
   yojson))
+
+(test
+ (name openapi_contract_test)
+ (flags
+  (:standard
+   -open
+   Todo_backend_test_support
+   -open
+   Todo_backend_app
+   -open
+   Todo_backend_config
+   -open
+   Orest_web))
+ (libraries
+  lwt
+  orest_web_testing
+  todo_backend_config
+  todo_backend_app
+  todo_backend_test_support
+  orest_web
+  openapi_document
+  ounit2
+  yojson))

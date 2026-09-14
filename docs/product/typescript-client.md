@@ -92,15 +92,18 @@ on larger PostgreSQL `bigint` values.
 
 ## CI
 
-A client-contract job should run these commands after the OCaml tests:
+The client contract is verified end to end by `make check-client`, which
+exports the OpenAPI document, regenerates the client, typechecks it, and then
+builds the UI against the freshly generated SDK:
 
 ```sh
-dune build @all
-dune runtest
-cd client
-npm ci
-npm run check
+make check-client
 ```
 
-This catches missing operation IDs, invalid schemas, generator regressions, and generated
-TypeScript compilation failures whenever an endpoint contract changes.
+That target runs `npm ci && npm run check` in `client/` and `npm ci && npm run
+build` in `ui/`. CI runs it in the same job as `make check`, after the OCaml
+dependencies are installed, so a contract change that breaks a consumer fails
+the build. `make check` separately validates the document's structure with
+`Orest_web_testing.Openapi_assert` (resolved `$ref`s, unique operation ids,
+documented responses, matching path parameters, defined security schemes), so
+contract bugs are caught even without Node.

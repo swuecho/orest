@@ -40,6 +40,15 @@ jobs:
           opam pin add --no-action sqlc-ocaml-runtime-lwt "$RUNNER_TEMP/sqlc-ocaml/runtime"
       - run: opam install . --deps-only --with-test --with-dev-setup
       - run: make check
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: |
+            client/package-lock.json
+            ui/package-lock.json
+      - name: Regenerate the OpenAPI client and build the UI
+        run: make check-client
 
   postgres-realworld-spec:
     runs-on: ubuntu-latest

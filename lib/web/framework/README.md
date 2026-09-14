@@ -213,6 +213,13 @@ and field-validation assertions. Failures include the response body. See the
 [usage guide](../../../docs/product/http-test-assertions.md) for examples and
 comparison semantics.
 
+`Orest_web_testing.Openapi_assert` validates a generated OpenAPI document
+structurally: every `$ref` resolves, operation ids are unique, each operation
+documents a success response, path parameters match their template, security
+schemes are defined, and JSON request bodies carry a schema. `make check` runs it
+against the full application contract from `test/openapi_contract_test.ml`, and
+the framework validates its own generated documents in `test/openapi_test.ml`.
+
 ## Dependencies
 
 `app_kernel` (`App_error`, `App_effect`), `env_config`, `validation_support`,
