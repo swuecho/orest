@@ -15,7 +15,7 @@ import {
 import { apiErrorMessage } from '../api/errors';
 import { useApi } from '../api/useApi';
 import { MembersCard } from '../components/MembersCard';
-import { PlusIcon, TrashIcon } from '../components/icons';
+import { TrashIcon } from '../components/icons';
 import {
   Alert,
   Button,
@@ -25,7 +25,6 @@ import {
   Cluster,
   ConfirmDialog,
   EmptyState,
-  SegmentedControl,
   Spinner,
   Stack,
   Table,
@@ -43,11 +42,11 @@ function formatDate(value: string): string {
   return new Date(value).toLocaleString();
 }
 
-export function TeamPage() {
+export function TeamPage({ section: tab = 'projects' }: { section?: Tab }) {
   const { team: teamParam } = useParams();
   const teamId = teamParam ?? '';
   const navigate = useNavigate();
-  const { team: findTeam, createProject, reload } = useWorkspace();
+  const { team: findTeam, reload } = useWorkspace();
   const role = findTeam(teamId)?.role ?? null;
   const canManage = canManageTeam(role);
   const canDelete = canDeleteTeam(role);
@@ -55,7 +54,6 @@ export function TeamPage() {
   const api = useApi();
   const directory = useTeamUserDirectory(teamId);
 
-  const [tab, setTab] = useState<Tab>('projects');
   const [team, setTeam] = useState<Team | null>(null);
   const [members, setMembers] = useState<TeamMember[]>([]);
   const [projects, setProjects] = useState<Project[]>([]);
@@ -65,9 +63,6 @@ export function TeamPage() {
   const [name, setName] = useState('');
   const [savingName, setSavingName] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
-
-  const [projectSlug, setProjectSlug] = useState('');
-  const [projectName, setProjectName] = useState('');
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -134,16 +129,6 @@ export function TeamPage() {
     return true;
   }
 
-  async function onCreateProject(event: FormEvent) {
-    event.preventDefault();
-    try {
-      const project = await createProject(teamId, projectSlug.trim(), projectName.trim());
-      navigate(`/projects/${project.id}/entries`);
-    } catch (caught) {
-      toast.error(caught instanceof Error ? caught.message : apiErrorMessage(caught));
-    }
-  }
-
   if (loading) {
     return (
       <div className="app-centered">
@@ -159,22 +144,18 @@ export function TeamPage() {
   return (
     <Stack gap={6}>
       <PageHeader
-        title={team.name}
-        description={`${team.slug}${team.isPersonal ? ' · personal' : ''}`}
+        title={tab === 'projects' ? 'Projects' : tab === 'people' ? 'Members' : 'Team settings'}
+        description={`${team.name}${team.isPersonal ? ' · Personal team' : ' · Team'}`}
+        actions={
+          tab === 'projects' && canManage ? (
+            <Link className="ds-button ds-button--primary" to={`/teams/${teamId}/projects/new`}>
+              + New project
+            </Link>
+          ) : undefined
+        }
       />
 
       {error ? <Alert tone="danger">{error}</Alert> : null}
-
-      <SegmentedControl
-        value={tab}
-        onChange={setTab}
-        ariaLabel="Team sections"
-        options={[
-          { value: 'projects', label: 'Projects' },
-          { value: 'people', label: 'People' },
-          { value: 'settings', label: 'Settings' },
-        ]}
-      />
 
       {tab === 'projects' ? (
         <Card>
@@ -186,7 +167,12 @@ export function TeamPage() {
             <EmptyState
               title="No projects"
               description={
-                canManage ? 'Create the first project below.' : 'Nothing has been created yet.'
+                canManage ? 'Create the first project for this team.' : 'Nothing has been created yet.'
+              }
+              action={
+                canManage ? (
+                  <Link to={`/teams/${teamId}/projects/new`}>+ New project</Link>
+                ) : undefined
               }
             />
           ) : (
@@ -211,36 +197,12 @@ export function TeamPage() {
               </tbody>
             </Table>
           )}
-          {canManage ? (
-            <CardBody>
-              <form onSubmit={onCreateProject}>
-                <Cluster gap={3} align="flex-end">
-                  <TextField
-                    label="Slug"
-                    value={projectSlug}
-                    onChange={(event) => setProjectSlug(event.target.value)}
-                    placeholder="checkout"
-                  />
-                  <TextField
-                    label="Name"
-                    value={projectName}
-                    onChange={(event) => setProjectName(event.target.value)}
-                    placeholder="Checkout"
-                  />
-                  <Button type="submit" variant="secondary">
-                    <PlusIcon size={15} />
-                    New project
-                  </Button>
-                </Cluster>
-              </form>
-            </CardBody>
-          ) : null}
         </Card>
       ) : null}
 
       {tab === 'people' ? (
         <MembersCard
-          title="People"
+          title="Members"
           description="Team roles apply to every project in the team."
           members={members}
           directory={directory}

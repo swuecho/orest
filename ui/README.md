@@ -17,13 +17,22 @@ and talks to the API over the same endpoints the server publishes.
   optional change note and optimistic `baseVersion`), browse version history,
   edit the description, visibility, and status, delete entries, and
   assign/resolve/remove free-form tags (protected tags need an admin).
-- **Projects and teams** — a project switcher (with inline new-project and
-  new-team forms), project-scoped entry routes (`/projects/:project/entries`),
-  a project settings page (general, members, tag catalogue), and a team page
-  (members and projects). Actions are gated by the role matrix (owner / admin /
-  editor / viewer); viewers see a "View only" badge and read-only controls.
-  The workspace is loaded once from `GET /api/me` and shared through
-  `WorkspaceProvider`.
+- **Projects and teams** — sign-in lands on a Home workspace picker (`/`) where
+  the user chooses a team and then a project; the choice is saved in
+  `localStorage` per user and revalidated against `/me`, with a “Continue where
+  you left off” shortcut. Switching scope is a deliberate trip back to Home via
+  the topbar `Team ▸ Project` button or the sidebar Home item — there are no
+  inline selectors in the app chrome. A contextual sidebar shows only the level
+  you are on (registry directory, team, or project), and inside a project it
+  stays focused on entries. Team pages cover projects, members, and settings;
+  a project opens its entries and settings, with a link back up to its owning
+  team (or *Shared with me* for direct access). Routes are team- and
+  project-scoped (`/teams/:team/members`, `/projects/:project/entries`,
+  `/projects/:project/settings/general`), section selection lives in the URL,
+  and the last valid location is restored per tab. Actions are gated by the role
+  matrix (owner / admin / editor / viewer); viewers see a "View only" badge and
+  read-only controls. The workspace is loaded once from `GET /api/me` and shared
+  through `WorkspaceProvider`.
 - **Collaboration** — star and watch toggles, entry owners and watchers, a
   threaded discussion panel (reply to any comment, edit, resolve, delete, with a
   cascade warning when deleting a comment that has replies), and an activity

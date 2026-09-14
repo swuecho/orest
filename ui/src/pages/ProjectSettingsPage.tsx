@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { NavLink, useNavigate, useParams } from 'react-router-dom';
 import {
   deleteProject,
   deleteProjectTag,
@@ -28,7 +28,6 @@ import {
   Cluster,
   ConfirmDialog,
   EmptyState,
-  SegmentedControl,
   Spinner,
   Stack,
   Table,
@@ -42,7 +41,7 @@ import { useProjectUserDirectory } from '../workspace/useUserDirectory';
 
 type Tab = 'general' | 'members' | 'tags';
 
-export function ProjectSettingsPage() {
+export function ProjectSettingsPage({ section: tab = 'general' }: { section?: Tab }) {
   const { project: projectParam } = useParams();
   const projectId = projectParam ?? '';
   const navigate = useNavigate();
@@ -55,7 +54,6 @@ export function ProjectSettingsPage() {
   const api = useApi();
   const directory = useProjectUserDirectory(projectId);
 
-  const [tab, setTab] = useState<Tab>('general');
   const [project, setProject] = useState<Project | null>(null);
   const [members, setMembers] = useState<ProjectMember[]>([]);
   const [tags, setTags] = useState<ProjectTag[]>([]);
@@ -199,21 +197,15 @@ export function ProjectSettingsPage() {
     <Stack gap={6}>
       <PageHeader
         title={`${project.name} settings`}
-        description={`${project.slug} · ${team?.name ?? 'team'}`}
+        description={`${project.name} · ${team?.name ?? 'Shared with me'}`}
       />
 
       {error ? <Alert tone="danger">{error}</Alert> : null}
 
-      <SegmentedControl
-        value={tab}
-        onChange={setTab}
-        ariaLabel="Settings sections"
-        options={[
-          { value: 'general', label: 'General' },
-          { value: 'members', label: 'Members' },
-          { value: 'tags', label: 'Tags' },
-        ]}
-      />
+      <nav className="settings-links" aria-label="Project settings sections">
+        {([['general', 'General'], ['access', 'Access'], ['channels', 'Version channels']] as const).map(([path, label]) =>
+          <NavLink key={path} to={`/projects/${projectId}/settings/${path}`} className={({ isActive }) => `app-nav__link${isActive ? ' app-nav__link--active' : ''}`}>{label}</NavLink>)}
+      </nav>
 
       {tab === 'general' ? (
         <Card>
@@ -261,7 +253,7 @@ export function ProjectSettingsPage() {
 
       {tab === 'members' ? (
         <MembersCard
-          description="Project roles override team roles and only widen access."
+          description="Effective access uses the higher of a team role and a direct project role. Removing direct access does not remove inherited team access."
           members={members}
           directory={directory}
           canManage={canEditMembers}

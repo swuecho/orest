@@ -54,7 +54,7 @@ export function UserMenu() {
             onClick={() => setOpen(false)}
           >
             <KeyIcon size={15} />
-            API keys
+            Personal API keys
             <span className="user-menu__hint">Account</span>
           </Link>
           <button

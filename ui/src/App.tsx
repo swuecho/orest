@@ -1,34 +1,25 @@
 import { createBrowserRouter, Navigate, Outlet, RouterProvider, useParams } from 'react-router-dom';
 import { RequireAuth } from './auth/RequireAuth';
 import { Layout } from './components/Layout';
-import { EmptyState, PageHeader, Spinner, Stack } from './design-system';
 import { EntriesPage } from './pages/EntriesPage';
 import { EntryPage } from './pages/EntryPage';
 import { ApiKeysPage } from './pages/ApiKeysPage';
+import { HomePage } from './pages/HomePage';
 import { LoginPage } from './pages/LoginPage';
+import { NewProjectPage } from './pages/NewProjectPage';
 import { ProjectSettingsPage } from './pages/ProjectSettingsPage';
+import { TeamsPage, NewTeamPage } from './pages/TeamsPage';
 import { TeamPage } from './pages/TeamPage';
-import { useWorkspace, WorkspaceProvider } from './workspace/WorkspaceContext';
+import { WorkspaceProvider } from './workspace/WorkspaceContext';
 
-/** Sends a user without a project in the URL to their first project. */
-function ProjectRedirect() {
-  const { projects, loading } = useWorkspace();
-  if (loading) {
-    return (
-      <div className="app-centered">
-        <Spinner />
-      </div>
-    );
-  }
-  if (projects.length === 0) {
-    return (
-      <Stack gap={4}>
-        <PageHeader title="No projects" />
-        <EmptyState title="Nothing to show" description="Create a project from the switcher." />
-      </Stack>
-    );
-  }
-  return <Navigate to={`/projects/${projects[0].id}/entries`} replace />;
+function TeamIndexRedirect() {
+  const { team } = useParams();
+  return <Navigate to={`/teams/${team}/projects`} replace />;
+}
+
+function ProjectSettingsRedirect() {
+  const { project } = useParams();
+  return <Navigate to={`/projects/${project}/settings/general`} replace />;
 }
 
 function ProjectIndexRedirect() {
@@ -66,26 +57,38 @@ const router = createBrowserRouter([
             path: '/',
             element: <AppLayout />,
             children: [
-              { index: true, element: <ProjectRedirect /> },
+              { index: true, element: <HomePage /> },
               {
                 path: 'projects/:project',
                 children: [
                   { index: true, element: <ProjectIndexRedirect /> },
                   { path: 'entries', element: <EntriesPage /> },
                   { path: 'entries/:id', element: <EntryPage /> },
-                  { path: 'settings', element: <ProjectSettingsPage /> },
+                  { path: 'settings', element: <ProjectSettingsRedirect /> },
+                  { path: 'settings/general', element: <ProjectSettingsPage section="general" /> },
+                  { path: 'settings/access', element: <ProjectSettingsPage section="members" /> },
+                  { path: 'settings/channels', element: <ProjectSettingsPage section="tags" /> },
                 ],
               },
               {
                 path: 'teams/:team',
-                children: [{ index: true, element: <TeamPage /> }],
+                children: [
+                  { index: true, element: <TeamIndexRedirect /> },
+                  { path: 'projects', element: <TeamPage section="projects" /> },
+                  { path: 'projects/new', element: <NewProjectPage /> },
+                  { path: 'members', element: <TeamPage section="people" /> },
+                  { path: 'settings', element: <TeamPage section="settings" /> },
+                ],
               },
+              { path: 'teams', element: <TeamsPage /> },
+              { path: 'teams/new', element: <NewTeamPage /> },
+              { path: 'shared-projects', element: <TeamsPage shared /> },
               { path: 'account/api-keys', element: <ApiKeysPage /> },
               {
                 path: 'settings/api-keys',
                 element: <Navigate to="/account/api-keys" replace />,
               },
-              { path: '*', element: <ProjectRedirect /> },
+              { path: '*', element: <HomePage /> },
             ],
           },
         ],
