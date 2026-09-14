@@ -18,7 +18,7 @@ else
 TEST_COMMAND = runtest --build-dir "$(BUILD_DIR)" $(TEST_WATCH_FLAGS)
 endif
 
-.PHONY: help dev doctor build test test-watch validate-test test-framework check check-client format watch run openapi seed-demo generate-queries
+.PHONY: help dev doctor build test test-watch validate-test test-framework check check-client client format watch run openapi seed-demo generate-queries
 
 help:
 	@echo "dev             Start the database, migrate, and restart the API on edits"
@@ -29,6 +29,7 @@ help:
 	@echo "test-framework  Run only the reusable HTTP framework tests"
 	@echo "check           Build, test, and check formatting (same as CI)"
 	@echo "check-client    Regenerate the OpenAPI client and build the UI (needs Node)"
+	@echo "client          Regenerate the OpenAPI document and TypeScript client (needs Node)"
 	@echo "format          Apply the project's formatting rules"
 	@echo "watch           Rebuild on changes using the active OPAM switch"
 	@echo "run             Start the API using environment configuration"
@@ -72,8 +73,15 @@ check:
 # document. Regenerating both from the contract here means a contract change that
 # breaks a consumer fails in CI rather than in the browser.
 check-client:
-	cd client && npm ci && npm run check
+	cd client && npm ci
+	@sh scripts/generate_client.sh
+	cd client && npm run typecheck
 	cd ui && npm ci && npm run build
+
+# Refresh the generated contract in place, e.g. after pulling API changes. The
+# generated client is not committed, so run this before starting the UI.
+client:
+	@CLIENT_BUILD_DIR="$(BUILD_DIR)" sh scripts/generate_client.sh
 
 format:
 	$(DUNE) fmt --build-dir "$(BUILD_DIR)"

@@ -12,6 +12,7 @@ esac
 failed=0
 built=0
 pass() { printf 'OK    %s\n' "$1"; }
+warn() { printf 'WARN  %s\n' "$1"; }
 fail() { printf 'FAIL  %s\n' "$1"; failed=1; }
 
 if command -v opam >/dev/null 2>&1; then
@@ -36,6 +37,22 @@ if command -v opam >/dev/null 2>&1; then
   fi
 else
   fail 'OPAM is missing. Install OPAM and follow docs/product/setup.md.'
+fi
+
+# The generated TypeScript client is not committed, so a working tree can keep a
+# stale copy after the API contract changes. Refresh it here (and in `make dev`,
+# which runs this script as a preflight) so the UI never compiles against an old
+# contract. Backend-only setups without Node are only warned, not failed.
+if [ "$built" = 1 ] && command -v node >/dev/null 2>&1 && command -v npm >/dev/null 2>&1; then
+  if client_output=$(CLIENT_BUILD_DIR="${DOCTOR_BUILD_DIR:-_build_doctor}" \
+      sh scripts/generate_client.sh 2>&1); then
+    pass 'Generated TypeScript client matches the API contract'
+  else
+    fail 'Could not regenerate the TypeScript client. Run: make client'
+    printf '%s\n' "$client_output" | sed 's/^/      /'
+  fi
+elif [ "$built" = 1 ]; then
+  warn 'Node/npm not found; skipped the TypeScript client refresh. Install Node for UI work (make check-client).'
 fi
 
 if [ "$DEV_MANAGED_DB" = 1 ]; then

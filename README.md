@@ -125,6 +125,7 @@ make test-watch TEST=router_test # Rerun that suite on edits
 make test-watch     # Watch all tests
 make test-framework # Only the reusable HTTP framework tests
 make check          # Build, test, and check formatting; also used by CI
+make client         # Regenerate openapi.json and the TypeScript API client
 make format         # Apply formatting changes
 make watch          # Rebuild on edits
 make openapi        # Export openapi.json without starting the API
@@ -133,8 +134,10 @@ make seed-demo      # Load registry demo data (idempotent; safe to re-run)
 
 Commands use the active OPAM switch. `make check` checks formatting without
 rewriting source files. If an editor watcher already owns the default build
-directory, use `make check BUILD_DIR=_build_check`. Generated client checks
-remain available separately through `npm run check` in `client/`.
+directory, use `make check BUILD_DIR=_build_check`. The generated TypeScript
+client and `openapi.json` are not committed; `make doctor` and `make dev`
+refresh them from the current contract, and `make client` does so on demand.
+Run `make check-client` to regenerate and typecheck the client and build the UI.
 
 `TEST` accepts an OCaml test filename without `.ml`, including framework suites
 such as `endpoint_test`. Unknown names fail with the available choices. Focused
