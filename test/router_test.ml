@@ -113,6 +113,7 @@ let test_todo_lifecycle _ =
   let url = string_at [ "url" ] todo in
   assert_bool "url uses the configured public base"
     (String.starts_with ~prefix:"http://api.test/todos/" url);
+  Http_assert.header ~name:"location" url created;
   let id = List.nth (List.rev (String.split_on_char '/' url)) 0 in
   let listed = Harness.send harness "/todos" in
   expect_status 200 listed;

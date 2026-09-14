@@ -159,6 +159,10 @@ let test_default_error_catalogue _ =
   assert_equal ~printer:(String.concat ",")
     [ "201"; "404"; "409"; "422"; "500"; "503"; "400"; "413"; "415" ]
     create_todo;
+  (* The created todo's location is a derived response header, documented on 201. *)
+  ignore
+    (paths |> assoc "/todos" |> assoc "post" |> assoc "responses" |> assoc "201"
+    |> assoc "headers" |> assoc "Location");
   let schemas = document |> assoc "components" |> assoc "schemas" in
   ignore (assoc "ErrorMessage" schemas)
 

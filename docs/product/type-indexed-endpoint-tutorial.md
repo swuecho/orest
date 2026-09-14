@@ -61,7 +61,10 @@ let comment_response =
 The encoder and schema live in the same descriptor, so runtime JSON and the
 OpenAPI contract are selected together. JSON responses accept any body-capable
 status (`OK`, `Created`, `Accepted`, `Non_Authoritative_Information`,
-`Partial_Content`); use `Endpoint.No_content` for a 204, on any method.
+`Partial_Content`); use `Endpoint.No_content` for a 204, on any method. A response
+may declare headers with `~headers`: `Endpoint.response_header` for a fixed value,
+or `Endpoint.derived_response_header` for a value computed from the handler's
+output, such as a `Location` on creation.
 
 The operation receives authentication evidence and the validated body:
 

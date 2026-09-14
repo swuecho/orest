@@ -874,7 +874,7 @@ let test_derived_response_headers _ =
       (fun context -> Lwt_result.return (Handler_context.body context))
       ~auth:Authentication.public ~request:Endpoint.no_request ~summary:"Create"
       ~operation_id:"createItem"
-      ~body:(Api_codec.Request.identity ~schema:(`Assoc []) name_of_yojson)
+      ~body:(json_body ~schema:(`Assoc []) name_of_yojson)
       ~response
   in
   let created =

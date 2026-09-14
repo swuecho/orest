@@ -169,12 +169,14 @@ using `make`; they do not need adapter modules just to use these helpers.
 
 `Endpoint.json_response` accepts any status that may carry a body (`OK`,
 `Created`, `Accepted`, `Non_Authoritative_Information`, `Partial_Content`); a
-`204` uses `No_content` on any method. Both accept `~headers`, built with
-`Endpoint.response_header`, which are emitted on the success response and
-documented in OpenAPI. `Json.post_optional`, `Json.put_optional`, and
-`Json.patch_optional` pass `None` to the handler when the request has no body
-and document `requestBody.required` as `false`. Every builder accepts
-`~description` and `~deprecated`, recorded on the operation.
+`204` uses `No_content` on any method. Success responses accept `~headers`, built
+with `Endpoint.response_header` for fixed values or
+`Endpoint.derived_response_header` for values computed from the handler's output
+(`Location`, `ETag`, `X-Total-Count`); both are emitted and documented.
+`Json.post_optional`, `Json.put_optional`, and `Json.patch_optional` pass `None`
+to the handler when the request has no body and document
+`requestBody.required` as `false`. Every builder accepts `~description` and
+`~deprecated`, recorded on the operation.
 
 ## Schema derivation
 
