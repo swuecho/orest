@@ -12,6 +12,7 @@ let documented_error = function
   | App_error.Forbidden _ -> (`Forbidden, "Operation is forbidden")
   | App_error.Conflict _ -> (`Conflict, "Resource already exists")
   | App_error.Not_found _ -> (`Not_Found, "Resource was not found")
+  | App_error.Method_not_allowed _ -> (`Method_Not_Allowed, "Method is not allowed")
   | App_error.Infrastructure_failure
       { kind = App_error.Unavailable | App_error.Timeout; _ } ->
       (`Service_Unavailable, "Infrastructure is unavailable")
@@ -34,7 +35,11 @@ let infrastructure_failure kind =
 
 (* One representative per branch of [documented_error]. The match above is exhaustive,
    so a new [App_error.t] constructor must be given a status and description there; a
-   new branch must also add a representative here for its status to be documented. *)
+   new branch must also add a representative here for its status to be documented.
+
+   [Method_not_allowed] is a server-level routing outcome rather than an operation
+   outcome, so the router answers it directly and it is deliberately absent from the
+   per-operation catalogue. *)
 let representative_errors =
   [
     App_error.Invalid_input [];
@@ -87,7 +92,7 @@ let log_error request = function
       log_infrastructure_failure request failure
   | App_error.Invalid_input _ | App_error.Missing_token | App_error.Unauthorized
   | App_error.Invalid_credentials | App_error.Forbidden _ | App_error.Conflict _
-  | App_error.Not_found _ ->
+  | App_error.Not_found _ | App_error.Method_not_allowed _ ->
       ()
 
 let error_responder ?(status = status_of_error) ~body request error =
@@ -108,6 +113,8 @@ let error_message = function
   | App_error.Forbidden resource -> resource ^ " forbidden"
   | App_error.Conflict resource -> resource ^ " conflict"
   | App_error.Not_found message -> message
+  | App_error.Method_not_allowed methods ->
+      "method not allowed; allowed: " ^ String.concat ", " methods
   | App_error.Infrastructure_failure _ -> "internal server error"
 
 let request_error_message = function
@@ -174,3 +181,18 @@ let respond_request_error request error =
   request_error_responder
     ~body:(fun error -> error_body (request_error_message error))
     request error
+
+(* [guard handler] is the top-level exception boundary: an exception escaping any
+   handler, middleware, or route is logged and rendered by [respond] as an unexpected
+   infrastructure failure, so Dream's default error page is never shown. [Lwt.Canceled]
+   is not an application failure and propagates unchanged. Endpoints additionally wrap
+   their own handlers to label failures with the operation id. *)
+let guard ?(respond = respond_error) ~component ~operation handler request =
+  Lwt.catch
+    (fun () -> handler request)
+    (function
+      | Lwt.Canceled -> raise Lwt.Canceled
+      | exn ->
+          respond request
+            (App_error.infrastructure_failure ~component ~operation
+               ~kind:App_error.Unexpected ~diagnostic:(Printexc.to_string exn)))

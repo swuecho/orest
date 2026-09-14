@@ -59,8 +59,9 @@ let comment_response =
 ```
 
 The encoder and schema live in the same descriptor, so runtime JSON and the
-OpenAPI contract are selected together. JSON responses accept only `OK`, `Created`,
-or `Accepted`; use `Endpoint.No_content` for a 204 response.
+OpenAPI contract are selected together. JSON responses accept any body-capable
+status (`OK`, `Created`, `Accepted`, `Non_Authoritative_Information`,
+`Partial_Content`); use `Endpoint.No_content` for a 204, on any method.
 
 The operation receives authentication evidence and the validated body:
 
@@ -109,7 +110,8 @@ OpenAPI security declaration from the same typed values used at runtime.
 | PUT with JSON body | `Endpoint.Json.put` |
 | PATCH with JSON body | `Endpoint.Json.patch` |
 | DELETE returning JSON | `Endpoint.Json.delete` |
-| DELETE returning 204 | `Endpoint.No_content.delete` |
+| POST/PUT/PATCH with an optional JSON body | `Endpoint.Json.post_optional` / `put_optional` / `patch_optional` |
+| Any method returning 204 | `Endpoint.No_content.get` / `post` / `put` / `patch` / `delete` |
 
 Every typed builder takes an authentication policy. The policy controls the precise
 handler context:

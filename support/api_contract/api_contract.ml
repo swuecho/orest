@@ -9,7 +9,21 @@ type parameter = {
   schema : Yojson.Safe.t;
 }
 
-type response = { status : string; description : string; schema : Yojson.Safe.t option }
+type response_header = {
+  header_name : string;
+  header_value : string;
+  header_description : string option;
+  header_schema : Yojson.Safe.t;
+}
+
+type response = {
+  status : string;
+  description : string;
+  schema : Yojson.Safe.t option;
+  headers : response_header list;
+}
+
+type request_body = { schema : Yojson.Safe.t; required : bool }
 
 type scheme_kind =
   | Header_token
@@ -37,9 +51,11 @@ type operation = {
   path : string;
   tags : string list;
   summary : string;
+  description : string option;
   operation_id : string;
+  deprecated : bool;
   parameters : parameter list;
-  request_schema : Yojson.Safe.t option;
+  request_body : request_body option;
   responses : response list;
   security : security;
 }

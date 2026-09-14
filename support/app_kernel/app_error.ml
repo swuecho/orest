@@ -21,6 +21,7 @@ type t =
   | Forbidden of string
   | Conflict of string
   | Not_found of string
+  | Method_not_allowed of string list
   | Infrastructure_failure of infrastructure_failure
 
 let invalid_input errors = Invalid_input errors

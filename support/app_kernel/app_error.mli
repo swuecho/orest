@@ -21,6 +21,10 @@ type t =
   | Forbidden of string
   | Conflict of string
   | Not_found of string
+  | Method_not_allowed of string list
+      (** A known path was requested with a method it does not support; the list is the
+          methods that are available. Produced by the server's router fallback, not by
+          endpoint handlers. *)
   | Infrastructure_failure of infrastructure_failure
 
 val invalid_input : validation_error list -> t

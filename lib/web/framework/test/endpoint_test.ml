@@ -2,8 +2,9 @@ open OUnit2
 
 let json_body ~schema decode = Api_codec.Request.identity ~schema ~decode
 
-let json_response ?status ~description ~schema encode =
-  Endpoint.json_response ?status ~description (Api_codec.Response.make ~schema ~encode)
+let json_response ?status ?headers ~description ~schema encode =
+  Endpoint.json_response ?status ?headers ~description
+    (Api_codec.Response.make ~schema ~encode)
 
 let parameter descriptor = Request_decoder.parameter descriptor
 
@@ -697,6 +698,96 @@ let test_public_endpoints_do_not_document_authentication_errors _ =
     [ "200"; "401"; "403"; "404"; "409"; "422"; "500"; "503" ]
     (statuses (build ~auth:(token authenticate).optional ~operation_id:"optional"))
 
+let test_no_content_headers _ =
+  let headers =
+    [ Endpoint.response_header ~name:"X-Resource" ~value:"cleared" () ]
+  in
+  let endpoint =
+    Endpoint.No_content.post Route.(root / "items")
+      (fun _context -> Lwt_result.return ())
+      ~auth:Authentication.public ~request:Endpoint.no_request ~summary:"Clear"
+      ~operation_id:"clearItems" ~headers
+  in
+  let rendered =
+    Endpoint.handler endpoint (Dream.request ~method_:`POST "") |> Lwt_main.run
+  in
+  assert_equal 204 (Dream.status rendered |> Dream.status_to_int);
+  assert_equal "" (Lwt_main.run (Dream.body rendered));
+  assert_equal (Some "cleared") (Dream.header rendered "X-Resource");
+  let success =
+    (Endpoint.contract endpoint).responses
+    |> List.find (fun (response : Api_contract.response) -> response.status = "204")
+  in
+  assert_equal
+    [ "X-Resource" ]
+    (List.map
+       (fun (header : Api_contract.response_header) -> header.header_name)
+       success.headers)
+
+let test_json_response_headers _ =
+  let headers =
+    [ Endpoint.response_header ~name:"Cache-Control" ~value:"no-store" () ]
+  in
+  let response =
+    json_response ~headers ~description:"test" ~schema:(`Assoc []) (fun () -> `Null)
+  in
+  let endpoint =
+    Endpoint.Json.get Route.(root / "cache")
+      (fun _context -> Lwt_result.return ())
+      ~auth:Authentication.public ~request:Endpoint.no_request ~summary:"Cache"
+      ~operation_id:"cache" ~response
+  in
+  let rendered = Endpoint.handler endpoint (Dream.request "") |> Lwt_main.run in
+  assert_equal (Some "no-store") (Dream.header rendered "Cache-Control");
+  let success =
+    (Endpoint.contract endpoint).responses
+    |> List.find (fun (response : Api_contract.response) -> response.status = "200")
+  in
+  assert_equal
+    [ "Cache-Control" ]
+    (List.map
+       (fun (header : Api_contract.response_header) -> header.header_name)
+       success.headers)
+
+let test_optional_request_body _ =
+  let body =
+    Api_codec.Request.identity ~schema:(`Assoc [ ("type", `String "object") ])
+      ~decode:name_of_yojson
+  in
+  let response =
+    json_response ~description:"Name" ~schema:(`Assoc []) (fun () -> `Null)
+  in
+  let seen = ref None in
+  let endpoint =
+    Endpoint.Json.post_optional Route.(root / "notes")
+      (fun context ->
+        seen := Handler_context.body context;
+        Lwt_result.return ())
+      ~auth:Authentication.public ~request:Endpoint.no_request ~summary:"Note"
+      ~operation_id:"note" ~body ~response
+  in
+  let run ?json () =
+    let request =
+      match json with
+      | None -> Dream.request ~method_:`POST ""
+      | Some json ->
+          Dream.request ~method_:`POST
+            ~headers:[ ("Content-Type", "application/json") ] json
+    in
+    Endpoint.handler endpoint request |> Lwt_main.run
+  in
+  let absent = run () in
+  assert_equal `OK (Dream.status absent);
+  assert_equal None !seen;
+  let present = run ~json:{|{"name":"x"}|} () in
+  assert_equal `OK (Dream.status present);
+  assert_equal (Some "x") !seen;
+  let malformed = run ~json:"{" () in
+  assert_equal `Bad_Request (Dream.status malformed);
+  match (Endpoint.contract endpoint).request_body with
+  | Some { Api_contract.required = false; _ } -> ()
+  | _ -> assert_failure "optional request body must be documented as not required"
+
 let suite =
   "endpoint"
   >::: [
@@ -739,6 +830,9 @@ let suite =
          >:: test_body_validation_precedes_operation;
          "policy drives errors and documentation"
          >:: test_policy_drives_errors_and_documentation;
+         "no content headers" >:: test_no_content_headers;
+         "json response headers" >:: test_json_response_headers;
+         "optional request body" >:: test_optional_request_body;
        ]
 
 let () = run_test_tt_main suite

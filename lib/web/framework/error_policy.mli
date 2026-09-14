@@ -49,3 +49,16 @@ val respond_error : Dream.request -> App_error.t -> Dream.response Lwt.t
     array of [{field, message}] objects for validation failures. *)
 
 val respond_request_error : Dream.request -> Request_error.t -> Dream.response Lwt.t
+
+val guard :
+  ?respond:(Dream.request -> App_error.t -> Dream.response Lwt.t) ->
+  component:string ->
+  operation:string ->
+  Dream.handler ->
+  Dream.handler
+(** [guard ~component ~operation handler] catches exceptions escaping [handler] and
+    renders them with [respond] (default {!respond_error}) as an unexpected
+    infrastructure failure labelled with [component] and [operation]. [Lwt.Canceled]
+    propagates unchanged. Endpoints wrap their handlers with this to label failures
+    with the operation id; the server wraps the whole route stack with a
+    ["server"/"middleware"] label. *)

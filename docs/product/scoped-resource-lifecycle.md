@@ -218,8 +218,12 @@ The tracking middleware wraps the complete application handler:
 
 ```ocaml
 Server_shutdown.middleware shutdown
-@@ Dream.logger
+@@ Request_id.correlate
 @@ cors ~allow_origin (* private to Server.handler *)
+@@ strip_head_body (* private to Server.handler *)
+@@ Dream.logger
+@@ Error_policy.guard ~component:"server" ~operation:"middleware"
+@@ Request_body.limit_json_body ~max_bytes
 @@ Dream.router routes
 ```
 

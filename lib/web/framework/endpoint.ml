@@ -1,13 +1,18 @@
 type http_method = Api_contract.http_method
 type parameter = Api_contract.parameter
 type response = Api_contract.response
+type response_header = Api_contract.response_header
 
 type security = Api_contract.security =
   | No_security
   | Required_token of Api_contract.security_scheme
   | Optional_token of Api_contract.security_scheme
 
-type json_status = [ `OK | `Created | `Accepted ]
+(* 204 and 205 must not carry a body, so they are excluded from JSON responses and use
+   the [No_content] builders instead. *)
+type json_status =
+  [ `OK | `Created | `Accepted | `Non_Authoritative_Information | `Partial_Content ]
+
 type error_responder = Dream.request -> App_error.t -> Dream.response Lwt.t
 type request_error_responder = Dream.request -> Request_error.t -> Dream.response Lwt.t
 
@@ -30,6 +35,7 @@ type 'a json_response = {
   codec : 'a Api_codec.Response.t;
   response_status : Dream.status;
   response_description : string;
+  response_headers : response_header list;
 }
 
 type t = { contract : Api_contract.operation; handler : Dream.handler }
@@ -48,7 +54,7 @@ module Internal = struct
     | Get_method : no_body endpoint_method
     | Post_method : 'body endpoint_method
     | Put_method : 'body endpoint_method
-    | Patch_method : has_body endpoint_method
+    | Patch_method : 'body endpoint_method
     | Delete_method : no_body endpoint_method
 
   type _ authentication =
@@ -73,6 +79,15 @@ module Internal = struct
           Route.t
         * 'route
         -> (has_body, 'context, 'output, json_output) operation
+    | With_optional_body :
+        'request Request_decoder.t
+        * ('raw, 'input) json_body
+        * ( 'route,
+            ('context, 'request, 'input option) Handler_context.t -> 'output App_effect.t
+          )
+          Route.t
+        * 'route
+        -> (has_body, 'context, 'output, json_output) operation
     | Without_body_no_content :
         'request Request_decoder.t
         * ( 'route,
@@ -83,7 +98,7 @@ module Internal = struct
 
   type (_, _) representation =
     | Json_output : 'output json_response -> ('output, json_output) representation
-    | Empty_output : (unit, empty_output) representation
+    | Empty_output : response_header list -> (unit, empty_output) representation
 
   type ('body, 'context, 'output, 'representation) specification = {
     meth : 'body endpoint_method;
@@ -95,8 +110,14 @@ end
 
 open Internal
 
-let response ?schema ~status ~description () =
-  ({ status; description; schema } : response)
+let response ?headers ?schema ~status ~description () =
+  ( { status; description; schema; headers = Option.value ~default:[] headers }
+    : response )
+
+let response_header ?description
+    ?(schema = `Assoc [ ("type", `String "string") ]) ~name ~value () =
+  ({ header_name = name; header_value = value; header_description = description; header_schema = schema }
+    : response_header)
 
 let status_string status = string_of_int (Dream.status_to_int status)
 
@@ -144,34 +165,34 @@ let grouped group tags policy route =
         Some (Option.value policy ~default:group.policy),
         Route.prefix group.prefix route )
 
-let json_response ?(status = `OK) ~description codec =
+let json_response ?(status = `OK) ?(headers = []) ~description codec =
   {
     codec;
     response_status = (status :> Dream.status);
     response_description = description;
+    response_headers = headers;
   }
 
 let documented_json_response json =
   response
+    ~headers:json.response_headers
     ~status:(status_string json.response_status)
     ~description:json.response_description
     ~schema:(Api_codec.Response.schema json.codec)
     ()
 
-let unexpected_exception ~operation_id exn =
-  App_error.infrastructure_failure ~component:"handler" ~operation:operation_id
-    ~kind:App_error.Unexpected ~diagnostic:(Printexc.to_string exn)
+let header_pairs (headers : response_header list) =
+  List.map
+    (fun (header : response_header) -> (header.header_name, header.header_value))
+    headers
 
 (* Exceptions escaping a handler never reach Dream's default error page. They are
    rendered by the endpoint's own error responder as an unexpected infrastructure
-   failure, which logs the diagnostic and keeps the documented error format. Lwt
-   cancellation is not an application failure and is propagated unchanged. *)
-let guard ~operation_id ~respond_error handler request =
-  Lwt.catch
-    (fun () -> handler request)
-    (function
-      | Lwt.Canceled -> raise Lwt.Canceled
-      | exn -> respond_error request (unexpected_exception ~operation_id exn))
+   failure labelled with the operation id, which logs the diagnostic and keeps the
+   documented error format. Lwt cancellation is propagated unchanged. *)
+let guard ~operation_id ~respond_error handler =
+  Error_policy.guard ~respond:respond_error ~component:"handler"
+    ~operation:operation_id handler
 
 let location_name = function `Path -> "path" | `Query -> "query" | `Header -> "header"
 
@@ -192,8 +213,8 @@ let check_unique_parameters ~operation_id (parameters : parameter list) =
   in
   loop [] parameters
 
-let make ~tags ~parameters ~request_schema ~responses ~security ~respond_error ~meth
-    ~operation_id ~summary path handler =
+let make ?description ?(deprecated = false) ~tags ~parameters ~request_body ~responses
+    ~security ~respond_error ~meth ~operation_id ~summary path handler =
   check_unique_parameters ~operation_id parameters;
   let contract : Api_contract.operation =
     {
@@ -201,9 +222,11 @@ let make ~tags ~parameters ~request_schema ~responses ~security ~respond_error ~
       path;
       tags;
       summary;
+      description;
       operation_id;
+      deprecated;
       parameters;
-      request_schema;
+      request_body;
       responses;
       security;
     }
@@ -216,8 +239,7 @@ let resolve_authentication : type context.
   match authentication with Policy policy -> Authentication.resolve policy request
 
 let authentication_security : type context. context authentication -> security =
-  function
-  | Policy policy -> Authentication.security policy
+  function Policy policy -> Authentication.security policy
 
 let method_value : type body. body endpoint_method -> http_method = function
   | Get_method -> `GET
@@ -241,7 +263,8 @@ let decode_inputs route decoder handler request =
       Error (combine_input_errors route_error request_error)
   | Error error, Ok _ | Ok _, Error error -> Error error
 
-let compile ?tags ?(policy = default_policy) ~summary ~operation_id specification =
+let compile ?tags ?(policy = default_policy) ?description ?(deprecated = false) ~summary
+    ~operation_id specification =
   let { error_responses; respond_error; respond_request_error; _ } = policy in
   let compile_specification : type body context output representation.
       (body, context, output, representation) specification -> t =
@@ -308,11 +331,39 @@ let compile ?tags ?(policy = default_policy) ~summary ~operation_id specificatio
                   in
                   execute (operation handler_context) ~on_success request))
     in
-    let encode response value =
+    let run_with_optional_body route decoder body handler ~on_success request =
+      let open Lwt.Syntax in
+      let* prepared = authenticate_and_decode route decoder handler request in
+      match prepared with
+      | Error error -> respond_error request error
+      | Ok (context, operation, decoded_request) -> (
+          let* decoded_body =
+            Request_body.decode_optional_body (Api_codec.Request.decode body) request
+          in
+          match decoded_body with
+          | Error error -> respond_request_error request error
+          | Ok None ->
+              let handler_context =
+                Handler_context.create ~auth:context ~params:decoded_request ~body:None
+              in
+              execute (operation handler_context) ~on_success request
+          | Ok (Some raw) -> (
+              match Api_codec.Request.validate body raw with
+              | Error errors -> respond_error request (App_error.Invalid_input errors)
+              | Ok input ->
+                  let handler_context =
+                    Handler_context.create ~auth:context ~params:decoded_request
+                      ~body:(Some input)
+                  in
+                  execute (operation handler_context) ~on_success request))
+    in
+    let encode : type a. a json_response -> a -> Dream.response Lwt.t =
+     fun response value ->
       Dream.json ~status:response.response_status
+        ~headers:(header_pairs response.response_headers)
         (Yojson.Safe.to_string (Api_codec.Response.encode response.codec value))
     in
-    let pattern, handler, parameters, request_schema, success_response, request_errors =
+    let pattern, handler, parameters, request_body, success_response, request_errors =
       match (specification.operation, specification.representation) with
       | Without_body (decoder, route, operation), Json_output response ->
           ( Route.pattern route,
@@ -325,16 +376,25 @@ let compile ?tags ?(policy = default_policy) ~summary ~operation_id specificatio
           ( Route.pattern route,
             run_with_body route decoder body operation ~on_success:(encode response),
             Route.parameters route @ Request_decoder.parameters decoder,
-            Some (Api_codec.Request.schema body),
+            Some { Api_contract.schema = Api_codec.Request.schema body; required = true },
             documented_json_response response,
             policy.request_error_responses )
-      | Without_body_no_content (decoder, route, operation), Empty_output ->
+      | With_optional_body (decoder, body, route, operation), Json_output response ->
+          ( Route.pattern route,
+            run_with_optional_body route decoder body operation
+              ~on_success:(encode response),
+            Route.parameters route @ Request_decoder.parameters decoder,
+            Some
+              { Api_contract.schema = Api_codec.Request.schema body; required = false },
+            documented_json_response response,
+            policy.request_error_responses )
+      | Without_body_no_content (decoder, route, operation), Empty_output headers ->
           ( Route.pattern route,
             run_without_body route decoder operation ~on_success:(fun () ->
-                Dream.empty `No_Content),
+                Dream.empty ~headers:(header_pairs headers) `No_Content),
             Route.parameters route @ Request_decoder.parameters decoder,
             None,
-            response ~status:"204" ~description:"No content" (),
+            response ~headers ~status:"204" ~description:"No content" (),
             [] )
     in
     (* A request error may share a status with an application error, as RealWorld's
@@ -351,17 +411,17 @@ let compile ?tags ?(policy = default_policy) ~summary ~operation_id specificatio
       ~tags:(Option.value tags ~default:[])
       ~parameters ~security ~respond_error
       ~meth:(method_value specification.meth)
-      ~summary ~operation_id ~request_schema ~responses:(responses @ request_errors)
-      pattern handler
+      ~summary ~operation_id ~request_body ~responses:(responses @ request_errors) ?description
+      ~deprecated pattern handler
   in
   compile_specification specification
 
 let no_request = Request_decoder.succeed ()
 
-let json_without_body meth ?group ?tags ?policy ~auth ~request ~summary ~operation_id
-    ~response route operation =
+let json_without_body meth ?group ?tags ?policy ?description ?deprecated ~auth ~request
+    ~summary ~operation_id ~response route operation =
   let tags, policy, route = grouped group tags policy route in
-  compile ?tags ?policy ~summary ~operation_id
+  compile ?tags ?policy ?description ?deprecated ~summary ~operation_id
     {
       meth;
       authentication = Policy auth;
@@ -369,10 +429,10 @@ let json_without_body meth ?group ?tags ?policy ~auth ~request ~summary ~operati
       representation = Json_output response;
     }
 
-let json_with_body meth ?group ?tags ?policy ~auth ~request ~summary ~operation_id ~body
-    ~response route operation =
+let json_with_body meth ?group ?tags ?policy ?description ?deprecated ~auth ~request
+    ~summary ~operation_id ~body ~response route operation =
   let tags, policy, route = grouped group tags policy route in
-  compile ?tags ?policy ~summary ~operation_id
+  compile ?tags ?policy ?description ?deprecated ~summary ~operation_id
     {
       meth;
       authentication = Policy auth;
@@ -380,49 +440,100 @@ let json_with_body meth ?group ?tags ?policy ~auth ~request ~summary ~operation_
       representation = Json_output response;
     }
 
+let json_with_optional_body meth ?group ?tags ?policy ?description ?deprecated ~auth
+    ~request ~summary ~operation_id ~body ~response route operation =
+  let tags, policy, route = grouped group tags policy route in
+  compile ?tags ?policy ?description ?deprecated ~summary ~operation_id
+    {
+      meth;
+      authentication = Policy auth;
+      operation = With_optional_body (request, body, route, operation);
+      representation = Json_output response;
+    }
+
 module Json = struct
-  let get ?group ?tags ?policy ~auth ~request ~summary ~operation_id ~response path
-      operation =
-    json_without_body Get_method ?group ?tags ?policy ~auth ~request ~summary
-      ~operation_id ~response path operation
+  let get ?group ?tags ?policy ?description ?deprecated ~auth ~request ~summary
+      ~operation_id ~response path operation =
+    json_without_body Get_method ?group ?tags ?policy ?description ?deprecated ~auth
+      ~request ~summary ~operation_id ~response path operation
 
-  let post_result ?group ?tags ?policy ~auth ~request ~summary ~operation_id ~response
-      path operation =
-    json_without_body Post_method ?group ?tags ?policy ~auth ~request ~summary
-      ~operation_id ~response path operation
+  let post_result ?group ?tags ?policy ?description ?deprecated ~auth ~request ~summary
+      ~operation_id ~response path operation =
+    json_without_body Post_method ?group ?tags ?policy ?description ?deprecated ~auth
+      ~request ~summary ~operation_id ~response path operation
 
-  let post ?group ?tags ?policy ~auth ~request ~summary ~operation_id ~body ~response
-      path operation =
-    json_with_body Post_method ?group ?tags ?policy ~auth ~request ~summary
-      ~operation_id ~body ~response path operation
+  let post ?group ?tags ?policy ?description ?deprecated ~auth ~request ~summary
+      ~operation_id ~body ~response path operation =
+    json_with_body Post_method ?group ?tags ?policy ?description ?deprecated ~auth
+      ~request ~summary ~operation_id ~body ~response path operation
 
-  let put ?group ?tags ?policy ~auth ~request ~summary ~operation_id ~body ~response
-      path operation =
-    json_with_body Put_method ?group ?tags ?policy ~auth ~request ~summary ~operation_id
-      ~body ~response path operation
+  let put ?group ?tags ?policy ?description ?deprecated ~auth ~request ~summary
+      ~operation_id ~body ~response path operation =
+    json_with_body Put_method ?group ?tags ?policy ?description ?deprecated ~auth ~request
+      ~summary ~operation_id ~body ~response path operation
 
-  let patch ?group ?tags ?policy ~auth ~request ~summary ~operation_id ~body ~response
-      path operation =
-    json_with_body Patch_method ?group ?tags ?policy ~auth ~request ~summary
-      ~operation_id ~body ~response path operation
+  let patch ?group ?tags ?policy ?description ?deprecated ~auth ~request ~summary
+      ~operation_id ~body ~response path operation =
+    json_with_body Patch_method ?group ?tags ?policy ?description ?deprecated ~auth
+      ~request ~summary ~operation_id ~body ~response path operation
 
-  let delete ?group ?tags ?policy ~auth ~request ~summary ~operation_id ~response path
-      operation =
-    json_without_body Delete_method ?group ?tags ?policy ~auth ~request ~summary
-      ~operation_id ~response path operation
+  let post_optional ?group ?tags ?policy ?description ?deprecated ~auth ~request
+      ~summary ~operation_id ~body ~response path operation =
+    json_with_optional_body Post_method ?group ?tags ?policy ?description ?deprecated
+      ~auth ~request ~summary ~operation_id ~body ~response path operation
+
+  let put_optional ?group ?tags ?policy ?description ?deprecated ~auth ~request ~summary
+      ~operation_id ~body ~response path operation =
+    json_with_optional_body Put_method ?group ?tags ?policy ?description ?deprecated ~auth
+      ~request ~summary ~operation_id ~body ~response path operation
+
+  let patch_optional ?group ?tags ?policy ?description ?deprecated ~auth ~request
+      ~summary ~operation_id ~body ~response path operation =
+    json_with_optional_body Patch_method ?group ?tags ?policy ?description ?deprecated
+      ~auth ~request ~summary ~operation_id ~body ~response path operation
+
+  let delete ?group ?tags ?policy ?description ?deprecated ~auth ~request ~summary
+      ~operation_id ~response path operation =
+    json_without_body Delete_method ?group ?tags ?policy ?description ?deprecated ~auth
+      ~request ~summary ~operation_id ~response path operation
 end
 
 module No_content = struct
-  let delete ?group ?tags ?policy ~auth ~request ~summary ~operation_id route operation
-      =
+  let make meth ?group ?tags ?policy ?headers ?description ?deprecated ~auth ~request
+      ~summary ~operation_id route operation =
     let tags, policy, route = grouped group tags policy route in
-    compile ?tags ?policy ~summary ~operation_id
+    compile ?tags ?policy ?description ?deprecated ~summary ~operation_id
       {
-        meth = Delete_method;
+        meth;
         authentication = Policy auth;
         operation = Without_body_no_content (request, route, operation);
-        representation = Empty_output;
+        representation = Empty_output (Option.value ~default:[] headers);
       }
+
+  let get ?group ?tags ?policy ?headers ?description ?deprecated ~auth ~request
+      ~summary ~operation_id route operation =
+    make Get_method ?group ?tags ?policy ?headers ?description ?deprecated ~auth
+      ~request ~summary ~operation_id route operation
+
+  let post ?group ?tags ?policy ?headers ?description ?deprecated ~auth ~request
+      ~summary ~operation_id route operation =
+    make Post_method ?group ?tags ?policy ?headers ?description ?deprecated ~auth
+      ~request ~summary ~operation_id route operation
+
+  let put ?group ?tags ?policy ?headers ?description ?deprecated ~auth ~request
+      ~summary ~operation_id route operation =
+    make Put_method ?group ?tags ?policy ?headers ?description ?deprecated ~auth
+      ~request ~summary ~operation_id route operation
+
+  let patch ?group ?tags ?policy ?headers ?description ?deprecated ~auth ~request
+      ~summary ~operation_id route operation =
+    make Patch_method ?group ?tags ?policy ?headers ?description ?deprecated ~auth
+      ~request ~summary ~operation_id route operation
+
+  let delete ?group ?tags ?policy ?headers ?description ?deprecated ~auth ~request
+      ~summary ~operation_id route operation =
+    make Delete_method ?group ?tags ?policy ?headers ?description ?deprecated ~auth
+      ~request ~summary ~operation_id route operation
 end
 
 let dream_route endpoint =

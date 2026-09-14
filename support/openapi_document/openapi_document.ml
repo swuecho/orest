@@ -31,6 +31,13 @@ let parameter_json (parameter : Api_contract.parameter) =
     | None -> []
     | Some value -> [ ("description", `String value) ])
 
+let header_json (header : Api_contract.response_header) =
+  `Assoc
+    ((match header.header_description with
+     | None -> []
+     | Some description -> [ ("description", `String description) ])
+    @ [ ("schema", header.header_schema) ])
+
 let response_json (response : Api_contract.response) =
   let content =
     match response.schema with
@@ -38,7 +45,21 @@ let response_json (response : Api_contract.response) =
     | Some schema ->
         [ ("content", `Assoc [ ("application/json", `Assoc [ ("schema", schema) ]) ]) ]
   in
-  (response.status, `Assoc (("description", `String response.description) :: content))
+  let headers =
+    match response.headers with
+    | [] -> []
+    | headers ->
+        [
+          ( "headers",
+            `Assoc
+              (List.map
+                 (fun (header : Api_contract.response_header) ->
+                   (header.header_name, header_json header))
+                 headers) );
+        ]
+  in
+  ( response.status,
+    `Assoc (("description", `String response.description) :: headers @ content) )
 
 let security_json : Api_contract.security -> (string * Yojson.Safe.t) list = function
   | No_security -> []
@@ -90,19 +111,26 @@ let security_schemes (endpoints : Api_contract.operation list) =
 
 let operation_json (endpoint : Api_contract.operation) =
   let request_body =
-    match endpoint.request_schema with
+    match endpoint.request_body with
     | None -> []
-    | Some schema ->
+    | Some body ->
         [
           ( "requestBody",
             `Assoc
               [
-                ("required", `Bool true);
+                ("required", `Bool body.required);
                 ( "content",
-                  `Assoc [ ("application/json", `Assoc [ ("schema", schema) ]) ] );
+                  `Assoc
+                    [ ("application/json", `Assoc [ ("schema", body.schema) ]) ] );
               ] );
         ]
   in
+  let description =
+    match endpoint.description with
+    | None -> []
+    | Some description -> [ ("description", `String description) ]
+  in
+  let deprecated = if endpoint.deprecated then [ ("deprecated", `Bool true) ] else [] in
   `Assoc
     ([
        ("tags", `List (List.map (fun tag -> `String tag) endpoint.tags));
@@ -111,7 +139,7 @@ let operation_json (endpoint : Api_contract.operation) =
        ("parameters", `List (List.map parameter_json endpoint.parameters));
        ("responses", `Assoc (List.map response_json endpoint.responses));
      ]
-    @ request_body
+    @ description @ deprecated @ request_body
     @ security_json endpoint.security)
 
 let paths_json endpoints =
@@ -158,11 +186,23 @@ let componentize endpoints =
           (fun (parameter : Api_contract.parameter) ->
             { parameter with schema = schema parameter.schema })
           endpoint.parameters;
-      request_schema = Option.map schema endpoint.request_schema;
+      request_body =
+        Option.map
+          (fun (body : Api_contract.request_body) ->
+            { body with schema = schema body.schema })
+          endpoint.request_body;
       responses =
         List.map
           (fun (response : Api_contract.response) ->
-            { response with schema = Option.map schema response.schema })
+            {
+              response with
+              schema = Option.map schema response.schema;
+              headers =
+                List.map
+                  (fun (header : Api_contract.response_header) ->
+                    { header with header_schema = schema header.header_schema })
+                  response.headers;
+            })
           endpoint.responses;
     }
   in

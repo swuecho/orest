@@ -8,6 +8,8 @@ let error_body = function
   | App_error.Forbidden resource -> error_json resource "forbidden"
   | App_error.Conflict resource -> error_json resource "has already been taken"
   | App_error.Not_found resource -> error_json resource "not found"
+  | App_error.Method_not_allowed methods ->
+      error_json "method" ("must be one of " ^ String.concat ", " methods)
   | App_error.Infrastructure_failure _ -> error_json "server" "internal server error"
 
 let request_error_body = function

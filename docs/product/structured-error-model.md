@@ -158,6 +158,7 @@ Unauthorized            401 Unauthorized
 Invalid_credentials     401 Unauthorized
 Forbidden               403 Forbidden
 Not_found               404 Not Found
+Method_not_allowed      405 Method Not Allowed   (server router fallback)
 ```
 
 Infrastructure failure kinds map as follows:

@@ -8,6 +8,8 @@ let test_defaults _context =
   | Error _ -> assert_failure "expected valid defaults"
   | Ok config ->
       assert_equal 8080 config.server.port;
+      assert_equal "http://localhost:8080"
+        (Config.Public_url.to_string config.public_api_url);
       assert_equal "http://localhost:8080/todos"
         (Config.Public_url.to_string config.public_todos_url);
       assert_equal 604_800 config.jwt_lifetime_seconds;

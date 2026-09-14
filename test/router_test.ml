@@ -63,8 +63,24 @@ let test_health_and_unknown_routes _ =
   expect_status 200 live;
   Http_assert.json (`Assoc [ ("status", `String "up") ]) live;
   expect_status 200 (Harness.send harness "/health/ready");
-  expect_status 404 (Harness.send harness "/nowhere");
+  let missing = Harness.send harness "/nowhere" in
+  expect_status 404 missing;
+  Http_assert.json (`Assoc [ ("error", `String "route") ]) missing;
+  let wrong_method = Harness.send harness ~method_:`PATCH "/todos" in
+  expect_status 405 wrong_method;
+  Http_assert.header ~name:"allow" "GET, HEAD, POST, DELETE" wrong_method;
+  Http_assert.json
+    (`Assoc
+       [ ("error", `String "method not allowed; allowed: GET, HEAD, POST, DELETE") ])
+    wrong_method;
   expect_status 200 (Harness.send harness "/openapi.json");
+  let specification = Harness.json (Harness.send harness "/openapi.json") in
+  assert_equal
+    (`List [ `Assoc [ ("url", `String "http://localhost:8080") ] ])
+    (at [ "servers" ] specification);
+  let head = Harness.send harness ~method_:`HEAD "/todos" in
+  expect_status 200 head;
+  assert_equal "" head.body;
   let unavailable () =
     App_effect.fail
       (App_error.infrastructure_failure ~component:"postgresql"

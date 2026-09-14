@@ -75,14 +75,14 @@ See the [usage guide](../../../docs/product/endpoint-groups.md) and the migrated
 | `Api_codec` | Request codecs (decode plus validate plus schema) and response codecs (encode plus schema), with `Response.list` and `Response.wrap` for arrays and single-key envelopes. |
 | `Authentication` | `public`, `optional`, and `required` policies for an `Authorization` scheme. A policy's type is the context the handler receives; its security is derived into the contract and the OpenAPI security scheme. `Authentication.scheme` bundles the two authenticating policies for one scheme; `Authentication.bearer` does the same for the standard HTTP bearer form, which generated clients format themselves. A policy may accept several wire schemes (`~accept`) while documenting one. |
 | `Handler_context` | The `auth`, `params`, and `body` a handler receives. |
-| `Endpoint` | Compiles method, authentication, route, request decoder, body codec, response codec, and error policy into one `Endpoint.t` carrying a Dream handler and an `Api_contract.operation`. `Json.get`, `Json.post`, `Json.put`, `Json.patch`, `Json.delete`, `Json.post_result`, and `No_content.delete` are the only builders. |
+| `Endpoint` | Compiles method, authentication, route, request decoder, body codec, response codec, error policy, and operation metadata into one `Endpoint.t` carrying a Dream handler and an `Api_contract.operation`. `Json.get`, `Json.post`, `Json.put`, `Json.patch`, `Json.delete`, `Json.post_result`, and the `_optional` body variants are the JSON builders; `No_content` builds body-less `204` endpoints on any method. Responses may declare headers and any body-capable status, and every builder accepts `~description` and `~deprecated`. |
 | `Error_policy` | The HTTP status of every application and request error, the catalogue derived from the same match, and the default error rendering and logging. |
 | `Request_id` | `X-Request-Id` correlation. |
 | `Request_body` | The JSON body limit middleware and bounded body decoding. |
-| `Server` | `settings` (an `Env_config` specification), `handler` (the standard stack), `serve`, and `run`. |
+| `Server` | `settings` (an `Env_config` specification), `handler` (the standard stack, including JSON `404`/`405` fallbacks and a top-level exception boundary), `serve`, and `run`. |
 | `Server_shutdown` | Tracks in-flight requests so shutdown can wait for them. |
 | `Health` | `GET /health/live` and `GET /health/ready` over a readiness check. |
-| `Api_docs` | `GET /openapi.json` and `GET /docs`. |
+| `Api_docs` | `GET /openapi.json` and `GET /docs`, rendering the contract with the configured `title`, `version`, and `servers`. |
 | `Request_error` | Malformed body, payload too large, unsupported media type. |
 
 ## Guarantees
@@ -100,6 +100,18 @@ See the [usage guide](../../../docs/product/endpoint-groups.md) and the migrated
   handler is logged with the endpoint's operation id and rendered by its error
   policy as an unexpected infrastructure failure. Lwt cancellation passes
   through.
+- **The whole stack has an exception boundary.** `Server` also wraps its
+  middleware and the router, so an exception outside an endpoint is rendered as
+  a `server`/`middleware` infrastructure failure instead of Dream's HTML error
+  page. Pass `~error_responder` to keep an application's error body.
+- **Routing misses are JSON, not Dream defaults.** A path that matches no
+  endpoint answers `404`, and a known path requested with an unsupported method
+  answers `405` with an `Allow` header listing the available methods. Both use
+  the server's error responder, so clients always receive the documented error
+  shape.
+- **HEAD mirrors GET.** A `HEAD` request to a `GET` endpoint runs the same
+  handler and returns the same status and headers with no body. Elsewhere it
+  receives the same `404`/`405` answer as any other unsupported method.
 - **Statuses are a framework decision.** `Error_policy` maps each error to a
   status once; the documented error responses are derived from the same match,
   so the OpenAPI catalogue cannot drift. Public endpoints do not document 401
@@ -153,11 +165,41 @@ works with codecs constructed using `make`. Compose it with `list` and `wrap`
 for collections and envelopes. Existing DTOs with named record types can keep
 using `make`; they do not need adapter modules just to use these helpers.
 
+## Responses and request bodies
+
+`Endpoint.json_response` accepts any status that may carry a body (`OK`,
+`Created`, `Accepted`, `Non_Authoritative_Information`, `Partial_Content`); a
+`204` uses `No_content` on any method. Both accept `~headers`, built with
+`Endpoint.response_header`, which are emitted on the success response and
+documented in OpenAPI. `Json.post_optional`, `Json.put_optional`, and
+`Json.patch_optional` pass `None` to the handler when the request has no body
+and document `requestBody.required` as `false`. Every builder accepts
+`~description` and `~deprecated`, recorded on the operation.
+
+## Schema derivation
+
+`[@@deriving openapi_schema]` derives a schema for a record or for a nullary
+variant, which becomes a string `enum` (rename a constructor with
+`[@openapi.name "..."]`). Field constraints become JSON Schema keywords:
+`[@openapi.format "..."]`, `[@openapi.description "..."]`,
+`[@openapi.pattern "..."]`, `[@openapi.min "0"]`, `[@openapi.max "100"]`,
+`[@openapi.minLength "1"]`, `[@openapi.maxLength "10"]`, `[@openapi.minItems ...]`,
+`[@openapi.maxItems ...]`, and `[@openapi.enum "a,b,c"]`. Constraints on an
+`option` field are applied to the concrete branch of its `anyOf`.
+
 ## Settings
 
 `Server.settings` reads `INTERFACE`, `PORT`, `CORS_ALLOW_ORIGIN`,
 `MAX_JSON_BODY_BYTES`, and `SHUTDOWN_TIMEOUT_SECONDS`, with defaults. An
 application embeds it in its own `Env_config` specification.
+
+With a non-wildcard `CORS_ALLOW_ORIGIN` (a single origin or a comma-separated
+allow-list), the request's `Origin` is echoed back when it is allowed, and
+responses add `Vary: Origin`, `Access-Control-Allow-Credentials`, and
+`Access-Control-Expose-Headers: X-Request-Id` so browser clients can read the
+correlation id; preflight answers add `Access-Control-Max-Age`. The wildcard
+default omits credentials and `Vary`, so configure an explicit origin for
+credentialed browser clients.
 
 ## Testing
 

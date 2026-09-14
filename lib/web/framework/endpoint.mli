@@ -19,13 +19,18 @@
 type http_method = Api_contract.http_method
 type parameter = Api_contract.parameter
 type response = Api_contract.response
+type response_header = Api_contract.response_header
 
 type security = Api_contract.security =
   | No_security
   | Required_token of Api_contract.security_scheme
   | Optional_token of Api_contract.security_scheme
 
-type json_status = [ `OK | `Created | `Accepted ]
+type json_status =
+  [ `OK | `Created | `Accepted | `Non_Authoritative_Information | `Partial_Content ]
+      (** Statuses a JSON body may use. [204] and [205] must not carry one and are
+          produced by {!No_content}. *)
+
 type ('raw, 'validated) json_body = ('raw, 'validated) Api_codec.Request.t
 type 'output json_response
 type t
@@ -39,8 +44,23 @@ type ('context, 'request, 'output) handler =
 type ('context, 'request, 'input, 'output) body_handler =
   ('context, 'request, 'input) Handler_context.t -> 'output App_effect.t
 
+val response_header :
+  ?description:string ->
+  ?schema:Yojson.Safe.t ->
+  name:string ->
+  value:string ->
+  unit ->
+  response_header
+(** A response header emitted with [value] on every success (or error catalogue) response
+    and documented in OpenAPI. The optional [schema] defaults to a string. *)
+
 val response :
-  ?schema:Yojson.Safe.t -> status:string -> description:string -> unit -> response
+  ?headers:response_header list ->
+  ?schema:Yojson.Safe.t ->
+  status:string ->
+  description:string ->
+  unit ->
+  response
 
 val error_responses : ?schema:Yojson.Safe.t -> unit -> response list
 (** Every status an application error can be answered with, derived from the shared
@@ -95,17 +115,28 @@ val group : ?prefix:string list -> ?tags:string list -> ?policy:policy -> unit -
 
 val json_response :
   ?status:json_status ->
+  ?headers:response_header list ->
   description:string ->
   'output Api_codec.Response.t ->
   'output json_response
+(** [headers] are emitted on every successful response and documented in OpenAPI. *)
 
 val no_request : unit Request_decoder.t
+
+(** {2 JSON endpoints}
+
+    Every builder accepts [?description] and [?deprecated], which are recorded in the
+    contract and rendered into the OpenAPI operation. Builders with a [body] require it;
+    the [_optional] variants accept a request with no body and pass [None] to the
+    handler. *)
 
 module Json : sig
   val get :
     ?group:group ->
     ?tags:string list ->
     ?policy:policy ->
+    ?description:string ->
+    ?deprecated:bool ->
     auth:'context Authentication.policy ->
     request:'request Request_decoder.t ->
     summary:string ->
@@ -119,6 +150,8 @@ module Json : sig
     ?group:group ->
     ?tags:string list ->
     ?policy:policy ->
+    ?description:string ->
+    ?deprecated:bool ->
     auth:'context Authentication.policy ->
     request:'request Request_decoder.t ->
     summary:string ->
@@ -132,6 +165,8 @@ module Json : sig
     ?group:group ->
     ?tags:string list ->
     ?policy:policy ->
+    ?description:string ->
+    ?deprecated:bool ->
     auth:'context Authentication.policy ->
     request:'request Request_decoder.t ->
     summary:string ->
@@ -146,6 +181,8 @@ module Json : sig
     ?group:group ->
     ?tags:string list ->
     ?policy:policy ->
+    ?description:string ->
+    ?deprecated:bool ->
     auth:'context Authentication.policy ->
     request:'request Request_decoder.t ->
     summary:string ->
@@ -160,6 +197,8 @@ module Json : sig
     ?group:group ->
     ?tags:string list ->
     ?policy:policy ->
+    ?description:string ->
+    ?deprecated:bool ->
     auth:'context Authentication.policy ->
     request:'request Request_decoder.t ->
     summary:string ->
@@ -170,10 +209,60 @@ module Json : sig
     'route ->
     t
 
+  val post_optional :
+    ?group:group ->
+    ?tags:string list ->
+    ?policy:policy ->
+    ?description:string ->
+    ?deprecated:bool ->
+    auth:'context Authentication.policy ->
+    request:'request Request_decoder.t ->
+    summary:string ->
+    operation_id:string ->
+    body:('raw, 'input) json_body ->
+    response:'output json_response ->
+    ('route, ('context, 'request, 'input option, 'output) body_handler) Route.t ->
+    'route ->
+    t
+
+  val put_optional :
+    ?group:group ->
+    ?tags:string list ->
+    ?policy:policy ->
+    ?description:string ->
+    ?deprecated:bool ->
+    auth:'context Authentication.policy ->
+    request:'request Request_decoder.t ->
+    summary:string ->
+    operation_id:string ->
+    body:('raw, 'input) json_body ->
+    response:'output json_response ->
+    ('route, ('context, 'request, 'input option, 'output) body_handler) Route.t ->
+    'route ->
+    t
+
+  val patch_optional :
+    ?group:group ->
+    ?tags:string list ->
+    ?policy:policy ->
+    ?description:string ->
+    ?deprecated:bool ->
+    auth:'context Authentication.policy ->
+    request:'request Request_decoder.t ->
+    summary:string ->
+    operation_id:string ->
+    body:('raw, 'input) json_body ->
+    response:'output json_response ->
+    ('route, ('context, 'request, 'input option, 'output) body_handler) Route.t ->
+    'route ->
+    t
+
   val delete :
     ?group:group ->
     ?tags:string list ->
     ?policy:policy ->
+    ?description:string ->
+    ?deprecated:bool ->
     auth:'context Authentication.policy ->
     request:'request Request_decoder.t ->
     summary:string ->
@@ -185,10 +274,76 @@ module Json : sig
 end
 
 module No_content : sig
+  (** Endpoints that answer [204] with no body. Available on every method, with optional
+      headers. *)
+
+  val get :
+    ?group:group ->
+    ?tags:string list ->
+    ?policy:policy ->
+    ?headers:response_header list ->
+    ?description:string ->
+    ?deprecated:bool ->
+    auth:'context Authentication.policy ->
+    request:'request Request_decoder.t ->
+    summary:string ->
+    operation_id:string ->
+    ('route, ('context, 'request, unit) handler) Route.t ->
+    'route ->
+    t
+
+  val post :
+    ?group:group ->
+    ?tags:string list ->
+    ?policy:policy ->
+    ?headers:response_header list ->
+    ?description:string ->
+    ?deprecated:bool ->
+    auth:'context Authentication.policy ->
+    request:'request Request_decoder.t ->
+    summary:string ->
+    operation_id:string ->
+    ('route, ('context, 'request, unit) handler) Route.t ->
+    'route ->
+    t
+
+  val put :
+    ?group:group ->
+    ?tags:string list ->
+    ?policy:policy ->
+    ?headers:response_header list ->
+    ?description:string ->
+    ?deprecated:bool ->
+    auth:'context Authentication.policy ->
+    request:'request Request_decoder.t ->
+    summary:string ->
+    operation_id:string ->
+    ('route, ('context, 'request, unit) handler) Route.t ->
+    'route ->
+    t
+
+  val patch :
+    ?group:group ->
+    ?tags:string list ->
+    ?policy:policy ->
+    ?headers:response_header list ->
+    ?description:string ->
+    ?deprecated:bool ->
+    auth:'context Authentication.policy ->
+    request:'request Request_decoder.t ->
+    summary:string ->
+    operation_id:string ->
+    ('route, ('context, 'request, unit) handler) Route.t ->
+    'route ->
+    t
+
   val delete :
     ?group:group ->
     ?tags:string list ->
     ?policy:policy ->
+    ?headers:response_header list ->
+    ?description:string ->
+    ?deprecated:bool ->
     auth:'context Authentication.policy ->
     request:'request Request_decoder.t ->
     summary:string ->

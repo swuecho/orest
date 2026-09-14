@@ -18,6 +18,41 @@ type sample = {
 }
 [@@deriving openapi_schema] [@@openapi.component "Sample"]
 
+type status = Draft | Published [@openapi.name "published"]
+[@@deriving openapi_schema] [@@openapi.component "Status"]
+
+type constrained = {
+  name : string; [@openapi.minLength "1"] [@openapi.maxLength "10"]
+  score : int; [@openapi.min "0"] [@openapi.max "100"]
+  code : string; [@openapi.pattern "^[a-z]+$"]
+  kind : string; [@openapi.enum "a, b,c"]
+  note : string; [@openapi.description "A note"]
+  optional_score : int option; [@openapi.min "1"]
+}
+[@@deriving openapi_schema] [@@openapi.component "Constrained"]
+
+let _ = [ Draft; Published ]
+
+let exercise_constrained value =
+  ( value.name,
+    value.score,
+    value.code,
+    value.kind,
+    value.note,
+    value.optional_score )
+
+let _ =
+  ignore
+    (exercise_constrained
+       {
+         name = "a";
+         score = 0;
+         code = "a";
+         kind = "a";
+         note = "a";
+         optional_score = None;
+       })
+
 let exercise_fields sample =
   ( sample.nested.value,
     List.map (fun nested -> nested.value) sample.items,
@@ -64,12 +99,53 @@ let test_component_names _ =
   assert_equal (`String "Nested") (assoc "x-component-name" nested_openapi_schema);
   assert_equal (`String "Sample") (assoc "x-component-name" sample_openapi_schema)
 
+let test_nullary_variant_is_an_enum _ =
+  assert_equal (`String "string") (assoc "type" status_openapi_schema);
+  assert_equal
+    (`List [ `String "Draft"; `String "published" ])
+    (assoc "enum" status_openapi_schema);
+  assert_equal (`String "Status") (assoc "x-component-name" status_openapi_schema)
+
+let test_field_constraints _ =
+  let properties = assoc "properties" constrained_openapi_schema in
+  let name = assoc "name" properties in
+  assert_equal (`Int 1) (assoc "minLength" name);
+  assert_equal (`Int 10) (assoc "maxLength" name);
+  let score = assoc "score" properties in
+  assert_equal (`Int 0) (assoc "minimum" score);
+  assert_equal (`Int 100) (assoc "maximum" score);
+  assert_equal (`String "^[a-z]+$") (assoc "pattern" (assoc "code" properties));
+  assert_equal
+    (`List [ `String "a"; `String "b"; `String "c" ])
+    (assoc "enum" (assoc "kind" properties));
+  assert_equal (`String "A note") (assoc "description" (assoc "note" properties));
+  (* A constraint on an [option] field lands on the concrete branch of its [anyOf]. *)
+  let optional_score = assoc "optional_score" properties in
+  let branch =
+    match assoc "anyOf" optional_score with
+    | `List (first :: _) -> first
+    | _ -> assert_failure "expected an anyOf with a concrete branch"
+  in
+  assert_equal (`Int 1) (assoc "minimum" branch);
+  assert_equal
+    (`List
+       [
+         `String "name";
+         `String "score";
+         `String "code";
+         `String "kind";
+         `String "note";
+       ])
+    (assoc "required" constrained_openapi_schema)
+
 let suite =
   "openapi-schema"
   >::: [
          "nested types" >:: test_nested_and_qualified_types;
          "required, defaults, and format" >:: test_required_defaults_and_format;
          "component names" >:: test_component_names;
+         "nullary variant is an enum" >:: test_nullary_variant_is_an_enum;
+         "field constraints" >:: test_field_constraints;
        ]
 
 let () = run_test_tt_main suite

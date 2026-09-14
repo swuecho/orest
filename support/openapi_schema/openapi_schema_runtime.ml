@@ -3,15 +3,24 @@ let array items = `Assoc [ ("type", `String "array"); ("items", items) ]
 let nullable schema =
   `Assoc [ ("anyOf", `List [ schema; `Assoc [ ("type", `String "null") ] ]) ]
 
-let rec with_format format = function
-  | `Assoc fields -> (
-      match List.assoc_opt "anyOf" fields with
-      | Some (`List (value :: rest)) ->
-          `Assoc
-            (("anyOf", `List (with_format format value :: rest))
-            :: List.remove_assoc "anyOf" fields)
-      | _ -> `Assoc (("format", `String format) :: fields))
+(* Merge constraint fields into an object schema, overriding any existing field of the
+   same name. An [option] schema is [anyOf [schema; null]], so the constraints go on
+   the concrete branch rather than beside [anyOf]. *)
+let rec constrain fields = function
+  | `Assoc existing when List.mem_assoc "anyOf" existing ->
+      let anyOf =
+        match List.assoc "anyOf" existing with
+        | `List (first :: rest) -> `List (constrain fields first :: rest)
+        | other -> other
+      in
+      `Assoc (("anyOf", anyOf) :: List.remove_assoc "anyOf" existing)
+  | `Assoc existing ->
+      let names = List.map fst fields in
+      let kept = List.filter (fun (name, _) -> not (List.mem name names)) existing in
+      `Assoc (fields @ kept)
   | schema -> schema
+
+let with_format format schema = constrain [ ("format", `String format) ] schema
 
 let record ?component ~required properties =
   `Assoc

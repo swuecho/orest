@@ -45,5 +45,6 @@ let endpoints ~(config : Config.t) ~runtime ports =
 let api_title = "OCaml Todo and RealWorld APIs"
 
 let handler ?logger ~(config : Config.t) ~shutdown ~runtime ports =
-  Server.handler ?logger ~title:api_title config.server ~shutdown
-    (endpoints ~config ~runtime ports)
+  Server.handler ?logger ~title:api_title
+    ~servers:[ Config.Public_url.to_string config.public_api_url ]
+    config.server ~shutdown (endpoints ~config ~runtime ports)

@@ -2,8 +2,9 @@ open OUnit2
 
 let json_body ~schema decode = Api_codec.Request.identity ~schema ~decode
 
-let json_response ?status ~description ~schema encode =
-  Endpoint.json_response ?status ~description (Api_codec.Response.make ~schema ~encode)
+let json_response ?status ?headers ~description ~schema encode =
+  Endpoint.json_response ?status ?headers ~description
+    (Api_codec.Response.make ~schema ~encode)
 
 let empty_response =
   json_response ~description:"Test response" ~schema:(`Assoc []) (fun () -> `Null)
@@ -80,6 +81,62 @@ let test_servers_and_title _ =
     (`List [ `Assoc [ ("url", `String "https://api.example.test") ] ])
     (assoc "servers" document);
   assert_equal (`String "Test API") (document |> assoc "info" |> assoc "title")
+
+let operation path method_ document =
+  document |> assoc "paths" |> assoc path |> assoc method_
+
+let test_operation_description_and_deprecated _ =
+  let endpoint =
+    Endpoint.Json.get Route.(root / "items")
+      (fun _context -> Lwt_result.return ())
+      ~auth:Authentication.public ~request:Endpoint.no_request ~summary:"Summary"
+      ~description:"A longer description" ~deprecated:true ~operation_id:"described"
+      ~response:empty_response
+  in
+  let operation =
+    operation "/items" "get" (Openapi_document.json [ Endpoint.contract endpoint ])
+  in
+  assert_equal (`String "A longer description") (assoc "description" operation);
+  assert_equal (`Bool true) (assoc "deprecated" operation)
+
+let test_response_headers _ =
+  let headers =
+    [
+      Endpoint.response_header ~name:"X-Total" ~description:"Total count"
+        ~schema:(`Assoc [ ("type", `String "integer") ]) ~value:"0" ();
+    ]
+  in
+  let response =
+    json_response ~headers ~description:"Items" ~schema:(`Assoc []) (fun () -> `Null)
+  in
+  let endpoint =
+    Endpoint.Json.get Route.(root / "items")
+      (fun _context -> Lwt_result.return ())
+      ~auth:Authentication.public ~request:Endpoint.no_request ~summary:"Items"
+      ~operation_id:"items" ~response
+  in
+  let header =
+    Openapi_document.json [ Endpoint.contract endpoint ]
+    |> operation "/items" "get" |> assoc "responses" |> assoc "200" |> assoc "headers"
+    |> assoc "X-Total"
+  in
+  assert_equal (`String "Total count") (assoc "description" header);
+  assert_equal (`Assoc [ ("type", `String "integer") ]) (assoc "schema" header)
+
+let test_optional_request_body _ =
+  let endpoint =
+    Endpoint.Json.patch_optional Route.(root / "items")
+      (fun _context -> Lwt_result.return ())
+      ~auth:Authentication.public ~request:Endpoint.no_request ~summary:"Patch"
+      ~operation_id:"patchItems"
+      ~body:(json_body ~schema:object_schema name_of_yojson)
+      ~response:empty_response
+  in
+  let body =
+    Openapi_document.json [ Endpoint.contract endpoint ]
+    |> operation "/items" "patch" |> assoc "requestBody"
+  in
+  assert_equal (`Bool false) (assoc "required" body)
 
 let test_typed_json_endpoint _ =
   let decode = function
@@ -245,6 +302,10 @@ let suite =
          "path and method" >:: test_path_and_method;
          "request body" >:: test_request_body;
          "servers and title" >:: test_servers_and_title;
+         "operation description and deprecated"
+         >:: test_operation_description_and_deprecated;
+         "response headers" >:: test_response_headers;
+         "optional request body" >:: test_optional_request_body;
          "typed JSON endpoint" >:: test_typed_json_endpoint;
          "validated JSON endpoint" >:: test_validated_json_endpoint;
          "default error catalogue" >:: test_default_error_catalogue;

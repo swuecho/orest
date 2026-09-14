@@ -52,6 +52,10 @@ let header name (reply : Http_harness.reply) =
   List.assoc_opt (String.lowercase_ascii name)
     (List.map (fun (key, value) -> (String.lowercase_ascii key, value)) reply.headers)
 
+let assoc name = function
+  | `Assoc fields -> List.assoc name fields
+  | _ -> assert_failure (name ^ " is not an object")
+
 let test_routes_and_correlation _ =
   let handler = handler () in
   let reply = Http_harness.send handler "/ping" in
@@ -120,6 +124,115 @@ let test_settings_from_environment _ =
       assert_equal 1_048_576 settings.max_json_body_bytes
   | Error _ -> assert_failure "expected defaults to load"
 
+let test_openapi_version_and_servers _ =
+  let handler =
+    Server.handler ~logger:false ~title:"Test API" ~version:"2.3.4"
+      ~servers:[ "https://api.test" ] settings
+      ~shutdown:(Server_shutdown.create ()) endpoints
+  in
+  let specification =
+    Http_harness.json (Http_harness.send handler "/openapi.json")
+  in
+  assert_equal (`String "2.3.4")
+    (assoc "version" (assoc "info" specification));
+  assert_equal
+    (`List [ `Assoc [ ("url", `String "https://api.test") ] ])
+    (assoc "servers" specification)
+
+let test_unknown_route_is_json_404 _ =
+  let reply = Http_harness.send (handler ()) "/nowhere" in
+  assert_equal 404 reply.status;
+  assert_equal (`Assoc [ ("error", `String "route") ]) (Http_harness.json reply)
+
+let test_wrong_method_is_405 _ =
+  let reply = Http_harness.send (handler ()) ~method_:`POST "/ping" in
+  assert_equal 405 reply.status;
+  assert_equal (Some "GET, HEAD") (header "Allow" reply);
+  assert_equal
+    (`Assoc [ ("error", `String "method not allowed; allowed: GET, HEAD") ])
+    (Http_harness.json reply)
+
+let test_cors_exposes_correlation _ =
+  let reply = Http_harness.send (handler ()) "/ping" in
+  assert_equal (Some "X-Request-Id") (header "Access-Control-Expose-Headers" reply);
+  assert_equal (Some "true") (header "Access-Control-Allow-Credentials" reply);
+  let reflected =
+    Http_harness.send (handler ())
+      ~headers:[ ("Origin", "http://app.test") ] "/ping"
+  in
+  assert_equal (Some "http://app.test")
+    (header "Access-Control-Allow-Origin" reflected);
+  let preflight = Http_harness.send (handler ()) ~method_:`OPTIONS "/names" in
+  assert_equal (Some "86400") (header "Access-Control-Max-Age" preflight)
+
+let test_cors_reflects_allowed_origin _ =
+  let settings =
+    { settings with cors_allow_origin = "http://a.test, http://b.test" }
+  in
+  let handler =
+    Server.handler ~logger:false ~title:"Test API" settings
+      ~shutdown:(Server_shutdown.create ()) endpoints
+  in
+  let reply =
+    Http_harness.send handler ~headers:[ ("Origin", "http://b.test") ] "/ping"
+  in
+  assert_equal (Some "http://b.test") (header "Access-Control-Allow-Origin" reply);
+  let rejected =
+    Http_harness.send handler ~headers:[ ("Origin", "http://evil.test") ] "/ping"
+  in
+  assert_equal (Some "http://a.test")
+    (header "Access-Control-Allow-Origin" rejected)
+
+let test_head_reuses_get_without_body _ =
+  let handler = handler () in
+  let get = Http_harness.send handler "/ping" in
+  let head = Http_harness.send handler ~method_:`HEAD "/ping" in
+  assert_equal get.status head.status;
+  assert_equal "" head.body;
+  assert_bool "HEAD carries the correlation header"
+    (Option.is_some (header "X-Request-Id" head));
+  let missing = Http_harness.send handler ~method_:`HEAD "/nowhere" in
+  assert_equal 404 missing.status;
+  assert_equal "" missing.body;
+  let wrong = Http_harness.send handler ~method_:`HEAD "/names" in
+  assert_equal 405 wrong.status;
+  assert_equal (Some "POST") (header "Allow" wrong);
+  assert_equal "" wrong.body;
+  let docs = Http_harness.send handler ~method_:`HEAD "/openapi.json" in
+  assert_equal 200 docs.status;
+  assert_equal "" docs.body
+
+let test_fallback_uses_custom_error_responder _ =
+  let responder _request error =
+    Dream.json ~status:(Error_policy.status_of_error error)
+      (Yojson.Safe.to_string
+         (`Assoc [ ("message", `String (Error_policy.error_message error)) ]))
+  in
+  let handler =
+    Server.handler ~logger:false ~error_responder:responder ~title:"Test API" settings
+      ~shutdown:(Server_shutdown.create ()) endpoints
+  in
+  let missing = Http_harness.send handler "/nowhere" in
+  assert_equal 404 missing.status;
+  assert_equal (`Assoc [ ("message", `String "route") ]) (Http_harness.json missing);
+  let wrong = Http_harness.send handler ~method_:`POST "/ping" in
+  assert_equal 405 wrong.status;
+  assert_equal (Some "GET, HEAD") (header "Allow" wrong);
+  assert_equal
+    (`Assoc [ ("message", `String "method not allowed; allowed: GET, HEAD") ])
+    (Http_harness.json wrong)
+
+let test_top_level_exception_boundary _ =
+  let handler =
+    Error_policy.guard ~component:"server" ~operation:"middleware" (fun _request ->
+        failwith "boom")
+  in
+  let reply = Http_harness.send handler "/anything" in
+  assert_equal 500 reply.status;
+  assert_equal
+    (`Assoc [ ("error", `String "internal server error") ])
+    (Http_harness.json reply)
+
 let suite =
   "server"
   >::: [
@@ -128,6 +241,15 @@ let suite =
          "documentation routes" >:: test_documentation_routes;
          "configured body limit" >:: test_configured_body_limit;
          "settings from environment" >:: test_settings_from_environment;
+         "OpenAPI version and servers" >:: test_openapi_version_and_servers;
+         "unknown route is JSON 404" >:: test_unknown_route_is_json_404;
+         "wrong method is 405" >:: test_wrong_method_is_405;
+         "CORS exposes correlation" >:: test_cors_exposes_correlation;
+         "CORS reflects allowed origin" >:: test_cors_reflects_allowed_origin;
+         "HEAD reuses GET without a body" >:: test_head_reuses_get_without_body;
+         "fallback uses custom error responder"
+         >:: test_fallback_uses_custom_error_responder;
+         "top-level exception boundary" >:: test_top_level_exception_boundary;
        ]
 
 let () = run_test_tt_main suite

@@ -23,30 +23,153 @@ let settings =
 
 open Lwt.Syntax
 
+let split_origins value =
+  value |> String.split_on_char ',' |> List.map String.trim
+  |> List.filter (fun origin -> not (String.equal origin ""))
+
 (* A response that depends on the origin must say so, or a shared cache may serve one
-   origin's answer to another. *)
+   origin's answer to another. A configured allow-list is echoed back per request so an
+   allowed origin can carry credentials and read the correlation header; the wildcard
+   form can do neither. *)
 let cors ~allow_origin inner request =
   let* response = inner request in
-  ([
-     ("Access-Control-Allow-Origin", allow_origin);
-     ("Access-Control-Allow-Headers", "Accept, Authorization, Content-Type");
-     ("Access-Control-Allow-Methods", "GET, HEAD, POST, DELETE, OPTIONS, PUT, PATCH");
-   ]
-  @ if String.equal allow_origin "*" then [] else [ ("Vary", "Origin") ])
-  |> List.iter (fun (name, value) -> Dream.add_header response name value);
+  let allowed = split_origins allow_origin in
+  let wildcard = List.mem "*" allowed in
+  let selected =
+    if wildcard then "*"
+    else
+      match Dream.header request "Origin" with
+      | Some origin when List.mem origin allowed -> origin
+      | _ -> (match allowed with origin :: _ -> origin | [] -> allow_origin)
+  in
+  let headers =
+    [
+      ("Access-Control-Allow-Origin", selected);
+      ( "Access-Control-Allow-Headers",
+        "Accept, Authorization, Content-Type, X-Request-Id" );
+      ("Access-Control-Allow-Methods", "GET, HEAD, POST, DELETE, OPTIONS, PUT, PATCH");
+      ("Access-Control-Expose-Headers", "X-Request-Id");
+    ]
+    @ (if wildcard then []
+       else
+         [
+           ("Access-Control-Allow-Credentials", "true"); ("Vary", "Origin");
+         ])
+    @
+    match Dream.method_ request with
+    | `OPTIONS -> [ ("Access-Control-Max-Age", "86400") ]
+    | _ -> []
+  in
+  List.iter (fun (name, value) -> Dream.add_header response name value) headers;
   Lwt.return response
 
 let preflight _request = Dream.empty `No_Content
 
-let handler ?(logger = true) ~title settings ~shutdown endpoints =
+(* HEAD is routed to the GET handler of the same path; the body is discarded here so
+   every HEAD response, including the 404 and 405 fallbacks, keeps GET's status and
+   headers but carries no body. *)
+let strip_head_body inner request =
+  if Dream.method_ request = `HEAD then
+    let* response = inner request in
+    Dream.set_body response "";
+    Lwt.return response
+  else inner request
+
+let http_methods : Api_contract.http_method list = [ `GET; `POST; `PUT; `PATCH; `DELETE ]
+
+let method_name : Api_contract.http_method -> string = function
+  | `GET -> "GET"
+  | `POST -> "POST"
+  | `PUT -> "PUT"
+  | `PATCH -> "PATCH"
+  | `DELETE -> "DELETE"
+
+let register_method method_ pattern handler =
+  match method_ with
+  | `GET -> Dream.get pattern handler
+  | `POST -> Dream.post pattern handler
+  | `PUT -> Dream.put pattern handler
+  | `PATCH -> Dream.patch pattern handler
+  | `DELETE -> Dream.delete pattern handler
+
+(* Group every endpoint's contract by path so a request to a known path with an
+   unsupported method can answer 405 and list the methods that are available, instead of
+   falling through to Dream's empty 404. *)
+let paths_with_methods endpoints =
+  List.fold_left
+    (fun paths (endpoint : Endpoint.t) ->
+      let operation = Endpoint.contract endpoint in
+      let methods = Option.value ~default:[] (List.assoc_opt operation.path paths) in
+      if List.mem operation.meth methods then paths
+      else
+        (operation.path, operation.meth :: methods)
+        :: List.remove_assoc operation.path paths)
+    [] endpoints
+
+let method_not_allowed ~error_responder names request =
+  let* response = error_responder request (App_error.Method_not_allowed names) in
+  Dream.add_header response "Allow" (String.concat ", " names);
+  Lwt.return response
+
+(* [HEAD] is available wherever [GET] is, so [Allow] names it there. *)
+let allowed_names used =
+  List.concat_map
+    (fun method_ ->
+      if List.mem method_ used then
+        method_name method_ :: (if method_ = `GET then [ "HEAD" ] else [])
+      else [])
+    http_methods
+
+let method_not_allowed_routes ~error_responder endpoints =
+  paths_with_methods endpoints
+  |> List.concat_map (fun (path, used) ->
+         let names = allowed_names used in
+         let reject request = method_not_allowed ~error_responder names request in
+         List.filter_map
+           (fun method_ ->
+             if List.mem method_ used then None
+             else Some (register_method method_ path reject))
+           http_methods
+         @ if List.mem `GET used then [] else [ Dream.head path reject ])
+
+(* HEAD reuses the compiled GET handler of the same path; [strip_head_body] removes the
+   body, so this only has to make Dream match the request. *)
+let head_routes endpoints =
+  List.filter_map
+    (fun endpoint ->
+      let operation = Endpoint.contract endpoint in
+      if operation.meth = `GET then
+        Some (Dream.head operation.path (Endpoint.handler endpoint))
+      else None)
+    endpoints
+
+let route_not_found ~error_responder request =
+  error_responder request (App_error.Not_found "route")
+
+let handler ?(logger = true) ?(error_responder = Error_policy.respond_error) ~title
+    ?version ?servers settings ~shutdown endpoints =
   let log = if logger then Dream.logger else Fun.id in
+  let routes =
+    (Dream.options "/**" preflight :: Api_docs.routes ~title ?version ?servers endpoints)
+    @ Endpoint.dream_routes endpoints
+    @ head_routes endpoints
+    @ method_not_allowed_routes ~error_responder endpoints
+    @ [ Dream.any "/**" (route_not_found ~error_responder) ]
+  in
+  (* CORS and the HEAD body-stripper sit outside the logging and exception middleware so
+     their effect reaches every response. Request logging wraps the exception boundary,
+     so a rendered failure is logged with its final status. [Request_id] sits outermost
+     so every response, including a 404 or a rendered failure, carries the correlation
+     id. *)
   Server_shutdown.middleware shutdown
-  @@ Request_id.correlate @@ log
+  @@ Request_id.correlate
   @@ cors ~allow_origin:settings.cors_allow_origin
+  @@ strip_head_body
+  @@ log
+  @@ Error_policy.guard ~respond:error_responder ~component:"server"
+       ~operation:"middleware"
   @@ Request_body.limit_json_body ~max_bytes:settings.max_json_body_bytes
-  @@ Dream.router
-       ((Dream.options "/**" preflight :: Api_docs.routes ~title endpoints)
-       @ Endpoint.dream_routes endpoints)
+  @@ Dream.router routes
 
 let serve settings ~shutdown ~stop handler =
   Lwt.finalize
@@ -90,7 +213,10 @@ let stop_on_signals serve =
       List.iter Lwt_unix.disable_signal_handler handlers;
       Lwt.return_unit)
 
-let run ?logger ~title settings endpoints =
+let run ?logger ?error_responder ~title ?version ?servers settings endpoints =
   let shutdown = Server_shutdown.create () in
-  let handler = handler ?logger ~title settings ~shutdown endpoints in
+  let handler =
+    handler ?logger ?error_responder ~title ?version ?servers settings ~shutdown
+      endpoints
+  in
   stop_on_signals (fun stop -> serve settings ~shutdown ~stop handler)

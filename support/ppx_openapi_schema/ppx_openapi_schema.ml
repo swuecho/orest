@@ -31,6 +31,19 @@ let expression_of_json ~loc json =
     (pexp_ident ~loc { txt = Longident.parse "Yojson.Safe.from_string"; loc })
     [ (Nolabel, estring ~loc (Yojson.Safe.to_string json)) ]
 
+let json_of_integer value =
+  match int_of_string_opt value with
+  | Some value -> `Int value
+  | None -> `String value
+
+let json_of_number value =
+  match int_of_string_opt value with
+  | Some value -> `Int value
+  | None -> (
+      match float_of_string_opt value with
+      | Some value -> `Float value
+      | None -> `String value)
+
 let generated_longident = function
   | Lident name -> Lident (name ^ "_openapi_schema")
   | Ldot (parent, name) -> Ldot (parent, name ^ "_openapi_schema")
@@ -41,6 +54,43 @@ let runtime_call ~loc name arguments =
     (Ast_builder.Default.pexp_ident ~loc
        { txt = Longident.parse ("Openapi_schema_runtime." ^ name); loc })
     (List.map (fun argument -> (Nolabel, argument)) arguments)
+
+let constraints_expression ~loc constraints =
+  let open Ast_builder.Default in
+  elist ~loc
+    (List.map
+       (fun (name, json) ->
+         pexp_tuple ~loc [ estring ~loc name; expression_of_json ~loc json ])
+       constraints)
+
+(* [@openapi.*] field attributes become JSON Schema constraint keywords. They are
+   applied through [Openapi_schema_runtime.constrain], so a constraint on an [option]
+   field lands on the concrete branch of its [anyOf]. *)
+let field_constraints field =
+  let attributes = field.pld_attributes in
+  let constraint_of attribute keyword to_json =
+    Option.map (fun value -> (keyword, to_json value)) (string_attribute attribute attributes)
+  in
+  List.filter_map Fun.id
+    [
+      constraint_of "openapi.format" "format" (fun value -> `String value);
+      constraint_of "openapi.description" "description" (fun value -> `String value);
+      constraint_of "openapi.pattern" "pattern" (fun value -> `String value);
+      constraint_of "openapi.min" "minimum" json_of_number;
+      constraint_of "openapi.max" "maximum" json_of_number;
+      constraint_of "openapi.minLength" "minLength" json_of_integer;
+      constraint_of "openapi.maxLength" "maxLength" json_of_integer;
+      constraint_of "openapi.minItems" "minItems" json_of_integer;
+      constraint_of "openapi.maxItems" "maxItems" json_of_integer;
+      (match string_attribute "openapi.enum" attributes with
+      | None -> None
+      | Some value ->
+          Some
+            ( "enum",
+              `List
+                (value |> String.split_on_char ','
+                |> List.map (fun item -> `String (String.trim item))) ));
+    ]
 
 let rec schema_expression core_type =
   let loc = core_type.ptyp_loc in
@@ -76,9 +126,10 @@ let schema_expression_of_record ~loc ~component fields =
     in
     let schema = schema_expression field.pld_type in
     let schema =
-      match string_attribute "openapi.format" field.pld_attributes with
-      | None -> schema
-      | Some format -> runtime_call ~loc "with_format" [ estring ~loc format; schema ]
+      match field_constraints field with
+      | [] -> schema
+      | constraints ->
+          runtime_call ~loc "constrain" [ constraints_expression ~loc constraints; schema ]
     in
     pexp_tuple ~loc [ estring ~loc name; schema ]
   in
@@ -108,20 +159,49 @@ let schema_expression_of_record ~loc ~component fields =
 
 let generated_name type_name = type_name ^ "_openapi_schema"
 
+(* A nullary variant is a string enum; the constructor name is the wire value unless
+   [@openapi.name] overrides it. Variants with payloads need a discriminated union,
+   which is not derived. *)
+let schema_expression_of_variant ~loc ~component constructors =
+  let names =
+    List.map
+      (fun constructor ->
+        Option.value ~default:constructor.pcd_name.txt
+          (string_attribute "openapi.name" constructor.pcd_attributes))
+      constructors
+  in
+  expression_of_json ~loc
+    (assoc
+       ([ ("type", `String "string"); ("enum", `List (List.map (fun name -> `String name) names)) ]
+       @
+       match component with
+       | None -> []
+       | Some name -> [ ("x-component-name", `String name) ]))
+
 let structure ~ctxt (_recursive, declarations) =
   let loc = Expansion_context.Deriver.derived_item_loc ctxt in
   List.map
     (fun declaration ->
+      let component =
+        string_attribute "openapi.component" declaration.ptype_attributes
+      in
       let expression =
         match declaration.ptype_kind with
-        | Ptype_record fields ->
-            schema_expression_of_record ~loc
-              ~component:
-                (string_attribute "openapi.component" declaration.ptype_attributes)
-              fields
+        | Ptype_record fields -> schema_expression_of_record ~loc ~component fields
+        | Ptype_variant constructors
+          when List.for_all
+                 (fun constructor ->
+                   match constructor.pcd_args with
+                   | Pcstr_tuple [] -> true
+                   | _ -> false)
+                 constructors ->
+            schema_expression_of_variant ~loc ~component constructors
+        | Ptype_variant _ ->
+            Location.raise_errorf ~loc:declaration.ptype_loc
+              "openapi_schema: only nullary variants (string enums) are supported"
         | _ ->
             Location.raise_errorf ~loc:declaration.ptype_loc
-              "openapi_schema currently supports record types"
+              "openapi_schema currently supports record and variant types"
       in
       Ast_builder.Default.pstr_value ~loc Nonrecursive
         [

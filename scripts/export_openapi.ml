@@ -14,12 +14,19 @@ let () =
     "export_openapi [--output FILE] [--server-url URL]";
   (* Contracts only: the in-memory ports are never invoked. *)
   let config =
-    Harness.config ~env:[ ("PUBLIC_TODOS_URL", !server_url ^ "/todos") ] ()
+    Harness.config
+      ~env:
+        [
+          ("PUBLIC_API_URL", !server_url);
+          ("PUBLIC_TODOS_URL", !server_url ^ "/todos");
+        ]
+      ()
   in
   let document =
     App.endpoints ~config ~runtime:(Harness.runtime ~config ()) (Fake_ports.create ())
     |> Endpoint.contracts
-    |> Openapi_document.json ~title:App.api_title ~servers:[ !server_url ]
+    |> Openapi_document.json ~title:App.api_title
+         ~servers:[ Todo_backend_config.Config.Public_url.to_string config.public_api_url ]
   in
   let channel = open_out !output in
   Fun.protect
