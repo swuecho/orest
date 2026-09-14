@@ -57,4 +57,9 @@ module Parse = struct
     | "true" | "yes" | "1" -> Ok true
     | "false" | "no" | "0" -> Ok false
     | _ -> Error "must be true or false"
+
+  let comma_separated value =
+    Ok
+      (value |> String.split_on_char ',' |> List.map String.trim
+      |> List.filter (fun item -> not (String.equal item "")))
 end

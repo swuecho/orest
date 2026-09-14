@@ -1,45 +1,119 @@
 let json ~status value = Dream.json ~status (Yojson.Safe.to_string value)
 let unprocessable_entity = Dream.int_to_status 422
 
-(* The HTTP status of an application error is a framework decision shared by every API
-   surface. Individual APIs choose only how the error body is rendered. One match owns
-   both the status and the description documented for it, so the OpenAPI catalogue
-   cannot drift from the responses actually sent. *)
-let documented_error = function
-  | App_error.Invalid_input _ -> (unprocessable_entity, "Request validation failed")
-  | App_error.Missing_token | App_error.Unauthorized | App_error.Invalid_credentials ->
-      (`Unauthorized, "Authentication failed")
-  | App_error.Forbidden _ -> (`Forbidden, "Operation is forbidden")
-  | App_error.Conflict _ -> (`Conflict, "Resource already exists")
-  | App_error.Not_found _ -> (`Not_Found, "Resource was not found")
-  | App_error.Method_not_allowed _ -> (`Method_Not_Allowed, "Method is not allowed")
-  | App_error.Infrastructure_failure
-      { kind = App_error.Unavailable | App_error.Timeout; _ } ->
-      (`Service_Unavailable, "Infrastructure is unavailable")
-  | App_error.Infrastructure_failure
-      { kind = App_error.Constraint_violation _ | App_error.Unexpected; _ } ->
-      (`Internal_Server_Error, "Internal server error")
-
-let status_of_error error = fst (documented_error error)
-
-let documented_request_error = function
-  | Request_error.Malformed_body _ -> (`Bad_Request, "Request body is malformed")
-  | Request_error.Payload_too_large -> (`Payload_Too_Large, "Request body is too large")
-  | Request_error.Unsupported_media_type ->
-      (`Unsupported_Media_Type, "Content type is not application/json")
-
-let status_of_request_error error = fst (documented_request_error error)
-
 let infrastructure_failure kind =
   App_error.infrastructure_failure ~component:"" ~operation:"" ~kind ~diagnostic:""
 
-(* One representative per branch of [documented_error]. The match above is exhaustive,
-   so a new [App_error.t] constructor must be given a status and description there; a
-   new branch must also add a representative here for its status to be documented.
+(* The HTTP status of an application error is a framework decision shared by every API
+   surface. Individual APIs choose only how the error body is rendered. A case bundles a
+   status with the description documented for it, so the runtime response and the OpenAPI
+   catalogue read from one value and cannot drift.
 
    [Method_not_allowed] is a server-level routing outcome rather than an operation
    outcome, so the router answers it directly and it is deliberately absent from the
    per-operation catalogue. *)
+type error_case = { case_status : Dream.status; case_description : string }
+
+let invalid_input_case =
+  { case_status = unprocessable_entity; case_description = "Request validation failed" }
+
+let authentication_case =
+  { case_status = `Unauthorized; case_description = "Authentication failed" }
+
+let forbidden_case =
+  { case_status = `Forbidden; case_description = "Operation is forbidden" }
+
+let conflict_case =
+  { case_status = `Conflict; case_description = "Resource already exists" }
+
+let not_found_case =
+  { case_status = `Not_Found; case_description = "Resource was not found" }
+
+let method_not_allowed_case =
+  { case_status = `Method_Not_Allowed; case_description = "Method is not allowed" }
+
+let unavailable_case =
+  {
+    case_status = `Service_Unavailable;
+    case_description = "Infrastructure is unavailable";
+  }
+
+let internal_error_case =
+  { case_status = `Internal_Server_Error; case_description = "Internal server error" }
+
+(* Registration lets an application name an error it defines ([App_error.application])
+   and choose the status that name produces. [classify] consults it, so it is declared
+   first. *)
+type registration = {
+  registered_status : Dream.status;
+  registered_description : string;
+}
+
+let registry : (string, registration) Hashtbl.t = Hashtbl.create 16
+
+let unregistered_application_case =
+  { case_status = `Internal_Server_Error; case_description = "Internal server error" }
+
+(* The exhaustive map from an error to its case. A new [App_error.t] constructor is a
+   compile error here, so its response and catalogue entry cannot be forgotten. *)
+let classify : App_error.t -> error_case = function
+  | App_error.Invalid_input _ -> invalid_input_case
+  | App_error.Missing_token | App_error.Unauthorized | App_error.Invalid_credentials ->
+      authentication_case
+  | App_error.Forbidden _ -> forbidden_case
+  | App_error.Conflict _ -> conflict_case
+  | App_error.Not_found _ -> not_found_case
+  | App_error.Method_not_allowed _ -> method_not_allowed_case
+  | App_error.Infrastructure_failure
+      { kind = App_error.Unavailable | App_error.Timeout; _ } ->
+      unavailable_case
+  | App_error.Infrastructure_failure
+      { kind = App_error.Constraint_violation _ | App_error.Unexpected; _ } ->
+      internal_error_case
+  | App_error.Application_error { name; _ } -> (
+      match Hashtbl.find_opt registry name with
+      | Some registration ->
+          {
+            case_status = registration.registered_status;
+            case_description = registration.registered_description;
+          }
+      | None -> unregistered_application_case)
+
+let documented_error error =
+  let case = classify error in
+  (case.case_status, case.case_description)
+
+let status_of_error error = (classify error).case_status
+
+(* Register before endpoints are built so the generated document includes the response.
+   A name may be registered once; re-registering it with different metadata is a
+   construction error rather than a silent override. *)
+let register ~name ~status ~description () =
+  let registration =
+    { registered_status = status; registered_description = description }
+  in
+  match Hashtbl.find_opt registry name with
+  | None -> Hashtbl.add registry name registration
+  | Some existing when existing = registration -> ()
+  | Some _ ->
+      invalid_arg
+        (Printf.sprintf "error %S is already registered with a different status" name)
+
+let registered_errors () =
+  Hashtbl.to_seq registry |> List.of_seq
+  |> List.sort (fun (left, _) (right, _) -> String.compare left right)
+  |> List.map (fun (name, registration) ->
+      (name, registration.registered_status, registration.registered_description))
+
+let by_status entries =
+  entries
+  |> List.sort_uniq (fun (left, _) (right, _) ->
+      compare (Dream.status_to_int left) (Dream.status_to_int right))
+
+(* One representative per case. Statuses and descriptions are not repeated here: they
+   come from [classify], so the catalogue is derived from the same decision the server
+   answers with. [Method_not_allowed] is answered by the router, not an operation, and is
+   deliberately absent. *)
 let representative_errors =
   [
     App_error.Invalid_input [];
@@ -51,6 +125,52 @@ let representative_errors =
     infrastructure_failure App_error.Unexpected;
   ]
 
+(* Every distinct status an application error can produce, with its description,
+   ordered by status code. Registered errors are appended, which is why a policy is built
+   after registration. *)
+let error_catalogue () =
+  let custom =
+    Hashtbl.to_seq registry |> List.of_seq
+    |> List.map (fun (name, _) -> App_error.application ~name ~message:"")
+  in
+  representative_errors @ custom |> List.map documented_error |> by_status
+
+(* A request error's status is also a framework decision; the case holds the description
+   documented for it. *)
+type request_error_case = {
+  request_case_status : Dream.status;
+  request_case_description : string;
+}
+
+let malformed_body_case =
+  {
+    request_case_status = `Bad_Request;
+    request_case_description = "Request body is malformed";
+  }
+
+let payload_too_large_case =
+  {
+    request_case_status = `Payload_Too_Large;
+    request_case_description = "Request body is too large";
+  }
+
+let unsupported_media_type_case =
+  {
+    request_case_status = `Unsupported_Media_Type;
+    request_case_description = "Content type is not application/json";
+  }
+
+let classify_request_error : Request_error.t -> request_error_case = function
+  | Request_error.Malformed_body _ -> malformed_body_case
+  | Request_error.Payload_too_large -> payload_too_large_case
+  | Request_error.Unsupported_media_type -> unsupported_media_type_case
+
+let documented_request_error error =
+  let case = classify_request_error error in
+  (case.request_case_status, case.request_case_description)
+
+let status_of_request_error error = (classify_request_error error).request_case_status
+
 let representative_request_errors =
   [
     Request_error.Malformed_body "";
@@ -58,24 +178,18 @@ let representative_request_errors =
     Request_error.Unsupported_media_type;
   ]
 
-let catalogue ?status describe representatives =
-  let status error =
-    match status with Some status -> status error | None -> fst (describe error)
-  in
-  representatives
-  |> List.map (fun error -> (status error, snd (describe error)))
-  |> List.sort_uniq (fun (left, _) (right, _) ->
-      compare (Dream.status_to_int left) (Dream.status_to_int right))
-
-(* Every distinct status an application error can produce, with its description,
-   ordered by status code. *)
-let error_catalogue = catalogue documented_error representative_errors
-
 (* The request-error catalogue for a status policy. An API that reassigns a status, as
    RealWorld does for malformed JSON, passes its own [status] and gets a catalogue that
    matches what it sends. *)
 let request_error_catalogue ?status () =
-  catalogue ?status documented_request_error representative_request_errors
+  representative_request_errors
+  |> List.map (fun error ->
+      let default_status, description = documented_request_error error in
+      let status =
+        match status with Some status -> status error | None -> default_status
+      in
+      (status, description))
+  |> by_status
 
 let log_infrastructure_failure request (failure : App_error.infrastructure_failure) =
   let correlation =
@@ -92,7 +206,8 @@ let log_error request = function
       log_infrastructure_failure request failure
   | App_error.Invalid_input _ | App_error.Missing_token | App_error.Unauthorized
   | App_error.Invalid_credentials | App_error.Forbidden _ | App_error.Conflict _
-  | App_error.Not_found _ | App_error.Method_not_allowed _ ->
+  | App_error.Not_found _ | App_error.Method_not_allowed _
+  | App_error.Application_error _ ->
       ()
 
 let error_responder ?(status = status_of_error) ~body request error =
@@ -116,6 +231,7 @@ let error_message = function
   | App_error.Method_not_allowed methods ->
       "method not allowed; allowed: " ^ String.concat ", " methods
   | App_error.Infrastructure_failure _ -> "internal server error"
+  | App_error.Application_error { message; _ } -> message
 
 let request_error_message = function
   | Request_error.Malformed_body message -> message

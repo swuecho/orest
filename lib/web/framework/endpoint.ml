@@ -93,8 +93,8 @@ module Internal = struct
         'request Request_decoder.t
         * ('raw, 'input) json_body
         * ( 'route,
-            ('context, 'request, 'input option) Handler_context.t -> 'output App_effect.t
-          )
+            ('context, 'request, 'input option) Handler_context.t ->
+            'output App_effect.t )
           Route.t
         * 'route
         -> (has_body, 'context, 'output, json_output) operation
@@ -121,11 +121,11 @@ end
 open Internal
 
 let response ?headers ?schema ~status ~description () =
-  ( { status; description; schema; headers = Option.value ~default:[] headers }
-    : response )
+  ({ status; description; schema; headers = Option.value ~default:[] headers }
+    : response)
 
-let response_header ?description
-    ?(schema = `Assoc [ ("type", `String "string") ]) ~name ~value () =
+let response_header ?description ?(schema = `Assoc [ ("type", `String "string") ]) ~name
+    ~value () =
   {
     header_name = name;
     header_description = description;
@@ -167,7 +167,7 @@ let documented_responses ?schema catalogue =
     catalogue
 
 let error_responses ?(schema = Error_policy.error_schema) () =
-  documented_responses ~schema Error_policy.error_catalogue
+  documented_responses ~schema (Error_policy.error_catalogue ())
 
 let request_error_responses ?(schema = Error_policy.error_schema) ?status () =
   documented_responses ~schema (Error_policy.request_error_catalogue ?status ())
@@ -188,11 +188,16 @@ let json_policy ?request_error_status ~schema ~error_body ~request_error_body ()
          ~body:request_error_body)
     ()
 
-let default_policy = policy ()
+(* The default policy is recomputed for each endpoint, after the application has had a
+   chance to call {!Error_policy.register}, so registered statuses appear in the
+   generated contract. A group holds [None] rather than a snapshot so an endpoint that
+   does not override the policy still picks up the registration-time default when it is
+   compiled. *)
+let default_policy () = policy ()
 
-type group = { prefix : string list; tags : string list; policy : policy }
+type group = { prefix : string list; tags : string list; policy : policy option }
 
-let group ?(prefix = []) ?(tags = []) ?(policy = default_policy) () =
+let group ?(prefix = []) ?(tags = []) ?policy () =
   ignore (Route.prefix prefix Route.root);
   { prefix; tags; policy }
 
@@ -201,7 +206,7 @@ let grouped group tags policy route =
   | None -> (tags, policy, route)
   | Some group ->
       ( Some (Option.value tags ~default:group.tags),
-        Some (Option.value policy ~default:group.policy),
+        (match policy with Some policy -> Some policy | None -> group.policy),
         Route.prefix group.prefix route )
 
 let json_response ?(status = `OK) ?(headers = []) ~description codec =
@@ -225,8 +230,8 @@ let documented_json_response json =
    failure labelled with the operation id, which logs the diagnostic and keeps the
    documented error format. Lwt cancellation is propagated unchanged. *)
 let guard ~operation_id ~respond_error handler =
-  Error_policy.guard ~respond:respond_error ~component:"handler"
-    ~operation:operation_id handler
+  Error_policy.guard ~respond:respond_error ~component:"handler" ~operation:operation_id
+    handler
 
 let location_name = function `Path -> "path" | `Query -> "query" | `Header -> "header"
 
@@ -273,7 +278,8 @@ let resolve_authentication : type context.
   match authentication with Policy policy -> Authentication.resolve policy request
 
 let authentication_security : type context. context authentication -> security =
-  function Policy policy -> Authentication.security policy
+  function
+  | Policy policy -> Authentication.security policy
 
 let method_value : type body. body endpoint_method -> http_method = function
   | Get_method -> `GET
@@ -297,8 +303,8 @@ let decode_inputs route decoder handler request =
       Error (combine_input_errors route_error request_error)
   | Error error, Ok _ | Ok _, Error error -> Error error
 
-let compile ?tags ?(policy = default_policy) ?description ?(deprecated = false) ~summary
-    ~operation_id specification =
+let compile ?tags ?(policy = default_policy ()) ?description ?(deprecated = false)
+    ~summary ~operation_id specification =
   let { error_responses; respond_error; respond_request_error; _ } = policy in
   let compile_specification : type body context output representation.
       (body, context, output, representation) specification -> t =
@@ -410,7 +416,8 @@ let compile ?tags ?(policy = default_policy) ?description ?(deprecated = false) 
           ( Route.pattern route,
             run_with_body route decoder body operation ~on_success:(encode response),
             Route.parameters route @ Request_decoder.parameters decoder,
-            Some { Api_contract.schema = Api_codec.Request.schema body; required = true },
+            Some
+              { Api_contract.schema = Api_codec.Request.schema body; required = true },
             documented_json_response response,
             policy.request_error_responses )
       | With_optional_body (decoder, body, route, operation), Json_output response ->
@@ -447,8 +454,8 @@ let compile ?tags ?(policy = default_policy) ?description ?(deprecated = false) 
       ~tags:(Option.value tags ~default:[])
       ~parameters ~security ~respond_error
       ~meth:(method_value specification.meth)
-      ~summary ~operation_id ~request_body ~responses:(responses @ request_errors) ?description
-      ~deprecated pattern handler
+      ~summary ~operation_id ~request_body ~responses:(responses @ request_errors)
+      ?description ~deprecated pattern handler
   in
   compile_specification specification
 
@@ -505,8 +512,8 @@ module Json = struct
 
   let put ?group ?tags ?policy ?description ?deprecated ~auth ~request ~summary
       ~operation_id ~body ~response path operation =
-    json_with_body Put_method ?group ?tags ?policy ?description ?deprecated ~auth ~request
-      ~summary ~operation_id ~body ~response path operation
+    json_with_body Put_method ?group ?tags ?policy ?description ?deprecated ~auth
+      ~request ~summary ~operation_id ~body ~response path operation
 
   let patch ?group ?tags ?policy ?description ?deprecated ~auth ~request ~summary
       ~operation_id ~body ~response path operation =
@@ -520,8 +527,8 @@ module Json = struct
 
   let put_optional ?group ?tags ?policy ?description ?deprecated ~auth ~request ~summary
       ~operation_id ~body ~response path operation =
-    json_with_optional_body Put_method ?group ?tags ?policy ?description ?deprecated ~auth
-      ~request ~summary ~operation_id ~body ~response path operation
+    json_with_optional_body Put_method ?group ?tags ?policy ?description ?deprecated
+      ~auth ~request ~summary ~operation_id ~body ~response path operation
 
   let patch_optional ?group ?tags ?policy ?description ?deprecated ~auth ~request
       ~summary ~operation_id ~body ~response path operation =
@@ -546,8 +553,8 @@ module No_content = struct
         representation = Empty_output (Option.value ~default:[] headers);
       }
 
-  let get ?group ?tags ?policy ?headers ?description ?deprecated ~auth ~request
-      ~summary ~operation_id route operation =
+  let get ?group ?tags ?policy ?headers ?description ?deprecated ~auth ~request ~summary
+      ~operation_id route operation =
     make Get_method ?group ?tags ?policy ?headers ?description ?deprecated ~auth
       ~request ~summary ~operation_id route operation
 
@@ -556,8 +563,8 @@ module No_content = struct
     make Post_method ?group ?tags ?policy ?headers ?description ?deprecated ~auth
       ~request ~summary ~operation_id route operation
 
-  let put ?group ?tags ?policy ?headers ?description ?deprecated ~auth ~request
-      ~summary ~operation_id route operation =
+  let put ?group ?tags ?policy ?headers ?description ?deprecated ~auth ~request ~summary
+      ~operation_id route operation =
     make Put_method ?group ?tags ?policy ?headers ?description ?deprecated ~auth
       ~request ~summary ~operation_id route operation
 

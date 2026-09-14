@@ -161,7 +161,7 @@
 (test
  (name openapi_schema_test)
  (preprocess
-  (pps ppx_openapi_schema))
+  (pps ppx_deriving_yojson ppx_openapi_schema))
  (libraries openapi_schema_runtime ounit2 yojson))
 
 (test

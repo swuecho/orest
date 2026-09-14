@@ -76,10 +76,10 @@ See the [usage guide](../../../docs/product/endpoint-groups.md) and the migrated
 | `Authentication` | `public`, `optional`, and `required` policies for an `Authorization` scheme. A policy's type is the context the handler receives; its security is derived into the contract and the OpenAPI security scheme. `Authentication.scheme` bundles the two authenticating policies for one scheme; `Authentication.bearer` does the same for the standard HTTP bearer form, which generated clients format themselves. A policy may accept several wire schemes (`~accept`) while documenting one. |
 | `Handler_context` | The `auth`, `params`, and `body` a handler receives. |
 | `Endpoint` | Compiles method, authentication, route, request decoder, body codec, response codec, error policy, and operation metadata into one `Endpoint.t` carrying a Dream handler and an `Api_contract.operation`. `Json.get`, `Json.post`, `Json.put`, `Json.patch`, `Json.delete`, `Json.post_result`, and the `_optional` body variants are the JSON builders; `No_content` builds body-less `204` endpoints on any method. Responses may declare headers and any body-capable status, and every builder accepts `~description` and `~deprecated`. |
-| `Error_policy` | The HTTP status of every application and request error, the catalogue derived from the same match, and the default error rendering and logging. |
+| `Error_policy` | The HTTP status of every application and request error, the catalogue derived from the same cases, the registry for application-defined errors, and the default error rendering and logging. |
 | `Request_id` | `X-Request-Id` correlation. |
 | `Request_body` | The JSON body limit middleware and bounded body decoding. |
-| `Server` | `settings` (an `Env_config` specification), `handler` (the standard stack, including JSON `404`/`405` fallbacks and a top-level exception boundary), `serve`, and `run`. |
+| `Server` | `settings` (an `Env_config` specification), `cors` (a configurable cross-origin policy), `handler` (the standard stack, including application middleware, JSON `404`/`405` fallbacks, and a top-level exception boundary), `serve`, and `run`. |
 | `Server_shutdown` | Tracks in-flight requests so shutdown can wait for them. |
 | `Health` | `GET /health/live` and `GET /health/ready` over a readiness check. |
 | `Api_docs` | `GET /openapi.json` and `GET /docs`, rendering the contract with the configured `title`, `version`, and `servers`. |
@@ -141,6 +141,49 @@ and preserves infrastructure-error logging. Status mappings should depend on
 error constructors, not diagnostic text. The lower-level `Endpoint.policy`
 remains available for custom responders and restricted catalogues such as probes.
 
+### Application-defined errors
+
+`App_error` also carries an application-defined error, and the web layer maps
+its name to an HTTP status. Register the mapping during startup, before the
+endpoints are built, so the generated document includes it:
+
+```ocaml
+let () =
+  Error_policy.register ~name:"workspace_quota_exceeded"
+    ~status:`Payment_Required ~description:"Workspace quota exceeded" ()
+
+let no_room = App_error.application ~name:"workspace_quota_exceeded"
+    ~message:"the workspace has no room for another entry"
+```
+
+The default policy documents every registered status, `status_of_error`
+answers it, and `guard`/`respond_error` render the message. An unregistered
+name is treated as an unexpected server error, and re-registering a name with
+different metadata raises `Invalid_argument`. The status catalogues are
+single-case tables: the description documented in OpenAPI and the status
+`status_of_error` answers with come from one value, so they cannot drift.
+
+## Middleware
+
+`Server.handler` and `Server.run` accept `?middleware`, a list of
+`Dream.handler -> Dream.handler` wrappers applied around the router. They run
+inside request correlation, logging, the exception boundary, and the body
+limit, so each entry can read `Request_id.current`, is logged with its final
+status, and has its exceptions rendered through the server's error responder.
+The first list entry is outermost:
+
+```ocaml
+Server.run ~middleware:[ Metrics.middleware; Tenant.resolve ] ...
+```
+
+CORS is configurable independently of `CORS_ALLOW_ORIGIN` through
+`Server.cors ~allow_methods ~allow_headers ~expose_headers
+~allow_credentials ~max_age_seconds ()`. The defaults mirror the environment:
+the framework's methods, request headers, and exposed `X-Request-Id` header.
+Add an application header such as `Idempotency-Key` to `allow_headers`, or an
+emitted header such as `X-Total-Count` to `expose_headers`, or browsers will
+reject the request or hide the value.
+
 ## Codec composition
 
 See the [step-by-step guide](../../../docs/product/error-policies-and-codecs.md)
@@ -180,9 +223,12 @@ to the handler when the request has no body and document
 
 ## Schema derivation
 
-`[@@deriving openapi_schema]` derives a schema for a record or for a nullary
-variant, which becomes a string `enum` (rename a constructor with
-`[@openapi.name "..."]`). Field constraints become JSON Schema keywords:
+`[@@deriving openapi_schema]` derives a schema for a record or for a variant.
+A variant whose constructors are all nullary becomes a string `enum`. A variant
+with payloads becomes a `oneOf` of tagged arrays that matches the
+`ppx_deriving_yojson` encoding, `["Constructor", arg, ...]`, with an inline
+record argument rendered as an object. Rename a constructor with
+`[@openapi.name "..."]`. Field constraints become JSON Schema keywords:
 `[@openapi.format "..."]`, `[@openapi.description "..."]`,
 `[@openapi.pattern "..."]`, `[@openapi.min "0"]`, `[@openapi.max "100"]`,
 `[@openapi.minLength "1"]`, `[@openapi.maxLength "10"]`, `[@openapi.minItems ...]`,
@@ -192,7 +238,9 @@ variant, which becomes a string `enum` (rename a constructor with
 ## Settings
 
 `Server.settings` reads `INTERFACE`, `PORT`, `CORS_ALLOW_ORIGIN`,
-`MAX_JSON_BODY_BYTES`, and `SHUTDOWN_TIMEOUT_SECONDS`, with defaults. An
+`CORS_ALLOW_METHODS`, `CORS_ALLOW_HEADERS`, `CORS_EXPOSE_HEADERS`,
+`CORS_ALLOW_CREDENTIALS`, `CORS_MAX_AGE_SECONDS`, `MAX_JSON_BODY_BYTES`, and
+`SHUTDOWN_TIMEOUT_SECONDS`, with defaults. An
 application embeds it in its own `Env_config` specification.
 
 With a non-wildcard `CORS_ALLOW_ORIGIN` (a single origin or a comma-separated

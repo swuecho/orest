@@ -11,6 +11,7 @@ let error_body = function
   | App_error.Method_not_allowed methods ->
       error_json "method" ("must be one of " ^ String.concat ", " methods)
   | App_error.Infrastructure_failure _ -> error_json "server" "internal server error"
+  | App_error.Application_error { name; message } -> error_json name message
 
 let request_error_body = function
   | Request_error.Malformed_body message -> error_json "body" message

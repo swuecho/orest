@@ -42,8 +42,13 @@ fi
 # The generated TypeScript client is not committed, so a working tree can keep a
 # stale copy after the API contract changes. Refresh it here (and in `make dev`,
 # which runs this script as a preflight) so the UI never compiles against an old
-# contract. Backend-only setups without Node are only warned, not failed.
-if [ "$built" = 1 ] && command -v node >/dev/null 2>&1 && command -v npm >/dev/null 2>&1; then
+# contract. Backend-only setups without Node are only warned, not failed. Set
+# DOCTOR_SKIP_CLIENT=1 to skip the refresh explicitly, e.g. in a backend-only CI job.
+if [ "${DOCTOR_SKIP_CLIENT:-0}" = 1 ]; then
+  if [ "$built" = 1 ]; then
+    pass 'Skipped the TypeScript client refresh (DOCTOR_SKIP_CLIENT=1)'
+  fi
+elif [ "$built" = 1 ] && command -v node >/dev/null 2>&1 && command -v npm >/dev/null 2>&1; then
   if client_output=$(CLIENT_BUILD_DIR="${DOCTOR_BUILD_DIR:-_build_doctor}" \
       sh scripts/generate_client.sh 2>&1); then
     pass 'Generated TypeScript client matches the API contract'

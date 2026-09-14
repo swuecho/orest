@@ -26,9 +26,16 @@ type t =
           methods that are available. Produced by the server's router fallback, not by
           endpoint handlers. *)
   | Infrastructure_failure of infrastructure_failure
+  | Application_error of application_error
+      (** An error defined by the application. [name] is a stable identifier whose HTTP
+          status the web layer maps through {!Orest_web.Error_policy.register}; an
+          unregistered name is treated as an unexpected server error. *)
+
+and application_error = { name : string; message : string }
 
 val invalid_input : validation_error list -> t
 val invalid : string -> string -> t
+val application : name:string -> message:string -> t
 
 val infrastructure_failure :
   component:string ->

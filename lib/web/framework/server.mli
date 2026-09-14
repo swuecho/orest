@@ -1,22 +1,51 @@
 (** Process-level HTTP serving shared by every API built on the framework: the standard
     middleware stack, the listening socket, and drained shutdown. *)
 
+type cors = {
+  allow_methods : string list;
+  allow_headers : string list;
+  expose_headers : string list;
+  allow_credentials : bool;
+  max_age_seconds : int;
+}
+(** Cross-origin policy beyond the allowed origins. [allow_headers] must list every
+    request header a browser may send, and [expose_headers] every response header it may
+    read; both default to the framework's own headers. Wildcard origins drop credentials
+    so the response stays valid. *)
+
+val default_cors : cors
+
+val cors :
+  ?allow_methods:string list ->
+  ?allow_headers:string list ->
+  ?expose_headers:string list ->
+  ?allow_credentials:bool ->
+  ?max_age_seconds:int ->
+  unit ->
+  cors
+(** [cors ()] builds a policy, defaulting each field. *)
+
 type settings = {
   interface : string;
   port : int;
   cors_allow_origin : string;
+  cors : cors;
   max_json_body_bytes : int;
   shutdown_timeout_seconds : float;  (** Longest wait for in-flight requests. *)
 }
 
 val settings : settings Env_config.t
 (** [INTERFACE] (default [0.0.0.0]), [PORT] (8080), [CORS_ALLOW_ORIGIN] ([*]),
-    [MAX_JSON_BODY_BYTES] (1 MiB), and [SHUTDOWN_TIMEOUT_SECONDS] (30).
-    [CORS_ALLOW_ORIGIN] may be [*] or a comma-separated allow-list of origins. *)
+    [CORS_ALLOW_METHODS], [CORS_ALLOW_HEADERS], [CORS_EXPOSE_HEADERS],
+    [CORS_ALLOW_CREDENTIALS], [CORS_MAX_AGE_SECONDS], [MAX_JSON_BODY_BYTES] (1 MiB), and
+    [SHUTDOWN_TIMEOUT_SECONDS] (30). [CORS_ALLOW_ORIGIN] may be [*] or a comma-separated
+    allow-list of origins; the list-valued CORS variables are comma-separated and
+    default to the framework's headers, methods, and exposed headers. *)
 
 val handler :
   ?logger:bool ->
   ?error_responder:(Dream.request -> App_error.t -> Dream.response Lwt.t) ->
+  ?middleware:(Dream.handler -> Dream.handler) list ->
   title:string ->
   ?version:string ->
   ?servers:string list ->
@@ -29,6 +58,10 @@ val handler :
     preflight, the configured JSON body limit, the API documentation routes under
     [title], and every endpoint. Raises [Invalid_argument] on duplicate routes or
     operation ids, as {!Endpoint.dream_routes} does.
+
+    [middleware] is applied around the router, inside the body limit, request
+    correlation, logging, and exception boundary, so each entry sees the request id and
+    has its exceptions rendered by [error_responder]. The first entry is outermost.
 
     A path that matches no endpoint answers [404], and a path requested with an
     unsupported method answers [405] with an [Allow] header, both rendered as JSON by
@@ -54,6 +87,7 @@ val serve :
 val run :
   ?logger:bool ->
   ?error_responder:(Dream.request -> App_error.t -> Dream.response Lwt.t) ->
+  ?middleware:(Dream.handler -> Dream.handler) list ->
   title:string ->
   ?version:string ->
   ?servers:string list ->

@@ -22,6 +22,29 @@ let rec constrain fields = function
 
 let with_format format schema = constrain [ ("format", `String format) ] schema
 
+(* A payload variant is encoded by [ppx_deriving_yojson] as a JSON array whose first
+   element is the constructor name and whose remaining elements are the arguments, so
+   one branch of the union is an array with a [const] tag. [args] are the schemas of
+   the constructor's arguments, empty for a nullary constructor. *)
+let tagged tag args =
+  `Assoc
+    [
+      ("type", `String "array");
+      ("prefixItems", `List (`Assoc [ ("const", `String tag) ] :: args));
+      ("minItems", `Int (1 + List.length args));
+      ("maxItems", `Int (1 + List.length args));
+    ]
+
+(* The union of a payload variant's tagged branches. [component] records the name that
+   turns the whole schema into an OpenAPI component. *)
+let one_of ?component schemas =
+  let component_field =
+    match component with
+    | None -> []
+    | Some name -> [ ("x-component-name", `String name) ]
+  in
+  `Assoc (("oneOf", `List schemas) :: component_field)
+
 let record ?component ~required properties =
   `Assoc
     ([

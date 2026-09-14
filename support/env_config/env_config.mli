@@ -56,4 +56,8 @@ module Parse : sig
 
   val bool : string -> (bool, string) result
   (** Accepts [true]/[false], [yes]/[no], [1]/[0], case-insensitively. *)
+
+  val comma_separated : string -> (string list, string) result
+  (** Splits on commas, trimming whitespace and dropping empty items, so ["a, b,,c"] is
+      [["a"; "b"; "c"]]. *)
 end

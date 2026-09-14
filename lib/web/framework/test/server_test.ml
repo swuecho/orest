@@ -8,6 +8,7 @@ let settings : Server.settings =
     interface = "127.0.0.1";
     port = 0;
     cors_allow_origin = "http://app.test";
+    cors = Server.default_cors;
     max_json_body_bytes = 32;
     shutdown_timeout_seconds = 1.;
   }
@@ -127,14 +128,11 @@ let test_settings_from_environment _ =
 let test_openapi_version_and_servers _ =
   let handler =
     Server.handler ~logger:false ~title:"Test API" ~version:"2.3.4"
-      ~servers:[ "https://api.test" ] settings
-      ~shutdown:(Server_shutdown.create ()) endpoints
+      ~servers:[ "https://api.test" ] settings ~shutdown:(Server_shutdown.create ())
+      endpoints
   in
-  let specification =
-    Http_harness.json (Http_harness.send handler "/openapi.json")
-  in
-  assert_equal (`String "2.3.4")
-    (assoc "version" (assoc "info" specification));
+  let specification = Http_harness.json (Http_harness.send handler "/openapi.json") in
+  assert_equal (`String "2.3.4") (assoc "version" (assoc "info" specification));
   assert_equal
     (`List [ `Assoc [ ("url", `String "https://api.test") ] ])
     (assoc "servers" specification)
@@ -157,18 +155,14 @@ let test_cors_exposes_correlation _ =
   assert_equal (Some "X-Request-Id") (header "Access-Control-Expose-Headers" reply);
   assert_equal (Some "true") (header "Access-Control-Allow-Credentials" reply);
   let reflected =
-    Http_harness.send (handler ())
-      ~headers:[ ("Origin", "http://app.test") ] "/ping"
+    Http_harness.send (handler ()) ~headers:[ ("Origin", "http://app.test") ] "/ping"
   in
-  assert_equal (Some "http://app.test")
-    (header "Access-Control-Allow-Origin" reflected);
+  assert_equal (Some "http://app.test") (header "Access-Control-Allow-Origin" reflected);
   let preflight = Http_harness.send (handler ()) ~method_:`OPTIONS "/names" in
   assert_equal (Some "86400") (header "Access-Control-Max-Age" preflight)
 
 let test_cors_reflects_allowed_origin _ =
-  let settings =
-    { settings with cors_allow_origin = "http://a.test, http://b.test" }
-  in
+  let settings = { settings with cors_allow_origin = "http://a.test, http://b.test" } in
   let handler =
     Server.handler ~logger:false ~title:"Test API" settings
       ~shutdown:(Server_shutdown.create ()) endpoints
@@ -180,8 +174,58 @@ let test_cors_reflects_allowed_origin _ =
   let rejected =
     Http_harness.send handler ~headers:[ ("Origin", "http://evil.test") ] "/ping"
   in
-  assert_equal (Some "http://a.test")
-    (header "Access-Control-Allow-Origin" rejected)
+  assert_equal (Some "http://a.test") (header "Access-Control-Allow-Origin" rejected)
+
+let test_cors_is_configurable _ =
+  let cors =
+    Server.cors
+      ~allow_headers:[ "Accept"; "Content-Type"; "Idempotency-Key" ]
+      ~expose_headers:[ "X-Request-Id"; "X-Total-Count" ]
+      ~max_age_seconds:600 ~allow_credentials:false ()
+  in
+  let handler =
+    Server.handler ~logger:false ~title:"Test API" { settings with cors }
+      ~shutdown:(Server_shutdown.create ()) endpoints
+  in
+  let reply =
+    Http_harness.send handler ~headers:[ ("Origin", "http://app.test") ] "/ping"
+  in
+  assert_equal (Some "Accept, Content-Type, Idempotency-Key")
+    (header "Access-Control-Allow-Headers" reply);
+  assert_equal (Some "X-Request-Id, X-Total-Count")
+    (header "Access-Control-Expose-Headers" reply);
+  assert_equal None (header "Access-Control-Allow-Credentials" reply);
+  let preflight = Http_harness.send handler ~method_:`OPTIONS "/names" in
+  assert_equal (Some "600") (header "Access-Control-Max-Age" preflight)
+
+let test_application_middleware_wraps_the_router _ =
+  let seen = ref [] in
+  let marker _inner request =
+    seen := Dream.method_ request :: !seen;
+    Dream.respond ~status:`Accepted "short-circuited"
+  in
+  let handler =
+    Server.handler ~logger:false ~middleware:[ marker ] ~title:"Test API" settings
+      ~shutdown:(Server_shutdown.create ()) endpoints
+  in
+  let reply = Http_harness.send handler "/ping" in
+  assert_equal 202 reply.status;
+  assert_equal "short-circuited" reply.body;
+  assert_equal [ `GET ] !seen;
+  assert_bool "middleware runs inside correlation"
+    (Option.is_some (header "X-Request-Id" reply))
+
+let test_middleware_exceptions_use_the_error_responder _ =
+  let boom _inner _request = failwith "middleware boom" in
+  let handler =
+    Server.handler ~logger:false ~middleware:[ boom ] ~title:"Test API" settings
+      ~shutdown:(Server_shutdown.create ()) endpoints
+  in
+  let reply = Http_harness.send handler "/ping" in
+  assert_equal 500 reply.status;
+  assert_equal
+    (`Assoc [ ("error", `String "internal server error") ])
+    (Http_harness.json reply)
 
 let test_head_reuses_get_without_body _ =
   let handler = handler () in
@@ -204,7 +248,8 @@ let test_head_reuses_get_without_body _ =
 
 let test_fallback_uses_custom_error_responder _ =
   let responder _request error =
-    Dream.json ~status:(Error_policy.status_of_error error)
+    Dream.json
+      ~status:(Error_policy.status_of_error error)
       (Yojson.Safe.to_string
          (`Assoc [ ("message", `String (Error_policy.error_message error)) ]))
   in
@@ -246,6 +291,11 @@ let suite =
          "wrong method is 405" >:: test_wrong_method_is_405;
          "CORS exposes correlation" >:: test_cors_exposes_correlation;
          "CORS reflects allowed origin" >:: test_cors_reflects_allowed_origin;
+         "CORS is configurable" >:: test_cors_is_configurable;
+         "application middleware wraps the router"
+         >:: test_application_middleware_wraps_the_router;
+         "middleware exceptions use the error responder"
+         >:: test_middleware_exceptions_use_the_error_responder;
          "HEAD reuses GET without a body" >:: test_head_reuses_get_without_body;
          "fallback uses custom error responder"
          >:: test_fallback_uses_custom_error_responder;

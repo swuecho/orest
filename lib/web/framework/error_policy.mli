@@ -8,10 +8,21 @@ val unprocessable_entity : Dream.status
 val status_of_error : App_error.t -> Dream.status
 val status_of_request_error : Request_error.t -> Dream.status
 
-val error_catalogue : (Dream.status * string) list
+val register : name:string -> status:Dream.status -> description:string -> unit -> unit
+(** [register ~name ~status ~description ()] maps an application error created with
+    [App_error.application ~name] to the response it produces. Call it during startup,
+    before endpoints are built, so the generated OpenAPI document includes the status.
+    The same [name] may not be registered with different metadata. An unregistered name
+    is answered as an unexpected server error. *)
+
+val registered_errors : unit -> (string * Dream.status * string) list
+(** Every registered application error, in name order. *)
+
+val error_catalogue : unit -> (Dream.status * string) list
 (** Every distinct status an application error can produce, with its documented
-    description, ordered by status code. Derived from the same match as
-    {!status_of_error}, so the two cannot drift. *)
+    description, ordered by status code. Derived from the same cases as
+    {!status_of_error} plus {!register}, so the two cannot drift. Call it after
+    registration. *)
 
 val request_error_catalogue :
   ?status:(Request_error.t -> Dream.status) -> unit -> (Dream.status * string) list
@@ -59,6 +70,6 @@ val guard :
 (** [guard ~component ~operation handler] catches exceptions escaping [handler] and
     renders them with [respond] (default {!respond_error}) as an unexpected
     infrastructure failure labelled with [component] and [operation]. [Lwt.Canceled]
-    propagates unchanged. Endpoints wrap their handlers with this to label failures
-    with the operation id; the server wraps the whole route stack with a
+    propagates unchanged. Endpoints wrap their handlers with this to label failures with
+    the operation id; the server wraps the whole route stack with a
     ["server"/"middleware"] label. *)

@@ -32,9 +32,7 @@ let expression_of_json ~loc json =
     [ (Nolabel, estring ~loc (Yojson.Safe.to_string json)) ]
 
 let json_of_integer value =
-  match int_of_string_opt value with
-  | Some value -> `Int value
-  | None -> `String value
+  match int_of_string_opt value with Some value -> `Int value | None -> `String value
 
 let json_of_number value =
   match int_of_string_opt value with
@@ -49,11 +47,14 @@ let generated_longident = function
   | Ldot (parent, name) -> Ldot (parent, name ^ "_openapi_schema")
   | Lapply _ -> invalid_arg "applied module paths are not supported"
 
-let runtime_call ~loc name arguments =
+let runtime_apply ~loc name arguments =
   Ast_builder.Default.pexp_apply ~loc
     (Ast_builder.Default.pexp_ident ~loc
        { txt = Longident.parse ("Openapi_schema_runtime." ^ name); loc })
-    (List.map (fun argument -> (Nolabel, argument)) arguments)
+    arguments
+
+let runtime_call ~loc name arguments =
+  runtime_apply ~loc name (List.map (fun argument -> (Nolabel, argument)) arguments)
 
 let constraints_expression ~loc constraints =
   let open Ast_builder.Default in
@@ -69,7 +70,9 @@ let constraints_expression ~loc constraints =
 let field_constraints field =
   let attributes = field.pld_attributes in
   let constraint_of attribute keyword to_json =
-    Option.map (fun value -> (keyword, to_json value)) (string_attribute attribute attributes)
+    Option.map
+      (fun value -> (keyword, to_json value))
+      (string_attribute attribute attributes)
   in
   List.filter_map Fun.id
     [
@@ -117,7 +120,7 @@ let rec schema_expression core_type =
         "openapi_schema: parameterized named types are not supported"
   | _ -> Location.raise_errorf ~loc "openapi_schema: unsupported field type"
 
-let schema_expression_of_record ~loc ~component fields =
+let record_schema_expression ~loc ?component fields =
   let open Ast_builder.Default in
   let property field =
     let name =
@@ -129,7 +132,8 @@ let schema_expression_of_record ~loc ~component fields =
       match field_constraints field with
       | [] -> schema
       | constraints ->
-          runtime_call ~loc "constrain" [ constraints_expression ~loc constraints; schema ]
+          runtime_call ~loc "constrain"
+            [ constraints_expression ~loc constraints; schema ]
     in
     pexp_tuple ~loc [ estring ~loc name; schema ]
   in
@@ -147,8 +151,7 @@ let schema_expression_of_record ~loc ~component fields =
         Option.value ~default:field.pld_name.txt
           (string_attribute "key" field.pld_attributes))
   in
-  pexp_apply ~loc
-    (pexp_ident ~loc { txt = Longident.parse "Openapi_schema_runtime.record"; loc })
+  runtime_apply ~loc "record"
     ((match component with
        | None -> []
        | Some name -> [ (Labelled "component", estring ~loc name) ])
@@ -157,26 +160,62 @@ let schema_expression_of_record ~loc ~component fields =
         (Nolabel, elist ~loc (List.map property fields));
       ])
 
+let schema_expression_of_record ~loc ~component fields =
+  record_schema_expression ~loc ?component fields
+
 let generated_name type_name = type_name ^ "_openapi_schema"
 
-(* A nullary variant is a string enum; the constructor name is the wire value unless
-   [@openapi.name] overrides it. Variants with payloads need a discriminated union,
-   which is not derived. *)
+(* [ppx_deriving_yojson] encodes a constructor with arguments as
+   [["Name", arg, ...]], so a payload variant becomes a [oneOf] of such tagged arrays.
+   A variant whose constructors are all nullary keeps the compact string [enum] form
+   used by hand-written string codecs. *)
 let schema_expression_of_variant ~loc ~component constructors =
-  let names =
-    List.map
+  let constructor_name constructor =
+    Option.value ~default:constructor.pcd_name.txt
+      (string_attribute "openapi.name" constructor.pcd_attributes)
+  in
+  let all_nullary =
+    List.for_all
       (fun constructor ->
-        Option.value ~default:constructor.pcd_name.txt
-          (string_attribute "openapi.name" constructor.pcd_attributes))
+        match constructor.pcd_args with Pcstr_tuple [] -> true | _ -> false)
       constructors
   in
-  expression_of_json ~loc
-    (assoc
-       ([ ("type", `String "string"); ("enum", `List (List.map (fun name -> `String name) names)) ]
-       @
-       match component with
-       | None -> []
-       | Some name -> [ ("x-component-name", `String name) ]))
+  if all_nullary then
+    expression_of_json ~loc
+      (assoc
+         ([
+            ("type", `String "string");
+            ( "enum",
+              `List
+                (List.map
+                   (fun constructor -> `String (constructor_name constructor))
+                   constructors) );
+          ]
+         @
+         match component with
+         | None -> []
+         | Some name -> [ ("x-component-name", `String name) ]))
+  else
+    let branch constructor =
+      let name = constructor_name constructor in
+      let arguments =
+        match constructor.pcd_args with
+        | Pcstr_tuple [] -> []
+        | Pcstr_tuple types -> List.map schema_expression types
+        | Pcstr_record labels -> [ record_schema_expression ~loc labels ]
+      in
+      runtime_call ~loc "tagged"
+        [
+          Ast_builder.Default.estring ~loc name;
+          Ast_builder.Default.elist ~loc arguments;
+        ]
+    in
+    runtime_apply ~loc "one_of"
+      ((match component with
+         | None -> []
+         | Some name ->
+             [ (Labelled "component", Ast_builder.Default.estring ~loc name) ])
+      @ [ (Nolabel, Ast_builder.Default.elist ~loc (List.map branch constructors)) ])
 
 let structure ~ctxt (_recursive, declarations) =
   let loc = Expansion_context.Deriver.derived_item_loc ctxt in
@@ -188,17 +227,8 @@ let structure ~ctxt (_recursive, declarations) =
       let expression =
         match declaration.ptype_kind with
         | Ptype_record fields -> schema_expression_of_record ~loc ~component fields
-        | Ptype_variant constructors
-          when List.for_all
-                 (fun constructor ->
-                   match constructor.pcd_args with
-                   | Pcstr_tuple [] -> true
-                   | _ -> false)
-                 constructors ->
+        | Ptype_variant constructors ->
             schema_expression_of_variant ~loc ~component constructors
-        | Ptype_variant _ ->
-            Location.raise_errorf ~loc:declaration.ptype_loc
-              "openapi_schema: only nullary variants (string enums) are supported"
         | _ ->
             Location.raise_errorf ~loc:declaration.ptype_loc
               "openapi_schema currently supports record and variant types"

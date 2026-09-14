@@ -67,6 +67,12 @@ The application recognizes these environment variables:
 - `INTERFACE`
 - `PORT`
 - `CORS_ALLOW_ORIGIN`
+- `CORS_ALLOW_METHODS` (comma-separated; defaults to the framework's methods)
+- `CORS_ALLOW_HEADERS` (comma-separated; defaults to `Accept, Authorization,
+  Content-Type, X-Request-Id`)
+- `CORS_EXPOSE_HEADERS` (comma-separated; defaults to `X-Request-Id`)
+- `CORS_ALLOW_CREDENTIALS` (defaults to true; ignored for a wildcard origin)
+- `CORS_MAX_AGE_SECONDS` (defaults to 86400)
 - `JWT_SECRET` (set this to a strong secret outside local development)
 - `JWT_LIFETIME_SECONDS` (defaults to 604800, seven days)
 - `MAX_JSON_BODY_BYTES` (defaults to 1048576 bytes)

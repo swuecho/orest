@@ -21,6 +21,14 @@ type sample = {
 type status = Draft | Published [@openapi.name "published"]
 [@@deriving openapi_schema] [@@openapi.component "Status"]
 
+type shape = Point of int * int | Circle of { radius : float } | Origin
+[@@deriving to_yojson, openapi_schema] [@@openapi.component "Shape"]
+
+type renamed = First [@openapi.name "one"] | Second of string [@openapi.name "two"]
+[@@deriving to_yojson, openapi_schema]
+
+let _ = [ First; Second "x" ]
+
 type constrained = {
   name : string; [@openapi.minLength "1"] [@openapi.maxLength "10"]
   score : int; [@openapi.min "0"] [@openapi.max "100"]
@@ -34,12 +42,7 @@ type constrained = {
 let _ = [ Draft; Published ]
 
 let exercise_constrained value =
-  ( value.name,
-    value.score,
-    value.code,
-    value.kind,
-    value.note,
-    value.optional_score )
+  (value.name, value.score, value.code, value.kind, value.note, value.optional_score)
 
 let _ =
   ignore
@@ -106,6 +109,63 @@ let test_nullary_variant_is_an_enum _ =
     (assoc "enum" status_openapi_schema);
   assert_equal (`String "Status") (assoc "x-component-name" status_openapi_schema)
 
+let one_of schema =
+  match assoc "oneOf" schema with
+  | `List branches -> branches
+  | _ -> assert_failure "expected a oneOf"
+
+let prefix_items branch =
+  match assoc "prefixItems" branch with
+  | `List items -> items
+  | _ -> assert_failure "expected prefixItems"
+
+let test_payload_variant_is_a_tagged_union _ =
+  (* The derived schema must describe the array encoding that [to_yojson] produces. *)
+  assert_equal
+    (`List [ `String "Point"; `Int 1; `Int 2 ])
+    (shape_to_yojson (Point (1, 2)));
+  assert_equal
+    (`List [ `String "Circle"; `Assoc [ ("radius", `Float 1.5) ] ])
+    (shape_to_yojson (Circle { radius = 1.5 }));
+  assert_equal (`List [ `String "Origin" ]) (shape_to_yojson Origin);
+  assert_equal (`String "Shape") (assoc "x-component-name" shape_openapi_schema);
+  match one_of shape_openapi_schema with
+  | [ point; circle; origin ] ->
+      assert_equal (`Int 3) (assoc "minItems" point);
+      assert_equal (`Int 3) (assoc "maxItems" point);
+      assert_equal
+        [
+          `Assoc [ ("const", `String "Point") ];
+          `Assoc [ ("type", `String "integer") ];
+          `Assoc [ ("type", `String "integer") ];
+        ]
+        (prefix_items point);
+      assert_equal
+        [
+          `Assoc [ ("const", `String "Circle") ];
+          `Assoc
+            [
+              ("type", `String "object");
+              ( "properties",
+                `Assoc [ ("radius", `Assoc [ ("type", `String "number") ]) ] );
+              ("required", `List [ `String "radius" ]);
+              ("additionalProperties", `Bool false);
+            ];
+        ]
+        (prefix_items circle);
+      assert_equal (`Int 1) (assoc "minItems" origin);
+      assert_equal [ `Assoc [ ("const", `String "Origin") ] ] (prefix_items origin)
+  | _ -> assert_failure "expected three branches"
+
+let test_payload_variant_honours_constructor_names _ =
+  match one_of renamed_openapi_schema with
+  | [ first; second ] ->
+      assert_equal [ `Assoc [ ("const", `String "one") ] ] (prefix_items first);
+      assert_equal
+        [ `Assoc [ ("const", `String "two") ]; `Assoc [ ("type", `String "string") ] ]
+        (prefix_items second)
+  | _ -> assert_failure "expected two branches"
+
 let test_field_constraints _ =
   let properties = assoc "properties" constrained_openapi_schema in
   let name = assoc "name" properties in
@@ -130,11 +190,7 @@ let test_field_constraints _ =
   assert_equal
     (`List
        [
-         `String "name";
-         `String "score";
-         `String "code";
-         `String "kind";
-         `String "note";
+         `String "name"; `String "score"; `String "code"; `String "kind"; `String "note";
        ])
     (assoc "required" constrained_openapi_schema)
 
@@ -145,6 +201,9 @@ let suite =
          "required, defaults, and format" >:: test_required_defaults_and_format;
          "component names" >:: test_component_names;
          "nullary variant is an enum" >:: test_nullary_variant_is_an_enum;
+         "payload variant is a tagged union" >:: test_payload_variant_is_a_tagged_union;
+         "payload variant honours constructor names"
+         >:: test_payload_variant_honours_constructor_names;
          "field constraints" >:: test_field_constraints;
        ]
 

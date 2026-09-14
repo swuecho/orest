@@ -8,6 +8,9 @@ mkdir "$fixture/bin"
 export WORKFLOW_LOG="$fixture/calls"
 export PATH="$fixture/bin:$PATH"
 unset DATABASE_URL PORT PUBLIC_TODOS_URL INTERFACE
+# Node is not needed for these orchestration checks, and the client generator is not
+# part of the sandboxed test inputs, so skip the TypeScript refresh explicitly.
+export DOCTOR_SKIP_CLIENT=1
 
 cat > "$fixture/bin/opam" <<'MOCK'
 #!/bin/sh
