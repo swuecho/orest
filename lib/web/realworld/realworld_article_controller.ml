@@ -1,20 +1,17 @@
 let pagination_request =
   let open Request_decoder.Syntax in
   let+ limit =
-    Request_decoder.optional_query ~name:"limit"
-      ~description:"Maximum number of articles (1-100)"
-      Parameter.Codec.(refine Pagination.Limit.of_int32 int32)
+    Request_decoder.default Pagination.Limit.default
+      (Request_decoder.optional_query ~name:"limit"
+         ~description:"Maximum number of articles (1-100)"
+         Parameter.Codec.(refine Pagination.Limit.of_int32 int32))
   and+ offset =
-    Request_decoder.optional_query ~name:"offset"
-      ~description:"Number of articles to skip"
-      Parameter.Codec.(refine Pagination.Offset.of_int32 int32)
+    Request_decoder.default Pagination.Offset.zero
+      (Request_decoder.optional_query ~name:"offset"
+         ~description:"Number of articles to skip"
+         Parameter.Codec.(refine Pagination.Offset.of_int32 int32))
   in
-  match (limit, offset) with
-  | None, None -> Pagination.default
-  | _ ->
-      Pagination.make
-        ~limit:(Option.value limit ~default:Pagination.Limit.default)
-        ~offset:(Option.value offset ~default:Pagination.Offset.zero)
+  Pagination.make ~limit ~offset
 
 let list_request =
   let open Request_decoder.Syntax in

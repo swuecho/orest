@@ -19,7 +19,10 @@
 type http_method = Api_contract.http_method
 type parameter = Api_contract.parameter
 type response = Api_contract.response
-type response_header = Api_contract.response_header
+
+(** A successful response header: its OpenAPI metadata plus a value derived from the
+    endpoint's output. Build one with {!response_header} or {!derived_response_header}. *)
+type 'output response_header
 
 type security = Api_contract.security =
   | No_security
@@ -50,17 +53,31 @@ val response_header :
   name:string ->
   value:string ->
   unit ->
-  response_header
-(** A response header emitted with [value] on every success (or error catalogue) response
-    and documented in OpenAPI. The optional [schema] defaults to a string. *)
+  'output response_header
+(** A header emitted with a fixed [value] on every success response and documented in
+    OpenAPI. The optional [schema] defaults to a string. *)
+
+val derived_response_header :
+  ?description:string ->
+  ?schema:Yojson.Safe.t ->
+  name:string ->
+  value:('output -> string) ->
+  unit ->
+  'output response_header
+(** A header whose [value] is computed from the endpoint's output, for [Location],
+    [ETag], or [X-Total-Count]. It is documented with the same metadata as
+    {!response_header}. *)
 
 val response :
-  ?headers:response_header list ->
+  ?headers:Api_contract.response_header list ->
   ?schema:Yojson.Safe.t ->
   status:string ->
   description:string ->
   unit ->
   response
+(** Documentation-only response, used for error catalogues. Its [headers] are static
+    metadata; use {!response_header}/{!derived_response_header} on success responses to
+    have values emitted. *)
 
 val error_responses : ?schema:Yojson.Safe.t -> unit -> response list
 (** Every status an application error can be answered with, derived from the shared
@@ -115,11 +132,13 @@ val group : ?prefix:string list -> ?tags:string list -> ?policy:policy -> unit -
 
 val json_response :
   ?status:json_status ->
-  ?headers:response_header list ->
+  ?headers:'output response_header list ->
   description:string ->
   'output Api_codec.Response.t ->
   'output json_response
-(** [headers] are emitted on every successful response and documented in OpenAPI. *)
+(** [headers] are emitted on every successful response and documented in OpenAPI. Both
+    fixed ({!response_header}) and output-derived ({!derived_response_header}) headers
+    are accepted. *)
 
 val no_request : unit Request_decoder.t
 
@@ -281,7 +300,7 @@ module No_content : sig
     ?group:group ->
     ?tags:string list ->
     ?policy:policy ->
-    ?headers:response_header list ->
+    ?headers:unit response_header list ->
     ?description:string ->
     ?deprecated:bool ->
     auth:'context Authentication.policy ->
@@ -296,7 +315,7 @@ module No_content : sig
     ?group:group ->
     ?tags:string list ->
     ?policy:policy ->
-    ?headers:response_header list ->
+    ?headers:unit response_header list ->
     ?description:string ->
     ?deprecated:bool ->
     auth:'context Authentication.policy ->
@@ -311,7 +330,7 @@ module No_content : sig
     ?group:group ->
     ?tags:string list ->
     ?policy:policy ->
-    ?headers:response_header list ->
+    ?headers:unit response_header list ->
     ?description:string ->
     ?deprecated:bool ->
     auth:'context Authentication.policy ->
@@ -326,7 +345,7 @@ module No_content : sig
     ?group:group ->
     ?tags:string list ->
     ?policy:policy ->
-    ?headers:response_header list ->
+    ?headers:unit response_header list ->
     ?description:string ->
     ?deprecated:bool ->
     auth:'context Authentication.policy ->
@@ -341,7 +360,7 @@ module No_content : sig
     ?group:group ->
     ?tags:string list ->
     ?policy:policy ->
-    ?headers:response_header list ->
+    ?headers:unit response_header list ->
     ?description:string ->
     ?deprecated:bool ->
     auth:'context Authentication.policy ->

@@ -35,7 +35,17 @@ let endpoints ~(service : Todo_service.t) ~public_todos_url =
       Route.(root / "todos")
       create ~auth:Authentication.public ~request:Endpoint.no_request ~tags:[ "Todos" ]
       ~summary:"Create a todo" ~operation_id:"createTodo" ~body:todo_body
-      ~response:(todo_response ~status:`Created "Todo created");
+      ~response:
+        (Endpoint.json_response ~status:`Created
+           ~headers:
+             [
+               Endpoint.derived_response_header ~name:"Location"
+                 ~description:"URL of the created todo"
+                 ~value:(fun (todo : Todo.t) ->
+                   Printf.sprintf "%s/%Ld" public_todos_url todo.id)
+                 ();
+             ]
+           ~description:"Todo created" response_codec);
     Endpoint.No_content.delete
       Route.(root / "todos")
       (fun _context -> service.delete_all ())

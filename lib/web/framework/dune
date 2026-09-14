@@ -10,6 +10,7 @@
   api_contract
   openapi_document
   openapi_schema_runtime
+  ptime
   dream
   lwt
   lwt.unix

@@ -16,6 +16,10 @@ let parameter descriptor =
 let map f decoder =
   { decoder with decode = (fun request -> decoder.decode request |> Result.map f) }
 
+(* [default fallback decoder] turns an optional parameter into one that is always
+   present, without the caller repeating [Option.value] at every use site. *)
+let default fallback decoder = map (Option.value ~default:fallback) decoder
+
 let combine_errors left right =
   match (left, right) with
   | App_error.Invalid_input left, App_error.Invalid_input right ->

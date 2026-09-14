@@ -6,6 +6,10 @@ let json_response ?status ?headers ~description ~schema encode =
   Endpoint.json_response ?status ?headers ~description
     (Api_codec.Response.make ~schema ~encode)
 
+let assoc name = function
+  | `Assoc fields -> List.assoc name fields
+  | _ -> assert_failure (name ^ " is not an object")
+
 let parameter descriptor = Request_decoder.parameter descriptor
 
 (* A principal type local to the framework tests; nothing here depends on an
@@ -788,6 +792,109 @@ let test_optional_request_body _ =
   | Some { Api_contract.required = false; _ } -> ()
   | _ -> assert_failure "optional request body must be documented as not required"
 
+let test_codec_primitives _ =
+  let parse codec value = Parameter.Codec.parse codec value in
+  assert_equal (Ok 3) (parse Parameter.Codec.int "3");
+  assert_equal (Ok 1.5) (parse Parameter.Codec.float "1.5");
+  assert_equal (Ok true) (parse Parameter.Codec.bool "true");
+  assert_equal (Ok false) (parse Parameter.Codec.bool "FALSE");
+  assert_equal (Ok true) (parse Parameter.Codec.bool "1");
+  assert_bool "invalid boolean" (Result.is_error (parse Parameter.Codec.bool "yes"));
+  let uuid = "123e4567-e89b-42d3-a456-426614174000" in
+  assert_equal (Ok uuid) (parse Parameter.Codec.uuid uuid);
+  assert_bool "invalid uuid"
+    (Result.is_error (parse Parameter.Codec.uuid "not-a-uuid"));
+  assert_equal (Ok Ptime.epoch) (parse Parameter.Codec.date "1970-01-01");
+  assert_equal (Ok Ptime.epoch)
+    (parse Parameter.Codec.date_time "1970-01-01T00:00:00Z");
+  assert_bool "invalid date"
+    (Result.is_error (parse Parameter.Codec.date "1970-13-01"));
+  let kind = Parameter.Codec.enumeration [ ("draft", 1); ("published", 2) ] in
+  assert_equal (Ok 1) (parse kind "draft");
+  assert_bool "invalid enumeration member" (Result.is_error (parse kind "other"));
+  assert_equal
+    (`List [ `String "draft"; `String "published" ])
+    (assoc "enum" (Parameter.Codec.schema kind));
+  assert_equal (`String "uuid")
+    (assoc "format" (Parameter.Codec.schema Parameter.Codec.uuid))
+
+let test_codec_or_else _ =
+  let codec =
+    Parameter.Codec.or_else Parameter.Codec.int
+      (Parameter.Codec.map String.length Parameter.Codec.nonempty_string)
+  in
+  assert_equal (Ok 3) (Parameter.Codec.parse codec "3");
+  assert_equal (Ok 3) (Parameter.Codec.parse codec "abc");
+  assert_bool "neither alternative accepts a blank"
+    (Result.is_error (Parameter.Codec.parse codec "  "));
+  assert_equal
+    (`List
+       [
+         `Assoc [ ("type", `String "integer") ];
+         `Assoc [ ("type", `String "string") ];
+       ])
+    (assoc "anyOf" (Parameter.Codec.schema codec))
+
+let test_request_decoder_default _ =
+  let decoder =
+    let open Request_decoder.Syntax in
+    let+ limit =
+      Request_decoder.default 20l
+        (Request_decoder.optional_query ~name:"limit" Parameter.Codec.int32)
+    in
+    limit
+  in
+  let decode target = Request_decoder.decode decoder (Dream.request ~target "") in
+  assert_equal (Ok 20l) (decode "/");
+  assert_equal (Ok 5l) (decode "/?limit=5");
+  match Request_decoder.parameters decoder with
+  | [ (parameter : Api_contract.parameter) ] ->
+      assert_equal false parameter.required
+  | _ -> assert_failure "expected one optional parameter"
+
+let test_derived_response_headers _ =
+  let headers =
+    [
+      Endpoint.derived_response_header ~name:"Location"
+        ~description:"Created item"
+        ~value:(fun value -> "/items/" ^ value)
+        ();
+      Endpoint.derived_response_header ~name:"ETag"
+        ~value:(fun value -> "\"" ^ value ^ "\"")
+        ();
+    ]
+  in
+  let response =
+    json_response ~status:`Created ~headers ~description:"Item"
+      ~schema:(`Assoc [ ("type", `String "string") ])
+      (fun value -> `String value)
+  in
+  let endpoint =
+    Endpoint.Json.post Route.(root / "items")
+      (fun context -> Lwt_result.return (Handler_context.body context))
+      ~auth:Authentication.public ~request:Endpoint.no_request ~summary:"Create"
+      ~operation_id:"createItem"
+      ~body:(Api_codec.Request.identity ~schema:(`Assoc []) name_of_yojson)
+      ~response
+  in
+  let created =
+    Endpoint.handler endpoint
+      (Dream.request ~method_:`POST
+         ~headers:[ ("Content-Type", "application/json") ] {|{"name":"42"}|})
+    |> Lwt_main.run
+  in
+  assert_equal (Some "/items/42") (Dream.header created "Location");
+  assert_equal (Some "\"42\"") (Dream.header created "ETag");
+  let success =
+    (Endpoint.contract endpoint).responses
+    |> List.find (fun (response : Api_contract.response) -> response.status = "201")
+  in
+  assert_equal
+    [ "Location"; "ETag" ]
+    (List.map
+       (fun (header : Api_contract.response_header) -> header.header_name)
+       success.headers)
+
 let suite =
   "endpoint"
   >::: [
@@ -832,7 +939,11 @@ let suite =
          >:: test_policy_drives_errors_and_documentation;
          "no content headers" >:: test_no_content_headers;
          "json response headers" >:: test_json_response_headers;
+         "derived response headers" >:: test_derived_response_headers;
          "optional request body" >:: test_optional_request_body;
+         "codec primitives" >:: test_codec_primitives;
+         "codec or_else" >:: test_codec_or_else;
+         "request decoder default" >:: test_request_decoder_default;
        ]
 
 let () = run_test_tt_main suite

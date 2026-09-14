@@ -70,8 +70,8 @@ See the [usage guide](../../../docs/product/endpoint-groups.md) and the migrated
 | Module | Owns |
 | --- | --- |
 | `Route` | Typed route patterns. `Route.(root / "items" /: id)` has a type that lists its path parameters as leading handler arguments; the Dream pattern, the OpenAPI parameters, and the decoder come from that one value. Rejects malformed segments and repeated parameter names. |
-| `Parameter` | Query and header parameters with their codec and OpenAPI metadata. `Parameter.Codec` holds primitive codecs and `refine` for opaque domain types. |
-| `Request_decoder` | Applicative composition of parameters into one request value. Independent decoders combined with `and+` are all evaluated, and their errors are reported together. |
+| `Parameter` | Query and header parameters with their codec and OpenAPI metadata. `Parameter.Codec` holds `string`, `nonempty_string`, `int`, `int32`, `int64`, `float`, `bool`, `uuid`, `date`, `date_time`, `enumeration`, `or_else`, and `refine`/`map` for opaque domain types. |
+| `Request_decoder` | Applicative composition of parameters into one request value. Independent decoders combined with `and+` are all evaluated, and their errors are reported together; `default` supplies a value for an optional parameter without repeating `Option.value`. |
 | `Api_codec` | Request codecs (decode plus validate plus schema) and response codecs (encode plus schema), with `Response.list` and `Response.wrap` for arrays and single-key envelopes. |
 | `Authentication` | `public`, `optional`, and `required` policies for an `Authorization` scheme. A policy's type is the context the handler receives; its security is derived into the contract and the OpenAPI security scheme. `Authentication.scheme` bundles the two authenticating policies for one scheme; `Authentication.bearer` does the same for the standard HTTP bearer form, which generated clients format themselves. A policy may accept several wire schemes (`~accept`) while documenting one. |
 | `Handler_context` | The `auth`, `params`, and `body` a handler receives. |
@@ -223,5 +223,5 @@ the framework validates its own generated documents in `test/openapi_test.ml`.
 ## Dependencies
 
 `app_kernel` (`App_error`, `App_effect`), `env_config`, `validation_support`,
-`api_contract`, `openapi_document`, `openapi_schema_runtime`, Dream, Lwt, and
-Yojson. Nothing from any application's domain, ports, or persistence.
+`api_contract`, `openapi_document`, `openapi_schema_runtime`, `ptime`, Dream, Lwt,
+and Yojson. Nothing from any application's domain, ports, or persistence.

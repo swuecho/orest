@@ -32,6 +32,11 @@ val optional_header :
   ?description:string -> name:string -> 'a Parameter.Codec.t -> 'a option t
 
 val map : ('a -> 'b) -> 'a t -> 'b t
+
+val default : 'a -> 'a option t -> 'a t
+(** [default fallback decoder] supplies [fallback] when [decoder] yields [None]. The
+    parameter stays optional in the OpenAPI document. *)
+
 val validate : ('a -> 'b Validation.t) -> 'a t -> 'b t
 
 (** Independent decoders combined with [and+] are all evaluated. Validation errors are

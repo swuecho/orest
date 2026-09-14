@@ -1,7 +1,17 @@
 type http_method = Api_contract.http_method
 type parameter = Api_contract.parameter
 type response = Api_contract.response
-type response_header = Api_contract.response_header
+
+(* A successful response header carries its OpenAPI metadata together with a value
+   derived from the endpoint's output, so [Location] and [ETag] can depend on the
+   created or returned resource. [response_header] fixes the value; 
+   [derived_response_header] computes it. *)
+type 'output response_header = {
+  header_name : string;
+  header_description : string option;
+  header_schema : Yojson.Safe.t;
+  header_value : 'output -> string;
+}
 
 type security = Api_contract.security =
   | No_security
@@ -35,7 +45,7 @@ type 'a json_response = {
   codec : 'a Api_codec.Response.t;
   response_status : Dream.status;
   response_description : string;
-  response_headers : response_header list;
+  response_headers : 'a response_header list;
 }
 
 type t = { contract : Api_contract.operation; handler : Dream.handler }
@@ -98,7 +108,7 @@ module Internal = struct
 
   type (_, _) representation =
     | Json_output : 'output json_response -> ('output, json_output) representation
-    | Empty_output : response_header list -> (unit, empty_output) representation
+    | Empty_output : unit response_header list -> (unit, empty_output) representation
 
   type ('body, 'context, 'output, 'representation) specification = {
     meth : 'body endpoint_method;
@@ -116,8 +126,37 @@ let response ?headers ?schema ~status ~description () =
 
 let response_header ?description
     ?(schema = `Assoc [ ("type", `String "string") ]) ~name ~value () =
-  ({ header_name = name; header_value = value; header_description = description; header_schema = schema }
-    : response_header)
+  {
+    header_name = name;
+    header_description = description;
+    header_schema = schema;
+    header_value = (fun _ -> value);
+  }
+
+let derived_response_header ?description
+    ?(schema = `Assoc [ ("type", `String "string") ]) ~name ~value () =
+  {
+    header_name = name;
+    header_description = description;
+    header_schema = schema;
+    header_value = value;
+  }
+
+(* The contract keeps the header's name, description, and schema; the value is only
+   meaningful at runtime, so the documented copy carries an empty one. *)
+let document_header (header : 'output response_header) : Api_contract.response_header =
+  {
+    Api_contract.header_name = header.header_name;
+    header_value = "";
+    header_description = header.header_description;
+    header_schema = header.header_schema;
+  }
+
+let emit_headers headers output =
+  List.map
+    (fun (header : 'output response_header) ->
+      (header.header_name, header.header_value output))
+    headers
 
 let status_string status = string_of_int (Dream.status_to_int status)
 
@@ -175,16 +214,11 @@ let json_response ?(status = `OK) ?(headers = []) ~description codec =
 
 let documented_json_response json =
   response
-    ~headers:json.response_headers
+    ~headers:(List.map document_header json.response_headers)
     ~status:(status_string json.response_status)
     ~description:json.response_description
     ~schema:(Api_codec.Response.schema json.codec)
     ()
-
-let header_pairs (headers : response_header list) =
-  List.map
-    (fun (header : response_header) -> (header.header_name, header.header_value))
-    headers
 
 (* Exceptions escaping a handler never reach Dream's default error page. They are
    rendered by the endpoint's own error responder as an unexpected infrastructure
@@ -360,7 +394,7 @@ let compile ?tags ?(policy = default_policy) ?description ?(deprecated = false) 
     let encode : type a. a json_response -> a -> Dream.response Lwt.t =
      fun response value ->
       Dream.json ~status:response.response_status
-        ~headers:(header_pairs response.response_headers)
+        ~headers:(emit_headers response.response_headers value)
         (Yojson.Safe.to_string (Api_codec.Response.encode response.codec value))
     in
     let pattern, handler, parameters, request_body, success_response, request_errors =
@@ -391,10 +425,12 @@ let compile ?tags ?(policy = default_policy) ?description ?(deprecated = false) 
       | Without_body_no_content (decoder, route, operation), Empty_output headers ->
           ( Route.pattern route,
             run_without_body route decoder operation ~on_success:(fun () ->
-                Dream.empty ~headers:(header_pairs headers) `No_Content),
+                Dream.empty ~headers:(emit_headers headers ()) `No_Content),
             Route.parameters route @ Request_decoder.parameters decoder,
             None,
-            response ~headers ~status:"204" ~description:"No content" (),
+            response
+              ~headers:(List.map document_header headers)
+              ~status:"204" ~description:"No content" (),
             [] )
     in
     (* A request error may share a status with an application error, as RealWorld's

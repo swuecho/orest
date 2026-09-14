@@ -32,7 +32,7 @@ type list_params = {
   kind : Entry_kind.t option;
   tag : Tag_name.t option;
   status : Entry_status.t option;
-  starred : string option;
+  starred : bool option;
   query : string option;
   pagination : Pagination.t;
 }
@@ -50,18 +50,20 @@ let list_request =
       Parameter.Codec.(refine Entry_status.of_string string)
   and+ starred =
     Request_decoder.optional_query ~name:"starred"
-      ~description:"Only entries the caller has starred (true)" Parameter.Codec.string
+      ~description:"Only entries the caller has starred (true)" Parameter.Codec.bool
   and+ query =
     Request_decoder.optional_query ~name:"q" ~description:"Filter by name"
       Parameter.Codec.string
   and+ limit =
-    Request_decoder.optional_query ~name:"limit"
-      ~description:"Maximum number of entries (1-100)"
-      Parameter.Codec.(refine Pagination.Limit.of_int32 int32)
+    Request_decoder.default Pagination.Limit.default
+      (Request_decoder.optional_query ~name:"limit"
+         ~description:"Maximum number of entries (1-100)"
+         Parameter.Codec.(refine Pagination.Limit.of_int32 int32))
   and+ offset =
-    Request_decoder.optional_query ~name:"offset"
-      ~description:"Number of entries to skip"
-      Parameter.Codec.(refine Pagination.Offset.of_int32 int32)
+    Request_decoder.default Pagination.Offset.zero
+      (Request_decoder.optional_query ~name:"offset"
+         ~description:"Number of entries to skip"
+         Parameter.Codec.(refine Pagination.Offset.of_int32 int32))
   in
   ({
      kind;
@@ -69,10 +71,7 @@ let list_request =
      status;
      starred;
      query;
-     pagination =
-       Pagination.make
-         ~limit:(Option.value limit ~default:Pagination.Limit.default)
-         ~offset:(Option.value offset ~default:Pagination.Offset.zero);
+     pagination = Pagination.make ~limit ~offset;
    }
     : list_params)
 
@@ -83,23 +82,20 @@ let resolve_request =
 let activity_request =
   let open Request_decoder.Syntax in
   let+ limit =
-    Request_decoder.optional_query ~name:"limit"
-      ~description:"Maximum number of events (1-100)"
-      Parameter.Codec.(refine Pagination.Limit.of_int32 int32)
+    Request_decoder.default Pagination.Limit.default
+      (Request_decoder.optional_query ~name:"limit"
+         ~description:"Maximum number of events (1-100)"
+         Parameter.Codec.(refine Pagination.Limit.of_int32 int32))
   and+ offset =
-    Request_decoder.optional_query ~name:"offset"
-      ~description:"Number of events to skip"
-      Parameter.Codec.(refine Pagination.Offset.of_int32 int32)
+    Request_decoder.default Pagination.Offset.zero
+      (Request_decoder.optional_query ~name:"offset"
+         ~description:"Number of events to skip"
+         Parameter.Codec.(refine Pagination.Offset.of_int32 int32))
   in
-  Pagination.make
-    ~limit:(Option.value limit ~default:Pagination.Limit.default)
-    ~offset:(Option.value offset ~default:Pagination.Offset.zero)
+  Pagination.make ~limit ~offset
 
 let starred_by_of params actor =
-  match params.starred with
-  | Some value when String.equal (String.lowercase_ascii (String.trim value)) "true" ->
-      Some actor
-  | _ -> None
+  match params.starred with Some true -> Some actor | Some false | None -> None
 
 let filter_of ~starred_by project_id (params : list_params) : Entry_filter.t =
   {

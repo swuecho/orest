@@ -163,10 +163,13 @@ parameters.
 | Required header | `required_header` |
 | Optional header | `optional_header` |
 
-Each extractor accepts a scalar parser such as `string`, `nonempty_string`, `int32`,
-or `int64`. Parsing failures become `App_error.Invalid_input` values labeled with the
-parameter or header name. `repeated_query` parses every occurrence and emits an array
-schema in OpenAPI.
+Each extractor accepts a scalar parser such as `string`, `nonempty_string`, `int`,
+`int32`, `int64`, `float`, `bool`, `uuid`, `date`, `date_time`, or `enumeration`.
+Parsing failures become `App_error.Invalid_input` values labeled with the parameter or
+header name. `repeated_query` parses every occurrence and emits an array schema in
+OpenAPI. `Codec.or_else` accepts either of two wire forms of the same value, and
+`Request_decoder.default` supplies a value for an optional parameter without repeating
+`Option.value` at the use site.
 
 Decoders compose applicatively:
 

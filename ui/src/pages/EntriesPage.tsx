@@ -125,7 +125,7 @@ export function EntriesPage() {
         kind: kindFilter || undefined,
         tag: tagFilter || undefined,
         status: statusFilter === 'all' ? undefined : statusFilter || undefined,
-        starred: starredOnly ? 'true' : undefined,
+        starred: starredOnly ? true : undefined,
         q: qFilter || undefined,
         limit: PAGE_SIZE + 1,
         offset: (page - 1) * PAGE_SIZE,
