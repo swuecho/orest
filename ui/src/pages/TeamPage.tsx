@@ -14,10 +14,10 @@ import {
 } from '@api';
 import { apiErrorMessage } from '../api/errors';
 import { useApi } from '../api/useApi';
-import { PlusIcon, TrashIcon, UsersIcon } from '../components/icons';
+import { MembersCard } from '../components/MembersCard';
+import { PlusIcon, TrashIcon } from '../components/icons';
 import {
   Alert,
-  Badge,
   Button,
   Card,
   CardBody,
@@ -25,7 +25,7 @@ import {
   Cluster,
   ConfirmDialog,
   EmptyState,
-  SelectField,
+  SegmentedControl,
   Spinner,
   Stack,
   Table,
@@ -33,14 +33,11 @@ import {
   PageHeader,
   useToast,
 } from '../design-system';
-import {
-  ASSIGNABLE_ROLES,
-  canDeleteTeam,
-  canManageTeam,
-  roleLabel,
-} from '../workspace/roles';
+import { canDeleteTeam, canManageTeam } from '../workspace/roles';
 import { useWorkspace } from '../workspace/WorkspaceContext';
 import { useTeamUserDirectory } from '../workspace/useUserDirectory';
+
+type Tab = 'projects' | 'people' | 'settings';
 
 function formatDate(value: string): string {
   return new Date(value).toLocaleString();
@@ -58,6 +55,7 @@ export function TeamPage() {
   const api = useApi();
   const directory = useTeamUserDirectory(teamId);
 
+  const [tab, setTab] = useState<Tab>('projects');
   const [team, setTeam] = useState<Team | null>(null);
   const [members, setMembers] = useState<TeamMember[]>([]);
   const [projects, setProjects] = useState<Project[]>([]);
@@ -67,9 +65,6 @@ export function TeamPage() {
   const [name, setName] = useState('');
   const [savingName, setSavingName] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
-
-  const [memberId, setMemberId] = useState('');
-  const [memberRole, setMemberRole] = useState('member');
 
   const [projectSlug, setProjectSlug] = useState('');
   const [projectName, setProjectName] = useState('');
@@ -117,33 +112,26 @@ export function TeamPage() {
     navigate('/', { replace: true });
   }
 
-  async function onAddMember(event: FormEvent) {
-    event.preventDefault();
-    const userId = memberId.trim();
-    if (!/^[0-9]+$/.test(userId) || Number(userId) < 1) {
-      toast.error('Enter a numeric user id.');
-      return;
-    }
+  async function onAddMember(userId: string, role: string): Promise<boolean> {
     const result = await api(
       upsertTeamMember({
         path: { team: teamId, user: userId },
-        body: { role: memberRole },
+        body: { role },
       }),
     );
-    if (!result) return;
+    if (!result) return false;
     setMembers(result.data.members);
-    setMemberId('');
     await reload();
-    toast.success(`Saved member #${userId}.`);
+    return true;
   }
 
-  async function onRemoveMember(userId: string) {
+  async function onRemoveMember(userId: string): Promise<boolean> {
     const result = await api(removeTeamMember({ path: { team: teamId, user: userId } }));
-    if (!result) return;
+    if (!result) return false;
     const listed = await listTeamMembers({ path: { team: teamId } });
     setMembers(listed.data?.members ?? []);
     await reload();
-    toast.success(`Removed member #${userId}.`);
+    return true;
   }
 
   async function onCreateProject(event: FormEvent) {
@@ -173,163 +161,138 @@ export function TeamPage() {
       <PageHeader
         title={team.name}
         description={`${team.slug}${team.isPersonal ? ' · personal' : ''}`}
-        actions={
-          canDelete ? (
-            <Button variant="danger-ghost" onClick={() => setConfirmDelete(true)}>
-              <TrashIcon size={15} />
-              Delete team
-            </Button>
-          ) : null
-        }
       />
 
       {error ? <Alert tone="danger">{error}</Alert> : null}
 
-      <Card>
-        <CardHeader title="Team" description="Renaming the team does not change its slug." />
-        <CardBody>
-          <form onSubmit={onRename}>
-            <Cluster gap={3} align="flex-end">
-              <TextField
-                label="Name"
-                className="entry-grow"
-                value={name}
-                onChange={(event) => setName(event.target.value)}
-                disabled={!canManage}
-                required
+      <SegmentedControl
+        value={tab}
+        onChange={setTab}
+        ariaLabel="Team sections"
+        options={[
+          { value: 'projects', label: 'Projects' },
+          { value: 'people', label: 'People' },
+          { value: 'settings', label: 'Settings' },
+        ]}
+      />
+
+      {tab === 'projects' ? (
+        <Card>
+          <CardHeader
+            title="Projects"
+            description="Every project owned by this team. Team roles apply to all of them."
+          />
+          {projects.length === 0 ? (
+            <EmptyState
+              title="No projects"
+              description={
+                canManage ? 'Create the first project below.' : 'Nothing has been created yet.'
+              }
+            />
+          ) : (
+            <Table>
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>Slug</th>
+                  <th>Created</th>
+                </tr>
+              </thead>
+              <tbody>
+                {projects.map((project) => (
+                  <tr key={project.id}>
+                    <td>
+                      <Link to={`/projects/${project.id}/entries`}>{project.name}</Link>
+                    </td>
+                    <td className="ds-muted ds-mono ds-small">{project.slug}</td>
+                    <td className="ds-muted ds-small">{formatDate(project.createdAt)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </Table>
+          )}
+          {canManage ? (
+            <CardBody>
+              <form onSubmit={onCreateProject}>
+                <Cluster gap={3} align="flex-end">
+                  <TextField
+                    label="Slug"
+                    value={projectSlug}
+                    onChange={(event) => setProjectSlug(event.target.value)}
+                    placeholder="checkout"
+                  />
+                  <TextField
+                    label="Name"
+                    value={projectName}
+                    onChange={(event) => setProjectName(event.target.value)}
+                    placeholder="Checkout"
+                  />
+                  <Button type="submit" variant="secondary">
+                    <PlusIcon size={15} />
+                    New project
+                  </Button>
+                </Cluster>
+              </form>
+            </CardBody>
+          ) : null}
+        </Card>
+      ) : null}
+
+      {tab === 'people' ? (
+        <MembersCard
+          title="People"
+          description="Team roles apply to every project in the team."
+          members={members}
+          directory={directory}
+          canManage={canManage}
+          addMember={onAddMember}
+          removeMember={onRemoveMember}
+        />
+      ) : null}
+
+      {tab === 'settings' ? (
+        <>
+          <Card>
+            <CardHeader title="General" description="Renaming the team does not change its slug." />
+            <CardBody>
+              <form onSubmit={onRename}>
+                <Cluster gap={3} align="flex-end">
+                  <TextField
+                    label="Name"
+                    className="entry-grow"
+                    value={name}
+                    onChange={(event) => setName(event.target.value)}
+                    disabled={!canManage}
+                    required
+                  />
+                  {canManage ? (
+                    <Button type="submit" loading={savingName}>
+                      Save
+                    </Button>
+                  ) : (
+                    <span className="ds-muted ds-small">View only</span>
+                  )}
+                </Cluster>
+              </form>
+            </CardBody>
+          </Card>
+
+          {canDelete ? (
+            <Card>
+              <CardHeader
+                title="Danger zone"
+                description="Deleting the team removes all of its projects, entries, and versions."
               />
-              {canManage ? (
-                <Button type="submit" loading={savingName}>
-                  Save
+              <CardBody>
+                <Button variant="danger-ghost" onClick={() => setConfirmDelete(true)}>
+                  <TrashIcon size={15} />
+                  Delete team
                 </Button>
-              ) : (
-                <span className="ds-muted ds-small">View only</span>
-              )}
-            </Cluster>
-          </form>
-        </CardBody>
-      </Card>
-
-      <Card>
-        <CardHeader title="Members" description="Team roles apply to every project in the team." />
-        {members.length === 0 ? (
-          <EmptyState icon={<UsersIcon size={20} />} title="No members" />
-        ) : (
-          <Table>
-            <thead>
-              <tr>
-                <th>User</th>
-                <th>Role</th>
-                <th>Added</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {members.map((member) => (
-                <tr key={member.userId}>
-                  <td>{directory.name(member.userId)}</td>
-                  <td>
-                    <Badge tone="neutral">{roleLabel(member.role)}</Badge>
-                  </td>
-                  <td className="ds-muted ds-small">{formatDate(member.createdAt)}</td>
-                  <td>
-                    {canManage ? (
-                      <Button
-                        variant="danger-ghost"
-                        size="sm"
-                        onClick={() => onRemoveMember(member.userId)}
-                      >
-                        Remove
-                      </Button>
-                    ) : null}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </Table>
-        )}
-        {canManage ? (
-          <CardBody>
-            <form onSubmit={onAddMember}>
-              <Cluster gap={3} align="flex-end">
-                <TextField
-                  label="User id"
-                  value={memberId}
-                  onChange={(event) => setMemberId(event.target.value)}
-                  placeholder="42"
-                />
-                <SelectField
-                  label="Role"
-                  value={memberRole}
-                  onChange={(event) => setMemberRole(event.target.value)}
-                >
-                  {ASSIGNABLE_ROLES.map((value) => (
-                    <option key={value} value={value}>
-                      {roleLabel(value)}
-                    </option>
-                  ))}
-                </SelectField>
-                <Button type="submit" variant="secondary">
-                  <PlusIcon size={15} />
-                  Add member
-                </Button>
-              </Cluster>
-            </form>
-          </CardBody>
-        ) : null}
-      </Card>
-
-      <Card>
-        <CardHeader title="Projects" description="Every project owned by this team." />
-        {projects.length === 0 ? (
-          <EmptyState title="No projects" description="Create the first project." />
-        ) : (
-          <Table>
-            <thead>
-              <tr>
-                <th>Name</th>
-                <th>Slug</th>
-                <th>Created</th>
-              </tr>
-            </thead>
-            <tbody>
-              {projects.map((project) => (
-                <tr key={project.id}>
-                  <td>
-                    <Link to={`/projects/${project.id}/entries`}>{project.name}</Link>
-                  </td>
-                  <td className="ds-muted ds-mono ds-small">{project.slug}</td>
-                  <td className="ds-muted ds-small">{formatDate(project.createdAt)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </Table>
-        )}
-        {canManage ? (
-          <CardBody>
-            <form onSubmit={onCreateProject}>
-              <Cluster gap={3} align="flex-end">
-                <TextField
-                  label="Slug"
-                  value={projectSlug}
-                  onChange={(event) => setProjectSlug(event.target.value)}
-                  placeholder="checkout"
-                />
-                <TextField
-                  label="Name"
-                  value={projectName}
-                  onChange={(event) => setProjectName(event.target.value)}
-                  placeholder="Checkout"
-                />
-                <Button type="submit" variant="secondary">
-                  <PlusIcon size={15} />
-                  New project
-                </Button>
-              </Cluster>
-            </form>
-          </CardBody>
-        ) : null}
-      </Card>
+              </CardBody>
+            </Card>
+          ) : null}
+        </>
+      ) : null}
 
       <ConfirmDialog
         open={confirmDelete}

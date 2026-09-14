@@ -1,12 +1,15 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
+import type { MeProject, MeTeam } from '@api';
 import { apiErrorMessage } from '../api/errors';
 import { Alert, Badge, Button, Cluster, SelectField, TextField } from '../design-system';
 import { atLeast, roleLabel } from '../workspace/roles';
 import { useWorkspace } from '../workspace/WorkspaceContext';
-import { ChevronDownIcon, PlusIcon } from './icons';
+import { ChevronDownIcon, PlusIcon, UsersIcon } from './icons';
 
 type Mode = 'list' | 'project' | 'team';
+
+type TeamGroup = { team: MeTeam | null; projects: MeProject[] };
 
 export function ProjectSwitcher() {
   const { projects, teams, createProject, createTeam } = useWorkspace();
@@ -14,6 +17,10 @@ export function ProjectSwitcher() {
   const params = useParams();
   const currentId = params.project ?? null;
   const current = currentId !== null ? projects.find((item) => item.id === currentId) ?? null : null;
+  const teamParam = params.team ?? null;
+  const currentTeam =
+    teamParam !== null ? teams.find((item) => item.id === teamParam) ?? null : null;
+  const activeTeamId = current?.teamId ?? currentTeam?.id ?? null;
 
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<Mode>('list');
@@ -24,7 +31,38 @@ export function ProjectSwitcher() {
   const [name, setName] = useState('');
   const ref = useRef<HTMLDivElement>(null);
 
-  const adminTeams = teams.filter((team) => atLeast(team.role, 'admin'));
+  const adminTeams = useMemo(
+    () => teams.filter((team) => atLeast(team.role, 'admin')),
+    [teams],
+  );
+
+  // A project is always created in the team that owns the current project/team.
+  // When there is no active team yet (an empty workspace), fall back to the first
+  // team the user can administer so the very first project can still be created.
+  const activeTeam = activeTeamId
+    ? teams.find((team) => team.id === activeTeamId) ?? null
+    : null;
+  const targetTeam = activeTeam ?? adminTeams[0] ?? null;
+  const canCreateProject = targetTeam ? atLeast(targetTeam.role, 'admin') : false;
+  const createTeamId = targetTeam ? String(targetTeam.id) : '';
+  const createProjectHint = canCreateProject
+    ? undefined
+    : targetTeam
+      ? `You need an admin role on ${targetTeam.name} to create a project`
+      : 'Create a team before adding a project';
+
+  // Projects are grouped by their owning team so the hierarchy is visible, and
+  // teams without projects still appear so they can be switched to.
+  const groups = useMemo<TeamGroup[]>(() => {
+    const known = new Set(teams.map((team) => team.id));
+    const result: TeamGroup[] = teams.map((team) => ({
+      team,
+      projects: projects.filter((project) => project.teamId === team.id),
+    }));
+    const orphans = projects.filter((project) => !known.has(project.teamId));
+    if (orphans.length > 0) result.push({ team: null, projects: orphans });
+    return result;
+  }, [teams, projects]);
 
   useEffect(() => {
     if (!open) return;
@@ -39,14 +77,25 @@ export function ProjectSwitcher() {
     if (!open) {
       setMode('list');
       setError(null);
-      return;
     }
-    if (mode === 'project' && !teamId && adminTeams[0]) setTeamId(String(adminTeams[0].id));
-  }, [open, mode, teamId, adminTeams]);
+  }, [open]);
+
+  // Every time the create-project form opens, lock the team to the one that owns
+  // the current project/team. The select is disabled, so this only has to react
+  // to the surrounding context changing.
+  useEffect(() => {
+    if (!open || mode !== 'project' || !createTeamId) return;
+    setTeamId(createTeamId);
+  }, [open, mode, createTeamId]);
 
   function go(projectId: string) {
     setOpen(false);
     navigate(`/projects/${projectId}/entries`);
+  }
+
+  function goTeam(id: string) {
+    setOpen(false);
+    navigate(`/teams/${id}`);
   }
 
   async function onCreateProject(event: FormEvent) {
@@ -87,11 +136,19 @@ export function ProjectSwitcher() {
         onClick={() => setOpen((value) => !value)}
       >
         <span className="project-switcher__mark" aria-hidden>
-          {current ? current.name.slice(0, 1).toUpperCase() : '·'}
+          {current
+            ? current.name.slice(0, 1).toUpperCase()
+            : currentTeam
+              ? currentTeam.name.slice(0, 1).toUpperCase()
+              : '·'}
         </span>
         <span className="project-switcher__label">
-          <span className="project-switcher__name">{current?.name ?? 'Select project'}</span>
-          <span className="project-switcher__slug">{current?.slug ?? 'no project'}</span>
+          <span className="project-switcher__name">
+            {current?.name ?? currentTeam?.name ?? 'Select project'}
+          </span>
+          <span className="project-switcher__slug">
+            {current?.slug ?? (currentTeam ? `${currentTeam.slug} · team` : 'no project')}
+          </span>
         </span>
         <ChevronDownIcon size={16} />
       </button>
@@ -100,45 +157,68 @@ export function ProjectSwitcher() {
         <div className="project-switcher__panel" role="menu">
           {mode === 'list' ? (
             <>
-              <p className="project-switcher__heading">Projects</p>
-              {projects.length === 0 ? (
-                <p className="ds-muted ds-small">No projects yet.</p>
+              <p className="project-switcher__heading">Workspace</p>
+              {groups.length === 0 ? (
+                <p className="ds-muted ds-small">No teams yet.</p>
               ) : (
-                <ul className="project-switcher__list">
-                  {projects.map((project) => (
-                    <li key={project.id}>
-                      <button
-                        type="button"
-                        className="project-switcher__item"
-                        aria-current={project.id === currentId}
-                        onClick={() => go(project.id)}
-                      >
-                        <span className="project-switcher__mark" aria-hidden>
-                          {project.name.slice(0, 1).toUpperCase()}
-                        </span>
-                        <span className="project-switcher__item-body">
-                          <span className="project-switcher__name">{project.name}</span>
-                          <span className="ds-muted ds-small">{project.slug}</span>
-                        </span>
-                        {project.role ? (
-                          <Badge tone="neutral">{roleLabel(project.role)}</Badge>
-                        ) : null}
-                      </button>
-                    </li>
+                <div className="project-switcher__groups">
+                  {groups.map(({ team, projects: teamProjects }) => (
+                    <div key={team?.id ?? '__other__'} className="project-switcher__group">
+                      {team ? (
+                        <button
+                          type="button"
+                          className="project-switcher__team"
+                          aria-current={team.id === activeTeamId}
+                          onClick={() => goTeam(team.id)}
+                          title={`Open ${team.name}`}
+                        >
+                          <UsersIcon size={14} />
+                          <span className="project-switcher__team-name">{team.name}</span>
+                          <span className="project-switcher__team-count">
+                            {teamProjects.length}
+                          </span>
+                        </button>
+                      ) : (
+                        <p className="project-switcher__team project-switcher__team-name">Other</p>
+                      )}
+                      {teamProjects.length === 0 ? (
+                        <p className="project-switcher__empty">No projects</p>
+                      ) : (
+                        <ul className="project-switcher__list">
+                          {teamProjects.map((project) => (
+                            <li key={project.id}>
+                              <button
+                                type="button"
+                                className="project-switcher__item"
+                                aria-current={project.id === currentId}
+                                onClick={() => go(project.id)}
+                              >
+                                <span className="project-switcher__mark" aria-hidden>
+                                  {project.name.slice(0, 1).toUpperCase()}
+                                </span>
+                                <span className="project-switcher__item-body">
+                                  <span className="project-switcher__name">{project.name}</span>
+                                  <span className="ds-muted ds-small">{project.slug}</span>
+                                </span>
+                                {project.role ? (
+                                  <Badge tone="neutral">{roleLabel(project.role)}</Badge>
+                                ) : null}
+                              </button>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
                   ))}
-                </ul>
+                </div>
               )}
               <div className="project-switcher__actions">
                 <Button
                   variant="secondary"
                   size="sm"
                   onClick={() => setMode('project')}
-                  disabled={adminTeams.length === 0}
-                  title={
-                    adminTeams.length === 0
-                      ? 'You need an admin role on a team to create a project'
-                      : undefined
-                  }
+                  disabled={!canCreateProject}
+                  title={createProjectHint}
                 >
                   <PlusIcon size={15} />
                   New project
@@ -154,23 +234,21 @@ export function ProjectSwitcher() {
           {mode === 'project' ? (
             <form className="project-switcher__form" onSubmit={onCreateProject}>
               <p className="project-switcher__heading">New project</p>
-              {adminTeams.length === 0 ? (
-                <Alert tone="warning">
-                  You need an admin role on a team to create a project.
-                </Alert>
+              {!canCreateProject ? (
+                <Alert tone="warning">{createProjectHint}</Alert>
               ) : (
                 <>
                   <SelectField
                     label="Team"
+                    hint="Projects are created in the team that owns the current project."
                     value={teamId}
                     onChange={(event) => setTeamId(event.target.value)}
+                    disabled
                     required
                   >
-                    {adminTeams.map((team) => (
-                      <option key={team.id} value={team.id}>
-                        {team.name}
-                      </option>
-                    ))}
+                    {targetTeam ? (
+                      <option value={targetTeam.id}>{targetTeam.name}</option>
+                    ) : null}
                   </SelectField>
                   <TextField
                     label="Slug"
@@ -193,7 +271,7 @@ export function ProjectSwitcher() {
                 <Button type="button" variant="ghost" size="sm" onClick={() => setMode('list')}>
                   Back
                 </Button>
-                <Button type="submit" size="sm" loading={busy} disabled={adminTeams.length === 0}>
+                <Button type="submit" size="sm" loading={busy} disabled={!canCreateProject}>
                   Create project
                 </Button>
               </Cluster>

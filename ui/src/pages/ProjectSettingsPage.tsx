@@ -16,7 +16,8 @@ import {
 } from '@api';
 import { apiErrorMessage } from '../api/errors';
 import { useApi } from '../api/useApi';
-import { PlusIcon, TrashIcon, UsersIcon } from '../components/icons';
+import { MembersCard } from '../components/MembersCard';
+import { PlusIcon, TrashIcon } from '../components/icons';
 import {
   Alert,
   Badge,
@@ -28,7 +29,6 @@ import {
   ConfirmDialog,
   EmptyState,
   SegmentedControl,
-  SelectField,
   Spinner,
   Stack,
   Table,
@@ -36,15 +36,11 @@ import {
   PageHeader,
   useToast,
 } from '../design-system';
-import { ASSIGNABLE_ROLES, canManageMembers, canManageProject, canManageTags, roleLabel } from '../workspace/roles';
+import { canManageMembers, canManageProject, canManageTags } from '../workspace/roles';
 import { useWorkspace } from '../workspace/WorkspaceContext';
 import { useProjectUserDirectory } from '../workspace/useUserDirectory';
 
 type Tab = 'general' | 'members' | 'tags';
-
-function formatDate(value: string): string {
-  return new Date(value).toLocaleString();
-}
 
 export function ProjectSettingsPage() {
   const { project: projectParam } = useParams();
@@ -70,9 +66,6 @@ export function ProjectSettingsPage() {
   const [description, setDescription] = useState('');
   const [savingGeneral, setSavingGeneral] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
-
-  const [memberId, setMemberId] = useState('');
-  const [memberRole, setMemberRole] = useState('member');
 
   const [tagName, setTagName] = useState('');
   const [tagDisplay, setTagDisplay] = useState('');
@@ -129,33 +122,26 @@ export function ProjectSettingsPage() {
     navigate('/', { replace: true });
   }
 
-  async function onAddMember(event: FormEvent) {
-    event.preventDefault();
-    const userId = memberId.trim();
-    if (!/^[0-9]+$/.test(userId) || Number(userId) < 1) {
-      toast.error('Enter a numeric user id.');
-      return;
-    }
+  async function onAddMember(userId: string, role: string): Promise<boolean> {
     const result = await api(
       upsertProjectMember({
         path: { project: projectId, user: userId },
-        body: { role: memberRole },
+        body: { role },
       }),
     );
-    if (!result) return;
+    if (!result) return false;
     setMembers(result.data.members);
-    setMemberId('');
-    toast.success(`Saved member #${userId}.`);
+    return true;
   }
 
-  async function onRemoveMember(userId: string) {
+  async function onRemoveMember(userId: string): Promise<boolean> {
     const result = await api(
       removeProjectMember({ path: { project: projectId, user: userId } }),
     );
-    if (!result) return;
+    if (!result) return false;
     const listed = await listProjectMembers({ path: { project: projectId } });
     setMembers(listed.data?.members ?? []);
-    toast.success(`Removed member #${userId}.`);
+    return true;
   }
 
   async function onAddTag(event: FormEvent) {
@@ -274,77 +260,16 @@ export function ProjectSettingsPage() {
       ) : null}
 
       {tab === 'members' ? (
-        <Card>
-          <CardHeader
-            title="Members"
-            description="Project roles override team roles and only widen access."
-          />
-          {members.length === 0 ? (
-            <EmptyState icon={<UsersIcon size={20} />} title="No explicit members" />
-          ) : (
-            <Table>
-              <thead>
-                <tr>
-                  <th>User</th>
-                  <th>Role</th>
-                  <th>Added</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {members.map((member) => (
-                  <tr key={member.userId}>
-                    <td>{directory.name(member.userId)}</td>
-                    <td>
-                      <Badge tone="neutral">{roleLabel(member.role)}</Badge>
-                    </td>
-                    <td className="ds-muted ds-small">{formatDate(member.createdAt)}</td>
-                    <td>
-                      {canEditMembers ? (
-                        <Button
-                          variant="danger-ghost"
-                          size="sm"
-                          onClick={() => onRemoveMember(member.userId)}
-                        >
-                          Remove
-                        </Button>
-                      ) : null}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </Table>
-          )}
-          {canEditMembers ? (
-            <CardBody>
-              <form onSubmit={onAddMember}>
-                <Cluster gap={3} align="flex-end">
-                  <TextField
-                    label="User id"
-                    value={memberId}
-                    onChange={(event) => setMemberId(event.target.value)}
-                    placeholder="42"
-                  />
-                  <SelectField
-                    label="Role"
-                    value={memberRole}
-                    onChange={(event) => setMemberRole(event.target.value)}
-                  >
-                    {ASSIGNABLE_ROLES.map((value) => (
-                      <option key={value} value={value}>
-                        {roleLabel(value)}
-                      </option>
-                    ))}
-                  </SelectField>
-                  <Button type="submit" variant="secondary">
-                    <PlusIcon size={15} />
-                    Add member
-                  </Button>
-                </Cluster>
-              </form>
-            </CardBody>
-          ) : null}
-        </Card>
+        <MembersCard
+          description="Project roles override team roles and only widen access."
+          members={members}
+          directory={directory}
+          canManage={canEditMembers}
+          addMember={onAddMember}
+          removeMember={onRemoveMember}
+          emptyTitle="No explicit members"
+          emptyDescription="Everyone inherits their role from the team."
+        />
       ) : null}
 
       {tab === 'tags' ? (

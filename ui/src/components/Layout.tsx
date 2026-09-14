@@ -3,6 +3,7 @@ import { useAuth } from '../auth/AuthContext';
 import { Badge, Button, cx } from '../design-system';
 import { canEdit } from '../workspace/roles';
 import { useWorkspace } from '../workspace/WorkspaceContext';
+import { Breadcrumbs } from './Breadcrumbs';
 import { LayersIcon, LogOutIcon, SettingsIcon, UsersIcon } from './icons';
 import { ProjectSwitcher } from './ProjectSwitcher';
 
@@ -15,7 +16,6 @@ export function Layout({ children }: { children: React.ReactNode }) {
   const current = projectId !== null ? project(projectId) : null;
   const currentTeam = current ? team(current.teamId) : null;
   const role = current?.role ?? null;
-
   const navClass = ({ isActive }: { isActive: boolean }) =>
     cx('app-nav__link', isActive && 'app-nav__link--active');
 
@@ -40,10 +40,19 @@ export function Layout({ children }: { children: React.ReactNode }) {
                 Settings
               </NavLink>
               {currentTeam ? (
-                <NavLink to={`/teams/${current.teamId}`} className={navClass}>
-                  <UsersIcon size={15} />
-                  Team
-                </NavLink>
+                <>
+                  <span className="app-nav__divider" aria-hidden />
+                  <NavLink
+                    to={`/teams/${current.teamId}`}
+                    className={({ isActive }) =>
+                      cx('app-nav__link', 'app-nav__link--team', isActive && 'app-nav__link--active')
+                    }
+                    title={`Team · ${currentTeam.name}`}
+                  >
+                    <UsersIcon size={15} />
+                    <span className="app-nav__team-name">{currentTeam.name}</span>
+                  </NavLink>
+                </>
               ) : null}
             </>
           ) : null}
@@ -71,7 +80,10 @@ export function Layout({ children }: { children: React.ReactNode }) {
           ) : null}
         </div>
       </header>
-      <main className="app-content">{children}</main>
+      <main className="app-content">
+        <Breadcrumbs />
+        {children}
+      </main>
     </div>
   );
 }
