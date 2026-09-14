@@ -32,6 +32,7 @@ import {
   type RegistryVersionSummary,
 } from '@api';
 import { apiErrorMessage } from '../api/errors';
+import { useApi } from '../api/useApi';
 import { buildCommentTree, CommentThread, countDescendants } from '../components/Comments';
 import { ContentView, EntryEditor } from '../components/editors';
 import { InboxIcon, TagIcon, TrashIcon } from '../components/icons';
@@ -77,6 +78,7 @@ export function EntryPage() {
   const manageTags = canManageTags(role);
   const isAdmin = atLeast(role, 'admin');
   const toast = useToast();
+  const api = useApi();
   const directory = useProjectUserDirectory(projectId);
 
   const [detail, setDetail] = useState<RegistryEntryDetail | null>(null);
@@ -191,15 +193,15 @@ export function EntryPage() {
   async function onSave(event: FormEvent) {
     event.preventDefault();
     setSaving(true);
-    const result = await saveProjectRegistryVersion({
-      path: { project: projectId, id },
-      body: { content, format, message: message || null, baseVersion: latestNumber },
-    });
+    const result = await api(
+      saveProjectRegistryVersion({
+        path: { project: projectId, id },
+        body: { content, format, message: message || null, baseVersion: latestNumber },
+      }),
+      'Could not save',
+    );
     setSaving(false);
-    if (!result.data) {
-      toast.error(apiErrorMessage(result.error), 'Could not save');
-      return;
-    }
+    if (!result) return;
     toast.success(
       result.data.created
         ? `Saved version ${result.data.version}.`
@@ -211,21 +213,25 @@ export function EntryPage() {
 
   async function onToggleStar() {
     if (!detail) return;
-    const result = detail.starred
-      ? await unstarEntry({ path: { project: projectId, id } })
-      : await starEntry({ path: { project: projectId, id } });
-    if (result.data) setDetail(result.data);
-    else toast.error(apiErrorMessage(result.error));
+    const result = await api(
+      detail.starred
+        ? unstarEntry({ path: { project: projectId, id } })
+        : starEntry({ path: { project: projectId, id } }),
+    );
+    if (!result) return;
+    setDetail(result.data);
   }
 
   async function onToggleWatch() {
     if (!detail || currentUserId === null) return;
     const watching = detail.watchers.includes(currentUserId);
-    const result = watching
-      ? await unwatchEntry({ path: { project: projectId, id } })
-      : await watchEntry({ path: { project: projectId, id } });
-    if (result.data) setDetail(result.data);
-    else toast.error(apiErrorMessage(result.error));
+    const result = await api(
+      watching
+        ? unwatchEntry({ path: { project: projectId, id } })
+        : watchEntry({ path: { project: projectId, id } }),
+    );
+    if (!result) return;
+    setDetail(result.data);
   }
 
   async function onAddOwner(event: FormEvent) {
@@ -235,35 +241,32 @@ export function EntryPage() {
       toast.error('Enter a numeric user id.');
       return;
     }
-    const result = await addEntryOwner({ path: { project: projectId, id, user: userId } });
-    if (result.data) {
-      setDetail(result.data);
-      setOwnerInput('');
-      toast.success(`Added owner #${userId}.`);
-    } else toast.error(apiErrorMessage(result.error));
+    const result = await api(addEntryOwner({ path: { project: projectId, id, user: userId } }));
+    if (!result) return;
+    setDetail(result.data);
+    setOwnerInput('');
+    toast.success(`Added owner #${userId}.`);
   }
 
   async function onRemoveOwner(userId: number) {
-    const result = await removeEntryOwner({ path: { project: projectId, id, user: userId } });
-    if (result.data) {
-      setDetail(result.data);
-      toast.success(`Removed owner #${userId}.`);
-    } else toast.error(apiErrorMessage(result.error));
+    const result = await api(removeEntryOwner({ path: { project: projectId, id, user: userId } }));
+    if (!result) return;
+    setDetail(result.data);
+    toast.success(`Removed owner #${userId}.`);
   }
 
   async function onCreateComment(event: FormEvent) {
     event.preventDefault();
     if (!commentBody.trim()) return;
     setCreatingComment(true);
-    const result = await createEntryComment({
-      path: { project: projectId, id },
-      body: { body: commentBody, version: latestNumber ?? null },
-    });
+    const result = await api(
+      createEntryComment({
+        path: { project: projectId, id },
+        body: { body: commentBody, version: latestNumber ?? null },
+      }),
+    );
     setCreatingComment(false);
-    if (!result.data) {
-      toast.error(apiErrorMessage(result.error));
-      return;
-    }
+    if (!result) return;
     setCommentBody('');
     await reloadDiscussion();
   }
@@ -281,15 +284,14 @@ export function EntryPage() {
   async function onSubmitReply(parentId: number) {
     if (!replyBody.trim()) return;
     setSubmittingReply(true);
-    const result = await createEntryComment({
-      path: { project: projectId, id },
-      body: { body: replyBody, version: latestNumber ?? null, parentId },
-    });
+    const result = await api(
+      createEntryComment({
+        path: { project: projectId, id },
+        body: { body: replyBody, version: latestNumber ?? null, parentId },
+      }),
+    );
     setSubmittingReply(false);
-    if (!result.data) {
-      toast.error(apiErrorMessage(result.error));
-      return;
-    }
+    if (!result) return;
     setReplyParentId(null);
     setReplyBody('');
     await reloadDiscussion();
@@ -301,25 +303,23 @@ export function EntryPage() {
   }
 
   async function onSaveComment(commentId: number) {
-    const result = await updateEntryComment({
-      path: { project: projectId, comment: commentId },
-      body: { body: editBody },
-    });
-    if (!result.data) {
-      toast.error(apiErrorMessage(result.error));
-      return;
-    }
+    const result = await api(
+      updateEntryComment({
+        path: { project: projectId, comment: commentId },
+        body: { body: editBody },
+      }),
+    );
+    if (!result) return;
     setEditingId(null);
     setEditBody('');
     await reloadDiscussion();
   }
 
   async function onDeleteComment(commentId: number) {
-    const result = await deleteEntryComment({ path: { project: projectId, comment: commentId } });
-    if (result.error) {
-      toast.error(apiErrorMessage(result.error));
-      return;
-    }
+    const result = await api(
+      deleteEntryComment({ path: { project: projectId, comment: commentId } }),
+    );
+    if (!result) return;
     toast.success('Comment deleted.');
     await reloadDiscussion();
   }
@@ -332,13 +332,12 @@ export function EntryPage() {
   }
 
   async function onToggleResolve(comment: RegistryComment) {
-    const result = comment.resolvedAt
-      ? await unresolveEntryComment({ path: { project: projectId, comment: comment.id } })
-      : await resolveEntryComment({ path: { project: projectId, comment: comment.id } });
-    if (!result.data) {
-      toast.error(apiErrorMessage(result.error));
-      return;
-    }
+    const result = await api(
+      comment.resolvedAt
+        ? unresolveEntryComment({ path: { project: projectId, comment: comment.id } })
+        : resolveEntryComment({ path: { project: projectId, comment: comment.id } }),
+    );
+    if (!result) return;
     await reloadDiscussion();
   }
 
@@ -355,75 +354,72 @@ export function EntryPage() {
       toast.error(`"${tag}" is a protected tag; an admin must move it.`);
       return;
     }
-    const result = await assignProjectRegistryTag({
-      path: { project: projectId, id, tag },
-      body: { version },
-    });
-    if (result.data) {
-      setTagInput('');
-      setVersionInput('');
-      setDetail(result.data);
-      toast.success(`Tagged ${tag} at v${version}.`);
-    } else {
-      toast.error(apiErrorMessage(result.error));
-    }
+    const result = await api(
+      assignProjectRegistryTag({
+        path: { project: projectId, id, tag },
+        body: { version },
+      }),
+    );
+    if (!result) return;
+    setTagInput('');
+    setVersionInput('');
+    setDetail(result.data);
+    toast.success(`Tagged ${tag} at v${version}.`);
   }
 
   async function onUnassign(tag: string) {
-    const result = await unassignProjectRegistryTag({ path: { project: projectId, id, tag } });
-    if (result.data) {
-      if (resolved?.tag === tag) setResolved(null);
-      setDetail(result.data);
-      toast.success(`Removed tag ${tag}.`);
-      await reloadDiscussion();
-    } else {
-      toast.error(apiErrorMessage(result.error));
-    }
+    const result = await api(
+      unassignProjectRegistryTag({ path: { project: projectId, id, tag } }),
+    );
+    if (!result) return;
+    if (resolved?.tag === tag) setResolved(null);
+    setDetail(result.data);
+    toast.success(`Removed tag ${tag}.`);
+    await reloadDiscussion();
   }
 
   async function onResolve(tag: string) {
     setError(null);
-    const result = await resolveProjectRegistryEntry({
-      path: { project: projectId, id },
-      query: { tag },
-    });
-    if (result.data) setResolved({ tag, version: result.data });
-    else toast.error(apiErrorMessage(result.error));
+    const result = await api(
+      resolveProjectRegistryEntry({
+        path: { project: projectId, id },
+        query: { tag },
+      }),
+    );
+    if (!result) return;
+    setResolved({ tag, version: result.data });
   }
 
   async function onViewVersion(number: number) {
-    const result = await getProjectRegistryVersion({
-      path: { project: projectId, id, number },
-    });
-    if (result.data) setSelected(result.data);
-    else toast.error(apiErrorMessage(result.error));
+    const result = await api(
+      getProjectRegistryVersion({ path: { project: projectId, id, number } }),
+    );
+    if (!result) return;
+    setSelected(result.data);
   }
 
   async function onSaveMetadata(event: FormEvent) {
     event.preventDefault();
     setSavingDescription(true);
-    const result = await updateProjectRegistryEntry({
-      path: { project: projectId, id },
-      body: { description: description || null, visibility, status },
-    });
+    const result = await api(
+      updateProjectRegistryEntry({
+        path: { project: projectId, id },
+        body: { description: description || null, visibility, status },
+      }),
+    );
     setSavingDescription(false);
-    if (result.data) {
-      setDetail((current) => (current ? { ...current, entry: result.data! } : current));
-      setOriginalMeta({ description: description || '', visibility, status });
-      toast.success('Details saved.');
-    } else {
-      toast.error(apiErrorMessage(result.error));
-    }
+    if (!result) return;
+    setDetail((current) => (current ? { ...current, entry: result.data } : current));
+    setOriginalMeta({ description: description || '', visibility, status });
+    toast.success('Details saved.');
   }
 
   async function onDelete() {
     setConfirmDelete(false);
-    const result = await deleteProjectRegistryEntry({ path: { project: projectId, id } });
-    if (result.error) toast.error(apiErrorMessage(result.error));
-    else {
-      allow();
-      navigate(`/projects/${projectId}/entries`, { replace: true });
-    }
+    const result = await api(deleteProjectRegistryEntry({ path: { project: projectId, id } }));
+    if (!result) return;
+    allow();
+    navigate(`/projects/${projectId}/entries`, { replace: true });
   }
 
   if (loading) {

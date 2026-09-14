@@ -28,7 +28,7 @@ The command constructs contract-only service implementations. They are never inv
 they exist only so the same endpoint declarations used by the server produce the
 document. Consequently, exporting does not require `DATABASE_URL` or a running database.
 
-`--server-url` controls both the document's `servers` entry and Todo response URLs. The
+`--server-url` controls the document's `servers` entry. The
 generated `openapi.json` is ignored by Git because it is reproducible.
 
 ## Generate the client
@@ -52,35 +52,13 @@ npm run check
 
 ## Authentication
 
-The API exposes two schemes, derived from the endpoints' authentication policies:
-
-- **Registry and workspace** endpoints (`/api/projects/{project}/...`, `/api/teams/...`,
-  `/api/me`) declare an OpenAPI HTTP bearer scheme (`BearerAuth`), so the generated
-  client formats the header itself. Pass the raw JWT as the client's `auth` value.
-- **RealWorld** endpoints declare the RealWorld `Token` scheme (`TokenAuth`), an
-  `apiKey` in the `Authorization` header. The generated client passes an `apiKey`
-  value through unchanged, so pass the complete header value:
-
-```text
-Token <jwt>
-```
-
-A client that calls both surfaces, such as the web UI, inspects the scheme it is
-asked to satisfy:
+Every authenticated endpoint declares the same OpenAPI HTTP bearer scheme
+(`BearerAuth`). The generated client formats the `Authorization: Bearer <jwt>` header
+itself, so pass the raw JWT as the client's `auth` value:
 
 ```ts
-client.setConfig({
-  auth: (auth) => {
-    const token = tokenStore.get();
-    if (!token) return undefined;
-    return auth.scheme ? token : `Token ${token}`;
-  },
-});
+client.setConfig({ auth: () => tokenStore.get() });
 ```
-
-The `Token` scheme is required for RealWorld compatibility; it is not the
-standard Bearer form, so do not send `Bearer` to the RealWorld endpoints and do
-not send a bare JWT to any endpoint.
 
 ## `int64` and JavaScript numbers
 

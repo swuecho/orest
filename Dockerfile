@@ -2,9 +2,9 @@ ARG EXAMPLE_BASE_IMAGE=sqlc-ocaml-example-base:local
 FROM ${EXAMPLE_BASE_IMAGE}
 
 WORKDIR /home/opam/app
-RUN opam install -y passe base64 digestif hex migra mirage-crypto-rng ppx_deriving_yojson
+RUN opam install -y passe base64 digestif hex migra ppx_deriving_yojson
 COPY --chown=opam:opam dune-project ./
-COPY --chown=opam:opam todo_backend.opam ./
+COPY --chown=opam:opam orest.opam ./
 COPY --chown=opam:opam db/migrations ./db/migrations
 COPY --chown=opam:opam lib ./lib
 COPY --chown=opam:opam support ./support

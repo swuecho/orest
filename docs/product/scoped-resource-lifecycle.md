@@ -433,5 +433,4 @@ important because it can indicate lost buffered data or incomplete shutdown.
 ## Related documentation
 
 - [Ports and infrastructure adapters](ports-and-adapters.md)
-- [Reader + Result + Lwt application effect plan](application-effect-plan.md)
 - [Setup and local development](setup.md)

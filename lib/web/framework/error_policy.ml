@@ -178,9 +178,9 @@ let representative_request_errors =
     Request_error.Unsupported_media_type;
   ]
 
-(* The request-error catalogue for a status policy. An API that reassigns a status, as
-   RealWorld does for malformed JSON, passes its own [status] and gets a catalogue that
-   matches what it sends. *)
+(* The request-error catalogue for a status policy. An API that reassigns a status,
+   for example to answer malformed JSON with 422, passes its own [status] and gets a
+   catalogue that matches what it sends. *)
 let request_error_catalogue ?status () =
   representative_request_errors
   |> List.map (fun error ->

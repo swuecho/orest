@@ -1,5 +1,5 @@
 open OUnit2
-open Todo_backend_config
+open Orest_config
 
 let lookup values name = List.assoc_opt name values
 
@@ -10,8 +10,6 @@ let test_defaults _context =
       assert_equal 8080 config.server.port;
       assert_equal "http://localhost:8080"
         (Config.Public_url.to_string config.public_api_url);
-      assert_equal "http://localhost:8080/todos"
-        (Config.Public_url.to_string config.public_todos_url);
       assert_equal 604_800 config.jwt_lifetime_seconds;
       assert_equal 1_048_576 config.server.max_json_body_bytes;
       assert_equal 30. config.server.shutdown_timeout_seconds
@@ -20,7 +18,6 @@ let test_accumulates_errors _context =
   let values =
     [
       ("DATABASE_URL", "http://example.com");
-      ("PUBLIC_TODOS_URL", "relative");
       ("PORT", "70000");
       ("JWT_SECRET", "short");
       ("JWT_LIFETIME_SECONDS", "0");
@@ -34,7 +31,6 @@ let test_accumulates_errors _context =
       assert_equal
         [
           "DATABASE_URL";
-          "PUBLIC_TODOS_URL";
           "JWT_SECRET";
           "JWT_LIFETIME_SECONDS";
           "PORT";

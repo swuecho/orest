@@ -43,7 +43,7 @@ make check                 # build, tests, and ocamlformat
 
 ## What the generator produces
 
-- One module per query (`CreateTodo`, `ListRegistryEntries`, …) with `params`,
+- One module per query (`CreateAppUser`, `ListRegistryEntries`, …) with `params`,
   optional `row`, `execute`, `query`, and—for `:many` queries—`fold`.
 - Shared top-level row types (`registry_entry_row`, `project_row`, …). The
   names follow the rule below, but repository code should still refer to them by

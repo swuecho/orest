@@ -23,8 +23,8 @@ val config : ?env:(string * string) list -> unit -> Config.t
 
 val runtime :
   ?readiness:(unit -> unit App_effect.t) -> config:Config.t -> unit -> App.runtime
-(** Deterministic randomness, a fast fake password hasher, real JWT tokens signed with
-    the configured secret, and a readiness probe that succeeds unless overridden. *)
+(** A fast fake password hasher, real JWT tokens signed with the configured secret, and
+    a readiness probe that succeeds unless overridden. *)
 
 val create :
   ?env:(string * string) list ->
@@ -35,8 +35,9 @@ val create :
   t
 (** Builds the application over fresh {!Fake_ports} unless [ports] is given.
     [configure_ports] runs once on those ports before constructing the handler; use
-    [Fake_ports.with_todos] and its siblings to replace only the operations under test.
-    The final ports are also available as [harness.ports] for seeding and assertions. *)
+    [Fake_ports.with_accounts], [Fake_ports.with_entries], and
+    [Fake_ports.with_workspace] to replace only the operations under test. The final
+    ports are also available as [harness.ports] for seeding and assertions. *)
 
 val request :
   ?token:string ->
@@ -45,7 +46,7 @@ val request :
   ?method_:Dream.method_ ->
   string ->
   Dream.request
-(** [request target] builds a test request. [token] adds an [Authorization: Token]
+(** [request target] builds a test request. [token] adds an [Authorization: Bearer]
     header; [json] sets the body and [Content-Type: application/json]. *)
 
 val send :

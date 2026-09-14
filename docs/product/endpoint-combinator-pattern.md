@@ -54,8 +54,9 @@ type ('raw, 'validated) json_body =
 ```
 
 `Endpoint.Json.post` performs bounded body reading, decoding, validation,
-service-result handling, and response encoding. `Realworld_endpoint` owns the
-RealWorld token scheme, path parameters, and error policy.
+service-result handling, and response encoding. The application builds one bearer
+scheme for the `Account.t` principal; each feature controller owns its path
+parameters.
 
 ## Example
 
@@ -100,24 +101,24 @@ stages:
 
 ```ocaml
 Endpoint.Json.post
-  Route.(root / "api" / "articles" /: slug / "comments")
-  (fun slug context ->
-    let user = Handler_context.auth context in
-    service.create ~user_id:(Realworld_endpoint.user_id user) ~slug
+  Route.(root / "api" / "projects" /: project_id / "comments")
+  (fun project context ->
+    let actor = user_id (Handler_context.auth context) in
+    service.create_comment ~actor ~project_id:project
       (Handler_context.body context))
   ~auth:auth.required ~request:Endpoint.no_request
-  ~body:Realworld_comment_dto.create_codec
+  ~body:Registry_dto.create_comment_body
   ~response:(Endpoint.json_response ~status:`Created ~description:"Created comment"
-               Realworld_comment_dto.response_codec)
-  ~summary:"Create a comment" ~operation_id:"createComment" ~policy
+               Registry_dto.comment_codec)
+  ~summary:"Create a comment" ~operation_id:"createEntryComment"
 ```
 
 For a read-only public endpoint, authentication, decoding, and validation may
 all be unnecessary:
 
 ```ocaml
-let tags request =
-  Endpoint.respond request Realworld_tag_dto.response (service.list ())
+let list () =
+  service.list ()
 ```
 
 Do not add a combinator for behavior used by only one simple endpoint. Extract
@@ -135,7 +136,7 @@ same format as any other infrastructure failure, so clients never see Dream's
 default error page. Lwt cancellation is propagated unchanged.
 
 Typed builders take a `Route.t` such as
-`Route.(root / "api" / "articles" /: Realworld_endpoint.slug)`. The route's type
+`Route.(root / "api" / "projects" /: project_id)`. The route's type
 lists its path parameters as leading arguments of the handler, and the Dream
 pattern, the OpenAPI parameters, and the parameter decoder are all derived from
 that one value, so a route and its parameters cannot disagree by construction.
@@ -175,6 +176,5 @@ move the underlying decision into the application service.
 
 ## Related documentation
 
-See [realworld-endpoint-pipeline.md](realworld-endpoint-pipeline.md) for a
-step-by-step expansion of the login handler and a detailed explanation of how
-Dream supplies its request argument.
+See [Type-indexed endpoint tutorial](type-indexed-endpoint-tutorial.md) for a
+step-by-step tour of the typed endpoint layer.

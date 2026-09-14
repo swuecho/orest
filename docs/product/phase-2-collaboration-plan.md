@@ -165,7 +165,7 @@ build, and a headless-Chrome pass.
 - ✅ **Schema + queries** — `20260927000000_collaboration_schema.sql` adds the
   five tables; `schema.sql`/`queries.sql` mirror them; `migrations.sh` now
   expects 20 tables and 4 migrations. Verified apply → rollback `--all` →
-  reapply on `todobackend_test` and applied to the dev database. The generated
+  reapply on `orest_test` and applied to the dev database. The generated
   modules carry the owner/watcher/star/comment/activity queries; each query
   shape executes against the live schema.
 - ✅ **Activity feed** — the adapter emits `entry.created`, `version.saved`,

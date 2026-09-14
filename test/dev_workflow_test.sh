@@ -7,7 +7,7 @@ trap 'rm -rf "$fixture"' EXIT HUP INT TERM
 mkdir "$fixture/bin"
 export WORKFLOW_LOG="$fixture/calls"
 export PATH="$fixture/bin:$PATH"
-unset DATABASE_URL PORT PUBLIC_TODOS_URL INTERFACE
+unset DATABASE_URL PORT INTERFACE
 # Node is not needed for these orchestration checks, and the client generator is not
 # part of the sandboxed test inputs, so skip the TypeScript refresh explicitly.
 export DOCTOR_SKIP_CLIENT=1
@@ -21,7 +21,7 @@ case "$*" in
   *'exec --no-build'*check_environment.exe*) exit "${CONFIG_FAILURE:-0}" ;;
   *'migra migrate'*) exit "${MIGRATION_FAILURE:-0}" ;;
   *--watch*)
-    printf 'watch port=%s url=%s\n' "$PORT" "$PUBLIC_TODOS_URL" >> "$WORKFLOW_LOG" ;;
+    printf 'watch port=%s\n' "$PORT" >> "$WORKFLOW_LOG" ;;
 esac
 MOCK
 cat > "$fixture/bin/docker" <<'MOCK'
@@ -39,18 +39,18 @@ reset_log
 PORT=19081 sh scripts/dev.sh > "$fixture/output" 2>&1
 contains 'docker compose up --detach --wait --wait-timeout 60 db'
 contains 'migra migrate --dir db/migrations'
-contains 'watch port=19081 url=http://localhost:19081/todos'
+contains 'watch port=19081'
 awk '/docker compose up/ { db=NR } /migra migrate/ { migration=NR }
      /--watch/ { watch=NR } END { exit !(db < migration && migration < watch) }' "$WORKFLOW_LOG"
 
 reset_log
 DATABASE_URL=postgresql://example.test/custom DOCKER_FAILURE=1 \
-  PORT=19082 PUBLIC_TODOS_URL=https://api.test/todos \
+  PORT=19082 \
   sh scripts/dev.sh > "$fixture/output" 2>&1
 absent 'docker '
 contains 'migra migrate'
 contains '--watch'
-contains 'watch port=19082 url=https://api.test/todos'
+contains 'watch port=19082'
 
 reset_log
 if MIGRATION_FAILURE=1 sh scripts/dev.sh > "$fixture/output" 2>&1; then

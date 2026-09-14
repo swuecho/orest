@@ -13,6 +13,7 @@ import {
   type TeamMember,
 } from '@api';
 import { apiErrorMessage } from '../api/errors';
+import { useApi } from '../api/useApi';
 import { PlusIcon, TrashIcon, UsersIcon } from '../components/icons';
 import {
   Alert,
@@ -54,6 +55,7 @@ export function TeamPage() {
   const canManage = canManageTeam(role);
   const canDelete = canDeleteTeam(role);
   const toast = useToast();
+  const api = useApi();
   const directory = useTeamUserDirectory(teamId);
 
   const [team, setTeam] = useState<Team | null>(null);
@@ -99,22 +101,18 @@ export function TeamPage() {
   async function onRename(event: FormEvent) {
     event.preventDefault();
     setSavingName(true);
-    const result = await updateTeam({ path: { team: teamId }, body: { name } });
+    const result = await api(updateTeam({ path: { team: teamId }, body: { name } }));
     setSavingName(false);
-    if (result.data) {
-      setTeam(result.data);
-      await reload();
-      toast.success('Team renamed.');
-    } else toast.error(apiErrorMessage(result.error));
+    if (!result) return;
+    setTeam(result.data);
+    await reload();
+    toast.success('Team renamed.');
   }
 
   async function onDeleteTeam() {
     setConfirmDelete(false);
-    const result = await deleteTeam({ path: { team: teamId } });
-    if (result.error) {
-      toast.error(apiErrorMessage(result.error));
-      return;
-    }
+    const result = await api(deleteTeam({ path: { team: teamId } }));
+    if (!result) return;
     await reload();
     navigate('/', { replace: true });
   }
@@ -126,24 +124,22 @@ export function TeamPage() {
       toast.error('Enter a numeric user id.');
       return;
     }
-    const result = await upsertTeamMember({
-      path: { team: teamId, user: userId },
-      body: { role: memberRole },
-    });
-    if (result.data) {
-      setMembers(result.data.members);
-      setMemberId('');
-      await reload();
-      toast.success(`Saved member #${userId}.`);
-    } else toast.error(apiErrorMessage(result.error));
+    const result = await api(
+      upsertTeamMember({
+        path: { team: teamId, user: userId },
+        body: { role: memberRole },
+      }),
+    );
+    if (!result) return;
+    setMembers(result.data.members);
+    setMemberId('');
+    await reload();
+    toast.success(`Saved member #${userId}.`);
   }
 
   async function onRemoveMember(userId: number) {
-    const result = await removeTeamMember({ path: { team: teamId, user: userId } });
-    if (result.error) {
-      toast.error(apiErrorMessage(result.error));
-      return;
-    }
+    const result = await api(removeTeamMember({ path: { team: teamId, user: userId } }));
+    if (!result) return;
     const listed = await listTeamMembers({ path: { team: teamId } });
     setMembers(listed.data?.members ?? []);
     await reload();

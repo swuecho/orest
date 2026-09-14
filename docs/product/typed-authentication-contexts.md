@@ -11,10 +11,10 @@ The pattern makes it impossible for a migrated endpoint to advertise required
 authentication while invoking its handler with an optional user, or to invoke
 a required handler before authentication has succeeded.
 
-Every route uses typed policies. Public endpoints, Todo and health included,
-declare `Authentication.public`; RealWorld builds its `Token` scheme once with
-`Realworld_endpoint.authentication` and hands the resulting `auth.optional` and
-`auth.required` policies to its controllers.
+Every route uses typed policies. Public endpoints such as health and registration
+declare `Authentication.public`; the application builds its bearer scheme once in
+`App.endpoints` with `Authentication.bearer` and hands the resulting
+`auth.optional` and `auth.required` policies to its controllers.
 
 ## The problem
 
@@ -23,14 +23,14 @@ Previously, a protected handler performed authentication itself:
 ```ocaml
 let create command request =
   let open Lwt_result.Syntax in
-  let* user = Realworld_http.required_user authenticate request in
+  let* user = authenticate_request request in
   service.create ~author_id:user.id command
 ```
 
 Its endpoint independently declared security metadata:
 
 ```ocaml
-Endpoint.Json.post "/api/articles" create
+Endpoint.Json.post "/api/projects" create
   ~security:Endpoint.Required_token
   ...
 ```
@@ -76,9 +76,9 @@ val required :
   'principal authenticated policy
 ```
 
-The RealWorld-specific `Realworld_endpoint` module fixes `scheme` to `"Token"`
-and specializes the principal to `Realworld.user`, so its controllers retain
-the concise `optional authenticate` and `required authenticate` calls.
+The application builds one `Authentication.bearer` scheme for the `Account.t`
+principal in `App.endpoints`, so every controller receives the same
+`auth.optional` and `auth.required` policies.
 
 The mapping is therefore:
 
@@ -106,7 +106,7 @@ type 'principal authenticated = {
 Consumers can only read it through accessors:
 
 ```ocaml
-val user : authenticated -> Realworld.user
+val user : authenticated -> Account.t
 val user_id : authenticated -> User_id.t
 val encoded_token : authenticated -> string
 val optional_user_id : authenticated option -> User_id.t option
@@ -121,8 +121,8 @@ For example, the current-user route now returns its token safely:
 ```ocaml
 let current authenticated _request =
   Lwt_result.return
-    ( Realworld_endpoint.user authenticated,
-      Realworld_endpoint.encoded_token authenticated )
+    ( Authentication.principal authenticated,
+      Authentication.encoded_token authenticated )
 ```
 
 There is no `string option` and no empty-string fallback because the context
@@ -200,21 +200,21 @@ HTTP request
   -> encode success or application error
 ```
 
-A required feed handler is consequently concise:
+A required handler is consequently concise:
 
 ```ocaml
-let feed authenticated request =
+let list authenticated request =
   let open Lwt_result.Syntax in
-  let* limit, offset = Realworld_http.validation (pagination request) in
-  service.feed
-    ~viewer_id:(Realworld_endpoint.user_id authenticated)
+  let* limit, offset = Request_decoder.decode (pagination request) in
+  service.list
+    ~actor:(account_id authenticated)
     ~limit ~offset
 ```
 
 And its endpoint declaration provides the proof:
 
 ```ocaml
-Endpoint.Json.get Route.(root / "api" / "articles" / "feed") feed
+Endpoint.Json.get Route.(root / "api" / "projects") list
   ~auth:auth.required
   ~request:pagination_request
   ...
@@ -246,7 +246,7 @@ The resulting handler shape is:
 ```ocaml
 let create authenticated command _request =
   service.create
-    ~author_id:(Realworld_endpoint.user_id authenticated)
+    ~author_id:(account_id authenticated)
     command
 ```
 
@@ -260,16 +260,16 @@ An optional route receives an already-resolved context:
 ```ocaml
 let list viewer request =
   let open Lwt_result.Syntax in
-  let* limit, offset = Realworld_http.validation (pagination request) in
+  let* limit, offset = Request_decoder.decode (pagination request) in
   service.list
-    ~viewer_id:(Realworld_endpoint.optional_user_id viewer)
+    ~viewer_id:(optional_account_id viewer)
     { ... }
 ```
 
 The route declaration determines the context type:
 
 ```ocaml
-Endpoint.Json.get Route.(root / "api" / "articles") list
+Endpoint.Json.get Route.(root / "api" / "projects") list
   ~auth:auth.optional
   ~request:list_request
   ...
@@ -286,7 +286,7 @@ Public handlers receive `unit`:
 let list () () _request = service.list ()
 
 Endpoint.Json.get Route.(root / "api" / "tags") list
-  ~auth:Realworld_endpoint.public
+  ~auth:Authentication.public
   ~request:Endpoint.no_request
   ...
 ```
@@ -307,21 +307,18 @@ Typed policies reuse the existing `App_error.t` model:
 - an optional request with an invalid token fails rather than becoming
   anonymous.
 
-`Endpoint` forwards these errors to the route's configured error renderer, so
-the RealWorld HTTP representation remains unchanged:
-
-- missing token: `errors.token = ["is missing"]`;
-- invalid token: `errors.token = ["is invalid or missing"]`.
+`Endpoint` forwards these errors to the route's configured error renderer, so the
+standard `{ "error": ... }` body is unchanged: a missing or invalid token is
+rendered as `unauthorized`.
 
 ## Separation from untyped endpoints
 
-The manual `Realworld_http.optional_user` and `required_user` helpers were
-removed after the migration. Authentication now enters RealWorld controllers
-only through a typed endpoint policy.
+Authentication enters controllers only through a typed endpoint policy; there is
+no manual header parsing.
 
-Health, Todo, and RealWorld routes all use the same typed builders, including
-public operations. This keeps the security contract explicit and prevents
-future routes from reintroducing manual token handling.
+Health, account, workspace, and registry routes all use the same typed builders,
+including public operations. This keeps the security contract explicit and
+prevents future routes from reintroducing manual token handling.
 
 ## Adding or migrating a route
 
@@ -363,9 +360,8 @@ behavior, and API contract.
 
 ## Current coverage
 
-Every RealWorld user, tag, article, comment, and profile route now selects one
-of the three typed policies. The endpoint layer provides authenticated
-variants for:
+Every account, workspace, and registry route selects one of the three typed
+policies. The endpoint layer provides authenticated variants for:
 
 - JSON GET responses;
 - JSON POST requests and responses;

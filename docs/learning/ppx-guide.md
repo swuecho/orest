@@ -289,7 +289,7 @@ error-prone code.
 Dune can show the source after PPX expansion:
 
 ```sh
-dune describe pp lib/web/todo/todo_dto.ml
+dune describe pp lib/web/account/account_dto.ml
 ```
 
 This is the fastest way to answer questions such as:

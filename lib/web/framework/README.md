@@ -63,7 +63,28 @@ Pass `~group:items` to any endpoint builder and use a relative route:
 and `~tags:[]` clears them.
 
 See the [usage guide](../../../docs/product/endpoint-groups.md) and the migrated
-[articles controller](../realworld/realworld_article_controller.ml).
+[registry controller](../registry/registry_controller.ml).
+
+## Controller binding
+
+A controller fixes its authentication policy and optional group once, so each
+endpoint does not repeat `~auth` and `~group`:
+
+```ocaml
+module Api = Endpoint.Controller.Make (struct
+  type context = Account.t Authentication.authenticated
+  let auth = required
+  let group = Some items
+end)
+
+Api.get Route.(root /: id) get_item ~request:Endpoint.no_request
+  ~summary:"Get an item" ~operation_id:"getItem"
+  ~response:(Endpoint.json_response ~description:"Item" item_codec)
+```
+
+`Api` exposes `get`, `post_result`, `post`, `put`, `patch`, `delete`, and
+`delete_no_content`, matching the `Endpoint.Json` and `Endpoint.No_content`
+builders minus `~auth` and `~group`.
 
 ## Modules
 

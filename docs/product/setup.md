@@ -1,6 +1,6 @@
 # Project setup
 
-This guide sets up the OCaml Todo and RealWorld API project for local
+This guide sets up the Orest registry API project for local
 development. The commands mirror the important parts of GitHub Actions and
 pin the same `sqlc-ocaml` revision used by CI.
 
@@ -68,7 +68,7 @@ The pinned commit must be updated deliberately when the revision in
 
 ## Install OCaml dependencies
 
-Install the dependencies declared in `todo_backend.opam`, including test and
+Install the dependencies declared in `orest.opam`, including test and
 development tools:
 
 ```sh
@@ -122,7 +122,7 @@ a three-second timeout, and never applies migrations. It does not require `psql`
 Diagnostics do not print the database URL or credentials.
 
 ```sh
-PORT=8081 make dev                       # Also adjusts the default Todo public URL
+PORT=8081 make dev                       # Changes the API port
 DATABASE_URL=postgresql://localhost/mydb make dev  # Uses and migrates your existing DB
 make dev DEV_BUILD_DIR=_build_my_dev     # Optional separate watcher directory
 make doctor DOCTOR_BUILD_DIR=_build_check
@@ -146,17 +146,17 @@ Install the migration tool, apply migrations, and start the server:
 
 ```sh
 opam install migra
-DATABASE_URL=postgresql://todo:todo@localhost:5439/todobackend \
+DATABASE_URL=postgresql://orest:orest@localhost:5439/orest \
   opam exec -- migra migrate --dir db/migrations
-DATABASE_URL=postgresql://todo:todo@localhost:5439/todobackend \
+DATABASE_URL=postgresql://orest:orest@localhost:5439/orest \
 JWT_SECRET=local-development-secret \
   opam exec -- dune exec ./bin/main.exe
 ```
 
 The API is then available at:
 
-- Todo API: `http://localhost:8080/todos`
-- RealWorld API: `http://localhost:8080/api`
+- Registry API: `http://localhost:8080/api/projects/{project}/entries`
+- Accounts: `http://localhost:8080/api/users`
 - Readiness check: `http://localhost:8080/health/ready`
 - OpenAPI document: `http://localhost:8080/openapi.json`
 - Interactive API docs: `http://localhost:8080/docs`
@@ -165,7 +165,6 @@ For a fully containerized setup, use:
 
 ```sh
 docker compose up --build
-./e2e.sh
 ```
 
 ## Regenerate database queries

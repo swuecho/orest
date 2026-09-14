@@ -1,0 +1,17 @@
+(library
+ (name orest_account_web)
+ (wrapped true)
+ (flags
+  (:standard -open Orest_web -open Orest_domain -open Orest_application))
+ (preprocess
+  (pps ppx_deriving_yojson ppx_openapi_schema))
+ (libraries
+  app_kernel
+  orest_web
+  orest_domain
+  orest_application
+  validation_support
+  openapi_schema_runtime
+  dto_support
+  dream
+  yojson))

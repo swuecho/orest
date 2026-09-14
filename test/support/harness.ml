@@ -26,16 +26,9 @@ let password_hasher =
     ~verify:(fun ~password hash ->
       String.equal (Password_hash.to_string hash) ("fake:" ^ Password.to_string password))
 
-let randomness () =
-  let counter = ref 0 in
-  Runtime.Randomness.create ~bytes:(fun count ->
-      incr counter;
-      String.init count (fun index -> Char.chr ((!counter + index) land 0xff)))
-
 let runtime ?(readiness = fun () -> App_effect.return ()) ~(config : Config.t) () :
     App.runtime =
   {
-    randomness = randomness ();
     tokens =
       Jwt_token_service.create ~now:Unix.time
         ~secret:(Config.Jwt_secret.to_string config.jwt_secret)
@@ -57,7 +50,7 @@ let create ?env ?ports ?(configure_ports = Fun.id) ?readiness () =
     handler = App.handler ~logger:false ~config ~shutdown ~runtime ports;
   }
 
-let token_scheme = Realworld_endpoint.token_scheme
+let token_scheme = "Bearer"
 
 let request ?token ?json ?headers ?method_ target =
   Http_harness.request ~token_scheme ?token ?json ?headers ?method_ target

@@ -5,27 +5,21 @@
     stack, so what the router test suite exercises is what the server runs. *)
 
 type ports = {
-  todos : Todo_repository.t;
-  users : Realworld_user_port.t;
-  profiles : Realworld_profile_port.t;
-  articles : Realworld_article_port.t;
-  comments : Realworld_comment_port.t;
-  tags : Realworld_tag_port.t;
+  accounts : Account_port.t;
   entries : Entry_port.t;
   workspace : Workspace_port.t;
 }
 (** One implementation of every outbound port. *)
 
 type runtime = {
-  randomness : Runtime.Randomness.t;
   tokens : Token_service.t;
   password_hasher : Password_hasher.t;
   readiness : unit -> unit App_effect.t;
 }
 (** Process-level services that are neither configuration nor persistence. *)
 
-val endpoints : config:Config.t -> runtime:runtime -> ports -> Endpoint.t list
-(** Every documented endpoint: health, Todo, RealWorld, and registry. *)
+val endpoints : runtime:runtime -> ports -> Endpoint.t list
+(** Every documented endpoint: health, account, workspace, and registry. *)
 
 val api_title : string
 (** The title of the OpenAPI document and the documentation page. *)

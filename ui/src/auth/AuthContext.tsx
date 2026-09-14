@@ -9,7 +9,7 @@ import {
 } from 'react';
 import { getCurrentUser, loginUser, registerUser, type User } from '@api';
 import { tokenStore } from '../api/client';
-import { apiErrorMessage } from '../api/errors';
+import { unwrap } from '../api/result';
 
 type Status = 'loading' | 'authenticated' | 'anonymous';
 
@@ -50,21 +50,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const login = useCallback(async (email: string, password: string) => {
-    const result = await loginUser({ body: { user: { email, password } } });
-    if (!result.data) throw new Error(apiErrorMessage(result.error));
-    tokenStore.set(result.data.user.token);
-    setUser(result.data.user);
+    const data = unwrap(await loginUser({ body: { user: { email, password } } }));
+    tokenStore.set(data.user.token);
+    setUser(data.user);
     setStatus('authenticated');
   }, []);
 
   const register = useCallback(
     async (username: string, email: string, password: string) => {
-      const result = await registerUser({
-        body: { user: { username, email, password } },
-      });
-      if (!result.data) throw new Error(apiErrorMessage(result.error));
-      tokenStore.set(result.data.user.token);
-      setUser(result.data.user);
+      const data = unwrap(
+        await registerUser({ body: { user: { username, email, password } } }),
+      );
+      tokenStore.set(data.user.token);
+      setUser(data.user);
       setStatus('authenticated');
     },
     [],

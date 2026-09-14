@@ -3,8 +3,8 @@
 Status: **proposal — not implemented**. This document describes how to grow the
 registry from a single shared, flat namespace into a multi-tenant workspace where
 entries belong to a **project** inside a **team**, with roles, review, and an
-audit trail. It follows the existing [feature-slice
-architecture](feature-slice-architecture.md); section 14 lists the layering.
+audit trail. It follows the existing [dependency and directory
+guide](dependency-and-directory-guide.md); section 14 lists the layering.
 
 Read alongside the current [registry plan](registry-plan.md), which this extends
 rather than replaces.
@@ -26,7 +26,7 @@ there is no boundary between work, no notion of "who may promote to prod", and n
 record of who did what.
 
 The goal is to keep the parts that work — opaque domain types, the append-only
-versioning rule, free-form tags, the RealWorld spec — and add the tenancy and
+versioning rule, free-form tags — and add the tenancy and
 collaboration layer around them.
 
 ## 2. Goals and non-goals
@@ -390,7 +390,7 @@ project remains: new sign-ups join it through `ensure_default_project`, so the
 demo data stays visible to every user, and the seed provisions it on a fresh
 database.
 
-The RealWorld slice is untouched: same routes, same `Token` scheme, same
+The account slice is untouched: same routes, same bearer scheme, same
 `UNIQUE (username)`/`email` rules. Teams/projects touch only `app_users.id`.
 
 ## 10. Authorization enforcement
@@ -465,9 +465,8 @@ registry migrations stay immutable; this is a new forward migration.
   unique constraint.
 - **Seed**: `test/integration/registry_seed.sh` asserts the demo entries land in
   the default project and the `prod` tag is protected.
-- **Compatibility**: the existing RealWorld Hurl suite must stay green; the router
-  test asserts the project-scoped registry routes and project isolation (the flat
-  alias has been removed).
+- **Compatibility**: the registry tests assert the project-scoped registry
+  routes and project isolation (the flat alias has been removed).
 
 ## 14. Code layout (feature slices)
 
@@ -506,7 +505,7 @@ gains an in-memory workspace. No existing slice changes except composition.
    view, notifications/webhooks.
 
 Each phase is independently shippable and keeps the versioning rule and the
-RealWorld spec intact.
+bearer authentication intact.
 
 ## 16. Open questions
 

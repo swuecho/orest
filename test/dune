@@ -14,7 +14,7 @@
 
 (test
  (name config_test)
- (libraries orest_web todo_backend_config env_config ounit2))
+ (libraries orest_web orest_config env_config ounit2))
 
 (test
  (name env_config_test)
@@ -25,43 +25,10 @@
  (libraries dto_support ptime yojson ounit2))
 
 (test
- (name mutation_authorization_test)
- (flags
-  (:standard
-   -open
-   Todo_backend_domain
-   -open
-   Todo_backend_ports
-   -open
-   Todo_backend_application))
- (libraries
-  todo_backend_domain
-  todo_backend_ports
-  app_kernel
-  todo_backend_application
-  ptime
-  ounit2))
-
-(test
  (name security_test)
  (flags
-  (:standard
-   -open
-   Todo_backend_domain
-   -open
-   Todo_backend_ports
-   -open
-   Todo_backend_infrastructure))
- (libraries
-  todo_backend_domain
-  todo_backend_ports
-  app_kernel
-  todo_backend_infrastructure
-  ounit2))
-
-(test
- (name domain_authorization_test)
- (libraries todo_backend_domain ounit2 ptime))
+  (:standard -open Orest_domain -open Orest_ports -open Orest_infrastructure))
+ (libraries orest_domain orest_ports app_kernel orest_infrastructure ounit2))
 
 (test
  (name scoped_resource_test)
@@ -72,26 +39,20 @@
  (flags
   (:standard
    -open
-   Todo_backend_realworld_web
-   -open
-   Todo_backend_todo_web
-   -open
    Orest_web
    -open
-   Todo_backend_domain
+   Orest_domain
    -open
-   Todo_backend_ports
+   Orest_ports
    -open
-   Todo_backend_infrastructure))
+   Orest_infrastructure))
  (libraries
-  todo_backend_domain
-  todo_backend_ports
+  orest_domain
+  orest_ports
   app_kernel
-  todo_backend_infrastructure
+  orest_infrastructure
   postgres_support
   orest_web
-  todo_backend_todo_web
-  todo_backend_realworld_web
   caqti
   caqti-driver-postgresql
   uri
@@ -99,64 +60,6 @@
   lwt.unix
   dream
   ounit2))
-
-(test
- (name validation_test)
- (flags
-  (:standard
-   -open
-   Todo_backend_realworld_web
-   -open
-   Todo_backend_todo_web
-   -open
-   Orest_web
-   -open
-   Todo_backend_domain
-   -open
-   Todo_backend_application))
- (libraries
-  validation_support
-  app_kernel
-  yojson
-  dto_support
-  todo_backend_domain
-  todo_backend_application
-  orest_web
-  todo_backend_todo_web
-  todo_backend_realworld_web
-  ounit2))
-
-(test
- (name app_openapi_test)
- (flags
-  (:standard
-   -open
-   Todo_backend_realworld_web
-   -open
-   Todo_backend_todo_web
-   -open
-   Orest_web
-   -open
-   Todo_backend_domain
-   -open
-   Todo_backend_ports
-   -open
-   Todo_backend_application))
- (libraries
-  openapi_document
-  yojson
-  api_contract
-  todo_backend_domain
-  todo_backend_ports
-  app_kernel
-  todo_backend_application
-  orest_web
-  todo_backend_todo_web
-  todo_backend_realworld_web
-  ounit2
-  lwt
-  lwt.unix
-  dream))
 
 (test
  (name openapi_schema_test)
@@ -169,64 +72,32 @@
  (libraries ppx_openapi_schema ppxlib ounit2))
 
 (test
- (name realworld_dto_test)
+ (name account_test)
  (flags
   (:standard
    -open
-   Todo_backend_realworld_web
+   Orest_test_support
    -open
-   Todo_backend_todo_web
-   -open
-   Orest_web
-   -open
-   Todo_backend_domain
-   -open
-   Todo_backend_ports
-   -open
-   Todo_backend_application))
- (libraries
-  dto_support
-  todo_backend_domain
-  todo_backend_ports
-  app_kernel
-  todo_backend_application
-  orest_web
-  todo_backend_todo_web
-  todo_backend_realworld_web
-  ounit2
-  lwt
-  lwt.unix
-  dream
-  yojson
-  ptime))
-
-(test
- (name router_test)
- (flags
-  (:standard
-   -open
-   Todo_backend_test_support
-   -open
-   Todo_backend_app
+   Orest_app
    -open
    Orest_web
    -open
-   Todo_backend_domain
+   Orest_domain
    -open
-   Todo_backend_ports
+   Orest_ports
    -open
-   Todo_backend_application))
+   Orest_application))
  (libraries
   lwt
   orest_web_testing
-  todo_backend_config
-  todo_backend_domain
-  todo_backend_ports
+  orest_config
+  orest_domain
+  orest_ports
   app_kernel
-  todo_backend_application
+  orest_application
   orest_web
-  todo_backend_app
-  todo_backend_test_support
+  orest_app
+  orest_test_support
   ounit2
   dream
   yojson))
@@ -236,28 +107,28 @@
  (flags
   (:standard
    -open
-   Todo_backend_test_support
+   Orest_test_support
    -open
-   Todo_backend_app
+   Orest_app
    -open
    Orest_web
    -open
-   Todo_backend_domain
+   Orest_domain
    -open
-   Todo_backend_ports
+   Orest_ports
    -open
-   Todo_backend_application))
+   Orest_application))
  (libraries
   lwt
   orest_web_testing
-  todo_backend_config
-  todo_backend_domain
-  todo_backend_ports
+  orest_config
+  orest_domain
+  orest_ports
   app_kernel
-  todo_backend_application
+  orest_application
   orest_web
-  todo_backend_app
-  todo_backend_test_support
+  orest_app
+  orest_test_support
   ounit2
   dream
   yojson))
@@ -267,19 +138,19 @@
  (flags
   (:standard
    -open
-   Todo_backend_test_support
+   Orest_test_support
    -open
-   Todo_backend_app
+   Orest_app
    -open
-   Todo_backend_config
+   Orest_config
    -open
    Orest_web))
  (libraries
   lwt
   orest_web_testing
-  todo_backend_config
-  todo_backend_app
-  todo_backend_test_support
+  orest_config
+  orest_app
+  orest_test_support
   orest_web
   openapi_document
   ounit2

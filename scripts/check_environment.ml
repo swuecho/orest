@@ -1,4 +1,4 @@
-module Config = Todo_backend_config.Config
+module Config = Orest_config.Config
 
 let check_port (settings : Orest_web.Server.settings) =
   try
@@ -33,7 +33,7 @@ let check_port (settings : Orest_web.Server.settings) =
     false
 
 let check_database config =
-  let module Database = Todo_backend_infrastructure.Database in
+  let module Database = Orest_infrastructure.Database in
   let connected =
     try
       match

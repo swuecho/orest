@@ -1,7 +1,7 @@
 # How the Lwt Scheduler Handles PostgreSQL Requests
 
 This document explains how the Lwt scheduler works by following a
-`POST /todos` request while the backend communicates with PostgreSQL.
+`POST /api/users` request while the backend communicates with PostgreSQL.
 
 For a general introduction to Lwt and the types used by this project, see
 [`lwt.md`](./lwt.md).
@@ -56,25 +56,25 @@ This provides concurrency. It does not automatically provide CPU parallelism.
 
 ## The relevant application path
 
-The route is registered in `main.ml`:
+The account controller declares the route:
 
 ```ocaml
-Dream.post "/todos" create
+Endpoint.Json.post Route.(root / "api" / "users") register
+  ~auth:Authentication.public ~request:Endpoint.no_request
+  ~body:Account_dto.registration_codec
+  ~response:(user_response ~status:`Created "Registered user")
 ```
 
-The central database call in `create` is:
+The central database call in `Account_service.register` runs through the
+`Database` runtime:
 
 ```ocaml
-let* result =
-  with_database (fun db -> Queries.CreateTodo.execute db params)
-in
+Database.execute_one database Queries.CreateAppUser.query params
+  ~decode:decode_account_row
 ```
 
-`with_database` delegates to the connection pool:
-
-```ocaml
-let with_database operation = Runtime.Database.use pool operation
-```
+`Database.execute_one` waits asynchronously for a pooled connection, runs the
+operation, and returns the connection to the pool.
 
 The generated query implementation calls Caqti:
 
@@ -87,7 +87,7 @@ let execute (module Db : Caqti_lwt.CONNECTION) params =
 The effective query result type is:
 
 ```ocaml
-(todo_row, database_error) result Lwt.t
+(app_user_row, database_error) result Lwt.t
 ```
 
 The outer `Lwt.t` represents asynchronous completion. The inner `result`
@@ -98,10 +98,10 @@ represents database success or failure after the operation completes.
 Consider:
 
 ```http
-POST /todos
+POST /api/users
 Content-Type: application/json
 
-{"title":"Learn Lwt"}
+{"user":{"username":"alice","email":"alice@example.com","password":"password123"}}
 ```
 
 ### 1. Dream accepts the request
@@ -109,7 +109,8 @@ Content-Type: application/json
 The operating system reports that Dream's listening socket is readable. The
 Lwt event loop wakes the server operation waiting to accept a connection.
 
-Dream parses the HTTP request and selects `create`. Conceptually, the handler
+Dream parses the HTTP request and selects the compiled account handler.
+Conceptually, the handler
 has this type:
 
 ```ocaml
@@ -121,7 +122,8 @@ request workflow.
 
 ### 2. Reading the request body may put the workflow to sleep
 
-`create` calls `object_body`, which contains:
+The compiled endpoint reads the body through `Request_body.decode_body`, which
+contains:
 
 ```ocaml
 let* body = Dream.body request in
@@ -143,7 +145,7 @@ stack:
 
 ```text
 body promise: Sleeping
-continuation: parse body, validate it, then create the todo
+continuation: parse body, validate it, then call the service
 ```
 
 Control returns to the scheduler, which can run another request. When the
@@ -157,9 +159,8 @@ on values already in memory:
 
 ```ocaml
 Yojson.Safe.from_string body
-title_field fields
-bool_field ~default:false "completed" fields
-order_field ~default:0l fields
+Account_dto.registration_request_of_yojson json
+Account_dto.validate_registration request
 ```
 
 There is no scheduling point inside these ordinary functions. Lwt does not
@@ -168,10 +169,10 @@ operation or finishes.
 
 ### 4. The pool supplies a PostgreSQL connection
 
-The handler calls:
+The service calls the repository, which runs through the pool:
 
 ```ocaml
-Runtime.Database.use pool operation
+Database.execute_one database Queries.CreateAppUser.query params ~decode
 ```
 
 If a connection is idle, the pool invokes `operation` with it. If every
@@ -184,7 +185,7 @@ with that connection.
 
 ### 5. Caqti sends PostgreSQL protocol messages
 
-`Queries.CreateTodo.execute` calls:
+`Queries.CreateAppUser.execute` calls:
 
 ```ocaml
 Db.find request (encode_params params)
@@ -199,7 +200,7 @@ At a high level, the PostgreSQL driver:
 5. Produces a row or a Caqti error.
 
 ```text
-Todo backend                         PostgreSQL
+Orest API                         PostgreSQL
      |                                    |
      |  INSERT and encoded parameters     |
      |----------------------------------->|
@@ -233,7 +234,7 @@ become readable. Its read promise sleeps:
 ```text
 create response promise
 └── waiting for Database.use
-    └── waiting for CreateTodo.execute
+    └── waiting for CreateAppUser.execute
         └── waiting for Db.find
             └── waiting for PostgreSQL socket readability
 ```
@@ -306,7 +307,7 @@ sleep again      resolve Db.find
 When complete, `Db.find` resolves to a value resembling:
 
 ```ocaml
-Ok (((42L, "Learn Lwt"), false), 0l)
+Ok app_user_row
 ```
 
 or:
@@ -324,14 +325,15 @@ Lwt.map (Result.map decode_row)
 ```
 
 When `Db.find` resolves, Lwt runs this transformation. On success it changes
-the wire-oriented tuple into the project's record:
+the wire-oriented row into the project's record:
 
 ```ocaml
 Ok {
   id = 42L;
-  title = "Learn Lwt";
-  completed = false;
-  order = 0l;
+  email = "alice@example.com";
+  username = "alice";
+  bio = None;
+  image = None;
 }
 ```
 
@@ -350,7 +352,7 @@ Db.find resolves
 Lwt.map decodes the row
      |
      v
-CreateTodo.execute resolves
+CreateAppUser.execute resolves
      |
      v
 Database.use receives the result
@@ -358,7 +360,7 @@ Database.use receives the result
      +--> returns the connection to the pool
      |
      v
-with_database resolves
+Database.execute_one resolves
      |
      v
 the handler resumes after `let* result = ...`
@@ -373,7 +375,7 @@ After `let*` unwraps the outer promise, the handler receives the inner `result`:
 
 ```ocaml
 match result with
-| Ok todo -> json ~status:`Created (todo_row_json todo)
+| Ok account -> json ~status:`Created (account_to_json account)
 | Error db_error ->
     error ~status:`Internal_Server_Error (Caqti_error.show db_error)
 ```
@@ -382,7 +384,7 @@ The handler returns a `Dream.response Lwt.t`. The surrounding CORS middleware
 has a continuation waiting for that response:
 
 ```ocaml
-let cors inner request =
+let cors_middleware inner request =
   let* response = inner request in
   List.iter
     (fun (name, value) -> Dream.add_header response name value)

@@ -15,6 +15,7 @@ import {
   type ProjectTag,
 } from '@api';
 import { apiErrorMessage } from '../api/errors';
+import { useApi } from '../api/useApi';
 import { PlusIcon, TrashIcon, UsersIcon } from '../components/icons';
 import {
   Alert,
@@ -55,6 +56,7 @@ export function ProjectSettingsPage() {
   const canEditMembers = canManageMembers(role);
   const canEditTags = canManageTags(role);
   const toast = useToast();
+  const api = useApi();
   const directory = useProjectUserDirectory(projectId);
 
   const [tab, setTab] = useState<Tab>('general');
@@ -106,25 +108,23 @@ export function ProjectSettingsPage() {
   async function onSaveGeneral(event: FormEvent) {
     event.preventDefault();
     setSavingGeneral(true);
-    const result = await updateProject({
-      path: { project: projectId },
-      body: { name, description: description || null },
-    });
+    const result = await api(
+      updateProject({
+        path: { project: projectId },
+        body: { name, description: description || null },
+      }),
+    );
     setSavingGeneral(false);
-    if (result.data) {
-      setProject(result.data);
-      await reloadWorkspace();
-      toast.success('Project updated.');
-    } else toast.error(apiErrorMessage(result.error));
+    if (!result) return;
+    setProject(result.data);
+    await reloadWorkspace();
+    toast.success('Project updated.');
   }
 
   async function onDeleteProject() {
     setConfirmDelete(false);
-    const result = await deleteProject({ path: { project: projectId } });
-    if (result.error) {
-      toast.error(apiErrorMessage(result.error));
-      return;
-    }
+    const result = await api(deleteProject({ path: { project: projectId } }));
+    if (!result) return;
     await reloadWorkspace();
     navigate('/', { replace: true });
   }
@@ -136,25 +136,26 @@ export function ProjectSettingsPage() {
       toast.error('Enter a numeric user id.');
       return;
     }
-    const result = await upsertProjectMember({
-      path: { project: projectId, user: userId },
-      body: { role: memberRole },
-    });
-    if (result.data) {
-      setMembers(result.data.members);
-      setMemberId('');
-      toast.success(`Saved member #${userId}.`);
-    } else toast.error(apiErrorMessage(result.error));
+    const result = await api(
+      upsertProjectMember({
+        path: { project: projectId, user: userId },
+        body: { role: memberRole },
+      }),
+    );
+    if (!result) return;
+    setMembers(result.data.members);
+    setMemberId('');
+    toast.success(`Saved member #${userId}.`);
   }
 
   async function onRemoveMember(userId: number) {
-    const result = await removeProjectMember({ path: { project: projectId, user: userId } });
-    if (result.error) toast.error(apiErrorMessage(result.error));
-    else {
-      const listed = await listProjectMembers({ path: { project: projectId } });
-      setMembers(listed.data?.members ?? []);
-      toast.success(`Removed member #${userId}.`);
-    }
+    const result = await api(
+      removeProjectMember({ path: { project: projectId, user: userId } }),
+    );
+    if (!result) return;
+    const listed = await listProjectMembers({ path: { project: projectId } });
+    setMembers(listed.data?.members ?? []);
+    toast.success(`Removed member #${userId}.`);
   }
 
   async function onAddTag(event: FormEvent) {
@@ -164,35 +165,34 @@ export function ProjectSettingsPage() {
       toast.error('Enter a tag name.');
       return;
     }
-    const result = await upsertProjectTag({
-      path: { project: projectId, tag: name },
-      body: {
-        displayName: tagDisplay || null,
-        color: tagColor || null,
-        protected: tagProtected,
-        position: Number(tagPosition) || 0,
-      },
-    });
-    if (result.data) {
-      const listed = await listProjectTags({ path: { project: projectId } });
-      setTags(listed.data?.tags ?? []);
-      setTagName('');
-      setTagDisplay('');
-      setTagColor('');
-      setTagProtected(false);
-      setTagPosition('0');
-      toast.success(`Saved tag ${name}.`);
-    } else toast.error(apiErrorMessage(result.error));
+    const result = await api(
+      upsertProjectTag({
+        path: { project: projectId, tag: name },
+        body: {
+          displayName: tagDisplay || null,
+          color: tagColor || null,
+          protected: tagProtected,
+          position: Number(tagPosition) || 0,
+        },
+      }),
+    );
+    if (!result) return;
+    const listed = await listProjectTags({ path: { project: projectId } });
+    setTags(listed.data?.tags ?? []);
+    setTagName('');
+    setTagDisplay('');
+    setTagColor('');
+    setTagProtected(false);
+    setTagPosition('0');
+    toast.success(`Saved tag ${name}.`);
   }
 
   async function onDeleteTag(name: string) {
-    const result = await deleteProjectTag({ path: { project: projectId, tag: name } });
-    if (result.error) toast.error(apiErrorMessage(result.error));
-    else {
-      const listed = await listProjectTags({ path: { project: projectId } });
-      setTags(listed.data?.tags ?? []);
-      toast.success(`Removed tag ${name}.`);
-    }
+    const result = await api(deleteProjectTag({ path: { project: projectId, tag: name } }));
+    if (!result) return;
+    const listed = await listProjectTags({ path: { project: projectId } });
+    setTags(listed.data?.tags ?? []);
+    toast.success(`Removed tag ${name}.`);
   }
 
   if (loading) {

@@ -23,7 +23,6 @@ type t = private {
   public_api_url : Public_url.t;
       (** [PUBLIC_API_URL], the API root advertised in the OpenAPI [servers] array;
           default [http://localhost:8080]. *)
-  public_todos_url : Public_url.t;
   jwt_secret : Jwt_secret.t;
   jwt_lifetime_seconds : int;  (** [JWT_LIFETIME_SECONDS], default seven days. *)
   server : Orest_web.Server.settings;

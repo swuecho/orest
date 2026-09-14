@@ -14,7 +14,7 @@ Implementation notes:
 - Application: `Entry_service` implements the append-only save rule.
 - Infrastructure: `Postgres_entry_repository`; registry SQL in `db/queries.sql`
   and the `20260912000000_registry_schema.sql` migration.
-- HTTP: `todo_backend_registry_web` (`Registry_dto`, `Registry_controller`).
+- HTTP: `orest_registry_web` (`Registry_dto`, `Registry_controller`).
 - Tests: `test/registry_test.ml` covers create/save/no-op/conflict, tags,
   resolution, authorization, and metadata edits over the in-memory ports; the
   integration migration test includes the registry tables.
@@ -28,10 +28,9 @@ config, template, and prompt documents. Two capabilities drive the design:
 1. Users can define environment tags such as `prod`, `staging`, and `dev`.
 2. Every save that changes content creates an immutable new version.
 
-The feature follows the existing [feature-slice
-architecture](feature-slice-architecture.md) and the [dependency and directory
-guide](dependency-and-directory-guide.md). It is a new slice next to `todo` and
-`realworld`; existing slices are not modified except for composition wiring.
+The feature follows the [dependency and directory
+guide](dependency-and-directory-guide.md). It is a slice next to `account` and
+`workspace`; those slices are not modified except for composition wiring.
 
 ## 1. Concepts
 
@@ -149,13 +148,10 @@ This yields:
 ## 4. HTTP API
 
 Registry routes are project-scoped: `/api/projects/:project/entries…` and the
-per-project tag catalogue `/api/projects/:project/tags`, which avoids colliding
-with the existing RealWorld `GET /api/tags`. The earlier flat `/api/registry…`
-alias was removed once `ui/` moved to the project routes. Every endpoint requires
-an authenticated user and declares a standard HTTP **bearer** security scheme
-(`Authorization: Bearer <jwt>`), verified with the same JWT as RealWorld.
-RealWorld routes keep the RealWorld `Token` scheme for specification
-compatibility.
+per-project tag catalogue `/api/projects/:project/tags`. The earlier flat
+`/api/registry…` alias was removed once `ui/` moved to the project routes. Every
+endpoint requires an authenticated account and declares a standard HTTP **bearer**
+security scheme (`Authorization: Bearer <jwt>`).
 
 ```text
 Tag catalogue
@@ -229,12 +225,12 @@ lib/application/
   entry_service.ml/.mli  create, get, list, patch, delete,
                          list_versions, get_version, save, resolve,
                          list_tags, assign, unassign, delete_tag
-  (register it in todo_backend_application.ml)
+  (register it in orest_application.ml)
 
 lib/web/registry/
   registry_dto.ml        wire types, validation, schemas, conversions, codecs
   registry_controller.ml endpoints and route composition
-  dune                   library todo_backend_registry_web
+  dune                   library orest_registry_web
 
 lib/infrastructure/
   postgres_entry_repository.ml   implements Entry_port
@@ -249,9 +245,9 @@ Composition changes (the only edits to existing files):
 - `lib/app/app.ml`: add `entries` to `App.ports`; build the one service;
   append `Registry_controller.endpoints` to `endpoints`.
 - `lib/app/app.mli`: add `entries` to the exposed `ports` record.
-- `lib/app/dune`: add `todo_backend_registry_web`.
+- `lib/app/dune`: add `orest_registry_web`.
 - `bin/main.ml`: construct the PostgreSQL adapter into `App.ports`.
-- `lib/application/todo_backend_application.ml`: export `Entry_service`.
+- `lib/application/orest_application.ml`: export `Entry_service`.
 - `db/schema.sql` / `db/queries.sql`: populated for the registry tables and
   regenerated with `sqlc generate` (see [sqlc-generation.md](sqlc-generation.md)).
 - New migration only; the initial migration is immutable.

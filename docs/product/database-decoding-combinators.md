@@ -134,10 +134,9 @@ diagnostics identify the active query:
 let decode_article_row ~operation (row : Queries.get_article_row) =
   let open Result.Syntax in
   let parse field = Stored_value.parse ~operation ~field in
-  let+ slug = parse "slug" Slug.parse row.slug
-  and+ title = parse "title" Article_title.parse row.title
-  and+ body = parse "body" Article_body.parse row.body in
-  Realworld_article.{ (* map raw and decoded fields here *) }
+  let+ name = parse "name" Entry_name.parse row.name
+  and+ format = parse "format" Entry_format.of_string row.format in
+  Entry.{ (* map raw and decoded fields here *) }
 ```
 
 The decoder performs persistence validation and mapping together because the

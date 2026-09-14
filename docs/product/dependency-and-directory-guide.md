@@ -48,7 +48,7 @@ Neutral support libraries retain their existing public module names.
 
 Service interfaces expose private records: controllers can invoke operations,
 but service construction goes through `create` with narrow outbound ports.
-The explicit `Todo_backend_application` module lists the public application API;
+The explicit `Orest_application` module lists the public application API;
 add new service aliases there deliberately. `Application_result` stays out of
 that namespace and is marked private in Dune.
 
@@ -121,22 +121,21 @@ Dream-specific delivery code is divided into separately compiled libraries:
 - `orest_web_testing` owns `Http_harness`, in-process requests
   against any Dream handler for test suites; the application harness under
   `test/support` builds on it.
-- `todo_backend_todo_web` owns the Todo DTO and controller.
-- `todo_backend_realworld_web` owns RealWorld DTOs, controllers, its `Token`
-  authentication convention, and its error response policy.
+- `orest_account_web` owns account DTOs and controllers.
+- `orest_workspace_web` owns team, project, membership, and tag DTOs and
+  controllers.
+- `orest_registry_web` owns registry entry DTOs and controllers.
 
 This split is enforced by Dune: the framework cannot import a feature module,
 while each feature explicitly depends on the framework. In particular,
 `Endpoint` depends on the generic `Authentication` policy and has no knowledge
-of RealWorld principals, token syntax, error schemas, or responders.
+of the application's principals, token syntax, error schemas, or responders.
 
 Within the feature libraries:
 
 - `*_dto` owns wire types, codecs, schemas, and DTO conversions.
 - `*_endpoint` assembles typed endpoint body descriptors.
 - `*_controller` authenticates/parses request inputs and invokes services.
-- `realworld_endpoint.ml` owns the RealWorld token scheme and endpoint policy.
-- `realworld_http.ml` owns RealWorld error mapping.
 
 DTOs must remain independent from Dream and `Endpoint`. See
 [dto-convention.md](dto-convention.md) for the complete boundary convention.

@@ -1,20 +1,20 @@
-# OCaml Todo and RealWorld APIs
+# Orest registry API
 
-This example implements the [Todo-Backend specification](https://www.todobackend.com/)
-with OCaml 5, Dream, Lwt, PostgreSQL, sqlc-ocaml, Caqti 2.x, Argon2id,
-Yojson, and Dune.
+A config, template, and prompt registry built with OCaml 5, Dream, Lwt,
+PostgreSQL, sqlc-ocaml, Caqti 2.x, Argon2id, Yojson, and Dune. The HTTP layer is
+`lib/web/framework` (`orest_web`), a reusable typed-endpoint framework that
+derives its OpenAPI document from the same endpoint descriptors used to build
+the Dream routes.
 
-The API root is `http://localhost:8080/todos`; PostgreSQL is exposed on host
-port 5439.
-
-The server also implements the [RealWorld API specification](https://github.com/realworld-apps/realworld/tree/main/specs/api)
-under `http://localhost:8080/api`, including JWT authentication, users,
-profiles and follows, articles and feeds, comments, favorites, and tags.
+The API root is `http://localhost:8080`; PostgreSQL is exposed on host port
+5439. Accounts authenticate with a JSON Web Token issued by the account
+endpoints, and every team-, project-, and registry-scoped operation is
+authorized against that account.
 
 ## Documentation
 
-Documentation is split by purpose so application guidance is not mixed with
-the OCaml curriculum:
+Documentation is split by purpose so application guidance is not mixed with the
+OCaml curriculum:
 
 - [Product documentation](docs/product/README.md) covers setup, architecture,
   API conventions, database integration, testing, and operations.
@@ -31,7 +31,7 @@ lib/config/                  Environment-backed configuration
 lib/domain/                  Framework-independent domain types
 lib/application/             Use-case services, security, and input structures
 lib/ports/                   Outbound interfaces required by application services
-lib/infrastructure/          PostgreSQL adapter and sqlc-generated queries
+lib/infrastructure/          PostgreSQL adapters and sqlc-generated queries
 support/app_kernel/          App_error and App_effect, shared by every layer
 support/env_config/          Applicative environment-variable loading
 support/dto_support/         Json_field and Timestamp wire types for DTOs
@@ -46,7 +46,7 @@ support/validation/          Framework- and domain-neutral validation primitives
 db/migrations/               Ordered, transactional SQL migrations
 db/seed/                     Idempotent registry demo data (make seed-demo)
 lib/web/framework/           orest_web: the reusable typed HTTP framework (see its README)
-lib/web/{todo,realworld}/    Feature slices: controllers and DTOs built on orest_web
+lib/web/{account,workspace,registry}/  Feature slices: controllers and DTOs
 db/                          PostgreSQL schema and source SQL queries
 docs/product/                Application setup, architecture, and operations
 docs/learning/               OCaml language and engineering curriculum
@@ -54,16 +54,16 @@ docs/learning/               OCaml language and engineering curriculum
 
 Dependencies point inward: the web and infrastructure layers depend on the
 application and domain layers, while `bin/main.ml` assembles the application.
-Application services receive clock, cryptographic randomness, and password
-hashing through explicit runtime capabilities, so tests can replace them with
-deterministic implementations.
+Application services receive password hashing and token issuance through
+explicit runtime capabilities, so tests can replace them with deterministic
+implementations.
 
 ## Configuration
 
 The application recognizes these environment variables:
 
 - `DATABASE_URL`
-- `PUBLIC_TODOS_URL`
+- `PUBLIC_API_URL`
 - `INTERFACE`
 - `PORT`
 - `CORS_ALLOW_ORIGIN`
@@ -108,11 +108,10 @@ DATABASE_URL=postgresql://hwu@localhost:5432/hwu \
 changes must be added as a new file under `db/migrations`; never edit a
 migration after it has been applied because Migra validates stored checksums.
 
-Alternatively, run the containerized development stack and smoke test:
+Alternatively, run the containerized development stack:
 
 ```sh
 docker compose up --build
-./e2e.sh
 ```
 
 Compose runs migrations to completion before starting the API.
@@ -126,8 +125,8 @@ make dev            # Start PostgreSQL, migrate, and restart the API on edits
 make doctor         # Diagnose tools, configuration, API port, and database access
 make build          # Compile every target
 make test           # All tests that do not require a running database
-make test TEST=router_test # Run just the router suite
-make test-watch TEST=router_test # Rerun that suite on edits
+make test TEST=registry_test # Run just the registry suite
+make test-watch TEST=account_test # Rerun that suite on edits
 make test-watch     # Watch all tests
 make test-framework # Only the reusable HTTP framework tests
 make check          # Build, test, and check formatting; also used by CI
@@ -157,22 +156,24 @@ locally at `http://localhost:8080/docs`. Ctrl-C stops the API; the database and
 its data remain available. Run `docker compose stop db` to stop the database.
 The development watcher uses `_build_dev`, independently of editor builds.
 
-Use `PORT=8081 make dev` to change the API port; the default Todo public URL
-follows it. To use an existing database, run `DATABASE_URL=... make dev`;
-Docker is then skipped and pending migrations are applied to that database.
-Explicit environment values take precedence; these commands do not load `.env`.
-`make doctor` does not migrate data. An occupied API port is reported as a
-failure, including when your development API is already running.
+Use `PORT=8081 make dev` to change the API port. To use an existing database,
+run `DATABASE_URL=... make dev`; Docker is then skipped and pending migrations
+are applied to that database. Explicit environment values take precedence;
+these commands do not load `.env`. `make doctor` does not migrate data. An
+occupied API port is reported as a failure, including when your development API
+is already running.
 
 Tests can override a single repository operation through
-`Harness.create ~configure_ports` and `Fake_ports.with_todos` (or the other
-feature helpers). See [test fixtures](docs/product/test-fixtures.md) for examples.
+`Harness.create ~configure_ports` and `Fake_ports.with_accounts`,
+`Fake_ports.with_entries`, or `Fake_ports.with_workspace`. See
+[test fixtures](docs/product/test-fixtures.md) for examples.
 
 Every library dependency must be declared directly in its Dune target. Feature
-modules are namespaced under `Todo_backend_todo_web` and
-`Todo_backend_realworld_web`; composition lives under `Todo_backend_app`.
-See the [dependency guide](docs/product/dependency-and-directory-guide.md)
-for the rules to follow when adding a feature or reusable framework module.
+modules are namespaced under `Orest_account_web`,
+`Orest_workspace_web`, and `Orest_registry_web`; composition lives
+under `Orest_app`. See the
+[dependency guide](docs/product/dependency-and-directory-guide.md) for the
+rules to follow when adding a feature or reusable framework module.
 
 ## Database infrastructure
 
@@ -184,15 +185,14 @@ use `Database.execute` for individual generated queries and
 calling the sqlc runtime's pool API directly.
 
 Each generated query descriptor carries the stable name declared in the SQL
-source. `Database.execute database Queries.ListArticles.query params` uses that
-name automatically. Caqti and PostgreSQL failures are classified as unavailable,
-timeout, constraint violation, or unexpected; detailed diagnostics are logged
-but never returned to API clients.
+source. `Database.execute database Queries.ListRegistryEntries.query params`
+uses that name automatically. Caqti and PostgreSQL failures are classified as
+unavailable, timeout, constraint violation, or unexpected; detailed diagnostics
+are logged but never returned to API clients.
 
 The composition root owns the database through `Scoped_resource`. SIGINT and
 SIGTERM stop the Dream listener, wait for in-flight requests to finish, and
-then drain the database pool. The same acquire-use-release convention should
-be used for future process-lifetime resources.
+then drain the database pool.
 
 The server exposes two operational endpoints:
 
@@ -208,72 +208,62 @@ infrastructure failures are prefixed with the same id.
 
 The server generates an OpenAPI 3.1 document from the same endpoint
 descriptors used to construct its Dream routes. DTO JSON Schemas are generated
-from their OCaml record definitions at compile time. Typed JSON endpoint
-constructors keep each request decoder and response encoder coupled to the
-schemas used in the generated document.
+from their OCaml record definitions at compile time.
 
 - `GET /openapi.json` returns the generated OpenAPI document.
 - `GET /docs` serves the interactive Scalar API reference.
 
-Todo, health, and RealWorld endpoints use the generated endpoint pipeline, so
-the OpenAPI document describes every public API route, including request and
-response schemas, parameters, authentication requirements, and error responses.
+Account, workspace, health, and registry endpoints all use the generated
+endpoint pipeline, so the OpenAPI document describes every public route,
+including request and response schemas, parameters, authentication
+requirements, and error responses.
 
-A config, template, and prompt registry is available under
-`/api/projects/{project}/entries`: named entries hold immutable, author-stamped
-versions, a save only appends a version when the content changed, and free-form tags
-such as `prod` or `staging` point at a version. The per-project tag catalogue lives at
-`/api/projects/{project}/tags`. See the [registry plan](docs/product/registry-plan.md)
-for the data model, save rule, and endpoint list. Run `make seed-demo` to load
-idempotent [demo data](db/seed/README.md) for local use.
+Accounts register and log in with `POST /api/users` and `POST /api/users/login`;
+`GET` and `PUT /api/user` read and update the current account. Teams and
+projects live under `/api/teams` and `/api/projects`, with membership and a
+per-project tag catalogue. A config, template, and prompt registry is available
+under `/api/projects/{project}/entries`: named entries hold immutable,
+author-stamped versions, a save only appends a version when the content changed,
+and free-form tags such as `prod` or `staging` point at a version. See the
+[registry plan](docs/product/registry-plan.md) for the data model, save rule,
+and endpoint list. Run `make seed-demo` to load idempotent
+[demo data](db/seed/README.md) for local use.
 
 ## Tests
 
-Fast unit tests do not require PostgreSQL. They include an in-process router suite
-(`test/router_test.ml`) that drives the complete application handler, built by the
-same `App` composition the server uses, over in-memory port fakes from
-`test/support/`. It covers routing, typed path parameters, authentication, error
-rendering, CORS, and the configured body limit end to end:
+Fast unit tests do not require PostgreSQL. They include an in-process account
+suite (`test/account_test.ml`) and registry suite (`test/registry_test.ml`) that
+drive the complete application handler, built by the same `App` composition the
+server uses, over in-memory port fakes from `test/support/`. They cover routing,
+typed path parameters, authentication, error rendering, CORS, and the
+configured body limit end to end:
 
 ```sh
 dune runtest
 ```
 
-The database integration workflow verifies migration apply/rollback/reapply,
-starts the real server, runs the pinned official RealWorld Hurl contract
-(13 files and 154 requests at the currently pinned revision), and checks that
-the registry demo seed is complete and idempotent:
+The database integration workflow verifies migration apply/rollback/reapply and
+checks that the registry demo seed is complete and idempotent:
 
 ```sh
-createdb todobackend_test
-DATABASE_URL=postgresql://localhost/todobackend_test \
+createdb orest_test
+DATABASE_URL=postgresql://localhost/orest_test \
   ./test/integration/migrations.sh
-DATABASE_URL=postgresql://localhost/todobackend_test \
-  ./test/integration/realworld.sh
-DATABASE_URL=postgresql://localhost/todobackend_test \
+DATABASE_URL=postgresql://localhost/orest_test \
   ./test/integration/registry_seed.sh
 ```
 
-All three scripts refuse database URLs whose database name does not contain
-`test` or `integration`. GitHub Actions runs the same workflow against a PostgreSQL 17
+Both scripts refuse database URLs whose database name does not contain `test`
+or `integration`. GitHub Actions runs the same workflow against a PostgreSQL 17
 service container.
 
 Manual requests:
 
 ```sh
 curl -X POST -H 'Content-Type: application/json' \
-  -d '{"title":"buy milk","order":1}' http://localhost:8080/todos
-curl http://localhost:8080/todos
+  -d '{"user":{"username":"alice","email":"alice@example.com","password":"password123"}}' \
+  http://localhost:8080/api/users
 ```
-
-To run the official browser suite, open:
-
-```text
-https://www.todobackend.com/specs/index.html?http://localhost:8080/todos
-```
-
-The implementation is verified against all 16 tests in that suite (16 passes,
-0 failures).
 
 Stop and remove the containers with:
 

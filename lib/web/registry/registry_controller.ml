@@ -3,19 +3,22 @@
    authorization, or versioning rules. Every route is project-scoped:
    /api/projects/:project/entries… *)
 
-type authentication = Realworld.user Authentication.scheme
+type authentication = Account.t Authentication.scheme
 
-let user_id (authenticated : Realworld.user Authentication.authenticated) =
-  (Authentication.principal authenticated : Realworld.user).id
+let user_id (authenticated : Account.t Authentication.authenticated) =
+  (Authentication.principal authenticated : Account.t).id
 
 let entry_id =
-  Route.param ~name:"id" ~description:"Entry identifier" Parameter.Codec.int64
+  Route.param ~name:"id" ~description:"Entry identifier"
+    Parameter.Codec.(map Entry_id.of_int64 int64)
 
 let project_id =
-  Route.param ~name:"project" ~description:"Project identifier" Parameter.Codec.int64
+  Route.param ~name:"project" ~description:"Project identifier"
+    Parameter.Codec.(map Project_id.of_int64 int64)
 
 let version_number =
-  Route.param ~name:"number" ~description:"Version number" Parameter.Codec.int32
+  Route.param ~name:"number" ~description:"Version number"
+    Parameter.Codec.(map Int32.to_int int32)
 
 let tag_name =
   Route.param ~name:"tag" ~description:"Tag name"
@@ -25,7 +28,8 @@ let comment_id =
   Route.param ~name:"comment" ~description:"Comment identifier" Parameter.Codec.int64
 
 let owner_id =
-  Route.param ~name:"user" ~description:"User identifier" Parameter.Codec.int64
+  Route.param ~name:"user" ~description:"User identifier"
+    Parameter.Codec.(map User_id.of_int64 int64)
 
 type list_params = {
   kind : Entry_kind.t option;
@@ -106,158 +110,121 @@ let endpoints ~(auth : authentication) (service : Entry_service.t) =
   let project_group =
     Endpoint.group ~prefix:[ "api"; "projects" ] ~tags:[ "Registry" ] ()
   in
-  (* Canonical project-scoped handlers: the project is the route parameter. *)
-  let project_of value = Project_id.of_int64 value in
+  let module Api = Endpoint.Controller.Make (struct
+    type context = Account.t Authentication.authenticated
+
+    let auth = required
+    let group = Some project_group
+  end) in
   let p_list project context =
     let params = Handler_context.params context in
     service.list ~actor:(actor context)
-      (filter_of
-         ~starred_by:(starred_by_of params (actor context))
-         (project_of project) params)
+      (filter_of ~starred_by:(starred_by_of params (actor context)) project params)
   in
   let p_create project context =
-    service.create ~actor:(actor context) ~project_id:(project_of project)
+    service.create ~actor:(actor context) ~project_id:project
       (Handler_context.body context)
   in
   let p_get project id context =
-    service.get ~actor:(actor context) ~project_id:(project_of project)
-      (Entry_id.of_int64 id)
+    service.get ~actor:(actor context) ~project_id:project id
   in
   let p_update project id context =
-    service.update_metadata ~actor:(actor context) ~project_id:(project_of project)
-      (Entry_id.of_int64 id)
+    service.update_metadata ~actor:(actor context) ~project_id:project id
       (Handler_context.body context)
   in
   let p_delete project id context =
-    service.delete ~actor:(actor context) ~project_id:(project_of project)
-      (Entry_id.of_int64 id)
+    service.delete ~actor:(actor context) ~project_id:project id
   in
   let p_list_versions project id context =
-    service.list_versions ~actor:(actor context) ~project_id:(project_of project)
-      (Entry_id.of_int64 id)
+    service.list_versions ~actor:(actor context) ~project_id:project id
   in
   let p_get_version project id number context =
-    service.get_version ~actor:(actor context) ~project_id:(project_of project)
-      (Entry_id.of_int64 id) (Int32.to_int number)
+    service.get_version ~actor:(actor context) ~project_id:project id number
   in
   let p_save project id context =
-    service.save ~actor:(actor context) ~project_id:(project_of project)
-      (Entry_id.of_int64 id)
+    service.save ~actor:(actor context) ~project_id:project id
       (Handler_context.body context)
   in
   let p_resolve project id context =
-    service.resolve ~actor:(actor context) ~project_id:(project_of project)
-      (Entry_id.of_int64 id)
+    service.resolve ~actor:(actor context) ~project_id:project id
       (Handler_context.params context)
   in
   let p_assign project id tag context =
     let open App_effect.Syntax in
     let* () =
-      service.assign ~actor:(actor context) ~project_id:(project_of project)
-        (Entry_id.of_int64 id) tag
+      service.assign ~actor:(actor context) ~project_id:project id tag
         (Handler_context.body context)
     in
-    service.get ~actor:(actor context) ~project_id:(project_of project)
-      (Entry_id.of_int64 id)
+    service.get ~actor:(actor context) ~project_id:project id
   in
   let p_unassign project id tag context =
     let open App_effect.Syntax in
-    let* () =
-      service.unassign ~actor:(actor context) ~project_id:(project_of project)
-        (Entry_id.of_int64 id) tag
-    in
-    service.get ~actor:(actor context) ~project_id:(project_of project)
-      (Entry_id.of_int64 id)
+    let* () = service.unassign ~actor:(actor context) ~project_id:project id tag in
+    service.get ~actor:(actor context) ~project_id:project id
   in
   let p_list_activity project context =
-    service.list_activity ~actor:(actor context) ~project_id:(project_of project) None
+    service.list_activity ~actor:(actor context) ~project_id:project None
       (Handler_context.params context)
   in
   let p_entry_activity project id context =
-    service.list_activity ~actor:(actor context) ~project_id:(project_of project)
-      (Some (Entry_id.of_int64 id))
+    service.list_activity ~actor:(actor context) ~project_id:project (Some id)
       (Handler_context.params context)
   in
   let p_list_comments project id context =
-    service.list_comments ~actor:(actor context) ~project_id:(project_of project)
-      (Entry_id.of_int64 id)
+    service.list_comments ~actor:(actor context) ~project_id:project id
   in
   let p_create_comment project id context =
     let (request : Registry_dto.create_comment_input) = Handler_context.body context in
-    service.create_comment ~actor:(actor context) ~project_id:(project_of project)
-      (Entry_id.of_int64 id) ~body:request.body ~version_number:request.version_number
+    service.create_comment ~actor:(actor context) ~project_id:project id
+      ~body:request.body ~version_number:request.version_number
       ~parent_id:request.parent_id
   in
   let p_update_comment project comment context =
     let (request : Registry_dto.update_comment_input) = Handler_context.body context in
-    service.update_comment ~actor:(actor context) ~project_id:(project_of project)
+    service.update_comment ~actor:(actor context) ~project_id:project
       ~comment_id:comment ~body:request.body
   in
   let p_delete_comment project comment context =
-    service.delete_comment ~actor:(actor context) ~project_id:(project_of project)
+    service.delete_comment ~actor:(actor context) ~project_id:project
       ~comment_id:comment
   in
   let p_resolve_comment project comment context =
-    service.set_comment_resolved ~actor:(actor context) ~project_id:(project_of project)
+    service.set_comment_resolved ~actor:(actor context) ~project_id:project
       ~comment_id:comment ~resolved:true
   in
   let p_unresolve_comment project comment context =
-    service.set_comment_resolved ~actor:(actor context) ~project_id:(project_of project)
+    service.set_comment_resolved ~actor:(actor context) ~project_id:project
       ~comment_id:comment ~resolved:false
   in
   let p_add_owner project id user context =
     let open App_effect.Syntax in
-    let* () =
-      service.add_owner ~actor:(actor context) ~project_id:(project_of project)
-        (Entry_id.of_int64 id) (User_id.of_int64 user)
-    in
-    service.get ~actor:(actor context) ~project_id:(project_of project)
-      (Entry_id.of_int64 id)
+    let* () = service.add_owner ~actor:(actor context) ~project_id:project id user in
+    service.get ~actor:(actor context) ~project_id:project id
   in
   let p_remove_owner project id user context =
     let open App_effect.Syntax in
-    let* () =
-      service.remove_owner ~actor:(actor context) ~project_id:(project_of project)
-        (Entry_id.of_int64 id) (User_id.of_int64 user)
-    in
-    service.get ~actor:(actor context) ~project_id:(project_of project)
-      (Entry_id.of_int64 id)
+    let* () = service.remove_owner ~actor:(actor context) ~project_id:project id user in
+    service.get ~actor:(actor context) ~project_id:project id
   in
   let p_watch project id context =
     let open App_effect.Syntax in
-    let* () =
-      service.watch ~actor:(actor context) ~project_id:(project_of project)
-        (Entry_id.of_int64 id)
-    in
-    service.get ~actor:(actor context) ~project_id:(project_of project)
-      (Entry_id.of_int64 id)
+    let* () = service.watch ~actor:(actor context) ~project_id:project id in
+    service.get ~actor:(actor context) ~project_id:project id
   in
   let p_unwatch project id context =
     let open App_effect.Syntax in
-    let* () =
-      service.unwatch ~actor:(actor context) ~project_id:(project_of project)
-        (Entry_id.of_int64 id)
-    in
-    service.get ~actor:(actor context) ~project_id:(project_of project)
-      (Entry_id.of_int64 id)
+    let* () = service.unwatch ~actor:(actor context) ~project_id:project id in
+    service.get ~actor:(actor context) ~project_id:project id
   in
   let p_star project id context =
     let open App_effect.Syntax in
-    let* () =
-      service.star ~actor:(actor context) ~project_id:(project_of project)
-        (Entry_id.of_int64 id)
-    in
-    service.get ~actor:(actor context) ~project_id:(project_of project)
-      (Entry_id.of_int64 id)
+    let* () = service.star ~actor:(actor context) ~project_id:project id in
+    service.get ~actor:(actor context) ~project_id:project id
   in
   let p_unstar project id context =
     let open App_effect.Syntax in
-    let* () =
-      service.unstar ~actor:(actor context) ~project_id:(project_of project)
-        (Entry_id.of_int64 id)
-    in
-    service.get ~actor:(actor context) ~project_id:(project_of project)
-      (Entry_id.of_int64 id)
+    let* () = service.unstar ~actor:(actor context) ~project_id:project id in
+    service.get ~actor:(actor context) ~project_id:project id
   in
   let entry_response ?status description =
     Endpoint.json_response ?status ~description Registry_dto.entry_codec
@@ -267,174 +234,155 @@ let endpoints ~(auth : authentication) (service : Entry_service.t) =
   in
   let scoped =
     [
-      Endpoint.Json.get
+      Api.get
         Route.(root /: project_id / "entries")
-        p_list ~auth:required ~request:list_request
+        p_list ~request:list_request
         ~response:
           (Endpoint.json_response ~description:"Registry entries"
              Registry_dto.entry_list_codec)
-        ~summary:"List entries" ~operation_id:"listProjectRegistryEntries"
-        ~group:project_group;
-      Endpoint.Json.post
+        ~summary:"List entries" ~operation_id:"listProjectRegistryEntries";
+      Api.post
         Route.(root /: project_id / "entries")
-        p_create ~auth:required ~request:Endpoint.no_request
-        ~body:Registry_dto.create_body
+        p_create ~request:Endpoint.no_request ~body:Registry_dto.create_body
         ~response:(entry_detail_response ~status:`Created "Created entry")
-        ~summary:"Create an entry" ~operation_id:"createProjectRegistryEntry"
-        ~group:project_group;
-      Endpoint.Json.get
+        ~summary:"Create an entry" ~operation_id:"createProjectRegistryEntry";
+      Api.get
         Route.(root /: project_id / "entries" /: entry_id)
-        p_get ~auth:required ~request:Endpoint.no_request
+        p_get ~request:Endpoint.no_request
         ~response:(entry_detail_response "Entry")
-        ~summary:"Get an entry" ~operation_id:"getProjectRegistryEntry"
-        ~group:project_group;
-      Endpoint.Json.patch
+        ~summary:"Get an entry" ~operation_id:"getProjectRegistryEntry";
+      Api.patch
         Route.(root /: project_id / "entries" /: entry_id)
-        p_update ~auth:required ~request:Endpoint.no_request
-        ~body:Registry_dto.update_body
+        p_update ~request:Endpoint.no_request ~body:Registry_dto.update_body
         ~response:(entry_response "Updated entry")
-        ~summary:"Update an entry" ~operation_id:"updateProjectRegistryEntry"
-        ~group:project_group;
-      Endpoint.No_content.delete
+        ~summary:"Update an entry" ~operation_id:"updateProjectRegistryEntry";
+      Api.delete_no_content
         Route.(root /: project_id / "entries" /: entry_id)
-        p_delete ~auth:required ~request:Endpoint.no_request ~summary:"Delete an entry"
-        ~operation_id:"deleteProjectRegistryEntry" ~group:project_group;
-      Endpoint.Json.get
+        p_delete ~request:Endpoint.no_request ~summary:"Delete an entry"
+        ~operation_id:"deleteProjectRegistryEntry";
+      Api.get
         Route.(root /: project_id / "entries" /: entry_id / "versions")
-        p_list_versions ~auth:required ~request:Endpoint.no_request
+        p_list_versions ~request:Endpoint.no_request
         ~response:
           (Endpoint.json_response ~description:"Versions"
              Registry_dto.version_list_codec)
-        ~summary:"List versions" ~operation_id:"listProjectRegistryVersions"
-        ~group:project_group;
-      Endpoint.Json.post
+        ~summary:"List versions" ~operation_id:"listProjectRegistryVersions";
+      Api.post
         Route.(root /: project_id / "entries" /: entry_id / "versions")
-        p_save ~auth:required ~request:Endpoint.no_request ~body:Registry_dto.save_body
+        p_save ~request:Endpoint.no_request ~body:Registry_dto.save_body
         ~response:
           (Endpoint.json_response ~description:"Saved version"
              Registry_dto.save_response_codec)
-        ~summary:"Save a version" ~operation_id:"saveProjectRegistryVersion"
-        ~group:project_group;
-      Endpoint.Json.get
+        ~summary:"Save a version" ~operation_id:"saveProjectRegistryVersion";
+      Api.get
         Route.(
           root /: project_id / "entries" /: entry_id / "versions" /: version_number)
-        p_get_version ~auth:required ~request:Endpoint.no_request
+        p_get_version ~request:Endpoint.no_request
         ~response:
           (Endpoint.json_response ~description:"Version" Registry_dto.version_codec)
-        ~summary:"Get a version" ~operation_id:"getProjectRegistryVersion"
-        ~group:project_group;
-      Endpoint.Json.get
+        ~summary:"Get a version" ~operation_id:"getProjectRegistryVersion";
+      Api.get
         Route.(root /: project_id / "entries" /: entry_id / "resolve")
-        p_resolve ~auth:required ~request:resolve_request
+        p_resolve ~request:resolve_request
         ~response:
           (Endpoint.json_response ~description:"Resolved version"
              Registry_dto.version_codec)
-        ~summary:"Resolve an entry" ~operation_id:"resolveProjectRegistryEntry"
-        ~group:project_group;
-      Endpoint.Json.put
+        ~summary:"Resolve an entry" ~operation_id:"resolveProjectRegistryEntry";
+      Api.put
         Route.(root /: project_id / "entries" /: entry_id / "tags" /: tag_name)
-        p_assign ~auth:required ~request:Endpoint.no_request
-        ~body:Registry_dto.assign_body
+        p_assign ~request:Endpoint.no_request ~body:Registry_dto.assign_body
         ~response:(entry_detail_response "Assigned tag")
-        ~summary:"Assign a tag" ~operation_id:"assignProjectRegistryTag"
-        ~group:project_group;
-      Endpoint.Json.delete
+        ~summary:"Assign a tag" ~operation_id:"assignProjectRegistryTag";
+      Api.delete
         Route.(root /: project_id / "entries" /: entry_id / "tags" /: tag_name)
-        p_unassign ~auth:required ~request:Endpoint.no_request
+        p_unassign ~request:Endpoint.no_request
         ~response:(entry_detail_response "Unassigned tag")
-        ~summary:"Unassign a tag" ~operation_id:"unassignProjectRegistryTag"
-        ~group:project_group;
-      Endpoint.Json.get
+        ~summary:"Unassign a tag" ~operation_id:"unassignProjectRegistryTag";
+      Api.get
         Route.(root /: project_id / "activity")
-        p_list_activity ~auth:required ~request:activity_request
+        p_list_activity ~request:activity_request
         ~response:
           (Endpoint.json_response ~description:"Activity"
              Registry_dto.activity_list_codec)
-        ~summary:"Project activity" ~operation_id:"listProjectActivity"
-        ~group:project_group;
-      Endpoint.Json.get
+        ~summary:"Project activity" ~operation_id:"listProjectActivity";
+      Api.get
         Route.(root /: project_id / "entries" /: entry_id / "activity")
-        p_entry_activity ~auth:required ~request:activity_request
+        p_entry_activity ~request:activity_request
         ~response:
           (Endpoint.json_response ~description:"Activity"
              Registry_dto.activity_list_codec)
-        ~summary:"Entry activity" ~operation_id:"listEntryActivity" ~group:project_group;
-      Endpoint.Json.get
+        ~summary:"Entry activity" ~operation_id:"listEntryActivity";
+      Api.get
         Route.(root /: project_id / "entries" /: entry_id / "comments")
-        p_list_comments ~auth:required ~request:Endpoint.no_request
+        p_list_comments ~request:Endpoint.no_request
         ~response:
           (Endpoint.json_response ~description:"Comments"
              Registry_dto.comment_list_codec)
-        ~summary:"List comments" ~operation_id:"listEntryComments" ~group:project_group;
-      Endpoint.Json.post
+        ~summary:"List comments" ~operation_id:"listEntryComments";
+      Api.post
         Route.(root /: project_id / "entries" /: entry_id / "comments")
-        p_create_comment ~auth:required ~request:Endpoint.no_request
+        p_create_comment ~request:Endpoint.no_request
         ~body:Registry_dto.create_comment_body
         ~response:
           (Endpoint.json_response ~status:`Created ~description:"Created comment"
              Registry_dto.comment_codec)
-        ~summary:"Create a comment" ~operation_id:"createEntryComment"
-        ~group:project_group;
-      Endpoint.Json.patch
+        ~summary:"Create a comment" ~operation_id:"createEntryComment";
+      Api.patch
         Route.(root /: project_id / "comments" /: comment_id)
-        p_update_comment ~auth:required ~request:Endpoint.no_request
+        p_update_comment ~request:Endpoint.no_request
         ~body:Registry_dto.update_comment_body
         ~response:
           (Endpoint.json_response ~description:"Updated comment"
              Registry_dto.comment_codec)
-        ~summary:"Update a comment" ~operation_id:"updateEntryComment"
-        ~group:project_group;
-      Endpoint.No_content.delete
+        ~summary:"Update a comment" ~operation_id:"updateEntryComment";
+      Api.delete_no_content
         Route.(root /: project_id / "comments" /: comment_id)
-        p_delete_comment ~auth:required ~request:Endpoint.no_request
-        ~summary:"Delete a comment" ~operation_id:"deleteEntryComment"
-        ~group:project_group;
-      Endpoint.Json.post_result
+        p_delete_comment ~request:Endpoint.no_request ~summary:"Delete a comment"
+        ~operation_id:"deleteEntryComment";
+      Api.post_result
         Route.(root /: project_id / "comments" /: comment_id / "resolve")
-        p_resolve_comment ~auth:required ~request:Endpoint.no_request
+        p_resolve_comment ~request:Endpoint.no_request
         ~response:
           (Endpoint.json_response ~description:"Resolved comment"
              Registry_dto.comment_codec)
-        ~summary:"Resolve a comment" ~operation_id:"resolveEntryComment"
-        ~group:project_group;
-      Endpoint.Json.post_result
+        ~summary:"Resolve a comment" ~operation_id:"resolveEntryComment";
+      Api.post_result
         Route.(root /: project_id / "comments" /: comment_id / "unresolve")
-        p_unresolve_comment ~auth:required ~request:Endpoint.no_request
+        p_unresolve_comment ~request:Endpoint.no_request
         ~response:
           (Endpoint.json_response ~description:"Unresolved comment"
              Registry_dto.comment_codec)
-        ~summary:"Unresolve a comment" ~operation_id:"unresolveEntryComment"
-        ~group:project_group;
-      Endpoint.Json.post_result
+        ~summary:"Unresolve a comment" ~operation_id:"unresolveEntryComment";
+      Api.post_result
         Route.(root /: project_id / "entries" /: entry_id / "owners" /: owner_id)
-        p_add_owner ~auth:required ~request:Endpoint.no_request
+        p_add_owner ~request:Endpoint.no_request
         ~response:(entry_detail_response "Added owner")
-        ~summary:"Add an owner" ~operation_id:"addEntryOwner" ~group:project_group;
-      Endpoint.Json.delete
+        ~summary:"Add an owner" ~operation_id:"addEntryOwner";
+      Api.delete
         Route.(root /: project_id / "entries" /: entry_id / "owners" /: owner_id)
-        p_remove_owner ~auth:required ~request:Endpoint.no_request
+        p_remove_owner ~request:Endpoint.no_request
         ~response:(entry_detail_response "Removed owner")
-        ~summary:"Remove an owner" ~operation_id:"removeEntryOwner" ~group:project_group;
-      Endpoint.Json.post_result
+        ~summary:"Remove an owner" ~operation_id:"removeEntryOwner";
+      Api.post_result
         Route.(root /: project_id / "entries" /: entry_id / "watch")
-        p_watch ~auth:required ~request:Endpoint.no_request
+        p_watch ~request:Endpoint.no_request
         ~response:(entry_detail_response "Watching")
-        ~summary:"Watch an entry" ~operation_id:"watchEntry" ~group:project_group;
-      Endpoint.Json.delete
+        ~summary:"Watch an entry" ~operation_id:"watchEntry";
+      Api.delete
         Route.(root /: project_id / "entries" /: entry_id / "watch")
-        p_unwatch ~auth:required ~request:Endpoint.no_request
+        p_unwatch ~request:Endpoint.no_request
         ~response:(entry_detail_response "Not watching")
-        ~summary:"Unwatch an entry" ~operation_id:"unwatchEntry" ~group:project_group;
-      Endpoint.Json.post_result
+        ~summary:"Unwatch an entry" ~operation_id:"unwatchEntry";
+      Api.post_result
         Route.(root /: project_id / "entries" /: entry_id / "star")
-        p_star ~auth:required ~request:Endpoint.no_request
+        p_star ~request:Endpoint.no_request
         ~response:(entry_detail_response "Starred")
-        ~summary:"Star an entry" ~operation_id:"starEntry" ~group:project_group;
-      Endpoint.Json.delete
+        ~summary:"Star an entry" ~operation_id:"starEntry";
+      Api.delete
         Route.(root /: project_id / "entries" /: entry_id / "star")
-        p_unstar ~auth:required ~request:Endpoint.no_request
+        p_unstar ~request:Endpoint.no_request
         ~response:(entry_detail_response "Unstarred")
-        ~summary:"Unstar an entry" ~operation_id:"unstarEntry" ~group:project_group;
+        ~summary:"Unstar an entry" ~operation_id:"unstarEntry";
     ]
   in
   scoped

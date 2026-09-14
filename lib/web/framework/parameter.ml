@@ -80,9 +80,7 @@ module Codec = struct
         match String.split_on_char '-' (String.trim value) with
         | [ year; month; day ] -> (
             match
-              ( int_of_string_opt year,
-                int_of_string_opt month,
-                int_of_string_opt day )
+              (int_of_string_opt year, int_of_string_opt month, int_of_string_opt day)
             with
             | Some year, Some month, Some day -> (
                 match Ptime.of_date (year, month, day) with
@@ -118,9 +116,7 @@ module Codec = struct
       schema = `Assoc [ ("anyOf", `List [ left.schema; right.schema ]) ];
       parse =
         (fun value ->
-          match left.parse value with
-          | Ok _ as ok -> ok
-          | Error _ -> right.parse value);
+          match left.parse value with Ok _ as ok -> ok | Error _ -> right.parse value);
     }
 end
 

@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 
-: "${DATABASE_URL:=postgresql://todo:todo@localhost:5439/todobackend_test}"
+: "${DATABASE_URL:=postgresql://orest:orest@localhost:5439/orest_test}"
 export DATABASE_URL
 
 database_name=${DATABASE_URL##*/}

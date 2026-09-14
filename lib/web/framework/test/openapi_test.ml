@@ -48,11 +48,11 @@ let count status statuses = List.length (List.filter (String.equal status) statu
 let test_path_and_method _ =
   let id = Route.param ~name:"id" Parameter.Codec.int64 in
   let document =
-    [ get Route.(root / "todos" /: id) (fun _id _context -> Lwt_result.return ()) ]
+    [ get Route.(root / "items" /: id) (fun _id _context -> Lwt_result.return ()) ]
     |> Endpoint.contracts |> Openapi_document.json
   in
   let paths = assoc "paths" document in
-  let item = assoc "/todos/{id}" paths in
+  let item = assoc "/items/{id}" paths in
   let operation = assoc "get" item in
   match assoc "parameters" operation with
   | `List [ parameter ] ->
@@ -62,10 +62,10 @@ let test_path_and_method _ =
 
 let test_request_body _ =
   let document =
-    [ post ~operation_id:"create" Route.(root / "todos") ]
+    [ post ~operation_id:"create" Route.(root / "items") ]
     |> Endpoint.contracts |> Openapi_document.json
   in
-  let operation = document |> assoc "paths" |> assoc "/todos" |> assoc "post" in
+  let operation = document |> assoc "paths" |> assoc "/items" |> assoc "post" in
   let body = assoc "requestBody" operation in
   assert_equal (`Bool true) (assoc "required" body);
   ignore (body |> assoc "content" |> assoc "application/json" |> assoc "schema")
@@ -87,7 +87,8 @@ let operation path method_ document =
 
 let test_operation_description_and_deprecated _ =
   let endpoint =
-    Endpoint.Json.get Route.(root / "items")
+    Endpoint.Json.get
+      Route.(root / "items")
       (fun _context -> Lwt_result.return ())
       ~auth:Authentication.public ~request:Endpoint.no_request ~summary:"Summary"
       ~description:"A longer description" ~deprecated:true ~operation_id:"described"
@@ -103,14 +104,16 @@ let test_response_headers _ =
   let headers =
     [
       Endpoint.response_header ~name:"X-Total" ~description:"Total count"
-        ~schema:(`Assoc [ ("type", `String "integer") ]) ~value:"0" ();
+        ~schema:(`Assoc [ ("type", `String "integer") ])
+        ~value:"0" ();
     ]
   in
   let response =
     json_response ~headers ~description:"Items" ~schema:(`Assoc []) (fun () -> `Null)
   in
   let endpoint =
-    Endpoint.Json.get Route.(root / "items")
+    Endpoint.Json.get
+      Route.(root / "items")
       (fun _context -> Lwt_result.return ())
       ~auth:Authentication.public ~request:Endpoint.no_request ~summary:"Items"
       ~operation_id:"items" ~response
@@ -125,7 +128,8 @@ let test_response_headers _ =
 
 let test_optional_request_body _ =
   let endpoint =
-    Endpoint.Json.patch_optional Route.(root / "items")
+    Endpoint.Json.patch_optional
+      Route.(root / "items")
       (fun _context -> Lwt_result.return ())
       ~auth:Authentication.public ~request:Endpoint.no_request ~summary:"Patch"
       ~operation_id:"patchItems"

@@ -35,27 +35,27 @@ let response ?schema ~status ~description () =
 let standard_error_responses =
   [
     response ~status:"401" ~description:"Authentication failed"
-      ~schema:Realworld_error_dto.response_openapi_schema ();
+      ~schema:Error_policy.error_schema;
     response ~status:"403" ~description:"Operation is forbidden"
-      ~schema:Realworld_error_dto.response_openapi_schema ();
+      ~schema:Error_policy.error_schema;
     response ~status:"404" ~description:"Resource was not found"
-      ~schema:Realworld_error_dto.response_openapi_schema ();
+      ~schema:Error_policy.error_schema;
     response ~status:"409" ~description:"Resource already exists"
-      ~schema:Realworld_error_dto.response_openapi_schema ();
+      ~schema:Error_policy.error_schema;
     response ~status:"422" ~description:"Request validation failed"
-      ~schema:Realworld_error_dto.response_openapi_schema ();
+      ~schema:Error_policy.error_schema;
     response ~status:"500" ~description:"Internal server error"
-      ~schema:Realworld_error_dto.response_openapi_schema ();
+      ~schema:Error_policy.error_schema;
     response ~status:"503" ~description:"Infrastructure is unavailable"
-      ~schema:Realworld_error_dto.response_openapi_schema ();
+      ~schema:Error_policy.error_schema;
   ]
 
 let json_request_error_responses =
   [
     response ~status:"413" ~description:"Request body is too large"
-      ~schema:Realworld_error_dto.response_openapi_schema ();
+      ~schema:Error_policy.error_schema;
     response ~status:"415" ~description:"Content type is not application/json"
-      ~schema:Realworld_error_dto.response_openapi_schema ();
+      ~schema:Error_policy.error_schema;
   ]
 
 let json_body ~schema decode =

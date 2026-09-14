@@ -20,9 +20,10 @@ type http_method = Api_contract.http_method
 type parameter = Api_contract.parameter
 type response = Api_contract.response
 
-(** A successful response header: its OpenAPI metadata plus a value derived from the
-    endpoint's output. Build one with {!response_header} or {!derived_response_header}. *)
 type 'output response_header
+(** A successful response header: its OpenAPI metadata plus a value derived from the
+    endpoint's output. Build one with {!response_header} or {!derived_response_header}.
+*)
 
 type security = Api_contract.security =
   | No_security
@@ -31,8 +32,8 @@ type security = Api_contract.security =
 
 type json_status =
   [ `OK | `Created | `Accepted | `Non_Authoritative_Information | `Partial_Content ]
-      (** Statuses a JSON body may use. [204] and [205] must not carry one and are
-          produced by {!No_content}. *)
+(** Statuses a JSON body may use. [204] and [205] must not carry one and are produced by
+    {!No_content}. *)
 
 type ('raw, 'validated) json_body = ('raw, 'validated) Api_codec.Request.t
 type 'output json_response
@@ -372,12 +373,122 @@ module No_content : sig
     t
 end
 
+(** {2 Controller binding}
+
+    [Controller.Make (Config)] fixes an authentication policy and optional group once,
+    so a controller does not repeat [~auth] and [~group] on every endpoint. Apply it to
+    a small local module and use [Api.get] and friends; each builder mirrors the
+    corresponding {!Json} or {!No_content} builder without those two arguments. *)
+
+module Controller : sig
+  module Make (Config : sig
+    type context
+
+    val auth : context Authentication.policy
+    val group : group option
+  end) : sig
+    val get :
+      ?tags:string list ->
+      ?policy:policy ->
+      ?description:string ->
+      ?deprecated:bool ->
+      request:'request Request_decoder.t ->
+      summary:string ->
+      operation_id:string ->
+      response:'output json_response ->
+      ('route, (Config.context, 'request, 'output) handler) Route.t ->
+      'route ->
+      t
+
+    val post_result :
+      ?tags:string list ->
+      ?policy:policy ->
+      ?description:string ->
+      ?deprecated:bool ->
+      request:'request Request_decoder.t ->
+      summary:string ->
+      operation_id:string ->
+      response:'output json_response ->
+      ('route, (Config.context, 'request, 'output) handler) Route.t ->
+      'route ->
+      t
+
+    val post :
+      ?tags:string list ->
+      ?policy:policy ->
+      ?description:string ->
+      ?deprecated:bool ->
+      request:'request Request_decoder.t ->
+      summary:string ->
+      operation_id:string ->
+      body:('raw, 'input) json_body ->
+      response:'output json_response ->
+      ('route, (Config.context, 'request, 'input, 'output) body_handler) Route.t ->
+      'route ->
+      t
+
+    val put :
+      ?tags:string list ->
+      ?policy:policy ->
+      ?description:string ->
+      ?deprecated:bool ->
+      request:'request Request_decoder.t ->
+      summary:string ->
+      operation_id:string ->
+      body:('raw, 'input) json_body ->
+      response:'output json_response ->
+      ('route, (Config.context, 'request, 'input, 'output) body_handler) Route.t ->
+      'route ->
+      t
+
+    val patch :
+      ?tags:string list ->
+      ?policy:policy ->
+      ?description:string ->
+      ?deprecated:bool ->
+      request:'request Request_decoder.t ->
+      summary:string ->
+      operation_id:string ->
+      body:('raw, 'input) json_body ->
+      response:'output json_response ->
+      ('route, (Config.context, 'request, 'input, 'output) body_handler) Route.t ->
+      'route ->
+      t
+
+    val delete :
+      ?tags:string list ->
+      ?policy:policy ->
+      ?description:string ->
+      ?deprecated:bool ->
+      request:'request Request_decoder.t ->
+      summary:string ->
+      operation_id:string ->
+      response:'output json_response ->
+      ('route, (Config.context, 'request, 'output) handler) Route.t ->
+      'route ->
+      t
+
+    val delete_no_content :
+      ?tags:string list ->
+      ?policy:policy ->
+      ?headers:unit response_header list ->
+      ?description:string ->
+      ?deprecated:bool ->
+      request:'request Request_decoder.t ->
+      summary:string ->
+      operation_id:string ->
+      ('route, (Config.context, 'request, unit) handler) Route.t ->
+      'route ->
+      t
+  end
+end
+
+val contract : t -> Api_contract.operation
+
 val dream_routes : t list -> Dream.route list
 (** Raises [Invalid_argument] if two endpoints share a method and path, or share an
     [operation_id]. Both would otherwise fail silently: a shadowed route and a corrupt
     OpenAPI document. *)
-
-val contract : t -> Api_contract.operation
 
 val contracts : t list -> Api_contract.operation list
 (** Performs the same uniqueness check as [dream_routes]. *)

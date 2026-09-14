@@ -7,13 +7,12 @@ policy still determines the type of `Handler_context.auth`.
 ## Declare defaults once
 
 ```ocaml
-let articles =
-  Endpoint.group ~prefix:[ "api"; "articles" ] ~tags:[ "Articles" ]
-    ~policy:Realworld_endpoint.policy ()
+let registry =
+  Endpoint.group ~prefix:[ "api"; "projects" ] ~tags:[ "Registry" ] ()
 ```
 
-Prefixes are lists of literal segments. Use `[ "api"; "articles" ]`, not
-`[ "/api/articles" ]`. Empty segments, segments containing `/`, and segments
+Prefixes are lists of literal segments. Use `[ "api"; "projects" ]`, not
+`[ "/api/projects" ]`. Empty segments, segments containing `/`, and segments
 starting with `:` raise `Invalid_argument` when the group is constructed.
 Omitted options default to an empty prefix, no tags, and the framework's default
 error policy.
@@ -21,29 +20,32 @@ error policy.
 ## Build routes relative to the group
 
 ```ocaml
-let slug = Realworld_endpoint.slug
+let project_id =
+  Route.param ~name:"project" ~description:"Project identifier" Parameter.Codec.int64
 
-let get_article ~auth service =
-  Endpoint.Json.get ~group:articles
-    Route.(root /: slug)
-    (fun slug context ->
-      service.Realworld_article_service.get
-        ~viewer_id:
-          (Realworld_endpoint.optional_user_id (Handler_context.auth context))
-        slug)
-    ~auth:auth.Authentication.optional ~request:Endpoint.no_request
-    ~summary:"Get an article" ~operation_id:"getArticle"
+let entry_id =
+  Route.param ~name:"id" ~description:"Entry identifier" Parameter.Codec.int64
+
+let get_entry ~auth service =
+  Endpoint.Json.get ~group:registry
+    Route.(root /: project_id / "entries" /: entry_id)
+    (fun project id context ->
+      service.get
+        ~actor:(user_id (Handler_context.auth context))
+        ~project_id:project (Entry_id.of_int64 id))
+    ~auth:auth.required ~request:Endpoint.no_request
+    ~summary:"Get an entry" ~operation_id:"getProjectRegistryEntry"
     ~response:
-      (Endpoint.json_response ~description:"Article"
-         Realworld_article_dto.response_codec)
+      (Endpoint.json_response ~description:"Entry"
+         Registry_dto.entry_detail_codec)
 ```
 
-The final route is `/api/articles/:slug`; its OpenAPI path is
-`/api/articles/{slug}`. The handler receives the same typed slug as it would
-with an explicitly written full route. `Route.root` alone selects the group's
-base path; `Route.(root / "feed")` selects `/api/articles/feed`.
+The final route is `/api/projects/:project/entries/:id`; its OpenAPI path is
+`/api/projects/{project}/entries/{id}`. The handler receives the same typed path
+parameters as it would with an explicitly written full route. `Route.root` alone
+selects the group's base path.
 
-See the [articles controller](../../lib/web/realworld/realworld_article_controller.ml)
+See the [registry controller](../../lib/web/registry/registry_controller.ml)
 for the complete implementation, including optional and required authentication,
 request bodies, and no-content responses.
 
@@ -60,9 +62,6 @@ Their existing `~tags` and `~policy` arguments take precedence over group defaul
 | No `~policy` | Inherit the group's error policy |
 | `~policy:another_policy` | Replace the group's policy |
 
-The articles controller uses `~tags:[ "Favorites" ]` for favorite and unfavorite
-operations, preserving their existing documentation category.
-
 The prefix always applies. To create an endpoint outside that prefix, omit
 `~group` and supply its full route. Groups do not introduce nested registration,
 authentication defaults, or middleware scopes.
@@ -74,8 +73,9 @@ and OpenAPI metadata therefore use the same complete route. Duplicate-route and
 operation-id checks still run when endpoints are assembled through
 `Endpoint.contracts`, `Endpoint.dream_routes`, or `Server`.
 
-For example, a grouped GET on `Route.(root /: slug)` conflicts with a standalone
-GET on `Route.(root / "api" / "articles" /: slug)` when they are registered together.
+For example, a grouped GET on `Route.(root /: project_id)` conflicts with a
+standalone GET on `Route.(root / "api" / "projects" /: project_id)` when they are
+registered together.
 
 Existing endpoints without `~group` retain their behavior. Group prefixes contain
 only static segments; declare typed path parameters on the endpoint's relative

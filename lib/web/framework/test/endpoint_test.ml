@@ -703,11 +703,10 @@ let test_public_endpoints_do_not_document_authentication_errors _ =
     (statuses (build ~auth:(token authenticate).optional ~operation_id:"optional"))
 
 let test_no_content_headers _ =
-  let headers =
-    [ Endpoint.response_header ~name:"X-Resource" ~value:"cleared" () ]
-  in
+  let headers = [ Endpoint.response_header ~name:"X-Resource" ~value:"cleared" () ] in
   let endpoint =
-    Endpoint.No_content.post Route.(root / "items")
+    Endpoint.No_content.post
+      Route.(root / "items")
       (fun _context -> Lwt_result.return ())
       ~auth:Authentication.public ~request:Endpoint.no_request ~summary:"Clear"
       ~operation_id:"clearItems" ~headers
@@ -722,8 +721,7 @@ let test_no_content_headers _ =
     (Endpoint.contract endpoint).responses
     |> List.find (fun (response : Api_contract.response) -> response.status = "204")
   in
-  assert_equal
-    [ "X-Resource" ]
+  assert_equal [ "X-Resource" ]
     (List.map
        (fun (header : Api_contract.response_header) -> header.header_name)
        success.headers)
@@ -736,7 +734,8 @@ let test_json_response_headers _ =
     json_response ~headers ~description:"test" ~schema:(`Assoc []) (fun () -> `Null)
   in
   let endpoint =
-    Endpoint.Json.get Route.(root / "cache")
+    Endpoint.Json.get
+      Route.(root / "cache")
       (fun _context -> Lwt_result.return ())
       ~auth:Authentication.public ~request:Endpoint.no_request ~summary:"Cache"
       ~operation_id:"cache" ~response
@@ -747,15 +746,15 @@ let test_json_response_headers _ =
     (Endpoint.contract endpoint).responses
     |> List.find (fun (response : Api_contract.response) -> response.status = "200")
   in
-  assert_equal
-    [ "Cache-Control" ]
+  assert_equal [ "Cache-Control" ]
     (List.map
        (fun (header : Api_contract.response_header) -> header.header_name)
        success.headers)
 
 let test_optional_request_body _ =
   let body =
-    Api_codec.Request.identity ~schema:(`Assoc [ ("type", `String "object") ])
+    Api_codec.Request.identity
+      ~schema:(`Assoc [ ("type", `String "object") ])
       ~decode:name_of_yojson
   in
   let response =
@@ -763,7 +762,8 @@ let test_optional_request_body _ =
   in
   let seen = ref None in
   let endpoint =
-    Endpoint.Json.post_optional Route.(root / "notes")
+    Endpoint.Json.post_optional
+      Route.(root / "notes")
       (fun context ->
         seen := Handler_context.body context;
         Lwt_result.return ())
@@ -776,7 +776,8 @@ let test_optional_request_body _ =
       | None -> Dream.request ~method_:`POST ""
       | Some json ->
           Dream.request ~method_:`POST
-            ~headers:[ ("Content-Type", "application/json") ] json
+            ~headers:[ ("Content-Type", "application/json") ]
+            json
     in
     Endpoint.handler endpoint request |> Lwt_main.run
   in
@@ -802,13 +803,10 @@ let test_codec_primitives _ =
   assert_bool "invalid boolean" (Result.is_error (parse Parameter.Codec.bool "yes"));
   let uuid = "123e4567-e89b-42d3-a456-426614174000" in
   assert_equal (Ok uuid) (parse Parameter.Codec.uuid uuid);
-  assert_bool "invalid uuid"
-    (Result.is_error (parse Parameter.Codec.uuid "not-a-uuid"));
+  assert_bool "invalid uuid" (Result.is_error (parse Parameter.Codec.uuid "not-a-uuid"));
   assert_equal (Ok Ptime.epoch) (parse Parameter.Codec.date "1970-01-01");
-  assert_equal (Ok Ptime.epoch)
-    (parse Parameter.Codec.date_time "1970-01-01T00:00:00Z");
-  assert_bool "invalid date"
-    (Result.is_error (parse Parameter.Codec.date "1970-13-01"));
+  assert_equal (Ok Ptime.epoch) (parse Parameter.Codec.date_time "1970-01-01T00:00:00Z");
+  assert_bool "invalid date" (Result.is_error (parse Parameter.Codec.date "1970-13-01"));
   let kind = Parameter.Codec.enumeration [ ("draft", 1); ("published", 2) ] in
   assert_equal (Ok 1) (parse kind "draft");
   assert_bool "invalid enumeration member" (Result.is_error (parse kind "other"));
@@ -829,10 +827,7 @@ let test_codec_or_else _ =
     (Result.is_error (Parameter.Codec.parse codec "  "));
   assert_equal
     (`List
-       [
-         `Assoc [ ("type", `String "integer") ];
-         `Assoc [ ("type", `String "string") ];
-       ])
+       [ `Assoc [ ("type", `String "integer") ]; `Assoc [ ("type", `String "string") ] ])
     (assoc "anyOf" (Parameter.Codec.schema codec))
 
 let test_request_decoder_default _ =
@@ -848,15 +843,13 @@ let test_request_decoder_default _ =
   assert_equal (Ok 20l) (decode "/");
   assert_equal (Ok 5l) (decode "/?limit=5");
   match Request_decoder.parameters decoder with
-  | [ (parameter : Api_contract.parameter) ] ->
-      assert_equal false parameter.required
+  | [ (parameter : Api_contract.parameter) ] -> assert_equal false parameter.required
   | _ -> assert_failure "expected one optional parameter"
 
 let test_derived_response_headers _ =
   let headers =
     [
-      Endpoint.derived_response_header ~name:"Location"
-        ~description:"Created item"
+      Endpoint.derived_response_header ~name:"Location" ~description:"Created item"
         ~value:(fun value -> "/items/" ^ value)
         ();
       Endpoint.derived_response_header ~name:"ETag"
@@ -870,7 +863,8 @@ let test_derived_response_headers _ =
       (fun value -> `String value)
   in
   let endpoint =
-    Endpoint.Json.post Route.(root / "items")
+    Endpoint.Json.post
+      Route.(root / "items")
       (fun context -> Lwt_result.return (Handler_context.body context))
       ~auth:Authentication.public ~request:Endpoint.no_request ~summary:"Create"
       ~operation_id:"createItem"
@@ -880,7 +874,8 @@ let test_derived_response_headers _ =
   let created =
     Endpoint.handler endpoint
       (Dream.request ~method_:`POST
-         ~headers:[ ("Content-Type", "application/json") ] {|{"name":"42"}|})
+         ~headers:[ ("Content-Type", "application/json") ]
+         {|{"name":"42"}|})
     |> Lwt_main.run
   in
   assert_equal (Some "/items/42") (Dream.header created "Location");
@@ -889,8 +884,7 @@ let test_derived_response_headers _ =
     (Endpoint.contract endpoint).responses
     |> List.find (fun (response : Api_contract.response) -> response.status = "201")
   in
-  assert_equal
-    [ "Location"; "ETag" ]
+  assert_equal [ "Location"; "ETag" ]
     (List.map
        (fun (header : Api_contract.response_header) -> header.header_name)
        success.headers)

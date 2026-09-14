@@ -10,9 +10,10 @@ repository, or a service.
 Each feature follows this split:
 
 ```text
-Realworld_article_dto       JSON types, codecs, schemas, validation conversion
-Realworld_article_endpoint  Endpoint request-body descriptors
-Realworld_article_controller routes and service orchestration
+Account_dto             JSON types, codecs, schemas, validation conversion
+Registry_dto            JSON types, codecs, schemas, validation conversion
+Account_controller      routes and service orchestration
+Registry_controller     routes, endpoint descriptors, and service orchestration
 ```
 
 The dependency direction is:
@@ -42,18 +43,18 @@ HTTP request
   → service use case
 ```
 
-For example, an article creation endpoint combines the three DTO-owned parts:
+For example, the account registration endpoint combines the DTO-owned parts:
 
 ```ocaml
-let create_codec =
-  Api_codec.Request.make ~schema:create_request_openapi_schema
-    ~decode:create_request_of_yojson ~validate:validate_create
+let registration_codec =
+  Api_codec.Request.make ~schema:registration_request_openapi_schema
+    ~decode:registration_request_of_yojson ~validate:validate_registration
 ```
 
-The descriptor belongs in `Realworld_article_endpoint`, not in the DTO. The
-DTO owns `create_request`, its decoder and schema, its input validation, and
-the conversion to `Realworld.new_article`. A dedicated application command type
-is used only when it adds meaning beyond an existing domain input type.
+The codec is built in the DTO module. The DTO owns the request type, its decoder
+and schema, its input validation, and the conversion to
+`Account_input.registration`. A dedicated application command type is used only
+when it adds meaning beyond an existing domain input type.
 
 All request record decoders use strict mode:
 

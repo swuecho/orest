@@ -44,13 +44,12 @@ Effect-handler APIs are evolving and depend on the chosen OCaml version and
 library. Treat the example as a conceptual introduction and check the compiler
 version before adopting a concrete handler API.
 
-## Effects versus the application effect plan
+## Effects versus the application effect
 
-[`docs/product/application-effect-plan.md`](../product/application-effect-plan.md)
-describes a Reader + Result + Lwt value built
-from ordinary functions and promises. It does not use OCaml 5 algebraic
-effects. The shared word “effect” means “described computation” in the plan,
-not `Effect.perform`.
+`App_effect` in `support/app_kernel/app_effect.ml` is a Reader + Result + Lwt
+value built from ordinary functions and promises. It does not use OCaml 5
+algebraic effects. The shared word “effect” means “described computation”
+there, not `Effect.perform`.
 
 ## Effects versus Lwt
 

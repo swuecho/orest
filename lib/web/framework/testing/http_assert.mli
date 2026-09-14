@@ -18,7 +18,7 @@ type validation_format =
   | Details
   | Field_map
       (** [Details]: [{"details":[{"field":"name","message":"invalid"}]}]. [Field_map]:
-          [{"errors":{"name":["invalid"]}}], as used by RealWorld. *)
+          [{"errors":{"name":["invalid"]}}]. *)
 
 val validation :
   ?format:validation_format -> field:string -> string -> Http_harness.reply -> unit

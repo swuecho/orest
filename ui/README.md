@@ -9,9 +9,8 @@ and talks to the API over the same endpoints the server publishes.
 - **Auth** — register, sign in, and log out. The JWT is kept in `localStorage`
   under `orest.token`; the app restores the session with `GET /api/user` on
   load and clears it when the token is rejected. Protected routes redirect to
-  `/login`. The client sends `Bearer <jwt>` to the registry (standard HTTP
-  bearer, wrapped by the generated client) and the RealWorld `Token <jwt>` to
-  `/api/user`.
+  `/login`. The client sends `Bearer <jwt>` (standard HTTP bearer, wrapped by
+  the generated client).
 - **Entry management** — list and filter entries by kind, tag, and status, plus
   name search, with pagination; filters live in the URL so a view can be shared
   or bookmarked. Create entries, edit content and save new versions (with an

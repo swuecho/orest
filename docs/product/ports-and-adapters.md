@@ -39,20 +39,19 @@ the mechanism that fulfills it.
 A port is a narrow record of functions owned by `lib/ports`. It describes what
 a use case requires, not how the operation is implemented.
 
-For example, `Realworld_article_port.t` includes operations such as:
+For example, `Account_port.t` includes operations such as:
 
 ```ocaml
 type t = {
   create :
-    author_id:User_id.t ->
-    slug:Slug.t ->
-    Realworld.new_article ->
-    Article_id.t result_lwt;
-  get :
-    viewer_id:User_id.t option ->
-    Slug.t ->
-    Realworld.article option result_lwt;
-  (* ... *)
+    email:Email.t ->
+    username:Username.t ->
+    password_hash:Password_hash.t ->
+    Account.t App_effect.t;
+  by_email : Email.t -> Account.login_record option App_effect.t;
+  by_username : Username.t -> Account.t option App_effect.t;
+  by_id : User_id.t -> Account.t option App_effect.t;
+  update : User_id.t -> Account.update -> Account.t option App_effect.t;
 }
 ```
 
@@ -68,21 +67,21 @@ provides every field with the required type.
 An infrastructure module constructs a value of the port type:
 
 ```ocaml
-let create (database : Database.t) : Realworld_article_port.t =
-  let create ~author_id ~slug article =
+let create (database : Database.t) : Account_port.t =
+  let create ~email ~username ~password_hash =
     (* Execute generated SQL and translate its result. *)
     ...
   in
-  let get ~viewer_id slug =
+  let by_email email =
     ...
   in
-  { create; get; list; feed; update; delete; favorite; unfavorite }
+  { create; by_email; by_username; by_id; update }
 ```
 
 The explicit result annotation is important:
 
 ```ocaml
-: Realworld_article_port.t
+: Account_port.t
 ```
 
 It asks the compiler to verify that the adapter implements the complete
@@ -100,8 +99,8 @@ driver error → App_error
 For example, opaque values are unwrapped only when creating SQL parameters:
 
 ```ocaml
-title = Article_title.to_string article.title;
-slug = Slug.to_string slug;
+email = Email.to_string account.email;
+username = Username.to_string account.username;
 ```
 
 Infrastructure must not perform HTTP response selection or own business policy.
@@ -111,23 +110,21 @@ Infrastructure must not perform HTTP response selection or own business policy.
 An application service receives the port abstraction:
 
 ```ocaml
-let create ~(randomness : Runtime.Randomness.t)
-    (articles : Realworld_article_port.t) =
-  let create ~author_id article =
-    let suffix =
-      Runtime.Randomness.bytes randomness 4 |> Hex.of_string |> Hex.show
+let create ~(tokens : Token_service.t) ~(password_hasher : Password_hasher.t)
+    ~(accounts : Account_port.t) =
+  let register (registration : Account_input.registration) =
+    let password_hash = password_hasher.hash registration.password in
+    let* created =
+      accounts.create ~email:registration.email
+        ~username:registration.username ~password_hash
     in
-    let slug =
-      Slug.with_suffix ~title:(Article_title.to_string article.title) ~suffix
-    in
-    let* _ = articles.create ~author_id ~slug article in
     ...
   in
-  { create; get; list; feed; update; delete; favorite; unfavorite }
+  { register; login; authenticate; update }
 ```
 
 The service can coordinate domain rules and repository operations without
-knowing whether `articles` uses PostgreSQL, an in-memory store, or a test fake.
+knowing whether `accounts` uses PostgreSQL, an in-memory store, or a test fake.
 
 Services should receive the narrowest port that satisfies the use case. Do not
 pass a global database or aggregate repository merely for convenience.
@@ -138,14 +135,12 @@ pass a global database or aggregate repository merely for convenience.
 concrete infrastructure adapter and the application service:
 
 ```ocaml
-let article_repository =
-  Postgres_realworld_article_repository.create database
+let account_repository =
+  Postgres_account_repository.create database
 in
-let randomness =
-  Runtime.Randomness.create ~bytes:Mirage_crypto_rng_unix.getrandom
-in
-let articles =
-  Realworld_article_service.create ~randomness article_repository
+let account_service =
+  Account_service.create ~tokens ~password_hasher
+    ~accounts:account_repository
 in
 ```
 
@@ -159,15 +154,15 @@ dependency on ports:
 
 ```lisp
 (library
- (name todo_backend_infrastructure)
+ (name orest_infrastructure)
  (libraries
-  todo_backend_domain
-  todo_backend_ports
+  orest_domain
+  orest_ports
   ...))
 ```
 
-The application also depends on `todo_backend_ports`, but neither application
-nor ports depends on `todo_backend_infrastructure`. Importing a PostgreSQL
+The application also depends on `orest_ports`, but neither application
+nor ports depends on `orest_infrastructure`. Importing a PostgreSQL
 adapter from application code therefore fails during compilation.
 
 ## Testing with a fake adapter
@@ -176,16 +171,13 @@ A test can construct the same port record from functions without starting a
 database:
 
 ```ocaml
-let articles : Realworld_article_port.t =
+let accounts : Account_port.t =
   {
-    create = (fun ~author_id:_ ~slug:_ article -> ...);
-    get = (fun ~viewer_id:_ slug -> ...);
-    list = (fun ~viewer_id:_ filters -> ...);
-    feed = (fun ~viewer_id:_ ~limit:_ ~offset:_ -> ...);
-    update = (fun ~author_id:_ ~slug:_ ~new_slug:_ update -> ...);
-    delete = (fun ~author_id:_ ~slug:_ -> ...);
-    favorite = (fun ~user_id:_ ~slug:_ -> ...);
-    unfavorite = (fun ~user_id:_ ~slug:_ -> ...);
+    create = (fun ~email:_ ~username:_ ~password_hash:_ -> ...);
+    by_email = (fun _ -> ...);
+    by_username = (fun _ -> ...);
+    by_id = (fun _ -> ...);
+    update = (fun _ _ -> ...);
   }
 ```
 

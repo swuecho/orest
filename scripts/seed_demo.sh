@@ -10,7 +10,7 @@ if [ "$DEV_MANAGED_DB" = 1 ] && command -v docker >/dev/null 2>&1 &&
   echo 'Starting the development database...'
   docker compose up --detach --wait --wait-timeout 60 db
   echo 'Seeding registry demo data...'
-  docker compose exec -T db psql -U todo -d todobackend -v ON_ERROR_STOP=1 -f - <"$seed"
+  docker compose exec -T db psql -U orest -d orest -v ON_ERROR_STOP=1 -f - <"$seed"
 elif command -v psql >/dev/null 2>&1; then
   echo 'Seeding registry demo data with psql...'
   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$seed"

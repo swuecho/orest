@@ -18,6 +18,7 @@ import {
   type Team,
 } from '@api';
 import { apiErrorMessage } from '../api/errors';
+import { unwrap } from '../api/result';
 import { useAuth } from '../auth/AuthContext';
 
 type WorkspaceContextValue = {
@@ -70,23 +71,23 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
   const createProject = useCallback(
     async (teamId: number, slug: string, name: string, description?: string) => {
-      const result = await apiCreateProject({
-        path: { team: teamId },
-        body: { slug, name, description: description || null },
-      });
-      if (!result.data) throw new Error(apiErrorMessage(result.error));
+      const data = unwrap(
+        await apiCreateProject({
+          path: { team: teamId },
+          body: { slug, name, description: description || null },
+        }),
+      );
       await reload();
-      return result.data;
+      return data;
     },
     [reload],
   );
 
   const createTeam = useCallback(
     async (slug: string, name: string) => {
-      const result = await apiCreateTeam({ body: { slug, name } });
-      if (!result.data) throw new Error(apiErrorMessage(result.error));
+      const data = unwrap(await apiCreateTeam({ body: { slug, name } }));
       await reload();
-      return result.data;
+      return data;
     },
     [reload],
   );

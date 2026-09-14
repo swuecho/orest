@@ -174,20 +174,20 @@ different client.
 Entities use opaque values directly:
 
 ```ocaml
-type Realworld_comment.t =
-  { id : Comment_id.t;
-    article_id : Article_id.t;
-    author_id : User_id.t;
-    body : string;
-    author : Realworld_profile.t;
+type Entry.t =
+  { id : Entry_id.t;
+    project_id : Project_id.t;
+    kind : Entry_kind.t;
+    created_by : User_id.t;
+    name : Entry_name.t;
     ... }
 ```
 
 Authorization comparisons become explicit:
 
 ```ocaml
-if not (User_id.equal comment.author_id current_user_id) then
-  Error (App_error.Forbidden "comment")
+if not (User_id.equal entry.created_by current_user_id) then
+  Error (App_error.Forbidden "entry")
 ```
 
 Using a feature-specific equality function documents which identity is being
@@ -199,7 +199,7 @@ Opaque values also help limit sensitive data exposure. A public user does not
 contain a password hash:
 
 ```ocaml
-type Realworld_user.t =
+type Account.t =
   { id : User_id.t;
     email : Email.t;
     username : Username.t;
@@ -211,25 +211,23 @@ Authentication queries return a separate record:
 
 ```ocaml
 type login_record =
-  { user : Realworld_user.t;
+  { user : Account.t;
     password_hash : Password_hash.t }
 ```
 
-Only login code receives `login_record`. Controllers, profiles, articles, and
-token authentication carry the public user type without password material.
+Only login code receives `login_record`. Controllers and token authentication
+carry the public account type without password material.
 
-## Slug policy
+## Project slug policy
 
-The `Slug` module centralizes both normalization and uniqueness policy:
+The `Project_slug` module centralizes both normalization and validation:
 
 ```ocaml
-val generate : title:string -> Slug.t
-val of_title : string -> Slug.t
-val parse : string -> (Slug.t, string) result
+val parse : string -> (Project_slug.t, string) result
+val to_string : Project_slug.t -> string
 ```
 
-- `generate` creates a collision-resistant slug for a new article.
-- `of_title` applies the API's rename policy.
+- `to_string` renders the normalized slug for storage and URLs;
 - `parse` validates a slug received at a boundary.
 
 Services no longer assemble or normalize slugs independently.
@@ -247,9 +245,9 @@ Use an opaque type when at least one of the following is true:
 Good candidates include identifiers, email addresses, usernames, slugs,
 currency amounts, and password hashes.
 
-Avoid wrapping every string or integer. Article descriptions and pagination
-counts, for example, do not gain much from distinct opaque types unless they
-acquire meaningful invariants.
+Avoid wrapping every string or integer. Descriptions and pagination counts, for
+example, do not gain much from distinct opaque types unless they acquire
+meaningful invariants.
 
 ## Adding a new opaque type
 

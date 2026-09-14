@@ -1,4 +1,4 @@
-# Lwt in the Todo Backend
+# Lwt in the Orest API
 
 This document explains what Lwt is, how it works, and how an HTTP request flows
 through Lwt, Dream, the database pool, Caqti, PostgreSQL, and back to the client
@@ -147,7 +147,7 @@ Db.find request (encode_params params)
 
 The database call produces a promise containing either a raw row or an error.
 Once it finishes, `Result.map decode_row` converts only the successful raw row
-into the project's `todo_row` record.
+into the project's `app_user_row` record.
 
 ## `Lwt.t` and `result` are different layers
 
@@ -172,9 +172,9 @@ Lwt promise
 Therefore this code:
 
 ```ocaml
-let* result = Queries.CreateTodo.execute db params in
+let* result = Queries.CreateAppUser.execute db params in
 match result with
-| Ok todo -> ...
+| Ok account -> ...
 | Error db_error -> ...
 ```
 
@@ -189,44 +189,42 @@ are represented explicitly with `result` by Caqti; unexpected exceptions must
 be handled with Lwt exception-handling functions or by Dream's outer error
 handling.
 
-## End-to-end: `POST /todos`
+## End-to-end: `POST /api/users`
 
 Consider this request:
 
 ```http
-POST /todos
+POST /api/users
 Content-Type: application/json
 
-{"title":"Learn Lwt"}
+{"user":{"username":"alice","email":"alice@example.com","password":"password123"}}
 ```
 
-### 1. Dream selects the handler
+### 1. Dream selects the endpoint handler
 
-The route is registered in `main.ml`:
+The account controller registers the route:
 
 ```ocaml
-Dream.post "/todos" create
+Endpoint.Json.post Route.(root / "api" / "users") register
+  ~auth:Authentication.public ~request:Endpoint.no_request
+  ~body:Account_dto.registration_codec
+  ~response:(user_response ~status:`Created "Registered user")
 ```
 
-Conceptually, a Dream handler has this shape:
+The endpoint compiler turns that declaration into a Dream handler with the shape:
 
 ```ocaml
 Dream.request -> Dream.response Lwt.t
 ```
 
-Dream calls `create request` and receives a promise for the eventual response.
-Dream's server runtime drives the Lwt event loop; application code does not call
+Dream calls the handler and receives a promise for the eventual response. Dream's
+server runtime drives the Lwt event loop; application code does not call
 `Lwt_main.run` for each request.
 
-### 2. The handler reads the request body
+### 2. The endpoint reads the request body
 
-`create` calls:
-
-```ocaml
-let* parsed = object_body request in
-```
-
-Inside `object_body`:
+The compiled handler reads the body through `Request_body.decode_body`, which
+calls:
 
 ```ocaml
 let* body = Dream.body request in
@@ -239,95 +237,83 @@ with `body : string`.
 
 ### 3. JSON is parsed and validated synchronously
 
-`Yojson.Safe.from_string`, `title_field`, `bool_field`, and `order_field` only
+`Account_dto.registration_request_of_yojson` and `validate_registration` only
 operate on values already in memory. They do not need Lwt.
 
-Parsing produces a regular `result`, which `object_body` wraps with
-`Lwt.return`. Thus its overall type is conceptually:
+Parsing produces a regular `result`. The compiled handler turns validation
+failures into an `App_error.Invalid_input` and proceeds only with an
+`Account_input.registration`.
+
+### 4. The service calls the repository port
+
+The handler passes the validated input to the service:
 
 ```ocaml
-(json_fields, string) result Lwt.t
+let register context = service.register (Handler_context.body context)
 ```
 
-After `create` uses `let*`, only the inner result remains:
+`Account_service.register` hashes the password with Argon2, then calls the
+`accounts` port:
 
 ```ocaml
-match parsed with
-| Error message -> error message
-| Ok fields -> ...
-```
-
-### 4. The handler borrows a database connection
-
-The validated fields become `Queries.CreateTodo.params`. The handler then
-runs:
-
-```ocaml
-let* result =
-  with_database (fun db -> Queries.CreateTodo.execute db params)
+let* account =
+  accounts.create ~email:registration.email
+    ~username:registration.username ~password_hash
 in
 ```
 
-`with_database` delegates to:
+### 5. The adapter sends the query to PostgreSQL
+
+`Postgres_account_repository.create` runs the generated query through the
+`Database` runtime:
 
 ```ocaml
-Runtime.Database.use pool operation
+Database.execute_one database Queries.CreateAppUser.query
+  { email; username; password_hash }
+  ~decode:decode_account_row
 ```
 
-This waits asynchronously for a pooled connection if necessary, runs the
-operation, and manages returning the connection to the pool.
+`Database.execute_one` waits asynchronously for a pooled connection, runs the
+operation, and returns the connection to the pool. Caqti's
+`Caqti_lwt.CONNECTION` interface makes database I/O return an Lwt promise, so
+other Lwt tasks run while PostgreSQL processes the SQL.
 
-### 5. Caqti sends the query to PostgreSQL
-
-The generated `CreateTodo.execute` calls:
-
-```ocaml
-Db.find request (encode_params params)
-```
-
-The `Caqti_lwt.CONNECTION` interface makes database I/O return an Lwt promise.
-The promise sleeps while PostgreSQL processes the SQL. Other Lwt tasks may run
-during that time.
-
-When PostgreSQL replies, Caqti resolves it with a `result`. The subsequent
-`Lwt.map (Result.map decode_row)` converts a successful wire-level row into:
+When PostgreSQL replies, Caqti resolves it with a `result`, and
+`decode_account_row` converts the wire-level row:
 
 ```ocaml
-type todo_row = {
+type app_user_row = {
   id : int64;
-  title : string;
-  completed : bool;
-  order : int32;
+  email : string;
+  username : string;
+  password_hash : string;
+  bio : string option;
+  image : string option;
 }
 ```
 
-The effective query result is:
+into the domain `Account.t`, parsing the email and username through
+`Stored_value.parse`.
+
+### 6. The service issues a token, the endpoint encodes the response
+
+`Account_service.register` returns `(account, token)` after `Token_service.issue`.
+The compiled endpoint then encodes the response and returns
+`Dream.response Lwt.t`:
 
 ```ocaml
-(todo_row, database_error) result Lwt.t
+Dream.json ~status:`Created
+  (Yojson.Safe.to_string
+     (Api_codec.Response.encode Account_dto.response_codec value))
 ```
-
-### 6. The handler builds an HTTP response
-
-The handler's `let*` receives the database `result`:
-
-```ocaml
-match result with
-| Ok todo -> json ~status:`Created (todo_row_json todo)
-| Error db_error ->
-    error ~status:`Internal_Server_Error (Caqti_error.show db_error)
-```
-
-Both branches return `Dream.response Lwt.t`, so the complete `create` function
-also returns `Dream.response Lwt.t`.
 
 ### 7. The CORS middleware awaits the response
 
-The router is wrapped by `cors`. The middleware calls the inner handler and
+The router is wrapped by `Server`. `cors_middleware` calls the inner handler and
 waits for its response:
 
 ```ocaml
-let cors inner request =
+let cors_middleware inner request =
   let* response = inner request in
   List.iter
     (fun (name, value) -> Dream.add_header response name value)
@@ -342,29 +328,28 @@ The complete path is:
 
 ```text
 Dream event loop
-  -> create request
-  -> Dream.body                         : string Lwt.t
-  -> parse and validate                 : result
-  -> Database.use pool
-  -> Queries.CreateTodo.execute         : result Lwt.t
+  -> compiled endpoint handler
+  -> Dream.body                          : string Lwt.t
+  -> decode + validate                   : result
+  -> Account_service.register
+  -> Database.execute_one                : result Lwt.t
   -> PostgreSQL
-  -> decode todo row
-  -> Dream.json                         : Dream.response Lwt.t
+  -> decode app_user_row into Account.t
+  -> Account_dto.response_codec + Dream.json : Dream.response Lwt.t
   -> CORS middleware
   -> Dream sends response
 ```
 
-## The other handlers follow the same pattern
+## The other endpoints follow the same pattern
 
-- `get_all` awaits `ListTodos.execute`, then converts every row to JSON.
-- `get_one` parses the path parameter synchronously, then awaits
-  `GetTodo.execute`.
-- `patch` awaits the request body, validates optional fields, and then awaits
-  `PatchTodo.execute`.
-- `delete_one` and `delete_all` await database commands whose successful value
-  is `unit`.
-- `options` performs no application I/O, but still returns Dream's asynchronous
-  response type.
+- `listProjectRegistryEntries` awaits `Database.execute_list` and encodes a list.
+- `getProjectRegistryEntry` decodes the path parameter, then awaits the service.
+- `updateProjectRegistryEntry` waits for the bounded body and validation, then
+  awaits the service.
+- `deleteProjectRegistryEntry` awaits a command whose successful value is `unit`
+  and answers 204.
+- `health/live` performs no application I/O, but still returns Dream's
+  asynchronous response type.
 
 ## Cooperative scheduling and blocking code
 

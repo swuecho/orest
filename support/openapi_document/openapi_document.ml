@@ -34,8 +34,8 @@ let parameter_json (parameter : Api_contract.parameter) =
 let header_json (header : Api_contract.response_header) =
   `Assoc
     ((match header.header_description with
-     | None -> []
-     | Some description -> [ ("description", `String description) ])
+       | None -> []
+       | Some description -> [ ("description", `String description) ])
     @ [ ("schema", header.header_schema) ])
 
 let response_json (response : Api_contract.response) =
@@ -59,7 +59,7 @@ let response_json (response : Api_contract.response) =
         ]
   in
   ( response.status,
-    `Assoc (("description", `String response.description) :: headers @ content) )
+    `Assoc ((("description", `String response.description) :: headers) @ content) )
 
 let security_json : Api_contract.security -> (string * Yojson.Safe.t) list = function
   | No_security -> []
@@ -120,8 +120,7 @@ let operation_json (endpoint : Api_contract.operation) =
               [
                 ("required", `Bool body.required);
                 ( "content",
-                  `Assoc
-                    [ ("application/json", `Assoc [ ("schema", body.schema) ]) ] );
+                  `Assoc [ ("application/json", `Assoc [ ("schema", body.schema) ]) ] );
               ] );
         ]
   in

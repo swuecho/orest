@@ -1,19 +1,13 @@
 let serve (config : Config.t) database =
   let ports : App.ports =
     {
-      todos = Postgres_todo_repository.create database;
-      users = Postgres_realworld_user_repository.create database;
-      profiles = Postgres_realworld_profile_repository.create database;
-      articles = Postgres_realworld_article_repository.create database;
-      comments = Postgres_realworld_comment_repository.create database;
-      tags = Postgres_realworld_tag_repository.create database;
+      accounts = Postgres_account_repository.create database;
       entries = Postgres_entry_repository.create database;
       workspace = Postgres_workspace_repository.create database;
     }
   in
   let runtime : App.runtime =
     {
-      randomness = Runtime.Randomness.create ~bytes:Mirage_crypto_rng_unix.getrandom;
       tokens =
         Jwt_token_service.create ~now:Unix.time
           ~secret:(Config.Jwt_secret.to_string config.jwt_secret)
@@ -22,7 +16,7 @@ let serve (config : Config.t) database =
       readiness = (fun () -> Database.readiness database);
     }
   in
-  Server.run ~title:App.api_title config.server (App.endpoints ~config ~runtime ports)
+  Server.run ~title:App.api_title config.server (App.endpoints ~runtime ports)
 
 let database_resource database_url =
   Scoped_resource.make

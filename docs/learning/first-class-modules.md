@@ -387,7 +387,7 @@ important when designing a new first-class-module API yourself.
    `(module Db : Caqti_lwt.CONNECTION)` using an explicit `let module`.
 3. Trace one call from `Database.with_connection` into a generated query and
    mark where the connection is a value and where it is an unpacked module.
-4. Compare `Database.connection` with `Realworld_article_port.t`, listing why
+4. Compare `Database.connection` with `Account_port.t`, listing why
    one is a first-class module and the other is a record of functions.
 
 ## Related files

@@ -54,12 +54,12 @@ dependencies:
 
 ```lisp
 (library
- (name todo_backend_domain)
+ (name orest_domain)
  (wrapped true)
  (libraries ptime))
 ```
 
-This creates the Dune library `todo_backend_domain`. It contains the source
+This creates the Dune library `orest_domain`. It contains the source
 modules under `lib/domain/` and depends on the Dune library `ptime`.
 
 ### Dune project
@@ -69,7 +69,7 @@ language used to interpret its configuration:
 
 ```lisp
 (lang dune 3.12)
-(name sqlc_ocaml_todo_backend)
+(name orest)
 ```
 
 `(lang dune 3.12)` is a configuration-language version, not a request to
@@ -80,9 +80,9 @@ The opam manifest separately requires Dune 3.19 or newer.
 
 An opam package is a distributable unit with metadata, dependencies, build
 instructions, and version constraints. This repository's package manifest is
-[`todo_backend.opam`](../../todo_backend.opam).
+[`orest.opam`](../../orest.opam).
 
-The package name comes from the filename: `todo_backend`. It does not need to
+The package name comes from the filename: `orest`. It does not need to
 match the Dune project name or any Dune library name.
 
 ### opam switch
@@ -106,17 +106,17 @@ library boundaries by itself; stanzas do.
 This repository deliberately creates several libraries:
 
 ```text
-todo_backend_domain
+orest_domain
         ↑
-todo_backend_ports
+orest_ports
         ↑
-todo_backend_application
+orest_application
         ↑
-todo_backend_web
+orest_web
 
-todo_backend_domain + todo_backend_ports
+orest_domain + orest_ports
         ↑
-todo_backend_infrastructure
+orest_infrastructure
 
 all required libraries
         ↑
@@ -133,19 +133,19 @@ Consider [`lib/web/dune`](../../lib/web/dune):
 
 ```lisp
 (library
- (name todo_backend_web)
+ (name orest_web)
  (wrapped true)
  (flags
   (:standard
-   -open Todo_backend_domain
-   -open Todo_backend_ports
-   -open Todo_backend_application))
+   -open Orest_domain
+   -open Orest_ports
+   -open Orest_application))
  (preprocess
   (pps ppx_deriving_yojson ppx_openapi_schema ppx_derive_validate))
  (libraries
-  todo_backend_domain
-  todo_backend_ports
-  todo_backend_application
+  orest_domain
+  orest_ports
+  orest_application
   dream
   lwt.unix
   yojson))
@@ -168,7 +168,7 @@ excerpt.
 This pattern extends Dune's normal compiler flags:
 
 ```lisp
-(flags (:standard -open Todo_backend_domain))
+(flags (:standard -open Orest_domain))
 ```
 
 Without `:standard`, the stanza replaces the defaults. That can silently drop
@@ -191,20 +191,20 @@ With:
 
 ```lisp
 (library
- (name todo_backend_domain)
+ (name orest_domain)
  (wrapped true))
 ```
 
 the source unit `Email` is publicly namespaced as:
 
 ```ocaml
-Todo_backend_domain.Email
+Orest_domain.Email
 ```
 
-Dune generates the wrapper module `Todo_backend_domain`. This prevents common
+Dune generates the wrapper module `Orest_domain`. This prevents common
 module names from colliding across libraries.
 
-The project often passes `-open Todo_backend_domain`, allowing source code in a
+The project often passes `-open Orest_domain`, allowing source code in a
 dependent library to write `Email` rather than the fully qualified name. The
 module still belongs to the wrapper; `-open` only changes name resolution in
 that compilation unit.
@@ -225,7 +225,7 @@ small, intentional public namespace is part of the design.
 ```lisp
 (executable
  (name main)
- (libraries todo_backend_web todo_backend_infrastructure dream))
+ (libraries orest_web orest_infrastructure dream))
 ```
 
 Its primary native target is `bin/main.exe`. Run it through Dune with:
@@ -240,7 +240,7 @@ alias:
 ```lisp
 (test
  (name config_test)
- (libraries todo_backend_config ounit2))
+ (libraries orest_config ounit2))
 ```
 
 Building the test executable proves that it compiles. Building the `runtest`
@@ -599,7 +599,7 @@ When adding code or a dependency, ask:
 
 ## Exercises
 
-1. Starting from `lib/web/realworld_article_dto.ml`, trace every Dune library
+1. Starting from `lib/web/account/account_dto.ml`, trace every Dune library
    and opam package required to compile it.
 2. Remove one direct library from a temporary copy of a Dune stanza and explain
    the resulting error before restoring it.
@@ -611,11 +611,11 @@ When adding code or a dependency, ask:
    cannot detect generated-source drift from the SQL input.
 6. Create a separate opam switch and compare its installed packages with the
    main development switch.
-7. Classify every dependency in `todo_backend.opam` as runtime, test, or
+7. Classify every dependency in `orest.opam` as runtime, test, or
    development tooling, and identify any constraint that affects
    reproducibility.
 8. Build with a separate Dune build directory and locate the compiled wrapper
-   module for `todo_backend_domain`.
+   module for `orest_domain`.
 
 ## Knowledge check
 

@@ -440,8 +440,8 @@ let compile ?tags ?(policy = default_policy ()) ?description ?(deprecated = fals
               ~status:"204" ~description:"No content" (),
             [] )
     in
-    (* A request error may share a status with an application error, as RealWorld's
-       422 for malformed JSON does; the catalogue documents each status once. *)
+    (* A request error may share a status with an application error, for example when
+       malformed JSON is answered with 422; the catalogue documents each status once. *)
     let documented (responses : response list) (candidate : response) =
       not
         (List.exists
@@ -577,6 +577,51 @@ module No_content = struct
       ~summary ~operation_id route operation =
     make Delete_method ?group ?tags ?policy ?headers ?description ?deprecated ~auth
       ~request ~summary ~operation_id route operation
+end
+
+module Controller = struct
+  module Make (Config : sig
+    type context
+
+    val auth : context Authentication.policy
+    val group : group option
+  end) =
+  struct
+    let get ?tags ?policy ?description ?deprecated ~request ~summary ~operation_id
+        ~response route handler =
+      Json.get ?group:Config.group ~auth:Config.auth ?tags ?policy ?description
+        ?deprecated ~request ~summary ~operation_id ~response route handler
+
+    let post_result ?tags ?policy ?description ?deprecated ~request ~summary
+        ~operation_id ~response route handler =
+      Json.post_result ?group:Config.group ~auth:Config.auth ?tags ?policy ?description
+        ?deprecated ~request ~summary ~operation_id ~response route handler
+
+    let post ?tags ?policy ?description ?deprecated ~request ~summary ~operation_id
+        ~body ~response route handler =
+      Json.post ?group:Config.group ~auth:Config.auth ?tags ?policy ?description
+        ?deprecated ~request ~summary ~operation_id ~body ~response route handler
+
+    let put ?tags ?policy ?description ?deprecated ~request ~summary ~operation_id ~body
+        ~response route handler =
+      Json.put ?group:Config.group ~auth:Config.auth ?tags ?policy ?description
+        ?deprecated ~request ~summary ~operation_id ~body ~response route handler
+
+    let patch ?tags ?policy ?description ?deprecated ~request ~summary ~operation_id
+        ~body ~response route handler =
+      Json.patch ?group:Config.group ~auth:Config.auth ?tags ?policy ?description
+        ?deprecated ~request ~summary ~operation_id ~body ~response route handler
+
+    let delete ?tags ?policy ?description ?deprecated ~request ~summary ~operation_id
+        ~response route handler =
+      Json.delete ?group:Config.group ~auth:Config.auth ?tags ?policy ?description
+        ?deprecated ~request ~summary ~operation_id ~response route handler
+
+    let delete_no_content ?tags ?policy ?headers ?description ?deprecated ~request
+        ~summary ~operation_id route handler =
+      No_content.delete ?group:Config.group ~auth:Config.auth ?tags ?policy ?headers
+        ?description ?deprecated ~request ~summary ~operation_id route handler
+  end
 end
 
 let dream_route endpoint =

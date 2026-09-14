@@ -317,8 +317,7 @@ The project-scoped routes are the only registry API: the flat `/api/registry/...
 alias was removed once `ui/` moved to project routes.
 
 New endpoints: `GET /api/me`, team CRUD + members, project CRUD + members, tag
-catalogue. Bearer auth is reused (`Authentication.bearer ~accept:["Bearer";
-"Token"]`), RealWorld stays on the `Token` apiKey scheme.
+catalogue. Bearer auth is reused (`Authentication.bearer`).
 
 ## 6. Composition
 
@@ -328,7 +327,7 @@ catalogue. Bearer auth is reused (`Authentication.bearer ~accept:["Bearer";
 - `bin/main.ml`: construct `Postgres_workspace_repository` and `Postgres_entry_repository`.
 - `test/support/fake_ports.ml`: in-memory workspace (teams, members, projects,
   project tags, and `project_role`), plus `project_id` on fake entries.
-- `lib/app/dune`: add `todo_backend_workspace_web`.
+- `lib/app/dune`: add `orest_workspace_web`.
 
 ## 7. UI (`ui/`)
 
@@ -355,13 +354,12 @@ catalogue. Bearer auth is reused (`Authentication.bearer ~accept:["Bearer";
   project; `prod` is protected.
 - Live Postgres (existing pattern): project isolation for identical
   `(kind, name)`; concurrent saves still gap-free within a project.
-- `test/integration/realworld.sh` and the Hurl suite must stay green.
 
 ## 9. Ordered checklist
 
 1. ✅ **Migration + mirror** — `20260920000000_workspace_and_projects.sql`,
    `schema.sql`/`queries.sql` updated, `migrations.sh` counts bumped. Verified
-   on `todobackend_test`: apply → rollback `--all` → reapply (15 tables, 3
+   on `orest_test`: apply → rollback `--all` → reapply (15 tables, 3
    migrations), plus a data backfill (legacy user/entry/tags → default team +
    project, entry scoped, `prod` protected). New queries execute live.
 2. `queries.ml`/`queries.mli`: workspace queries + entry project scoping
@@ -381,7 +379,7 @@ catalogue. Bearer auth is reused (`Authentication.bearer ~accept:["Bearer";
 
 ```sh
 opam exec -- dune build --build-dir _build_reg @all @runtest @fmt
-DATABASE_URL=postgresql://todo:todo@localhost:5439/todobackend_test \
+DATABASE_URL=postgresql://orest:orest@localhost:5439/orest_test \
   test/integration/migrations.sh
 make seed-demo && test/integration/registry_seed.sh
 make openapi            # then regenerate client/src/generated
@@ -389,7 +387,7 @@ cd ui && npm run typecheck && npm run build
 ```
 
 `psql` is not on the host PATH; use `docker exec orest-db-1 psql …`, and create
-`todobackend_test` in the container for the migration test.
+`orest_test` in the container for the migration test.
 
 ## 11. Risks
 
@@ -408,7 +406,7 @@ Implemented:
 
 1. ✅ **Migration + mirror** — `20260920000000_workspace_and_projects.sql`,
    `schema.sql`/`queries.sql` updated, `migrations.sh` counts bumped. Verified
-   on `todobackend_test`: apply → rollback `--all` → reapply (15 tables, 3
+   on `orest_test`: apply → rollback `--all` → reapply (15 tables, 3
    migrations), plus a data backfill (legacy user/entry/tags → default team +
    project, entry scoped, `prod` protected). Applied to the dev database.
 2. ✅ **Generated queries** — `queries.ml`/`queries.mli` carry the project-scoped

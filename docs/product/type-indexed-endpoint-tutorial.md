@@ -54,8 +54,7 @@ let comment_response =
   Endpoint.json_response
     ~status:`Created
     ~description:"Created comment"
-    ~schema:Realworld_comment_dto.response_openapi_schema
-    Realworld_comment_dto.response
+    Registry_dto.comment_codec
 ```
 
 The encoder and schema live in the same descriptor, so runtime JSON and the
@@ -69,28 +68,24 @@ output, such as a `Location` on creation.
 The operation receives authentication evidence and the validated body:
 
 ```ocaml
-let create slug context =
-  let authenticated = Handler_context.auth context in
+let create project context =
+  let actor = user_id (Handler_context.auth context) in
   let command = Handler_context.body context in
-  service.create
-    ~user_id:(Realworld_endpoint.user_id authenticated)
-    ~slug command
+  service.create_comment ~actor ~project_id:project command
 ```
 
-The leading `slug` argument comes from the route. Finally assemble the endpoint:
+The leading `project` argument comes from the route. Finally assemble the endpoint:
 
 ```ocaml
 Endpoint.Json.post
-  Route.(root / "api" / "articles" /: Realworld_endpoint.slug / "comments")
+  Route.(root / "api" / "projects" /: project_id / "comments")
   create
   ~auth:auth.required
   ~request:Endpoint.no_request
   ~body:create_body
   ~response:comment_response
-  ~tags:[ "Comments" ]
   ~summary:"Create a comment"
-  ~operation_id:"createComment"
-  ~policy:Realworld_endpoint.policy
+  ~operation_id:"createEntryComment"
 ```
 
 The builder guarantees the processing order:
@@ -120,15 +115,15 @@ Every typed builder takes an authentication policy. The policy controls the prec
 handler context:
 
 ```ocaml
-Realworld_endpoint.public
+Authentication.public
 (* handler receives unit *)
 
 auth.optional
-(* auth : Realworld_endpoint.authentication; handler receives
-   Realworld_endpoint.authenticated option *)
+(* auth : Account.t Authentication.scheme; handler receives
+   Account.t Authentication.authenticated option *)
 
 auth.required
-(* handler receives Realworld_endpoint.authenticated *)
+(* handler receives Account.t Authentication.authenticated *)
 ```
 
 ## Typed routes
@@ -140,11 +135,11 @@ arguments of the handler:
 ```ocaml
 let id = Route.param ~name:"id" Parameter.Codec.int64
 
-Route.(root / "todos")        (* handler: context -> ...        *)
-Route.(root / "todos" /: id)  (* handler: id -> context -> ...  *)
+Route.(root / "items")        (* handler: context -> ...        *)
+Route.(root / "items" /: id)  (* handler: id -> context -> ...  *)
 ```
 
-The Dream pattern (`/todos/:id`), the OpenAPI path parameters, and the decoder that
+The Dream pattern (`/items/:id`), the OpenAPI path parameters, and the decoder that
 parses and applies the parameters all come from that one value, so they cannot
 disagree. A literal segment that is empty, contains `/`, or starts with `:` is rejected
 when the route is built. Invalid parameters are reported together as
@@ -177,7 +172,7 @@ OpenAPI. `Codec.or_else` accepts either of two wire forms of the same value, and
 Decoders compose applicatively:
 
 ```ocaml
-let article_request =
+let list_request =
   let open Request_decoder.Syntax in
   let+ limit = Request_decoder.required_query ~name:"limit" Parameter.Codec.int32
   and+ tags =
@@ -348,8 +343,8 @@ type (_, _) representation =
   | Empty_output : (unit, empty_output) representation
 ```
 
-If the operation returns `Realworld.comment`, `Json_output` must contain a
-`Realworld.comment json_response`. An encoder for another type will not fit.
+If the operation returns a registry comment, `Json_output` must contain the matching
+`Registry_dto.comment_codec` response codec. An encoder for another type will not fit.
 `Empty_output` needs neither an encoder nor a schema and always represents a
 successful 204 response.
 

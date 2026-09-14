@@ -16,8 +16,8 @@ let test_health _ =
   Http_assert.header ~name:"access-control-allow-origin" "*" reply
 ```
 
-The application's [router tests](../../test/router_test.ml) use these helpers
-for health responses, CORS headers, and invalid Todo inputs.
+The application's [registry tests](../../test/registry_test.ml) use these helpers
+for health responses, CORS headers, and invalid registry inputs.
 
 ## Status and JSON
 
@@ -73,7 +73,7 @@ This looks for the message in a response such as:
 {"error":"title can't be blank","details":[{"field":"title","message":"can't be blank"}]}
 ```
 
-For RealWorld's field-to-messages error object:
+For a field-to-messages error object:
 
 ```ocaml
 Http_assert.validation ~format:Http_assert.Field_map ~field:"email"
@@ -89,7 +89,7 @@ use `json` for exact comparisons.
 
 ```sh
 make test TEST=http_assert_test
-make test TEST=router_test
+make test TEST=registry_test
 ```
 
 The [assertion regression suite](../../lib/web/framework/test/http_assert_test.ml)

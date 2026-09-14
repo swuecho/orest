@@ -1,6 +1,6 @@
 (library
- (name todo_backend_ports)
+ (name orest_ports)
  (wrapped true)
  (flags
-  (:standard -open Todo_backend_domain))
- (libraries todo_backend_domain app_kernel validation_support lwt))
+  (:standard -open Orest_domain))
+ (libraries orest_domain app_kernel validation_support lwt))

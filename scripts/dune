@@ -4,8 +4,8 @@
 (executable
  (name check_environment)
  (libraries
-  todo_backend_config
-  todo_backend_infrastructure
+  orest_config
+  orest_infrastructure
   app_kernel
   orest_web
   lwt
@@ -15,18 +15,12 @@
 (executable
  (name export_openapi)
  (flags
-  (:standard
-   -open
-   Todo_backend_test_support
-   -open
-   Todo_backend_app
-   -open
-   Orest_web))
+  (:standard -open Orest_test_support -open Orest_app -open Orest_web))
  (libraries
-  todo_backend_config
+  orest_config
   app_kernel
   orest_web
-  todo_backend_app
-  todo_backend_test_support
+  orest_app
+  orest_test_support
   openapi_document
   yojson))

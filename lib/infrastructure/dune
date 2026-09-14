@@ -1,12 +1,12 @@
 (library
- (name todo_backend_infrastructure)
+ (name orest_infrastructure)
  (wrapped true)
  (flags
-  (:standard -open Todo_backend_domain -open Todo_backend_ports))
+  (:standard -open Orest_domain -open Orest_ports))
  (libraries
   app_kernel
-  todo_backend_domain
-  todo_backend_ports
+  orest_domain
+  orest_ports
   postgres_support
   jwt_support
   argon2_support

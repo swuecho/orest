@@ -5,7 +5,7 @@ open OUnit2
 
 let document () =
   let config = Harness.config () in
-  App.endpoints ~config ~runtime:(Harness.runtime ~config ()) (Fake_ports.create ())
+  App.endpoints ~runtime:(Harness.runtime ~config ()) (Fake_ports.create ())
   |> Endpoint.contracts
   |> Openapi_document.json ~title:App.api_title
        ~servers:[ Config.Public_url.to_string config.public_api_url ]
@@ -28,12 +28,14 @@ let test_contract_includes_the_documented_surface _ =
   List.iter
     (fun path -> assert_bool ("missing " ^ path) (List.mem path paths))
     [
-      "/todos";
-      "/todos/{id}";
-      "/api/articles";
-      "/api/articles/{slug}";
-      "/api/articles/{slug}/comments";
-      "/api/tags";
+      "/api/users";
+      "/api/users/login";
+      "/api/user";
+      "/api/me";
+      "/api/teams";
+      "/api/projects";
+      "/api/projects/{project}/entries";
+      "/api/projects/{project}/tags";
       "/health/live";
       "/health/ready";
     ]

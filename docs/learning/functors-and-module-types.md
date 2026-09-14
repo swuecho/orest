@@ -40,7 +40,7 @@ module Service = Make_service (Memory_repository)
 ```
 
 This differs from this repository's service records, such as the private
-records in `lib/application/realworld_user_service.mli`. A service record is a
+records in `lib/application/account_service.mli`. A service record is a
 runtime value and can be replaced per request or test. A functor application
 usually constructs a module during program assembly.
 

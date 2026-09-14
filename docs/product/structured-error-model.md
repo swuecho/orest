@@ -168,13 +168,11 @@ When adding a database constraint that represents a public domain conflict:
 
 ## HTTP mapping
 
-Both the Todo and RealWorld response boundaries apply the same status policy.
-It is implemented once, in `Error_policy.status_of_error` and
-`Error_policy.status_of_request_error`; each API supplies only a body renderer to
-`Error_policy.error_responder` and `Error_policy.request_error_responder`, which also perform
-the infrastructure-failure logging described below. The one documented
-deviation is that the RealWorld renderer answers unparseable JSON with 422, as
-its specification requires, where the generic renderer answers 400.
+Every feature boundary applies the same status policy. It is implemented once, in
+`Error_policy.status_of_error` and `Error_policy.status_of_request_error`; an API
+supplies only a body renderer to `Error_policy.error_responder` and
+`Error_policy.request_error_responder`, which also perform the
+infrastructure-failure logging described below.
 
 ```text
 Invalid_input           422 Unprocessable Content
@@ -206,8 +204,8 @@ Client responses contain only a generic server message. For example:
 }
 ```
 
-The RealWorld renderer uses its specification-compatible error envelope. It
-also contains only the generic message.
+A custom renderer may use a different envelope. It also contains only the generic
+message.
 
 The following values must never be copied into a client response:
 
@@ -278,12 +276,12 @@ and an opaque `down` response while logging the structured failure.
 - known constraints map to domain conflicts;
 - unknown PostgreSQL failures classify as `Unexpected`;
 - generic HTTP responses use 503 or 500 according to the stable kind;
-- RealWorld responses use the same policy;
+- all feature responses use the same policy;
 - diagnostics are absent from response bodies;
 - Caqti-formatted connection diagnostics redact passwords.
 
-The full RealWorld integration workflow continues to validate the public API
-contract and repository behavior against PostgreSQL.
+The PostgreSQL integration workflow validates the migration and seed scripts
+against a real database.
 
 ## Extension rules
 
@@ -338,5 +336,3 @@ constraint failures, defects, or cancellation.
 
 - [Ports and infrastructure adapters](ports-and-adapters.md)
 - [Scoped application resource lifecycle](scoped-resource-lifecycle.md)
-- [Feature-slice architecture](feature-slice-architecture.md)
-- [Reader + Result + Lwt application effect plan](application-effect-plan.md)

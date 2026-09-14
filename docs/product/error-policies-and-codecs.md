@@ -116,7 +116,7 @@ does not validate arbitrary JSON against that schema.
 
 The optional `request_error_status` is used for both HTTP responses and the
 OpenAPI catalogue. Omit it to retain the framework defaults. This example
-changes malformed JSON from 400 to 422, as RealWorld does. Match on error
+changes malformed JSON from 400 to 422. Match on error
 constructors, not diagnostic text: catalogue generation uses representative
 errors, so message-dependent status selection cannot be documented reliably.
 
