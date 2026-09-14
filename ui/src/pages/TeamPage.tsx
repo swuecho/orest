@@ -25,7 +25,6 @@ import {
   Cluster,
   ConfirmDialog,
   EmptyState,
-  SegmentedControl,
   Spinner,
   Stack,
   Table,
@@ -43,7 +42,7 @@ function formatDate(value: string): string {
   return new Date(value).toLocaleString();
 }
 
-export function TeamPage() {
+export function TeamPage({ section: tab = 'projects' }: { section?: Tab }) {
   const { team: teamParam } = useParams();
   const teamId = teamParam ?? '';
   const navigate = useNavigate();
@@ -55,7 +54,6 @@ export function TeamPage() {
   const api = useApi();
   const directory = useTeamUserDirectory(teamId);
 
-  const [tab, setTab] = useState<Tab>('projects');
   const [team, setTeam] = useState<Team | null>(null);
   const [members, setMembers] = useState<TeamMember[]>([]);
   const [projects, setProjects] = useState<Project[]>([]);
@@ -159,22 +157,11 @@ export function TeamPage() {
   return (
     <Stack gap={6}>
       <PageHeader
-        title={team.name}
-        description={`${team.slug}${team.isPersonal ? ' · personal' : ''}`}
+        title={tab === 'projects' ? 'Projects' : tab === 'people' ? 'Members' : 'Team settings'}
+        description={`${team.name}${team.isPersonal ? ' · Personal team' : ' · Team'}`}
       />
 
       {error ? <Alert tone="danger">{error}</Alert> : null}
-
-      <SegmentedControl
-        value={tab}
-        onChange={setTab}
-        ariaLabel="Team sections"
-        options={[
-          { value: 'projects', label: 'Projects' },
-          { value: 'people', label: 'People' },
-          { value: 'settings', label: 'Settings' },
-        ]}
-      />
 
       {tab === 'projects' ? (
         <Card>
@@ -240,7 +227,7 @@ export function TeamPage() {
 
       {tab === 'people' ? (
         <MembersCard
-          title="People"
+          title="Members"
           description="Team roles apply to every project in the team."
           members={members}
           directory={directory}

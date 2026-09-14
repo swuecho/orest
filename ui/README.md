@@ -17,13 +17,21 @@ and talks to the API over the same endpoints the server publishes.
   optional change note and optimistic `baseVersion`), browse version history,
   edit the description, visibility, and status, delete entries, and
   assign/resolve/remove free-form tags (protected tags need an admin).
-- **Projects and teams** — a project switcher (with inline new-project and
-  new-team forms), project-scoped entry routes (`/projects/:project/entries`),
-  a project settings page (general, members, tag catalogue), and a team page
-  (members and projects). Actions are gated by the role matrix (owner / admin /
-  editor / viewer); viewers see a "View only" badge and read-only controls.
-  The workspace is loaded once from `GET /api/me` and shared through
-  `WorkspaceProvider`.
+- **Projects and teams** — a persistent two-level shell: a topbar scope
+  switcher (`Team ▸ Project`) plus a contextual sidebar that shows only the
+  level you are on (registry directory, team, or project). Entries are the
+  default surface: the first accessible project's entry library opens at `/`
+  when there is no saved location, and inside a project the team selector is a
+  quiet parent crumb while the sidebar stays focused on entries. Team pages
+  cover projects, members, and settings; a project opens its entries and
+  settings, with a link back up to its owning team (or *Shared with me* for
+  direct access). Routes are team- and project-scoped
+  (`/teams/:team/members`, `/projects/:project/entries`,
+  `/projects/:project/settings/general`), section selection lives in the URL,
+  and the last valid location is restored per signed-in user. Actions are gated
+  by the role matrix (owner / admin / editor / viewer); viewers see a
+  "View only" badge and read-only controls. The workspace is loaded once from
+  `GET /api/me` and shared through `WorkspaceProvider`.
 - **Collaboration** — star and watch toggles, entry owners and watchers, a
   threaded discussion panel (reply to any comment, edit, resolve, delete, with a
   cascade warning when deleting a comment that has replies), and an activity

@@ -1,3 +1,4 @@
+import { useEntryBreadcrumb } from '../components/Layout';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
@@ -82,6 +83,7 @@ export function EntryPage() {
   const directory = useProjectUserDirectory(projectId);
 
   const [detail, setDetail] = useState<RegistryEntryDetail | null>(null);
+  useEntryBreadcrumb(detail?.entry.id ?? "", detail?.entry.name);
   const [versions, setVersions] = useState<RegistryVersionSummary[]>([]);
   const [catalogue, setCatalogue] = useState<ProjectTag[]>([]);
   const [comments, setComments] = useState<RegistryComment[]>([]);

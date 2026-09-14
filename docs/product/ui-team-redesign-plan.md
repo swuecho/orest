@@ -32,28 +32,42 @@ This survey inspected checked-in schema, migrations, SQL queries, repositories, 
 
 Use a persistent desktop sidebar and a mobile navigation drawer with the same labels and selected state. Keep account navigation available throughout.
 
+Implemented as a two-level topbar scope switcher plus a **contextual** sidebar: the
+sidebar renders exactly one level (registry directory, team, or project) so team
+and project navigation are never shown at the same time. A project links back up
+to its owning team (or *Shared with me*) via an explicit parent link.
+
 ```text
 Registry
-[Team selector]
-  My teams
-  Shared with me
+[Team ▾ Acme] ▸ [Project ▾ Customer Support]        [account menu]
 
-TEAM: Acme
-  Projects
-  Members
-  Team settings
+SIDEBAR (team scope)          SIDEBAR (project scope)
+TEAM                          PROJECT
+Acme                          Customer Support
+  Projects                      Entries
+  Members                       Project settings
+  Team settings                TEAM  Acme →
+All teams / Shared with me
 
-PROJECT: Customer Support [switch]
-  Entries
-  Activity
-  Project settings
-
-[Account menu]
-  Personal API keys
-  Sign out
+SIDEBAR (directory scope)
+REGISTRY
+All teams
+Shared with me
 ```
 
-Show the project section only when a project is selected. Team pages remain reachable while inside a project. On a direct-access project with no team membership, show “Shared with me” as context and omit inaccessible team management links. Do not invent a team name when /me only returns a team ID.
+The `Team ▸ Project` switcher in the topbar makes the parent/child relationship
+explicit and keeps scope switching available on every page. Entries are the
+everyday surface, so a project is the primary context: while a project is open
+the team selector reads as a quiet parent crumb, the project sidebar shows only
+`Entries` and `Project settings`, and `/` opens the first project's entries when
+there is no saved location. Team management (Projects/Members/Team settings) is
+reached deliberately and its links are kept out of the project sidebar.
+Show the project selector only while a project is open; team management pages
+and *Shared with me* are not project-scoped and must not imply a selected
+project. Team pages remain reachable while inside a project through the sidebar
+parent link. On a direct-access project with no team membership, show “Shared
+with me” as context and omit inaccessible team management links. Do not invent a
+team name when /me only returns a team ID.
 
 The team selector changes scope. The project selector lists projects in that team. Place project creation on the Projects page and team creation as a distinct selector action that opens a dedicated form. Do not put nested creation workflows into the switcher menu.
 
