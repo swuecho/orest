@@ -54,9 +54,9 @@ npm run check
 
 The API exposes two schemes, derived from the endpoints' authentication policies:
 
-- **Registry** endpoints (`/api/registry/...`) declare an OpenAPI HTTP bearer
-  scheme (`BearerAuth`), so the generated client formats the header itself. Pass
-  the raw JWT as the client's `auth` value.
+- **Registry and workspace** endpoints (`/api/projects/{project}/...`, `/api/teams/...`,
+  `/api/me`) declare an OpenAPI HTTP bearer scheme (`BearerAuth`), so the generated
+  client formats the header itself. Pass the raw JWT as the client's `auth` value.
 - **RealWorld** endpoints declare the RealWorld `Token` scheme (`TokenAuth`), an
   `apiKey` in the `Authorization` header. The generated client passes an `apiKey`
   value through unchanged, so pass the complete header value:

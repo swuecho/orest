@@ -47,12 +47,19 @@ let register harness ~username ~email =
   expect_status 201 reply;
   string_at [ "user"; "token" ] (Harness.json reply)
 
+let default_project harness ~token =
+  let json = Harness.json (Harness.send harness ~token "/api/me") in
+  match list_at [ "projects" ] json with
+  | project :: _ -> int_at [ "id" ] project
+  | [] -> assert_failure "expected the user to have a default project"
+
 let body fields = Yojson.Safe.to_string (`Assoc fields)
 let str value = `String value
 let int value = `Int value
 
-let create_entry harness ~token ~kind ~name ~content =
-  Harness.send harness ~token ~method_:`POST "/api/registry/entries"
+let create_entry harness ~token ~project ~kind ~name ~content =
+  Harness.send harness ~token ~method_:`POST
+    (Printf.sprintf "/api/projects/%d/entries" project)
     ~json:
       (body
          [
@@ -62,7 +69,7 @@ let create_entry harness ~token ~kind ~name ~content =
            ("description", str "test entry");
          ])
 
-let save harness ~token ~entry_id ?base_version content =
+let save harness ~token ~project ~entry_id ?base_version content =
   let fields =
     [ ("content", str content); ("message", str "edit") ]
     @
@@ -71,14 +78,16 @@ let save harness ~token ~entry_id ?base_version content =
     | Some version -> [ ("baseVersion", int version) ]
   in
   Harness.send harness ~token ~method_:`POST
-    (Printf.sprintf "/api/registry/entries/%s/versions" entry_id)
+    (Printf.sprintf "/api/projects/%d/entries/%s/versions" project entry_id)
     ~json:(body fields)
 
 let test_lifecycle _ =
   let harness = Harness.create () in
   let token = register harness ~username:"alice" ~email:"alice@example.com" in
+  let project = default_project harness ~token in
   let created =
-    create_entry harness ~token ~kind:"prompt" ~name:"support-reply" ~content:"Hello"
+    create_entry harness ~token ~project ~kind:"prompt" ~name:"support-reply"
+      ~content:"Hello"
   in
   expect_status 201 created;
   let created_json = Harness.json created in
@@ -89,27 +98,27 @@ let test_lifecycle _ =
   assert_equal [] (list_at [ "tags" ] created_json);
 
   (* A changed save appends version 2. *)
-  let second = save harness ~token ~entry_id "Hello there" in
+  let second = save harness ~token ~project ~entry_id "Hello there" in
   expect_status 200 second;
   assert_bool "changed save creates a version"
     (bool_at [ "created" ] (Harness.json second));
   assert_equal 2 (int_at [ "version" ] (Harness.json second));
 
   (* An identical save is a no-op and returns the existing version. *)
-  let noop = save harness ~token ~entry_id "Hello there" in
+  let noop = save harness ~token ~project ~entry_id "Hello there" in
   expect_status 200 noop;
   assert_bool "no-op save does not create a version"
     (not (bool_at [ "created" ] (Harness.json noop)));
   assert_equal 2 (int_at [ "version" ] (Harness.json noop));
 
   (* A stale base version conflicts. *)
-  let stale = save harness ~token ~entry_id ~base_version:1 "Hello again" in
+  let stale = save harness ~token ~project ~entry_id ~base_version:1 "Hello again" in
   expect_status 409 stale;
 
   (* Versions are newest first. *)
   let versions =
     Harness.send harness ~token
-      (Printf.sprintf "/api/registry/entries/%s/versions" entry_id)
+      (Printf.sprintf "/api/projects/%d/entries/%s/versions" project entry_id)
   in
   expect_status 200 versions;
   let numbers =
@@ -121,15 +130,17 @@ let test_lifecycle _ =
 let test_tags_and_resolution _ =
   let harness = Harness.create () in
   let token = register harness ~username:"bob" ~email:"bob@example.com" in
+  let project = default_project harness ~token in
   let created =
-    create_entry harness ~token ~kind:"config" ~name:"database" ~content:"dev-values"
+    create_entry harness ~token ~project ~kind:"config" ~name:"database"
+      ~content:"dev-values"
   in
   let entry_id = string_of_int (int_at [ "entry"; "id" ] (Harness.json created)) in
 
   (* Free-form tag assignment creates the tag implicitly. *)
   let assigned =
     Harness.send harness ~token ~method_:`PUT
-      (Printf.sprintf "/api/registry/entries/%s/tags/prod" entry_id)
+      (Printf.sprintf "/api/projects/%d/entries/%s/tags/prod" project entry_id)
       ~json:(body [ ("version", int 1) ])
   in
   expect_status 200 assigned;
@@ -140,7 +151,7 @@ let test_tags_and_resolution _ =
 
   let resolved =
     Harness.send harness ~token
-      (Printf.sprintf "/api/registry/entries/%s/resolve?tag=prod" entry_id)
+      (Printf.sprintf "/api/projects/%d/entries/%s/resolve?tag=prod" project entry_id)
   in
   expect_status 200 resolved;
   assert_equal "dev-values" (string_at [ "content" ] (Harness.json resolved));
@@ -148,52 +159,43 @@ let test_tags_and_resolution _ =
   (* An unassigned tag is not found. *)
   let missing =
     Harness.send harness ~token
-      (Printf.sprintf "/api/registry/entries/%s/resolve?tag=staging" entry_id)
+      (Printf.sprintf "/api/projects/%d/entries/%s/resolve?tag=staging" project entry_id)
   in
-  expect_status 404 missing;
-
-  (* Tags are listed across entries. *)
-  let listed = Harness.send harness ~token "/api/registry/tags" in
-  expect_status 200 listed;
-  assert_equal [ `String "prod" ] (list_at [ "tags" ] (Harness.json listed));
-
-  (* Deleting a tag removes it everywhere. *)
-  expect_status 204
-    (Harness.send harness ~token ~method_:`DELETE "/api/registry/tags/prod");
-  expect_status 404
-    (Harness.send harness ~token
-       (Printf.sprintf "/api/registry/entries/%s/resolve?tag=prod" entry_id))
+  expect_status 404 missing
 
 let test_authorization_and_conflicts _ =
   let harness = Harness.create () in
-  expect_status 401 (Harness.send harness "/api/registry/entries");
+  expect_status 401 (Harness.send harness "/api/projects/1/entries");
   let token = register harness ~username:"carol" ~email:"carol@example.com" in
+  let project = default_project harness ~token in
   let first =
-    create_entry harness ~token ~kind:"template" ~name:"welcome" ~content:"Hi"
+    create_entry harness ~token ~project ~kind:"template" ~name:"welcome" ~content:"Hi"
   in
   expect_status 201 first;
   let duplicate =
-    create_entry harness ~token ~kind:"template" ~name:"welcome" ~content:"Hi again"
+    create_entry harness ~token ~project ~kind:"template" ~name:"welcome"
+      ~content:"Hi again"
   in
   expect_status 409 duplicate
 
 let test_description_update_keeps_versions _ =
   let harness = Harness.create () in
   let token = register harness ~username:"dave" ~email:"dave@example.com" in
+  let project = default_project harness ~token in
   let created =
-    create_entry harness ~token ~kind:"prompt" ~name:"classify" ~content:"one"
+    create_entry harness ~token ~project ~kind:"prompt" ~name:"classify" ~content:"one"
   in
   let entry_id = string_of_int (int_at [ "entry"; "id" ] (Harness.json created)) in
   let updated =
     Harness.send harness ~token ~method_:`PATCH
-      (Printf.sprintf "/api/registry/entries/%s" entry_id)
+      (Printf.sprintf "/api/projects/%d/entries/%s" project entry_id)
       ~json:(body [ ("description", str "updated") ])
   in
   expect_status 200 updated;
   assert_equal "updated" (string_at [ "description" ] (Harness.json updated));
   let versions =
     Harness.send harness ~token
-      (Printf.sprintf "/api/registry/entries/%s/versions" entry_id)
+      (Printf.sprintf "/api/projects/%d/entries/%s/versions" project entry_id)
   in
   assert_equal 1 (List.length (list_at [ "versions" ] (Harness.json versions)))
 
@@ -261,7 +263,23 @@ let test_workspace_and_scoped_routes _ =
   expect_status 200
     (Harness.send harness ~token:member_token ~method_:`PUT
        (Printf.sprintf "/api/projects/%d/entries/%d/tags/dev" project_id entry_id)
-       ~json:(body [ ("version", int 1) ]))
+       ~json:(body [ ("version", int 1) ]));
+
+  (* The project tag catalogue is the canonical tag surface and is distinct from an
+     entry's assignments. *)
+  let tags =
+    Harness.send harness ~token:owner
+      (Printf.sprintf "/api/projects/%d/tags" project_id)
+  in
+  expect_status 200 tags;
+  let names =
+    list_at [ "tags" ] (Harness.json tags)
+    |> List.map (fun tag -> string_at [ "name" ] tag)
+  in
+  assert_equal [ "prod" ] names;
+  expect_status 204
+    (Harness.send harness ~token:owner ~method_:`DELETE
+       (Printf.sprintf "/api/projects/%d/tags/prod" project_id))
 
 let verbs_of json =
   list_at [ "activity" ] json |> List.map (fun event -> string_at [ "verb" ] event)
@@ -269,15 +287,16 @@ let verbs_of json =
 let test_activity_feed _ =
   let harness = Harness.create () in
   let token = register harness ~username:"gina" ~email:"gina@example.com" in
+  let project = default_project harness ~token in
   let created =
-    create_entry harness ~token ~kind:"config" ~name:"feed" ~content:"one"
+    create_entry harness ~token ~project ~kind:"config" ~name:"feed" ~content:"one"
   in
   expect_status 201 created;
   let created_json = Harness.json created in
   let project_id = int_at [ "entry"; "projectId" ] created_json in
   let entry_id = string_of_int (int_at [ "entry"; "id" ] created_json) in
 
-  expect_status 200 (save harness ~token ~entry_id "two");
+  expect_status 200 (save harness ~token ~project:project_id ~entry_id "two");
   expect_status 200
     (Harness.send harness ~token ~method_:`PUT
        (Printf.sprintf "/api/projects/%d/entries/%s/tags/dev" project_id entry_id)
@@ -308,8 +327,10 @@ let test_comments _ =
   let harness = Harness.create () in
   let author = register harness ~username:"hana" ~email:"hana@example.com" in
   let outsider = register harness ~username:"ivan" ~email:"ivan@example.com" in
+  let project = default_project harness ~token:author in
   let created =
-    create_entry harness ~token:author ~kind:"prompt" ~name:"discuss" ~content:"x"
+    create_entry harness ~token:author ~project ~kind:"prompt" ~name:"discuss"
+      ~content:"x"
   in
   let created_json = Harness.json created in
   let project_id = int_at [ "entry"; "projectId" ] created_json in
@@ -387,8 +408,9 @@ let test_ownership_and_stars _ =
   let peer_id =
     int_at [ "id" ] (Harness.json (Harness.send harness ~token:peer "/api/me"))
   in
+  let project = default_project harness ~token:owner in
   let created =
-    create_entry harness ~token:owner ~kind:"config" ~name:"owned" ~content:"x"
+    create_entry harness ~token:owner ~project ~kind:"config" ~name:"owned" ~content:"x"
   in
   let created_json = Harness.json created in
   let project_id = int_at [ "entry"; "projectId" ] created_json in

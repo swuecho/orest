@@ -260,10 +260,6 @@ type get_comment_row = {
   following : bool;
 }
 
-type list_tags_row = {
-  tag : string;
-}
-
 type registry_entry_row = {
   id : int64;
   project_id : int64;
@@ -1086,7 +1082,9 @@ module ListTags : sig
   val operation : string
 
   type params = unit
-  type row = list_tags_row
+  type row = {
+    tag : string;
+  }
 
   (** Execute [ListTags]. *)
   val execute :
@@ -1394,54 +1392,6 @@ module UnassignRegistryEntryTag : sig
 
   (** Named query descriptor for database helpers. *)
   val query : (params, unit, exec) query
-end
-
-(** Query [DeleteRegistryTag] (executes without returning rows). *)
-module DeleteRegistryTag : sig
-  (** Stable operation name declared in the SQL source. *)
-  val operation : string
-
-  type params = {
-    project_id : int64;
-    tag : string;
-  }
-
-  (** Execute [DeleteRegistryTag]. *)
-  val execute :
-    (module Caqti_lwt.CONNECTION) ->
-    params ->
-    (unit, [> Caqti_error.call_or_retrieve ]) result Lwt.t
-
-  (** Named query descriptor for database helpers. *)
-  val query : (params, unit, exec) query
-end
-
-(** Query [ListRegistryTags] (returns zero or more rows). *)
-module ListRegistryTags : sig
-  (** Stable operation name declared in the SQL source. *)
-  val operation : string
-
-  type params = {
-    project_id : int64;
-  }
-  type row = list_tags_row
-
-  (** Execute [ListRegistryTags]. *)
-  val execute :
-    (module Caqti_lwt.CONNECTION) ->
-    params ->
-    (row list, [> Caqti_error.call_or_retrieve ]) result Lwt.t
-
-  (** Named query descriptor for database helpers. *)
-  val query : (params, row list, many) query
-
-  (** Fold rows without materializing the complete result list. *)
-  val fold :
-    (module Caqti_lwt.CONNECTION) ->
-    params ->
-    init:'a ->
-    f:(row -> 'a -> 'a) ->
-    ('a, [> Caqti_error.call_or_retrieve ]) result Lwt.t
 end
 
 (** Query [ListRegistryEntryTags] (returns zero or more rows). *)

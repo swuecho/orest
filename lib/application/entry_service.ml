@@ -37,7 +37,6 @@ type save_result = { version : Entry_version.t; created : bool }
 type t = {
   create :
     actor:User_id.t -> project_id:Project_id.t -> create_input -> view App_effect.t;
-  default_project : actor:User_id.t -> Project_id.t App_effect.t;
   get : actor:User_id.t -> project_id:Project_id.t -> Entry_id.t -> view App_effect.t;
   list : actor:User_id.t -> Entry_filter.t -> Entry.t list App_effect.t;
   update_metadata :
@@ -89,8 +88,6 @@ type t = {
     Entry_id.t ->
     Tag_name.t ->
     unit App_effect.t;
-  list_tags : actor:User_id.t -> Project_id.t -> Tag_name.t list App_effect.t;
-  delete_tag : actor:User_id.t -> Project_id.t -> Tag_name.t -> unit App_effect.t;
   list_activity :
     actor:User_id.t ->
     project_id:Project_id.t ->
@@ -288,14 +285,6 @@ let create ~(workspace : Workspace_port.t) (repository : Entry_port.t) =
     let* _ = authorize ~actor ~project:entry.project_id capability in
     repository.unassign entry_id tag actor
   in
-  let list_tags ~actor project_id =
-    let* _ = authorize ~actor ~project:project_id Capability.View in
-    repository.list_tags project_id
-  in
-  let delete_tag ~actor project_id tag =
-    let* _ = authorize ~actor ~project:project_id Capability.Manage_tags in
-    repository.delete_tag project_id tag
-  in
   let list_activity ~actor ~project_id entry_id pagination =
     let* _ = authorize ~actor ~project:project_id Capability.View in
     match entry_id with
@@ -393,7 +382,6 @@ let create ~(workspace : Workspace_port.t) (repository : Entry_port.t) =
   in
   {
     create;
-    default_project = (fun ~actor -> workspace.ensure_default_project actor);
     get;
     list;
     update_metadata;
@@ -405,8 +393,6 @@ let create ~(workspace : Workspace_port.t) (repository : Entry_port.t) =
     list_assignments;
     assign;
     unassign;
-    list_tags;
-    delete_tag;
     list_activity;
     list_comments;
     create_comment;

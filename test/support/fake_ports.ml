@@ -759,27 +759,6 @@ let entries store : Entry_port.t =
           ~metadata:"{}";
         ok ()
   in
-  let list_tags project_id =
-    Hashtbl.fold
-      (fun _ record acc ->
-        if Project_id.equal record.entry.project_id project_id then
-          List.map (fun (tag, _, _, _) -> tag) record.assignments @ acc
-        else acc)
-      store.registry_entries []
-    |> List.sort_uniq Tag_name.compare
-    |> ok
-  in
-  let delete_tag project_id tag =
-    Hashtbl.iter
-      (fun _ record ->
-        if Project_id.equal record.entry.project_id project_id then
-          record.assignments <-
-            List.filter
-              (fun (name, _, _, _) -> not (Tag_name.equal name tag))
-              record.assignments)
-      store.registry_entries;
-    ok ()
-  in
   let list_activity project entry pagination =
     let matches (activity : Activity.t) =
       Project_id.equal activity.project_id project
@@ -942,8 +921,6 @@ let entries store : Entry_port.t =
     list_assignments;
     assign;
     unassign;
-    list_tags;
-    delete_tag;
     list_activity;
     list_comments;
     create_comment;

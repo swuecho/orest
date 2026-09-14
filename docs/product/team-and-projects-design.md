@@ -381,14 +381,14 @@ POST   /api/projects/:project/changes/:change/merge
 still `200`; `410` is reserved for a deleted project token). Validation reuses
 the DTO rules from the current plan; tag and slug validation are shared helpers.
 
-### 9.1 Compatibility with today's flat API
+### 9.1 Compatibility with the former flat API
 
-`/api/registry/entries…` is kept as a deprecated alias that resolves against a
-**default project** chosen for the caller (their personal project, or the shared
-`default` project). This keeps the existing generated TypeScript client, the
-`ui/` app, and the demo seed working while the new routes land. The alias is
-documented as deprecated in OpenAPI and removed once `ui/` moves to project
-routes.
+The flat `/api/registry/entries…` alias was removed once `ui/` moved to the
+project-scoped routes; the generated TypeScript client, the `ui/` app, and the
+demo seed all use `/api/projects/:project/entries…` now. The shared `default`
+project remains: new sign-ups join it through `ensure_default_project`, so the
+demo data stays visible to every user, and the seed provisions it on a fresh
+database.
 
 The RealWorld slice is untouched: same routes, same `Token` scheme, same
 `UNIQUE (username)`/`email` rules. Teams/projects touch only `app_users.id`.
@@ -465,8 +465,9 @@ registry migrations stay immutable; this is a new forward migration.
   unique constraint.
 - **Seed**: `test/integration/registry_seed.sh` asserts the demo entries land in
   the default project and the `prod` tag is protected.
-- **Compatibility**: the existing RealWorld Hurl suite must stay green; a small
-  Hurl/route test asserts the legacy `/api/registry` alias still resolves.
+- **Compatibility**: the existing RealWorld Hurl suite must stay green; the router
+  test asserts the project-scoped registry routes and project isolation (the flat
+  alias has been removed).
 
 ## 14. Code layout (feature slices)
 

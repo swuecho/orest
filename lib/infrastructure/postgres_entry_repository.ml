@@ -377,17 +377,6 @@ let create (database : Database.t) : Entry_port.t =
     in
     transaction
   in
-  let list_tags project_id =
-    Database.execute_list database Queries.ListRegistryTags.query
-      { project_id = Project_id.to_int64 project_id }
-      ~decode:(fun (row : Queries.ListRegistryTags.row) ->
-        Stored_value.parse ~operation:Queries.ListRegistryTags.operation ~field:"tag"
-          Tag_name.parse row.tag)
-  in
-  let delete_tag project_id tag =
-    Database.execute database Queries.DeleteRegistryTag.query
-      { project_id = Project_id.to_int64 project_id; tag = Tag_name.to_string tag }
-  in
   let list_activity project_id entry_id pagination =
     let project = Project_id.to_int64 project_id in
     let limit = Pagination.limit pagination in
@@ -565,8 +554,6 @@ let create (database : Database.t) : Entry_port.t =
     list_assignments;
     assign;
     unassign;
-    list_tags;
-    delete_tag;
     list_activity;
     list_comments;
     create_comment;

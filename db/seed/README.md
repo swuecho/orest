@@ -2,7 +2,11 @@
 
 `registry_demo.sql` inserts a set of prompts, configs, and templates with realistic
 version history and tags. It is meant for local development, screenshots, and manual
-testing of the registry UI.
+testing of the registry UI. The entries live in the shared `default` project, and the
+tag catalogue (`dev`, `staging`, `prod`, with `prod` protected) is seeded alongside
+them, so the canonical project-scoped routes
+(`/api/projects/:project/entries…` and `/api/projects/:project/tags`) expose the
+demo without extra setup.
 
 ```text
 prompt    support-reply      3 versions   prod -> v3, staging -> v2
@@ -22,7 +26,8 @@ template  release-notes      1 version
   conflict on `(kind, name)`, versions on `(entry_id, version_number)`, and tags on
   `(entry_id, tag)`. It is safe on a database that already has real entries.
 - **Owner.** The data is attributed to the oldest `app_users` row, so register a user
-  before seeding.
+  before seeding. New users join the shared `default` project through the workspace's
+  default-project provisioning, and the seed also adds every existing user to it.
 - **Hashes.** Each version's `content_hash` is computed in Postgres
   (`encode(sha256(convert_to(content, 'UTF8')), 'hex')`), matching the server's
   SHA-256, so the "save only on content diff" rule behaves correctly on the seeded

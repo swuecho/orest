@@ -1,8 +1,7 @@
 (* HTTP delivery for the registry feature. Controllers parse inputs, resolve the acting
    user's project, and invoke the entry service; they contain no persistence,
-   authorization, or versioning rules. Project-scoped routes are canonical; the flat
-   /api/registry routes are a deprecated alias that resolves the caller's default
-   project. *)
+   authorization, or versioning rules. Every route is project-scoped:
+   /api/projects/:project/entries… *)
 
 type authentication = Realworld.user Authentication.scheme
 
@@ -65,14 +64,7 @@ let list_request =
          ~description:"Number of entries to skip"
          Parameter.Codec.(refine Pagination.Offset.of_int32 int32))
   in
-  ({
-     kind;
-     tag;
-     status;
-     starred;
-     query;
-     pagination = Pagination.make ~limit ~offset;
-   }
+  ({ kind; tag; status; starred; query; pagination = Pagination.make ~limit ~offset }
     : list_params)
 
 let resolve_request =
@@ -111,91 +103,8 @@ let filter_of ~starred_by project_id (params : list_params) : Entry_filter.t =
 let endpoints ~(auth : authentication) (service : Entry_service.t) =
   let required = auth.required in
   let actor context = user_id (Handler_context.auth context) in
-  let legacy_group =
-    Endpoint.group ~prefix:[ "api"; "registry" ] ~tags:[ "Registry" ] ()
-  in
   let project_group =
     Endpoint.group ~prefix:[ "api"; "projects" ] ~tags:[ "Registry" ] ()
-  in
-  (* Deprecated alias: resolve the caller's default project first. *)
-  let legacy_project context = service.default_project ~actor:(actor context) in
-  let list context =
-    let params = Handler_context.params context in
-    let open App_effect.Syntax in
-    let* project_id = legacy_project context in
-    service.list ~actor:(actor context)
-      (filter_of ~starred_by:(starred_by_of params (actor context)) project_id params)
-  in
-  let create context =
-    let open App_effect.Syntax in
-    let* project_id = legacy_project context in
-    service.create ~actor:(actor context) ~project_id (Handler_context.body context)
-  in
-  let get id context =
-    let open App_effect.Syntax in
-    let* project_id = legacy_project context in
-    service.get ~actor:(actor context) ~project_id (Entry_id.of_int64 id)
-  in
-  let update id context =
-    let open App_effect.Syntax in
-    let* project_id = legacy_project context in
-    service.update_metadata ~actor:(actor context) ~project_id (Entry_id.of_int64 id)
-      (Handler_context.body context)
-  in
-  let delete id context =
-    let open App_effect.Syntax in
-    let* project_id = legacy_project context in
-    service.delete ~actor:(actor context) ~project_id (Entry_id.of_int64 id)
-  in
-  let list_versions id context =
-    let open App_effect.Syntax in
-    let* project_id = legacy_project context in
-    service.list_versions ~actor:(actor context) ~project_id (Entry_id.of_int64 id)
-  in
-  let get_version id number context =
-    let open App_effect.Syntax in
-    let* project_id = legacy_project context in
-    service.get_version ~actor:(actor context) ~project_id (Entry_id.of_int64 id)
-      (Int32.to_int number)
-  in
-  let save id context =
-    let open App_effect.Syntax in
-    let* project_id = legacy_project context in
-    service.save ~actor:(actor context) ~project_id (Entry_id.of_int64 id)
-      (Handler_context.body context)
-  in
-  let resolve id context =
-    let open App_effect.Syntax in
-    let* project_id = legacy_project context in
-    service.resolve ~actor:(actor context) ~project_id (Entry_id.of_int64 id)
-      (Handler_context.params context)
-  in
-  let assign id tag context =
-    let open App_effect.Syntax in
-    let* project_id = legacy_project context in
-    let* () =
-      service.assign ~actor:(actor context) ~project_id (Entry_id.of_int64 id) tag
-        (Handler_context.body context)
-    in
-    service.get ~actor:(actor context) ~project_id (Entry_id.of_int64 id)
-  in
-  let unassign id tag context =
-    let open App_effect.Syntax in
-    let* project_id = legacy_project context in
-    let* () =
-      service.unassign ~actor:(actor context) ~project_id (Entry_id.of_int64 id) tag
-    in
-    service.get ~actor:(actor context) ~project_id (Entry_id.of_int64 id)
-  in
-  let list_tags context =
-    let open App_effect.Syntax in
-    let* project_id = legacy_project context in
-    service.list_tags ~actor:(actor context) project_id
-  in
-  let delete_tag tag context =
-    let open App_effect.Syntax in
-    let* project_id = legacy_project context in
-    service.delete_tag ~actor:(actor context) project_id tag
   in
   (* Canonical project-scoped handlers: the project is the route parameter. *)
   let project_of value = Project_id.of_int64 value in
@@ -355,132 +264,6 @@ let endpoints ~(auth : authentication) (service : Entry_service.t) =
   in
   let entry_detail_response ?status description =
     Endpoint.json_response ?status ~description Registry_dto.entry_detail_codec
-  in
-  let tags_endpoint ~group handler ~summary ~operation_id =
-    Endpoint.Json.get
-      Route.(root / "tags")
-      handler ~auth:required ~request:Endpoint.no_request
-      ~response:
-        (Endpoint.json_response ~description:"Tags in use" Registry_dto.tags_codec)
-      ~summary ~operation_id ~group
-  in
-  let delete_tag_endpoint ~group handler ~summary ~operation_id =
-    Endpoint.No_content.delete
-      Route.(root / "tags" /: tag_name)
-      handler ~auth:required ~request:Endpoint.no_request ~summary ~operation_id ~group
-  in
-  let list_endpoint ~group handler ~summary ~operation_id =
-    Endpoint.Json.get
-      Route.(root / "entries")
-      handler ~auth:required ~request:list_request
-      ~response:
-        (Endpoint.json_response ~description:"Registry entries"
-           Registry_dto.entry_list_codec)
-      ~summary ~operation_id ~group
-  in
-  let create_endpoint ~group handler ~summary ~operation_id =
-    Endpoint.Json.post
-      Route.(root / "entries")
-      handler ~auth:required ~request:Endpoint.no_request ~body:Registry_dto.create_body
-      ~response:(entry_detail_response ~status:`Created "Created entry")
-      ~summary ~operation_id ~group
-  in
-  let get_endpoint ~group handler ~summary ~operation_id =
-    Endpoint.Json.get
-      Route.(root / "entries" /: entry_id)
-      handler ~auth:required ~request:Endpoint.no_request
-      ~response:(entry_detail_response "Entry")
-      ~summary ~operation_id ~group
-  in
-  let update_endpoint ~group handler ~summary ~operation_id =
-    Endpoint.Json.patch
-      Route.(root / "entries" /: entry_id)
-      handler ~auth:required ~request:Endpoint.no_request ~body:Registry_dto.update_body
-      ~response:(entry_response "Updated entry")
-      ~summary ~operation_id ~group
-  in
-  let delete_endpoint ~group handler ~summary ~operation_id =
-    Endpoint.No_content.delete
-      Route.(root / "entries" /: entry_id)
-      handler ~auth:required ~request:Endpoint.no_request ~summary ~operation_id ~group
-  in
-  let list_versions_endpoint ~group handler ~summary ~operation_id =
-    Endpoint.Json.get
-      Route.(root / "entries" /: entry_id / "versions")
-      handler ~auth:required ~request:Endpoint.no_request
-      ~response:
-        (Endpoint.json_response ~description:"Versions" Registry_dto.version_list_codec)
-      ~summary ~operation_id ~group
-  in
-  let save_endpoint ~group handler ~summary ~operation_id =
-    Endpoint.Json.post
-      Route.(root / "entries" /: entry_id / "versions")
-      handler ~auth:required ~request:Endpoint.no_request ~body:Registry_dto.save_body
-      ~response:
-        (Endpoint.json_response ~description:"Saved version"
-           Registry_dto.save_response_codec)
-      ~summary ~operation_id ~group
-  in
-  let get_version_endpoint ~group handler ~summary ~operation_id =
-    Endpoint.Json.get
-      Route.(root / "entries" /: entry_id / "versions" /: version_number)
-      handler ~auth:required ~request:Endpoint.no_request
-      ~response:
-        (Endpoint.json_response ~description:"Version" Registry_dto.version_codec)
-      ~summary ~operation_id ~group
-  in
-  let resolve_endpoint ~group handler ~summary ~operation_id =
-    Endpoint.Json.get
-      Route.(root / "entries" /: entry_id / "resolve")
-      handler ~auth:required ~request:resolve_request
-      ~response:
-        (Endpoint.json_response ~description:"Resolved version"
-           Registry_dto.version_codec)
-      ~summary ~operation_id ~group
-  in
-  let assign_endpoint ~group handler ~summary ~operation_id =
-    Endpoint.Json.put
-      Route.(root / "entries" /: entry_id / "tags" /: tag_name)
-      handler ~auth:required ~request:Endpoint.no_request ~body:Registry_dto.assign_body
-      ~response:(entry_detail_response "Assigned tag")
-      ~summary ~operation_id ~group
-  in
-  let unassign_endpoint ~group handler ~summary ~operation_id =
-    Endpoint.Json.delete
-      Route.(root / "entries" /: entry_id / "tags" /: tag_name)
-      handler ~auth:required ~request:Endpoint.no_request
-      ~response:(entry_detail_response "Unassigned tag")
-      ~summary ~operation_id ~group
-  in
-  let legacy =
-    [
-      tags_endpoint ~group:legacy_group list_tags ~summary:"List tags"
-        ~operation_id:"listRegistryTags";
-      delete_tag_endpoint ~group:legacy_group delete_tag ~summary:"Delete a tag"
-        ~operation_id:"deleteRegistryTag";
-      list_endpoint ~group:legacy_group list ~summary:"List entries"
-        ~operation_id:"listRegistryEntries";
-      create_endpoint ~group:legacy_group create ~summary:"Create an entry"
-        ~operation_id:"createRegistryEntry";
-      get_endpoint ~group:legacy_group get ~summary:"Get an entry"
-        ~operation_id:"getRegistryEntry";
-      update_endpoint ~group:legacy_group update ~summary:"Update an entry"
-        ~operation_id:"updateRegistryEntry";
-      delete_endpoint ~group:legacy_group delete ~summary:"Delete an entry"
-        ~operation_id:"deleteRegistryEntry";
-      list_versions_endpoint ~group:legacy_group list_versions ~summary:"List versions"
-        ~operation_id:"listRegistryVersions";
-      save_endpoint ~group:legacy_group save ~summary:"Save a version"
-        ~operation_id:"saveRegistryVersion";
-      get_version_endpoint ~group:legacy_group get_version ~summary:"Get a version"
-        ~operation_id:"getRegistryVersion";
-      resolve_endpoint ~group:legacy_group resolve ~summary:"Resolve an entry"
-        ~operation_id:"resolveRegistryEntry";
-      assign_endpoint ~group:legacy_group assign ~summary:"Assign a tag"
-        ~operation_id:"assignRegistryTag";
-      unassign_endpoint ~group:legacy_group unassign ~summary:"Unassign a tag"
-        ~operation_id:"unassignRegistryTag";
-    ]
   in
   let scoped =
     [
@@ -654,6 +437,6 @@ let endpoints ~(auth : authentication) (service : Entry_service.t) =
         ~summary:"Unstar an entry" ~operation_id:"unstarEntry" ~group:project_group;
     ]
   in
-  legacy @ scoped
+  scoped
 
 let routes ~auth ~service = endpoints ~auth service |> Endpoint.dream_routes

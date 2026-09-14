@@ -260,10 +260,6 @@ type get_comment_row = {
   following : bool;
 }
 
-type list_tags_row = {
-  tag : string;
-}
-
 type registry_entry_row = {
   id : int64;
   project_id : int64;
@@ -1453,7 +1449,9 @@ module ListTags = struct
   let operation = "ListTags"
 
   type params = unit
-  type row = list_tags_row
+  type row = {
+    tag : string;
+  }
 
   let sql =
     {sql|SELECT DISTINCT tag FROM article_tags ORDER BY tag|sql}
@@ -1925,76 +1923,6 @@ module UnassignRegistryEntryTag = struct
     Db.exec request (encode_params params)
 
   let query = Exec (operation, execute)
-end
-
-module DeleteRegistryTag = struct
-  let operation = "DeleteRegistryTag"
-
-  type params = {
-    project_id : int64;
-    tag : string;
-  }
-
-  let sql =
-    {sql|DELETE FROM registry_entry_tags t
-USING registry_entries e
-WHERE t.entry_id = e.id AND e.project_id = ? AND t.tag = ?|sql}
-
-  let params_type =
-    Caqti_type.t2 (Caqti_type.int64) (Caqti_type.string)
-
-  let encode_params (params : params) =
-    (params.project_id, params.tag)
-
-  let request =
-    let open Caqti_request.Infix in
-    (params_type ->. Caqti_type.unit) sql
-
-  let execute (module Db : Caqti_lwt.CONNECTION) (params : params) =
-    Db.exec request (encode_params params)
-
-  let query = Exec (operation, execute)
-end
-
-module ListRegistryTags = struct
-  let operation = "ListRegistryTags"
-
-  type params = {
-    project_id : int64;
-  }
-  type row = list_tags_row
-
-  let sql =
-    {sql|SELECT DISTINCT t.tag
-FROM registry_entry_tags t
-JOIN registry_entries e ON e.id = t.entry_id
-WHERE e.project_id = ?
-ORDER BY t.tag|sql}
-
-  let params_type =
-    Caqti_type.int64
-
-  let row_type =
-    Caqti_type.string
-
-  let encode_params (params : params) =
-    params.project_id
-
-  let decode_row v_tag =
-    { tag = v_tag }
-
-  let request =
-    let open Caqti_request.Infix in
-    (params_type ->* row_type) sql
-
-  let execute (module Db : Caqti_lwt.CONNECTION) (params : params) =
-    Db.collect_list request (encode_params params)
-    |> Lwt.map (Result.map (List.map decode_row))
-
-  let fold (module Db : Caqti_lwt.CONNECTION) (params : params) ~init ~f =
-    Db.fold request (fun raw acc -> f (decode_row raw) acc) (encode_params params) init
-
-  let query = Many (operation, execute)
 end
 
 module ListRegistryEntryTags = struct

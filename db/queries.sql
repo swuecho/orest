@@ -269,18 +269,6 @@ DO UPDATE SET version_id = EXCLUDED.version_id,
 -- name: UnassignRegistryEntryTag :exec
 DELETE FROM registry_entry_tags WHERE entry_id = $1 AND tag = $2;
 
--- name: DeleteRegistryTag :exec
-DELETE FROM registry_entry_tags t
-USING registry_entries e
-WHERE t.entry_id = e.id AND e.project_id = $1 AND t.tag = $2;
-
--- name: ListRegistryTags :many
-SELECT DISTINCT t.tag
-FROM registry_entry_tags t
-JOIN registry_entries e ON e.id = t.entry_id
-WHERE e.project_id = $1
-ORDER BY t.tag;
-
 -- name: ListRegistryEntryTags :many
 SELECT t.tag, t.version_id, v.version_number, t.assigned_by, t.assigned_at
 FROM registry_entry_tags t

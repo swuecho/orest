@@ -148,34 +148,37 @@ This yields:
 
 ## 4. HTTP API
 
-All routes live under `/api/registry` to avoid colliding with the existing
-RealWorld `GET /api/tags`. Every endpoint requires an authenticated user and
-declares a standard HTTP **bearer** security scheme (`Authorization: Bearer
-<jwt>`), verified with the same JWT as RealWorld. The server also accepts the
-legacy `Token <jwt>` form on registry routes during migration; RealWorld routes
-keep the RealWorld `Token` scheme for specification compatibility.
+Registry routes are project-scoped: `/api/projects/:project/entries…` and the
+per-project tag catalogue `/api/projects/:project/tags`, which avoids colliding
+with the existing RealWorld `GET /api/tags`. The earlier flat `/api/registry…`
+alias was removed once `ui/` moved to the project routes. Every endpoint requires
+an authenticated user and declares a standard HTTP **bearer** security scheme
+(`Authorization: Bearer <jwt>`), verified with the same JWT as RealWorld.
+RealWorld routes keep the RealWorld `Token` scheme for specification
+compatibility.
 
 ```text
-Tags
-  GET    /api/registry/tags                 list distinct tags in use
-  DELETE /api/registry/tags/:tag            remove that tag from every entry
+Tag catalogue
+  GET    /api/projects/:project/tags           list the project's tags
+  PUT    /api/projects/:project/tags/:tag      upsert display name, color, protected, position
+  DELETE /api/projects/:project/tags/:tag      delete a tag from the catalogue
 
 Entries
-  GET    /api/registry/entries              list/filter: ?kind=&tag=&q=&limit=&offset=
-  POST   /api/registry/entries              create entry + version 1
-  GET    /api/registry/entries/:id          entry metadata + latest version + tags
-  PATCH  /api/registry/entries/:id          update description only (no version)
-  DELETE /api/registry/entries/:id          delete entry and all versions
+  GET    /api/projects/:project/entries        list/filter: ?kind=&tag=&q=&limit=&offset=
+  POST   /api/projects/:project/entries        create entry + version 1
+  GET    /api/projects/:project/entries/:id    entry metadata + latest version + tags
+  PATCH  /api/projects/:project/entries/:id    update description only (no version)
+  DELETE /api/projects/:project/entries/:id    delete entry and all versions
 
 Versions
-  GET    /api/registry/entries/:id/versions            list versions (newest first)
-  GET    /api/registry/entries/:id/versions/:number    get one version
-  POST   /api/registry/entries/:id/versions            save; creates a version iff content differs
-  GET    /api/registry/entries/:id/resolve?tag=prod    resolve content via tag (or latest)
+  GET    /api/projects/:project/entries/:id/versions            list versions (newest first)
+  GET    /api/projects/:project/entries/:id/versions/:number    get one version
+  POST   /api/projects/:project/entries/:id/versions            save; creates a version iff content differs
+  GET    /api/projects/:project/entries/:id/resolve?tag=prod    resolve content via tag (or latest)
 
 Tag assignment
-  PUT    /api/registry/entries/:id/tags/:tag     assign/move tag to a version { version }
-  DELETE /api/registry/entries/:id/tags/:tag     unassign tag from entry
+  PUT    /api/projects/:project/entries/:id/tags/:tag     assign/move tag to a version { version }
+  DELETE /api/projects/:project/entries/:id/tags/:tag     unassign tag from entry
 ```
 
 Save request:

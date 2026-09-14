@@ -52,8 +52,6 @@ type t = {
   list_assignments : Entry_id.t -> Tag_assignment.t list App_effect.t;
   assign : Entry_id.t -> Tag_name.t -> int64 -> User_id.t -> unit App_effect.t;
   unassign : Entry_id.t -> Tag_name.t -> User_id.t -> unit App_effect.t;
-  list_tags : Project_id.t -> Tag_name.t list App_effect.t;
-  delete_tag : Project_id.t -> Tag_name.t -> unit App_effect.t;
   list_activity :
     Project_id.t -> Entry_id.t option -> Pagination.t -> Activity.t list App_effect.t;
   list_owners : Entry_id.t -> User_id.t list App_effect.t;

@@ -72,4 +72,15 @@ if [ "$mismatches" != "0" ]; then
   exit 1
 fi
 
-echo "Registry demo seed test passed: 9 entries, 14 versions, 7 tags, idempotent."
+# The canonical project tag catalogue is seeded alongside the entries.
+catalogue=$(psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -Atqc "
+  SELECT count(*) || ' ' || count(*) FILTER (WHERE t.protected)
+  FROM project_tags t
+  JOIN projects p ON p.id = t.project_id
+  WHERE p.slug = 'default' AND t.name IN ('dev', 'staging', 'prod')")
+if [ "$catalogue" != "3 1" ]; then
+  echo "Demo tag catalogue is incomplete: $catalogue (expected 3 1)" >&2
+  exit 1
+fi
+
+echo "Registry demo seed test passed: 9 entries, 14 versions, 7 tags, 3 catalogue tags, idempotent."

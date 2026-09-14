@@ -6,9 +6,12 @@
 --   * Versions conflict on (entry_id, version_number).
 --   * Tags conflict on (entry_id, tag).
 --
--- The demo data is owned by the oldest app_users row. Register a user first.
--- Each version's content_hash is computed in Postgres so it always matches the
--- server's SHA-256 of the content.
+-- Every entry belongs to the shared `default` project. New users join that project
+-- through the workspace's default-project provisioning, so the canonical
+-- project-scoped routes (/api/projects/:project/entries…) expose the demo data
+-- without extra setup. Register a user before seeding: the data is owned by the
+-- oldest app_users row and each version's content_hash is computed in Postgres so
+-- it always matches the server's SHA-256 of the content.
 --
 -- Apply with:  sh scripts/seed_demo.sh
 --          or  psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/seed/registry_demo.sql
@@ -22,8 +25,9 @@ BEGIN
   END IF;
 END $$;
 
--- Ensure the shared default project exists. A fresh database has no users when the
--- workspace migration runs, so the seed provisions it here.
+-- Ensure the shared demo project exists. A fresh database has no users when the
+-- workspace migration runs, so the seed provisions it here; the canonical registry
+-- routes read entries from this project.
 INSERT INTO teams (slug, name, is_personal, created_by)
 SELECT 'default', 'Default', FALSE, (SELECT id FROM app_users ORDER BY id LIMIT 1)
 WHERE EXISTS (SELECT 1 FROM app_users)
@@ -50,10 +54,16 @@ CROSS JOIN app_users u
 WHERE p.slug = 'default'
 ON CONFLICT DO NOTHING;
 
-INSERT INTO project_tags (project_id, name, protected, position)
-SELECT (SELECT id FROM projects WHERE slug = 'default'), t.name, t.protected, t.position
-FROM (VALUES ('dev', FALSE, 0), ('staging', FALSE, 1), ('prod', TRUE, 2))
-  AS t(name, protected, position)
+INSERT INTO project_tags
+  (project_id, name, display_name, color, protected, position, created_by)
+SELECT p.id, t.name, t.display_name, t.color, t.protected, t.position,
+       (SELECT id FROM app_users ORDER BY id LIMIT 1)
+FROM (VALUES
+  ('dev', 'Development', '#3b82f6', FALSE, 0),
+  ('staging', 'Staging', '#f59e0b', FALSE, 1),
+  ('prod', 'Production', '#ef4444', TRUE, 2)
+) AS t(name, display_name, color, protected, position)
+CROSS JOIN (SELECT id FROM projects WHERE slug = 'default') AS p
 ON CONFLICT (project_id, name) DO NOTHING;
 
 INSERT INTO registry_entries

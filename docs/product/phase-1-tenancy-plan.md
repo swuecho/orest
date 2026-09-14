@@ -22,8 +22,7 @@ In:
 - `registry_entries` gains `project_id`, `visibility`, `status`, `archived_at`;
   uniqueness becomes `(project_id, kind, name)`.
 - Domain, port, service, adapter, and HTTP slice for the workspace.
-- Authorization enforced in `Entry_service`; project-scoped routes; legacy
-  `/api/registry` alias against the caller's default project.
+- Authorization enforced in `Entry_service`; project-scoped routes.
 - UI: project switcher, project/team pages, members, tag catalogue, scoped entry
   routes.
 
@@ -314,9 +313,8 @@ GET        /api/projects/:project/tags
 DELETE     /api/projects/:project/tags/:tag
 ```
 
-Legacy aliases keep the current client working: `/api/registry/...` resolves the
-caller's default project (`ensure_default_project`) and reuses the same handlers.
-Mark them `deprecated` in the OpenAPI document.
+The project-scoped routes are the only registry API: the flat `/api/registry/...`
+alias was removed once `ui/` moved to project routes.
 
 New endpoints: `GET /api/me`, team CRUD + members, project CRUD + members, tag
 catalogue. Bearer auth is reused (`Authentication.bearer ~accept:["Bearer";
@@ -351,7 +349,7 @@ catalogue. Bearer auth is reused (`Authentication.bearer ~accept:["Bearer";
   effective-role max.
 - `test/registry_test.ml` (extend): viewer cannot save; member cannot move a
   protected tag; admin can; a user outside project A gets `404`; `private`
-  visibility; legacy alias resolves the default project.
+  visibility; project isolation.
 - `test/integration/migrations.sh`: new table counts and `3` migrations.
 - `test/integration/registry_seed.sh`: demo entries land in the `default`
   project; `prod` is protected.
@@ -436,8 +434,8 @@ Implemented:
    project CRUD, membership, and the per-project tag catalogue. Authorization
    is enforced by `Workspace_service`; `me` provisions the default project.
 9. ✅ **Project-scoped registry routes** — `/api/projects/:project/entries…` is
-   canonical; `/api/registry…` remains as a deprecated alias resolving the
-   caller's default project. The tag catalogue owns `/projects/:project/tags`.
+   the only registry API; the deprecated `/api/registry…` alias was removed. The
+   tag catalogue owns `/projects/:project/tags`.
 10. ✅ **Router tests** — `test/registry_test.ml` covers `/api/me`, team and
     project creation, project isolation (non-member `404`), private visibility,
     and protected-tag authorization (`403` for a member, `200` for a normal tag).

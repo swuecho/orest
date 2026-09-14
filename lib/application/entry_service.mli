@@ -44,8 +44,6 @@ type save_result = { version : Entry_version.t; created : bool }
 type t = private {
   create :
     actor:User_id.t -> project_id:Project_id.t -> create_input -> view App_effect.t;
-  default_project : actor:User_id.t -> Project_id.t App_effect.t;
-      (** The project a request without an explicit project resolves to. *)
   get : actor:User_id.t -> project_id:Project_id.t -> Entry_id.t -> view App_effect.t;
   list : actor:User_id.t -> Entry_filter.t -> Entry.t list App_effect.t;
   update_metadata :
@@ -97,8 +95,6 @@ type t = private {
     Entry_id.t ->
     Tag_name.t ->
     unit App_effect.t;
-  list_tags : actor:User_id.t -> Project_id.t -> Tag_name.t list App_effect.t;
-  delete_tag : actor:User_id.t -> Project_id.t -> Tag_name.t -> unit App_effect.t;
   list_activity :
     actor:User_id.t ->
     project_id:Project_id.t ->
