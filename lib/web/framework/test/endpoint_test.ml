@@ -10,8 +10,6 @@ let assoc name = function
   | `Assoc fields -> List.assoc name fields
   | _ -> assert_failure (name ^ " is not an object")
 
-let parameter descriptor = Request_decoder.parameter descriptor
-
 (* A principal type local to the framework tests; nothing here depends on an
    application's users. *)
 type principal = { id : int }
@@ -19,7 +17,7 @@ type principal = { id : int }
 let token = Authentication.scheme ~scheme:"Token"
 
 let limit_codec =
-  Parameter.Codec.(
+  Request_decoder.Codec.(
     refine
       (fun value ->
         if Int32.compare value 1l < 0 || Int32.compare value 100l > 0 then
@@ -28,7 +26,7 @@ let limit_codec =
       int32)
 
 let offset_codec =
-  Parameter.Codec.(
+  Request_decoder.Codec.(
     refine
       (fun value ->
         if Int32.compare value 0l < 0 then Error "must be greater than or equal to 0"
@@ -264,8 +262,8 @@ let test_typed_authentication_precedes_body_error _ =
 
 let article_query_request =
   let open Request_decoder.Syntax in
-  let+ limit = Parameter.optional_query ~name:"limit" limit_codec |> parameter
-  and+ offset = Parameter.optional_query ~name:"offset" offset_codec |> parameter in
+  let+ limit = Request_decoder.optional_query ~name:"limit" limit_codec
+  and+ offset = Request_decoder.optional_query ~name:"offset" offset_codec in
   (Option.value ~default:20l limit, Option.value ~default:0l offset)
 
 let test_request_decoder_composition _ =
@@ -291,8 +289,8 @@ let test_request_decoder_validation _ =
 let test_request_decoder_accumulates_errors _ =
   let open Request_decoder.Syntax in
   let decoder =
-    let+ limit = Parameter.required_query ~name:"limit" limit_codec |> parameter
-    and+ offset = Parameter.required_query ~name:"offset" offset_codec |> parameter in
+    let+ limit = Request_decoder.required_query ~name:"limit" limit_codec
+    and+ offset = Request_decoder.required_query ~name:"offset" offset_codec in
     (limit, offset)
   in
   match
@@ -309,10 +307,10 @@ let test_request_decoder_accumulates_errors _ =
 
 let test_required_and_repeated_query_decoders _ =
   let limit =
-    Parameter.required_query ~name:"limit" Parameter.Codec.int32 |> parameter
+    Request_decoder.required_query ~name:"limit" Request_decoder.Codec.int32
   in
   let tags =
-    Parameter.repeated_query ~name:"tag" Parameter.Codec.nonempty_string |> parameter
+    Request_decoder.repeated_query ~name:"tag" Request_decoder.Codec.nonempty_string
   in
   let request = Dream.request ~target:"/?limit=12&tag=ocaml&tag=web" "" in
   assert_equal (Ok 12l) (Request_decoder.decode limit request);
@@ -324,11 +322,11 @@ let test_required_and_repeated_query_decoders _ =
 
 let test_header_decoders _ =
   let required =
-    Parameter.required_header ~name:"X-Request-Id" Parameter.Codec.int64 |> parameter
+    Request_decoder.required_header ~name:"X-Request-Id" Request_decoder.Codec.int64
   in
   let optional =
-    Parameter.optional_header ~name:"X-Trace" Parameter.Codec.nonempty_string
-    |> parameter
+    Request_decoder.optional_header ~name:"X-Trace"
+      Request_decoder.Codec.nonempty_string
   in
   let request =
     Dream.request ~headers:[ ("X-Request-Id", "42"); ("X-Trace", " trace ") ] ""
@@ -347,13 +345,15 @@ let test_validate_with_scalar_parsers _ =
   let decoder =
     Request_decoder.succeed "81"
     |> Request_decoder.validate
-         (Validation.parsed ~field:"id" (Parameter.Codec.parse Parameter.Codec.int64))
+         (Validation.parsed ~field:"id"
+            (Request_decoder.Codec.parse Request_decoder.Codec.int64))
   in
   assert_equal (Ok 81L) (Request_decoder.decode decoder (Dream.request ""));
   let invalid =
     Request_decoder.succeed "nope"
     |> Request_decoder.validate
-         (Validation.parsed ~field:"id" (Parameter.Codec.parse Parameter.Codec.int64))
+         (Validation.parsed ~field:"id"
+            (Request_decoder.Codec.parse Request_decoder.Codec.int64))
   in
   match Request_decoder.decode invalid (Dream.request "") with
   | Error (App_error.Invalid_input [ { field = "id"; message = "is invalid" } ]) -> ()
@@ -362,8 +362,7 @@ let test_validate_with_scalar_parsers _ =
 let test_authentication_precedes_request_decoder _ =
   let decoder_called = ref false in
   let decoder =
-    Parameter.optional_query ~name:"value" Parameter.Codec.string
-    |> parameter
+    Request_decoder.optional_query ~name:"value" Request_decoder.Codec.string
     |> Request_decoder.validate (fun _ ->
         decoder_called := true;
         Validation.valid ())
@@ -386,8 +385,7 @@ let test_authentication_precedes_request_decoder _ =
 let test_request_decoder_precedes_body _ =
   let operation_called = ref false in
   let request_decoder =
-    Parameter.optional_query ~name:"value" Parameter.Codec.string
-    |> parameter
+    Request_decoder.optional_query ~name:"value" Request_decoder.Codec.string
     |> Request_decoder.validate (fun _ -> Validation.invalid "value" "is invalid")
   in
   let body = json_body ~schema:(`Assoc []) name_of_yojson in
@@ -527,8 +525,8 @@ let test_handler_exception_uses_error_policy _ =
   | _ -> assert_failure "expected the policy responder to receive the failure"
 
 let test_typed_route_derives_pattern_and_parameters _ =
-  let id = Route.param ~name:"id" ~description:"Item" Parameter.Codec.int64 in
-  let note = Route.param ~name:"note" Parameter.Codec.int64 in
+  let id = Route.param ~name:"id" ~description:"Item" Request_decoder.Codec.int64 in
+  let note = Route.param ~name:"note" Request_decoder.Codec.int64 in
   let response =
     json_response ~description:"test" ~schema:(`Assoc []) (fun value -> `String value)
   in
@@ -561,9 +559,9 @@ let test_typed_route_derives_pattern_and_parameters _ =
     (call "/items/nope/notes/nah")
 
 let test_route_and_query_errors_accumulate _ =
-  let id = Route.param ~name:"id" Parameter.Codec.int64 in
+  let id = Route.param ~name:"id" Request_decoder.Codec.int64 in
   let limit =
-    parameter (Parameter.required_query ~name:"limit" Parameter.Codec.int32)
+    Request_decoder.required_query ~name:"limit" Request_decoder.Codec.int32
   in
   let response =
     json_response ~description:"test" ~schema:(`Assoc []) (fun _ -> `Null)
@@ -594,7 +592,7 @@ let test_route_segments_are_validated _ =
   rejected "";
   rejected "a/b";
   rejected ":slug";
-  let id = Route.param ~name:"id" Parameter.Codec.int64 in
+  let id = Route.param ~name:"id" Request_decoder.Codec.int64 in
   (match Route.(root / "a" /: id / "b" /: id) with
   | exception Invalid_argument _ -> ()
   | _ -> assert_failure "a repeated route parameter name should be rejected");
@@ -649,9 +647,9 @@ let test_duplicate_parameters_are_rejected _ =
   let response =
     json_response ~description:"test" ~schema:(`Assoc []) (fun () -> `Null)
   in
-  let id = Route.param ~name:"id" Parameter.Codec.int64 in
+  let id = Route.param ~name:"id" Request_decoder.Codec.int64 in
   let query_id =
-    parameter (Parameter.optional_query ~name:"id" Parameter.Codec.int64)
+    Request_decoder.optional_query ~name:"id" Request_decoder.Codec.int64
   in
   (* The same name in two locations is legal. *)
   ignore
@@ -794,48 +792,52 @@ let test_optional_request_body _ =
   | _ -> assert_failure "optional request body must be documented as not required"
 
 let test_codec_primitives _ =
-  let parse codec value = Parameter.Codec.parse codec value in
-  assert_equal (Ok 3) (parse Parameter.Codec.int "3");
-  assert_equal (Ok 1.5) (parse Parameter.Codec.float "1.5");
-  assert_equal (Ok true) (parse Parameter.Codec.bool "true");
-  assert_equal (Ok false) (parse Parameter.Codec.bool "FALSE");
-  assert_equal (Ok true) (parse Parameter.Codec.bool "1");
-  assert_bool "invalid boolean" (Result.is_error (parse Parameter.Codec.bool "yes"));
+  let parse codec value = Request_decoder.Codec.parse codec value in
+  assert_equal (Ok 3) (parse Request_decoder.Codec.int "3");
+  assert_equal (Ok 1.5) (parse Request_decoder.Codec.float "1.5");
+  assert_equal (Ok true) (parse Request_decoder.Codec.bool "true");
+  assert_equal (Ok false) (parse Request_decoder.Codec.bool "FALSE");
+  assert_equal (Ok true) (parse Request_decoder.Codec.bool "1");
+  assert_bool "invalid boolean"
+    (Result.is_error (parse Request_decoder.Codec.bool "yes"));
   let uuid = "123e4567-e89b-42d3-a456-426614174000" in
-  assert_equal (Ok uuid) (parse Parameter.Codec.uuid uuid);
-  assert_bool "invalid uuid" (Result.is_error (parse Parameter.Codec.uuid "not-a-uuid"));
-  assert_equal (Ok Ptime.epoch) (parse Parameter.Codec.date "1970-01-01");
-  assert_equal (Ok Ptime.epoch) (parse Parameter.Codec.date_time "1970-01-01T00:00:00Z");
-  assert_bool "invalid date" (Result.is_error (parse Parameter.Codec.date "1970-13-01"));
-  let kind = Parameter.Codec.enumeration [ ("draft", 1); ("published", 2) ] in
+  assert_equal (Ok uuid) (parse Request_decoder.Codec.uuid uuid);
+  assert_bool "invalid uuid"
+    (Result.is_error (parse Request_decoder.Codec.uuid "not-a-uuid"));
+  assert_equal (Ok Ptime.epoch) (parse Request_decoder.Codec.date "1970-01-01");
+  assert_equal (Ok Ptime.epoch)
+    (parse Request_decoder.Codec.date_time "1970-01-01T00:00:00Z");
+  assert_bool "invalid date"
+    (Result.is_error (parse Request_decoder.Codec.date "1970-13-01"));
+  let kind = Request_decoder.Codec.enumeration [ ("draft", 1); ("published", 2) ] in
   assert_equal (Ok 1) (parse kind "draft");
   assert_bool "invalid enumeration member" (Result.is_error (parse kind "other"));
   assert_equal
     (`List [ `String "draft"; `String "published" ])
-    (assoc "enum" (Parameter.Codec.schema kind));
+    (assoc "enum" (Request_decoder.Codec.schema kind));
   assert_equal (`String "uuid")
-    (assoc "format" (Parameter.Codec.schema Parameter.Codec.uuid))
+    (assoc "format" (Request_decoder.Codec.schema Request_decoder.Codec.uuid))
 
 let test_codec_or_else _ =
   let codec =
-    Parameter.Codec.or_else Parameter.Codec.int
-      (Parameter.Codec.map String.length Parameter.Codec.nonempty_string)
+    Request_decoder.Codec.or_else Request_decoder.Codec.int
+      (Request_decoder.Codec.map String.length Request_decoder.Codec.nonempty_string)
   in
-  assert_equal (Ok 3) (Parameter.Codec.parse codec "3");
-  assert_equal (Ok 3) (Parameter.Codec.parse codec "abc");
+  assert_equal (Ok 3) (Request_decoder.Codec.parse codec "3");
+  assert_equal (Ok 3) (Request_decoder.Codec.parse codec "abc");
   assert_bool "neither alternative accepts a blank"
-    (Result.is_error (Parameter.Codec.parse codec "  "));
+    (Result.is_error (Request_decoder.Codec.parse codec "  "));
   assert_equal
     (`List
        [ `Assoc [ ("type", `String "integer") ]; `Assoc [ ("type", `String "string") ] ])
-    (assoc "anyOf" (Parameter.Codec.schema codec))
+    (assoc "anyOf" (Request_decoder.Codec.schema codec))
 
 let test_request_decoder_default _ =
   let decoder =
     let open Request_decoder.Syntax in
     let+ limit =
       Request_decoder.default 20l
-        (Request_decoder.optional_query ~name:"limit" Parameter.Codec.int32)
+        (Request_decoder.optional_query ~name:"limit" Request_decoder.Codec.int32)
     in
     limit
   in

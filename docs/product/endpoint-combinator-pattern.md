@@ -61,9 +61,9 @@ parameters.
 ## Example
 
 ```ocaml
-let create_codec =
-  Api_codec.Request.make ~schema:create_request_openapi_schema
-    ~decode:create_request_of_yojson ~validate:validate_create
+(* create_request derives [create_request_codec] from
+   [@@deriving of_yojson { strict = true }, openapi_schema, request_codec]. *)
+let create_codec = create_request_codec ~validate:validate_create
 ```
 
 This reads as:

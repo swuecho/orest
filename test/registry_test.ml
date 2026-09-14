@@ -22,6 +22,9 @@ let int_at path json =
   | `Intlit value -> int_of_string value
   | _ -> assert_failure ("expected an integer at " ^ String.concat "." path)
 
+(* Identifier fields cross the wire as strings; URLs still use the numeric form. *)
+let id_at path json = int_of_string (string_at path json)
+
 let bool_at path json =
   match at path json with
   | `Bool value -> value
@@ -31,6 +34,14 @@ let list_at path json =
   match at path json with
   | `List values -> values
   | _ -> assert_failure ("expected a list at " ^ String.concat "." path)
+
+(* A list of identifier strings, as integers for comparison. *)
+let ids_at path json =
+  list_at path json
+  |> List.map (function
+    | `String value -> int_of_string value
+    | `Int value -> value
+    | _ -> assert_failure ("expected an identifier list at " ^ String.concat "." path))
 
 module Http_assert = Orest_web_testing.Http_assert
 
@@ -50,7 +61,7 @@ let register harness ~username ~email =
 let default_project harness ~token =
   let json = Harness.json (Harness.send harness ~token "/api/me") in
   match list_at [ "projects" ] json with
-  | project :: _ -> int_at [ "id" ] project
+  | project :: _ -> id_at [ "id" ] project
   | [] -> assert_failure "expected the user to have a default project"
 
 let body fields = Yojson.Safe.to_string (`Assoc fields)
@@ -91,7 +102,7 @@ let test_lifecycle _ =
   in
   expect_status 201 created;
   let created_json = Harness.json created in
-  let entry_id = string_of_int (int_at [ "entry"; "id" ] created_json) in
+  let entry_id = string_of_int (id_at [ "entry"; "id" ] created_json) in
   assert_equal "prompt" (string_at [ "entry"; "kind" ] created_json);
   assert_equal "support-reply" (string_at [ "entry"; "name" ] created_json);
   assert_equal 1 (int_at [ "latest"; "number" ] created_json);
@@ -135,7 +146,7 @@ let test_tags_and_resolution _ =
     create_entry harness ~token ~project ~kind:"config" ~name:"database"
       ~content:"dev-values"
   in
-  let entry_id = string_of_int (int_at [ "entry"; "id" ] (Harness.json created)) in
+  let entry_id = string_of_int (id_at [ "entry"; "id" ] (Harness.json created)) in
 
   (* Free-form tag assignment creates the tag implicitly. *)
   let assigned =
@@ -185,7 +196,7 @@ let test_description_update_keeps_versions _ =
   let created =
     create_entry harness ~token ~project ~kind:"prompt" ~name:"classify" ~content:"one"
   in
-  let entry_id = string_of_int (int_at [ "entry"; "id" ] (Harness.json created)) in
+  let entry_id = string_of_int (id_at [ "entry"; "id" ] (Harness.json created)) in
   let updated =
     Harness.send harness ~token ~method_:`PATCH
       (Printf.sprintf "/api/projects/%d/entries/%s" project entry_id)
@@ -204,21 +215,21 @@ let test_workspace_and_scoped_routes _ =
   let owner = register harness ~username:"erin" ~email:"erin@example.com" in
   let member_token = register harness ~username:"frank" ~email:"frank@example.com" in
   let member_id =
-    int_at [ "id" ] (Harness.json (Harness.send harness ~token:member_token "/api/me"))
+    id_at [ "id" ] (Harness.json (Harness.send harness ~token:member_token "/api/me"))
   in
   let team =
     Harness.send harness ~token:owner ~method_:`POST "/api/teams"
       ~json:(body [ ("slug", str "core"); ("name", str "Core") ])
   in
   expect_status 201 team;
-  let team_id = int_at [ "id" ] (Harness.json team) in
+  let team_id = id_at [ "id" ] (Harness.json team) in
   let project =
     Harness.send harness ~token:owner ~method_:`POST
       (Printf.sprintf "/api/teams/%d/projects" team_id)
       ~json:(body [ ("slug", str "checkout"); ("name", str "Checkout") ])
   in
   expect_status 201 project;
-  let project_id = int_at [ "id" ] (Harness.json project) in
+  let project_id = id_at [ "id" ] (Harness.json project) in
 
   (* A non-member cannot see the project's entries. *)
   expect_status 404
@@ -239,8 +250,8 @@ let test_workspace_and_scoped_routes _ =
   in
   expect_status 201 created;
   let created_json = Harness.json created in
-  let entry_id = int_at [ "entry"; "id" ] created_json in
-  assert_equal project_id (int_at [ "entry"; "projectId" ] created_json);
+  let entry_id = id_at [ "entry"; "id" ] created_json in
+  assert_equal project_id (id_at [ "entry"; "projectId" ] created_json);
 
   (* The catalogue marks prod protected, and captures the owner as a member. *)
   expect_status 200
@@ -293,8 +304,8 @@ let test_activity_feed _ =
   in
   expect_status 201 created;
   let created_json = Harness.json created in
-  let project_id = int_at [ "entry"; "projectId" ] created_json in
-  let entry_id = string_of_int (int_at [ "entry"; "id" ] created_json) in
+  let project_id = id_at [ "entry"; "projectId" ] created_json in
+  let entry_id = string_of_int (id_at [ "entry"; "id" ] created_json) in
 
   expect_status 200 (save harness ~token ~project:project_id ~entry_id "two");
   expect_status 200
@@ -333,8 +344,8 @@ let test_comments _ =
       ~content:"x"
   in
   let created_json = Harness.json created in
-  let project_id = int_at [ "entry"; "projectId" ] created_json in
-  let entry_id = string_of_int (int_at [ "entry"; "id" ] created_json) in
+  let project_id = id_at [ "entry"; "projectId" ] created_json in
+  let entry_id = string_of_int (id_at [ "entry"; "id" ] created_json) in
   let comments_path =
     Printf.sprintf "/api/projects/%d/entries/%s/comments" project_id entry_id
   in
@@ -345,7 +356,7 @@ let test_comments _ =
   in
   expect_status 201 comment;
   let comment_json = Harness.json comment in
-  let comment_id = int_at [ "id" ] comment_json in
+  let comment_id = id_at [ "id" ] comment_json in
   assert_equal "please review" (string_at [ "body" ] comment_json);
   assert_equal 1 (int_at [ "version" ] comment_json);
 
@@ -403,22 +414,22 @@ let test_ownership_and_stars _ =
   let owner = register harness ~username:"jill" ~email:"jill@example.com" in
   let peer = register harness ~username:"kyle" ~email:"kyle@example.com" in
   let owner_id =
-    int_at [ "id" ] (Harness.json (Harness.send harness ~token:owner "/api/me"))
+    id_at [ "id" ] (Harness.json (Harness.send harness ~token:owner "/api/me"))
   in
   let peer_id =
-    int_at [ "id" ] (Harness.json (Harness.send harness ~token:peer "/api/me"))
+    id_at [ "id" ] (Harness.json (Harness.send harness ~token:peer "/api/me"))
   in
   let project = default_project harness ~token:owner in
   let created =
     create_entry harness ~token:owner ~project ~kind:"config" ~name:"owned" ~content:"x"
   in
   let created_json = Harness.json created in
-  let project_id = int_at [ "entry"; "projectId" ] created_json in
-  let entry_id = int_at [ "entry"; "id" ] created_json in
+  let project_id = id_at [ "entry"; "projectId" ] created_json in
+  let entry_id = id_at [ "entry"; "id" ] created_json in
   let base = Printf.sprintf "/api/projects/%d/entries/%d" project_id entry_id in
 
   (* The creator becomes an owner. *)
-  assert_equal [ `Int owner_id ] (list_at [ "owners" ] created_json);
+  assert_equal [ owner_id ] (ids_at [ "owners" ] created_json);
 
   (* Owners can be added and removed. *)
   let added =
@@ -427,14 +438,14 @@ let test_ownership_and_stars _ =
   in
   expect_status 200 added;
   assert_bool "peer is an owner"
-    (List.mem (`Int peer_id) (list_at [ "owners" ] (Harness.json added)));
+    (List.mem peer_id (ids_at [ "owners" ] (Harness.json added)));
   let removed =
     Harness.send harness ~token:owner ~method_:`DELETE
       (Printf.sprintf "%s/owners/%d" base peer_id)
   in
   expect_status 200 removed;
   assert_bool "peer removed"
-    (not (List.mem (`Int peer_id) (list_at [ "owners" ] (Harness.json removed))));
+    (not (List.mem peer_id (ids_at [ "owners" ] (Harness.json removed))));
 
   (* Star and watch are per user. *)
   let starred = Harness.send harness ~token:owner ~method_:`POST (base ^ "/star") in
@@ -442,7 +453,7 @@ let test_ownership_and_stars _ =
   assert_bool "starred" (bool_at [ "starred" ] (Harness.json starred));
   let watched = Harness.send harness ~token:owner ~method_:`POST (base ^ "/watch") in
   expect_status 200 watched;
-  assert_equal [ `Int owner_id ] (list_at [ "watchers" ] (Harness.json watched));
+  assert_equal [ owner_id ] (ids_at [ "watchers" ] (Harness.json watched));
 
   (* The starred filter is scoped to the caller. *)
   let filtered =
@@ -463,7 +474,7 @@ let test_ownership_and_stars _ =
     Harness.send harness ~token:owner ~method_:`DELETE (base ^ "/watch")
   in
   expect_status 200 unwatched;
-  assert_equal [] (list_at [ "watchers" ] (Harness.json unwatched));
+  assert_equal [] (ids_at [ "watchers" ] (Harness.json unwatched));
 
   (* Owner changes are recorded in the feed. *)
   let feed =
@@ -479,21 +490,21 @@ let test_user_directory _ =
   let owner = register harness ~username:"helen" ~email:"helen@example.com" in
   let colleague = register harness ~username:"ivan" ~email:"ivan@example.com" in
   let colleague_id =
-    int_at [ "id" ] (Harness.json (Harness.send harness ~token:colleague "/api/me"))
+    id_at [ "id" ] (Harness.json (Harness.send harness ~token:colleague "/api/me"))
   in
   let team =
     Harness.send harness ~token:owner ~method_:`POST "/api/teams"
       ~json:(body [ ("slug", str "directory"); ("name", str "Directory") ])
   in
   expect_status 201 team;
-  let team_id = int_at [ "id" ] (Harness.json team) in
+  let team_id = id_at [ "id" ] (Harness.json team) in
   let project =
     Harness.send harness ~token:owner ~method_:`POST
       (Printf.sprintf "/api/teams/%d/projects" team_id)
       ~json:(body [ ("slug", str "listing"); ("name", str "Listing") ])
   in
   expect_status 201 project;
-  let project_id = int_at [ "id" ] (Harness.json project) in
+  let project_id = id_at [ "id" ] (Harness.json project) in
 
   (* The creator is captured as a project member, so they resolve to a name. *)
   let before =

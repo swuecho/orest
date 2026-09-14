@@ -19,11 +19,12 @@ A feature module builds a list of endpoints from typed pieces:
 ```ocaml
 open Orest_web
 
-let id = Route.param ~name:"id" Parameter.Codec.int64
+let id = Route.param ~name:"id" Request_decoder.Codec.id
 
+(* Item_dto declares [type item = { ... }] with
+   [@@deriving to_yojson, openapi_schema, response_codec], which emits [item_response]. *)
 let item_codec =
-  Api_codec.Response.make ~schema:Item_dto.item_openapi_schema
-    ~encode:Item_dto.to_yojson
+  Api_codec.Response.contramap Item_dto.item_of_item Item_dto.item_response
 
 let endpoints ~(service : Item_service.t) =
   [
@@ -91,8 +92,7 @@ builders minus `~auth` and `~group`.
 | Module | Owns |
 | --- | --- |
 | `Route` | Typed route patterns. `Route.(root / "items" /: id)` has a type that lists its path parameters as leading handler arguments; the Dream pattern, the OpenAPI parameters, and the decoder come from that one value. Rejects malformed segments and repeated parameter names. |
-| `Parameter` | Query and header parameters with their codec and OpenAPI metadata. `Parameter.Codec` holds `string`, `nonempty_string`, `int`, `int32`, `int64`, `float`, `bool`, `uuid`, `date`, `date_time`, `enumeration`, `or_else`, and `refine`/`map` for opaque domain types. |
-| `Request_decoder` | Applicative composition of parameters into one request value. Independent decoders combined with `and+` are all evaluated, and their errors are reported together; `default` supplies a value for an optional parameter without repeating `Option.value`. |
+| `Request_decoder` | Query and header inputs. `Request_decoder.Codec` holds `string`, `nonempty_string`, `int`, `int32`, `int64`, `id` (an integer identifier serialized as a string), `float`, `bool`, `uuid`, `date`, `date_time`, `enumeration`, `or_else`, and `refine`/`map` for opaque domain types; the same codecs drive `Route.param`, so parsing and documentation stay together. Decoders compose applicatively: independent decoders combined with `and+` are all evaluated and their errors reported together, and `default` supplies a value for an optional parameter. |
 | `Api_codec` | Request codecs (decode plus validate plus schema) and response codecs (encode plus schema), with `Response.list` and `Response.wrap` for arrays and single-key envelopes. |
 | `Authentication` | `public`, `optional`, and `required` policies for an `Authorization` scheme. A policy's type is the context the handler receives; its security is derived into the contract and the OpenAPI security scheme. `Authentication.scheme` bundles the two authenticating policies for one scheme; `Authentication.bearer` does the same for the standard HTTP bearer form, which generated clients format themselves. A policy may accept several wire schemes (`~accept`) while documenting one. |
 | `Handler_context` | The `auth`, `params`, and `body` a handler receives. |

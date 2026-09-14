@@ -9,19 +9,19 @@ let user_id (authenticated : Account.t Authentication.authenticated) =
 
 let team_id =
   Route.param ~name:"team" ~description:"Team identifier"
-    Parameter.Codec.(map Team_id.of_int64 int64)
+    Request_decoder.Codec.(map Team_id.of_int64 id)
 
 let project_id =
   Route.param ~name:"project" ~description:"Project identifier"
-    Parameter.Codec.(map Project_id.of_int64 int64)
+    Request_decoder.Codec.(map Project_id.of_int64 id)
 
 let member_id =
   Route.param ~name:"user" ~description:"User identifier"
-    Parameter.Codec.(map User_id.of_int64 int64)
+    Request_decoder.Codec.(map User_id.of_int64 id)
 
 let tag_name =
   Route.param ~name:"tag" ~description:"Tag name"
-    Parameter.Codec.(refine Tag_name.parse string)
+    Request_decoder.Codec.(refine Tag_name.parse string)
 
 let endpoints ~(auth : authentication)
     ~(find_user : User_id.t -> Account.t option App_effect.t)

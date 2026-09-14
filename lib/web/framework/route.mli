@@ -20,7 +20,7 @@ type ('handler, 'result) t
 (** A route whose path parameters, applied in order to a ['handler], produce a
     ['result]. A route without parameters has type [('r, 'r) t]. *)
 
-val param : ?description:string -> name:string -> 'a Parameter.Codec.t -> 'a param
+val param : ?description:string -> name:string -> 'a Request_decoder.Codec.t -> 'a param
 
 val root : ('result, 'result) t
 (** The route ["/"]. *)

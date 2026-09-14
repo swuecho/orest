@@ -46,7 +46,7 @@ let response_statuses operation =
 let count status statuses = List.length (List.filter (String.equal status) statuses)
 
 let test_path_and_method _ =
-  let id = Route.param ~name:"id" Parameter.Codec.int64 in
+  let id = Route.param ~name:"id" Request_decoder.Codec.int64 in
   let document =
     [ get Route.(root / "items" /: id) (fun _id _context -> Lwt_result.return ()) ]
     |> Endpoint.contracts |> Openapi_document.json
@@ -215,7 +215,7 @@ let test_validated_json_endpoint _ =
    in the framework's error body; public endpoints omit 401 and 403, and request errors
    are documented only where a body is read. *)
 let test_default_error_catalogue _ =
-  let id = Route.param ~name:"id" Parameter.Codec.int64 in
+  let id = Route.param ~name:"id" Request_decoder.Codec.int64 in
   let document =
     [
       get Route.(root / "items" /: id) (fun _id _context -> Lwt_result.return ());

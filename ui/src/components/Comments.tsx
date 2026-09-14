@@ -9,7 +9,7 @@ export type CommentNode = RegistryComment & { replies: CommentNode[] };
  * database cascades deletes) are treated as roots.
  */
 export function buildCommentTree(comments: RegistryComment[]): CommentNode[] {
-  const nodes = new Map<number, CommentNode>();
+  const nodes = new Map<string, CommentNode>();
   for (const comment of comments) nodes.set(comment.id, { ...comment, replies: [] });
 
   const roots: CommentNode[] = [];
@@ -24,7 +24,7 @@ export function buildCommentTree(comments: RegistryComment[]): CommentNode[] {
 }
 
 /** Total number of descendants, used to warn before a cascading delete. */
-export function countDescendants(comments: RegistryComment[], commentId: number): number {
+export function countDescendants(comments: RegistryComment[], commentId: string): number {
   const children = comments.filter((comment) => comment.parentId === commentId);
   return children.reduce(
     (total, child) => total + 1 + countDescendants(comments, child.id),
@@ -34,24 +34,24 @@ export function countDescendants(comments: RegistryComment[], commentId: number)
 
 export type CommentActions = {
   editable: boolean;
-  currentUserId: number | null;
+  currentUserId: string | null;
   isAdmin: boolean;
-  editingId: number | null;
+  editingId: string | null;
   editBody: string;
   setEditBody: (value: string) => void;
   onStartEdit: (comment: RegistryComment) => void;
   onCancelEdit: () => void;
-  onSaveEdit: (commentId: number) => void;
+  onSaveEdit: (commentId: string) => void;
   onDelete: (comment: RegistryComment) => void;
   onToggleResolve: (comment: RegistryComment) => void;
-  authorName: (userId: number) => string;
-  authorImage: (userId: number) => string | undefined;
-  replyParentId: number | null;
+  authorName: (userId: string) => string;
+  authorImage: (userId: string) => string | undefined;
+  replyParentId: string | null;
   replyBody: string;
   setReplyBody: (value: string) => void;
   onStartReply: (comment: RegistryComment) => void;
   onCancelReply: () => void;
-  onSubmitReply: (parentId: number) => void;
+  onSubmitReply: (parentId: string) => void;
   submittingReply: boolean;
   formatDate: (value: string) => string;
 };

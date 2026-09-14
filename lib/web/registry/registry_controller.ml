@@ -10,26 +10,26 @@ let user_id (authenticated : Account.t Authentication.authenticated) =
 
 let entry_id =
   Route.param ~name:"id" ~description:"Entry identifier"
-    Parameter.Codec.(map Entry_id.of_int64 int64)
+    Request_decoder.Codec.(map Entry_id.of_int64 id)
 
 let project_id =
   Route.param ~name:"project" ~description:"Project identifier"
-    Parameter.Codec.(map Project_id.of_int64 int64)
+    Request_decoder.Codec.(map Project_id.of_int64 id)
 
 let version_number =
   Route.param ~name:"number" ~description:"Version number"
-    Parameter.Codec.(map Int32.to_int int32)
+    Request_decoder.Codec.(map Int32.to_int int32)
 
 let tag_name =
   Route.param ~name:"tag" ~description:"Tag name"
-    Parameter.Codec.(refine Tag_name.parse string)
+    Request_decoder.Codec.(refine Tag_name.parse string)
 
 let comment_id =
-  Route.param ~name:"comment" ~description:"Comment identifier" Parameter.Codec.int64
+  Route.param ~name:"comment" ~description:"Comment identifier" Request_decoder.Codec.id
 
 let owner_id =
   Route.param ~name:"user" ~description:"User identifier"
-    Parameter.Codec.(map User_id.of_int64 int64)
+    Request_decoder.Codec.(map User_id.of_int64 id)
 
 type list_params = {
   kind : Entry_kind.t option;
@@ -44,36 +44,37 @@ let list_request =
   let open Request_decoder.Syntax in
   let+ kind =
     Request_decoder.optional_query ~name:"kind" ~description:"Filter by kind"
-      Parameter.Codec.(refine Entry_kind.of_string string)
+      Request_decoder.Codec.(refine Entry_kind.of_string string)
   and+ tag =
     Request_decoder.optional_query ~name:"tag" ~description:"Filter by tag"
-      Parameter.Codec.(refine Tag_name.parse string)
+      Request_decoder.Codec.(refine Tag_name.parse string)
   and+ status =
     Request_decoder.optional_query ~name:"status" ~description:"Filter by status"
-      Parameter.Codec.(refine Entry_status.of_string string)
+      Request_decoder.Codec.(refine Entry_status.of_string string)
   and+ starred =
     Request_decoder.optional_query ~name:"starred"
-      ~description:"Only entries the caller has starred (true)" Parameter.Codec.bool
+      ~description:"Only entries the caller has starred (true)"
+      Request_decoder.Codec.bool
   and+ query =
     Request_decoder.optional_query ~name:"q" ~description:"Filter by name"
-      Parameter.Codec.string
+      Request_decoder.Codec.string
   and+ limit =
     Request_decoder.default Pagination.Limit.default
       (Request_decoder.optional_query ~name:"limit"
          ~description:"Maximum number of entries (1-100)"
-         Parameter.Codec.(refine Pagination.Limit.of_int32 int32))
+         Request_decoder.Codec.(refine Pagination.Limit.of_int32 int32))
   and+ offset =
     Request_decoder.default Pagination.Offset.zero
       (Request_decoder.optional_query ~name:"offset"
          ~description:"Number of entries to skip"
-         Parameter.Codec.(refine Pagination.Offset.of_int32 int32))
+         Request_decoder.Codec.(refine Pagination.Offset.of_int32 int32))
   in
   ({ kind; tag; status; starred; query; pagination = Pagination.make ~limit ~offset }
     : list_params)
 
 let resolve_request =
   Request_decoder.optional_query ~name:"tag" ~description:"Tag to resolve"
-    Parameter.Codec.(refine Tag_name.parse string)
+    Request_decoder.Codec.(refine Tag_name.parse string)
 
 let activity_request =
   let open Request_decoder.Syntax in
@@ -81,12 +82,12 @@ let activity_request =
     Request_decoder.default Pagination.Limit.default
       (Request_decoder.optional_query ~name:"limit"
          ~description:"Maximum number of events (1-100)"
-         Parameter.Codec.(refine Pagination.Limit.of_int32 int32))
+         Request_decoder.Codec.(refine Pagination.Limit.of_int32 int32))
   and+ offset =
     Request_decoder.default Pagination.Offset.zero
       (Request_decoder.optional_query ~name:"offset"
          ~description:"Number of events to skip"
-         Parameter.Codec.(refine Pagination.Offset.of_int32 int32))
+         Request_decoder.Codec.(refine Pagination.Offset.of_int32 int32))
   in
   Pagination.make ~limit ~offset
 

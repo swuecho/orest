@@ -146,20 +146,23 @@ to `Server.run`; the example uses `Http_harness` to demonstrate responses.
 
 ## Existing DTOs and advanced policies
 
-A feature with several named record types can continue using `make`. There is
-no need to introduce adapter modules solely to use `of_module`:
+A DTO type can derive its codec from the same declaration that produces the encoder
+and schema, so they cannot drift:
 
 ```ocaml
-let article_codec =
-  Api_codec.Response.make ~schema:article_openapi_schema ~encode:article_to_yojson
-  |> Api_codec.Response.contramap of_view
+type entry = { ... }
+[@@deriving to_yojson, openapi_schema, response_codec]
+
+let entry_codec = Api_codec.Response.contramap entry_of entry_response
 ```
 
-`Request.make` likewise remains useful for named request types. Module-based
-constructors are a convenience for DTOs that already expose the required names.
-They do not generate JSON conversion or schema code themselves. The runnable
-example's [Dune file](../../lib/web/framework/examples/dune) shows its required
-libraries and PPX configuration.
+`request_codec` is the request counterpart and yields a function applied to the
+validator: `create_request_codec ~validate:validate_create`. The lower-level
+`Api_codec.Response.make` and `Api_codec.Request.make` remain available when a codec
+is assembled by hand, for example when the encoder is not a derived `to_yojson`, or
+the module-based `of_module` constructors when a DTO already exposes the required
+names. The runnable example's [Dune file](../../lib/web/framework/examples/dune) shows
+its required libraries and PPX configuration.
 
 Use the lower-level `Endpoint.policy` when you need a custom responder,
 different schemas for the two error categories, or a restricted error catalogue

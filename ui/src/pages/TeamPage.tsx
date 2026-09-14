@@ -48,7 +48,7 @@ function formatDate(value: string): string {
 
 export function TeamPage() {
   const { team: teamParam } = useParams();
-  const teamId = Number(teamParam);
+  const teamId = teamParam ?? '';
   const navigate = useNavigate();
   const { team: findTeam, createProject, reload } = useWorkspace();
   const role = findTeam(teamId)?.role ?? null;
@@ -119,8 +119,8 @@ export function TeamPage() {
 
   async function onAddMember(event: FormEvent) {
     event.preventDefault();
-    const userId = Number(memberId);
-    if (!Number.isInteger(userId) || userId < 1) {
+    const userId = memberId.trim();
+    if (!/^[0-9]+$/.test(userId) || Number(userId) < 1) {
       toast.error('Enter a numeric user id.');
       return;
     }
@@ -137,7 +137,7 @@ export function TeamPage() {
     toast.success(`Saved member #${userId}.`);
   }
 
-  async function onRemoveMember(userId: number) {
+  async function onRemoveMember(userId: string) {
     const result = await api(removeTeamMember({ path: { team: teamId, user: userId } }));
     if (!result) return;
     const listed = await listTeamMembers({ path: { team: teamId } });

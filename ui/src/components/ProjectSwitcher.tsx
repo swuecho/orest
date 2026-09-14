@@ -12,7 +12,7 @@ export function ProjectSwitcher() {
   const { projects, teams, createProject, createTeam } = useWorkspace();
   const navigate = useNavigate();
   const params = useParams();
-  const currentId = params.project ? Number(params.project) : null;
+  const currentId = params.project ?? null;
   const current = currentId !== null ? projects.find((item) => item.id === currentId) ?? null : null;
 
   const [open, setOpen] = useState(false);
@@ -44,7 +44,7 @@ export function ProjectSwitcher() {
     if (mode === 'project' && !teamId && adminTeams[0]) setTeamId(String(adminTeams[0].id));
   }, [open, mode, teamId, adminTeams]);
 
-  function go(projectId: number) {
+  function go(projectId: string) {
     setOpen(false);
     navigate(`/projects/${projectId}/entries`);
   }
@@ -54,7 +54,7 @@ export function ProjectSwitcher() {
     setBusy(true);
     setError(null);
     try {
-      const project = await createProject(Number(teamId), slug.trim(), name.trim());
+      const project = await createProject(teamId, slug.trim(), name.trim());
       go(project.id);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : apiErrorMessage(caught));

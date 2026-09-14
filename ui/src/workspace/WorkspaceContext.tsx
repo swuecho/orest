@@ -28,10 +28,10 @@ type WorkspaceContextValue = {
   projects: MeProject[];
   teams: MeTeam[];
   reload: () => Promise<void>;
-  project: (projectId: number) => MeProject | null;
-  team: (teamId: number) => MeTeam | null;
+  project: (projectId: string) => MeProject | null;
+  team: (teamId: string) => MeTeam | null;
   createProject: (
-    teamId: number,
+    teamId: string,
     slug: string,
     name: string,
     description?: string,
@@ -70,7 +70,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const teams = useMemo(() => me?.teams ?? [], [me]);
 
   const createProject = useCallback(
-    async (teamId: number, slug: string, name: string, description?: string) => {
+    async (teamId: string, slug: string, name: string, description?: string) => {
       const data = unwrap(
         await apiCreateProject({
           path: { team: teamId },
@@ -100,8 +100,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       projects,
       teams,
       reload,
-      project: (projectId: number) => projects.find((item) => item.id === projectId) ?? null,
-      team: (teamId: number) => teams.find((item) => item.id === teamId) ?? null,
+      project: (projectId: string) => projects.find((item) => item.id === projectId) ?? null,
+      team: (teamId: string) => teams.find((item) => item.id === teamId) ?? null,
       createProject,
       createTeam,
     }),
@@ -118,7 +118,7 @@ export function useWorkspace(): WorkspaceContextValue {
 }
 
 /** The current user's role on a project, or `null` when they are not a member. */
-export function useProjectRole(projectId: number): string | null {
+export function useProjectRole(projectId: string): string | null {
   const { project } = useWorkspace();
   return project(projectId)?.role ?? null;
 }

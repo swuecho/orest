@@ -5,9 +5,9 @@ import { useWorkspace } from './WorkspaceContext';
 
 export type UserDirectory = {
   /** Display name for a user id, falling back to `#id`. */
-  name: (userId: number | null | undefined) => string;
+  name: (userId: string | null | undefined) => string;
   /** Avatar image URL, when the server has one. */
-  image: (userId: number | null | undefined) => string | undefined;
+  image: (userId: string | null | undefined) => string | undefined;
   loading: boolean;
   error: string | null;
 };
@@ -17,9 +17,9 @@ export type UserDirectory = {
  * watchers, authors, activity actors) to display names. The current user is
  * resolved from the session so they always have a name.
  */
-function useDirectory(scope: 'project' | 'team', id: number): UserDirectory {
+function useDirectory(scope: 'project' | 'team', id: string): UserDirectory {
   const { me } = useWorkspace();
-  const [users, setUsers] = useState<Map<number, UserSummary>>(() => new Map());
+  const [users, setUsers] = useState<Map<string, UserSummary>>(() => new Map());
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -34,7 +34,7 @@ function useDirectory(scope: 'project' | 'team', id: number): UserDirectory {
           : await listTeamUsers({ path: { team: id } });
       if (cancelled) return;
       if (result.data) {
-        const map = new Map<number, UserSummary>();
+        const map = new Map<string, UserSummary>();
         for (const user of result.data.users) map.set(user.id, user);
         setUsers(map);
       } else {
@@ -48,7 +48,7 @@ function useDirectory(scope: 'project' | 'team', id: number): UserDirectory {
   }, [scope, id]);
 
   const name = useCallback(
-    (userId: number | null | undefined) => {
+    (userId: string | null | undefined) => {
       if (userId == null) return '';
       if (me && me.id === userId) return me.username;
       return users.get(userId)?.username ?? `#${userId}`;
@@ -57,7 +57,7 @@ function useDirectory(scope: 'project' | 'team', id: number): UserDirectory {
   );
 
   const image = useCallback(
-    (userId: number | null | undefined) => {
+    (userId: string | null | undefined) => {
       if (userId == null) return undefined;
       return users.get(userId)?.image ?? undefined;
     },
@@ -67,10 +67,10 @@ function useDirectory(scope: 'project' | 'team', id: number): UserDirectory {
   return { name, image, loading, error };
 }
 
-export function useProjectUserDirectory(projectId: number): UserDirectory {
+export function useProjectUserDirectory(projectId: string): UserDirectory {
   return useDirectory('project', projectId);
 }
 
-export function useTeamUserDirectory(teamId: number): UserDirectory {
+export function useTeamUserDirectory(teamId: string): UserDirectory {
   return useDirectory('team', teamId);
 }

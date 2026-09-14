@@ -60,13 +60,13 @@ itself, so pass the raw JWT as the client's `auth` value:
 client.setConfig({ auth: () => tokenStore.get() });
 ```
 
-## `int64` and JavaScript numbers
+## Identifiers and JavaScript numbers
 
-The OpenAPI document marks database identifiers and counts with `format: int64`. A
-generated TypeScript client may represent those values as `number`, whose exact integer
-range ends at `Number.MAX_SAFE_INTEGER`. The current API must either keep externally
-visible values within that range or migrate identifiers to JSON strings before relying
-on larger PostgreSQL `bigint` values.
+Database identifiers are 64-bit and can exceed `Number.MAX_SAFE_INTEGER`, so DTO fields
+of type [`Id.t`](dto-convention.md) are documented as JSON strings and the generated
+TypeScript client uses `string` for them, including path parameters. Counts and version
+numbers stay integers. A DTO that needs a large integer that is not an identifier uses
+`[@openapi.format "int64"]` and should follow the same string convention.
 
 ## CI
 

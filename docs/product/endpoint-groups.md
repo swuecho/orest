@@ -21,10 +21,10 @@ error policy.
 
 ```ocaml
 let project_id =
-  Route.param ~name:"project" ~description:"Project identifier" Parameter.Codec.int64
+  Route.param ~name:"project" ~description:"Project identifier" Request_decoder.Codec.int64
 
 let entry_id =
-  Route.param ~name:"id" ~description:"Entry identifier" Parameter.Codec.int64
+  Route.param ~name:"id" ~description:"Entry identifier" Request_decoder.Codec.int64
 
 let get_entry ~auth service =
   Endpoint.Json.get ~group:registry

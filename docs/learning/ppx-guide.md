@@ -25,11 +25,13 @@ For example:
 
 ```ocaml
 type create_request = { title : string }
-[@@deriving of_yojson, openapi_schema]
+[@@deriving of_yojson, openapi_schema, request_codec]
 ```
 
-contains three deriving requests. Conceptually, preprocessing turns it into
-the original type plus generated definitions similar to:
+contains three deriving requests: `of_yojson` generates the JSON decoder,
+`openapi_schema` generates the JSON Schema, and `request_codec` generates a codec
+that bundles the two. Conceptually, preprocessing turns it into the original type
+plus generated definitions similar to:
 
 ```ocaml
 let create_request_of_yojson = (* generated JSON decoder *)
@@ -41,6 +43,15 @@ let create_request_openapi_schema =
        `Assoc [ ("title", `Assoc [ ("type", `String "string") ]) ]);
       ("required", `List [ `String "title" ]);
       ("additionalProperties", `Bool false) ]
+
+let create_request_codec ~validate =
+  Api_codec.Request.of_module
+    (module struct
+      type t = create_request
+      let of_yojson = create_request_of_yojson
+      let openapi_schema = create_request_openapi_schema
+    end)
+    ~validate
 
 ```
 

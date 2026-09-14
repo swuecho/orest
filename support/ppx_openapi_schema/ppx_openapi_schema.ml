@@ -247,3 +247,86 @@ let () =
   Deriving.add "openapi_schema"
     ~str_type_decl:(Deriving.Generator.V2.make_noarg structure)
   |> Deriving.ignore
+
+(* [response_codec] and [request_codec] emit the framework adapters for a DTO that has
+   already derived [to_yojson]/[of_yojson] and [openapi_schema]. Deriving the codec
+   from the same type declaration means the encoder/decoder and the schema cannot
+   drift apart. *)
+
+let module_expression ~loc ~type_name bindings =
+  let open Ast_builder.Default in
+  let declaration =
+    pstr_type ~loc Recursive
+      [
+        type_declaration ~loc ~name:{ txt = "t"; loc } ~params:[] ~cstrs:[]
+          ~kind:Ptype_abstract ~private_:Public
+          ~manifest:
+            (Some (ptyp_constr ~loc { txt = Longident.Lident type_name; loc } []));
+      ]
+  in
+  let binding (name, source) =
+    pstr_value ~loc Nonrecursive
+      [
+        value_binding ~loc ~pat:(pvar ~loc name)
+          ~expr:(pexp_ident ~loc { txt = Longident.Lident source; loc });
+      ]
+  in
+  pmod_structure ~loc (declaration :: List.map binding bindings)
+
+let response_codec_structure ~ctxt (_recursive, declarations) =
+  let loc = Expansion_context.Deriver.derived_item_loc ctxt in
+  let open Ast_builder.Default in
+  List.map
+    (fun declaration ->
+      let name = declaration.ptype_name.txt in
+      let module_ =
+        module_expression ~loc ~type_name:name
+          [
+            ("to_yojson", name ^ "_to_yojson");
+            ("openapi_schema", name ^ "_openapi_schema");
+          ]
+      in
+      let expr =
+        pexp_apply ~loc
+          (pexp_ident ~loc
+             { txt = Longident.parse "Api_codec.Response.of_module"; loc })
+          [ (Nolabel, pexp_pack ~loc module_) ]
+      in
+      pstr_value ~loc Nonrecursive
+        [ value_binding ~loc ~pat:(pvar ~loc (name ^ "_response")) ~expr ])
+    declarations
+
+let request_codec_structure ~ctxt (_recursive, declarations) =
+  let loc = Expansion_context.Deriver.derived_item_loc ctxt in
+  let open Ast_builder.Default in
+  List.map
+    (fun declaration ->
+      let name = declaration.ptype_name.txt in
+      let module_ =
+        module_expression ~loc ~type_name:name
+          [
+            ("of_yojson", name ^ "_of_yojson");
+            ("openapi_schema", name ^ "_openapi_schema");
+          ]
+      in
+      let body =
+        pexp_apply ~loc
+          (pexp_ident ~loc { txt = Longident.parse "Api_codec.Request.of_module"; loc })
+          [
+            (Nolabel, pexp_pack ~loc module_);
+            ( Labelled "validate",
+              pexp_ident ~loc { txt = Longident.Lident "validate"; loc } );
+          ]
+      in
+      let expr = pexp_fun ~loc (Labelled "validate") None (pvar ~loc "validate") body in
+      pstr_value ~loc Nonrecursive
+        [ value_binding ~loc ~pat:(pvar ~loc (name ^ "_codec")) ~expr ])
+    declarations
+
+let () =
+  Deriving.add "response_codec"
+    ~str_type_decl:(Deriving.Generator.V2.make_noarg response_codec_structure)
+  |> Deriving.ignore;
+  Deriving.add "request_codec"
+    ~str_type_decl:(Deriving.Generator.V2.make_noarg request_codec_structure)
+  |> Deriving.ignore

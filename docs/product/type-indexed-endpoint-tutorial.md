@@ -36,9 +36,10 @@ descriptor, and an operation.
 First describe how JSON becomes a validated application input:
 
 ```ocaml
-let create_codec =
-  Api_codec.Request.make ~schema:create_request_openapi_schema
-    ~decode:create_request_of_yojson ~validate:validate_create
+(* create_request declares
+   [@@deriving of_yojson { strict = true }, openapi_schema, request_codec], which
+   emits [create_request_codec]. *)
+let create_codec = create_request_codec ~validate:validate_create
 ```
 
 The two types in `('raw, 'validated) Endpoint.json_body` are intentionally
@@ -133,7 +134,7 @@ right from `Route.root`, and its type records the path parameters as leading cur
 arguments of the handler:
 
 ```ocaml
-let id = Route.param ~name:"id" Parameter.Codec.int64
+let id = Route.param ~name:"id" Request_decoder.Codec.int64
 
 Route.(root / "items")        (* handler: context -> ...        *)
 Route.(root / "items" /: id)  (* handler: id -> context -> ...  *)
@@ -151,7 +152,7 @@ decoded value to the handler as `Handler_context.params`, and derives its OpenAP
 parameter metadata. Use `Endpoint.no_request` when there are no query or header
 parameters.
 
-`Parameter` provides typed extractors for the common HTTP parameter shapes:
+`Request_decoder` provides typed extractors for the common HTTP parameter shapes:
 
 | Input | Decoder |
 | --- | --- |
@@ -174,14 +175,14 @@ Decoders compose applicatively:
 ```ocaml
 let list_request =
   let open Request_decoder.Syntax in
-  let+ limit = Request_decoder.required_query ~name:"limit" Parameter.Codec.int32
+  let+ limit = Request_decoder.required_query ~name:"limit" Request_decoder.Codec.int32
   and+ tags =
-    Request_decoder.repeated_query ~name:"tag" Parameter.Codec.nonempty_string
+    Request_decoder.repeated_query ~name:"tag" Request_decoder.Codec.nonempty_string
   in
   (limit, tags)
 ```
 
-Use `Parameter.Codec.refine` to build an opaque domain type from a primitive codec,
+Use `Request_decoder.Codec.refine` to build an opaque domain type from a primitive codec,
 `Request_decoder.map` for pure conversion of the combined value, and
 `Request_decoder.validate` when a conversion can fail with one or more
 `Validation.error` values (`Validation.parsed ~field` lifts a single-field parser).

@@ -2,47 +2,50 @@
    catalogue. Validation is pure; authorization lives in the workspace service. *)
 
 type team = {
-  id : int64; [@openapi.format "int64"]
+  id : Id.t;
   slug : string;
   name : string;
   is_personal : bool; [@key "isPersonal"]
-  created_by : int64; [@key "createdBy"] [@openapi.format "int64"]
+  created_by : Id.t; [@key "createdBy"]
   created_at : Timestamp.t; [@key "createdAt"]
 }
-[@@deriving to_yojson, openapi_schema] [@@openapi.component "Team"]
+[@@deriving to_yojson, openapi_schema, response_codec] [@@openapi.component "Team"]
 
 type team_member = {
-  user_id : int64; [@key "userId"] [@openapi.format "int64"]
+  user_id : Id.t; [@key "userId"]
   role : string;
   created_at : Timestamp.t; [@key "createdAt"]
 }
-[@@deriving to_yojson, openapi_schema] [@@openapi.component "TeamMember"]
+[@@deriving to_yojson, openapi_schema, response_codec]
+[@@openapi.component "TeamMember"]
 
 type project = {
-  id : int64; [@openapi.format "int64"]
-  team_id : int64; [@key "teamId"] [@openapi.format "int64"]
+  id : Id.t;
+  team_id : Id.t; [@key "teamId"]
   slug : string;
   name : string;
   description : string option;
-  created_by : int64; [@key "createdBy"] [@openapi.format "int64"]
+  created_by : Id.t; [@key "createdBy"]
   created_at : Timestamp.t; [@key "createdAt"]
   archived_at : Timestamp.t option; [@key "archivedAt"] [@default None]
 }
-[@@deriving to_yojson, openapi_schema] [@@openapi.component "Project"]
+[@@deriving to_yojson, openapi_schema, response_codec] [@@openapi.component "Project"]
 
 type project_member = {
-  user_id : int64; [@key "userId"] [@openapi.format "int64"]
+  user_id : Id.t; [@key "userId"]
   role : string;
   created_at : Timestamp.t; [@key "createdAt"]
 }
-[@@deriving to_yojson, openapi_schema] [@@openapi.component "ProjectMember"]
+[@@deriving to_yojson, openapi_schema, response_codec]
+[@@openapi.component "ProjectMember"]
 
 type user_summary = {
-  id : int64; [@openapi.format "int64"]
+  id : Id.t;
   username : string;
   image : string option; [@default None]
 }
-[@@deriving to_yojson, openapi_schema] [@@openapi.component "UserSummary"]
+[@@deriving to_yojson, openapi_schema, response_codec]
+[@@openapi.component "UserSummary"]
 
 type project_tag = {
   name : string;
@@ -51,44 +54,40 @@ type project_tag = {
   protected : bool;
   position : int;
 }
-[@@deriving to_yojson, openapi_schema] [@@openapi.component "ProjectTag"]
+[@@deriving to_yojson, openapi_schema, response_codec]
+[@@openapi.component "ProjectTag"]
 
-type me_team = {
-  id : int64; [@openapi.format "int64"]
-  slug : string;
-  name : string;
-  role : string;
-}
-[@@deriving to_yojson, openapi_schema] [@@openapi.component "MeTeam"]
+type me_team = { id : Id.t; slug : string; name : string; role : string }
+[@@deriving to_yojson, openapi_schema, response_codec] [@@openapi.component "MeTeam"]
 
 type me_project = {
-  id : int64; [@openapi.format "int64"]
-  team_id : int64; [@key "teamId"] [@openapi.format "int64"]
+  id : Id.t;
+  team_id : Id.t; [@key "teamId"]
   slug : string;
   name : string;
   role : string option;
 }
-[@@deriving to_yojson, openapi_schema] [@@openapi.component "MeProject"]
+[@@deriving to_yojson, openapi_schema, response_codec] [@@openapi.component "MeProject"]
 
 type me = {
-  id : int64; [@openapi.format "int64"]
+  id : Id.t;
   username : string;
   email : string;
   teams : me_team list;
   projects : me_project list;
 }
-[@@deriving to_yojson, openapi_schema] [@@openapi.component "Me"]
+[@@deriving to_yojson, openapi_schema, response_codec] [@@openapi.component "Me"]
 
 type create_team_request = { slug : string; name : string }
-[@@deriving of_yojson { strict = true }, openapi_schema]
+[@@deriving of_yojson { strict = true }, openapi_schema, request_codec]
 [@@openapi.component "CreateTeamRequest"]
 
 type update_team_request = { name : string }
-[@@deriving of_yojson { strict = true }, openapi_schema]
+[@@deriving of_yojson { strict = true }, openapi_schema, request_codec]
 [@@openapi.component "UpdateTeamRequest"]
 
 type member_request = { role : string }
-[@@deriving of_yojson { strict = true }, openapi_schema]
+[@@deriving of_yojson { strict = true }, openapi_schema, request_codec]
 [@@openapi.component "MemberRequest"]
 
 type create_project_request = {
@@ -96,14 +95,14 @@ type create_project_request = {
   name : string;
   description : string option; [@default None]
 }
-[@@deriving of_yojson { strict = true }, openapi_schema]
+[@@deriving of_yojson { strict = true }, openapi_schema, request_codec]
 [@@openapi.component "CreateProjectRequest"]
 
 type update_project_request = {
   name : string;
   description : string option; [@default None]
 }
-[@@deriving of_yojson { strict = true }, openapi_schema]
+[@@deriving of_yojson { strict = true }, openapi_schema, request_codec]
 [@@openapi.component "UpdateProjectRequest"]
 
 type tag_request = {
@@ -112,7 +111,7 @@ type tag_request = {
   protected : bool option; [@default None]
   position : int option; [@default None]
 }
-[@@deriving of_yojson { strict = true }, openapi_schema]
+[@@deriving of_yojson { strict = true }, openapi_schema, request_codec]
 [@@openapi.component "ProjectTagRequest"]
 
 type create_team_input = { slug : Team_slug.t; name : string }
@@ -263,58 +262,31 @@ let me_of ~user_id ~username ~email (view : Workspace_service.me) : me =
         view.projects;
   }
 
-let create_team_body =
-  Api_codec.Request.make ~schema:create_team_request_openapi_schema
-    ~decode:create_team_request_of_yojson ~validate:validate_create_team
-
-let update_team_body =
-  Api_codec.Request.make ~schema:update_team_request_openapi_schema
-    ~decode:update_team_request_of_yojson ~validate:validate_update_team
-
-let member_body =
-  Api_codec.Request.make ~schema:member_request_openapi_schema
-    ~decode:member_request_of_yojson ~validate:validate_member
-
-let create_project_body =
-  Api_codec.Request.make ~schema:create_project_request_openapi_schema
-    ~decode:create_project_request_of_yojson ~validate:validate_create_project
-
-let update_project_body =
-  Api_codec.Request.make ~schema:update_project_request_openapi_schema
-    ~decode:update_project_request_of_yojson ~validate:validate_update_project
-
-let tag_body =
-  Api_codec.Request.make ~schema:tag_request_openapi_schema
-    ~decode:tag_request_of_yojson ~validate:validate_tag
-
-let team_codec =
-  Api_codec.Response.make ~schema:team_openapi_schema ~encode:team_to_yojson
-  |> Api_codec.Response.contramap team_of
+let create_team_body = create_team_request_codec ~validate:validate_create_team
+let update_team_body = update_team_request_codec ~validate:validate_update_team
+let member_body = member_request_codec ~validate:validate_member
+let create_project_body = create_project_request_codec ~validate:validate_create_project
+let update_project_body = update_project_request_codec ~validate:validate_update_project
+let tag_body = tag_request_codec ~validate:validate_tag
+let team_codec = Api_codec.Response.contramap team_of team_response
 
 let team_list_codec =
   Api_codec.Response.(wrap ~key:"teams" ~component:"TeamListResponse" (list team_codec))
 
-let team_member_codec =
-  Api_codec.Response.make ~schema:team_member_openapi_schema
-    ~encode:team_member_to_yojson
-  |> Api_codec.Response.contramap team_member_of
+let team_member_codec = Api_codec.Response.contramap team_member_of team_member_response
 
 let team_member_list_codec =
   Api_codec.Response.(
     wrap ~key:"members" ~component:"TeamMemberListResponse" (list team_member_codec))
 
-let project_codec =
-  Api_codec.Response.make ~schema:project_openapi_schema ~encode:project_to_yojson
-  |> Api_codec.Response.contramap project_of
+let project_codec = Api_codec.Response.contramap project_of project_response
 
 let project_list_codec =
   Api_codec.Response.(
     wrap ~key:"projects" ~component:"ProjectListResponse" (list project_codec))
 
 let project_member_codec =
-  Api_codec.Response.make ~schema:project_member_openapi_schema
-    ~encode:project_member_to_yojson
-  |> Api_codec.Response.contramap project_member_of
+  Api_codec.Response.contramap project_member_of project_member_response
 
 let project_member_list_codec =
   Api_codec.Response.(
@@ -322,21 +294,16 @@ let project_member_list_codec =
       (list project_member_codec))
 
 let user_summary_codec =
-  Api_codec.Response.make ~schema:user_summary_openapi_schema
-    ~encode:user_summary_to_yojson
-  |> Api_codec.Response.contramap user_summary_of
+  Api_codec.Response.contramap user_summary_of user_summary_response
 
 let user_directory_codec =
   Api_codec.Response.(
     wrap ~key:"users" ~component:"UserDirectory" (list user_summary_codec))
 
-let project_tag_codec =
-  Api_codec.Response.make ~schema:project_tag_openapi_schema
-    ~encode:project_tag_to_yojson
-  |> Api_codec.Response.contramap project_tag_of
+let project_tag_codec = Api_codec.Response.contramap project_tag_of project_tag_response
 
 let project_tag_list_codec =
   Api_codec.Response.(
     wrap ~key:"tags" ~component:"ProjectTagListResponse" (list project_tag_codec))
 
-let me_codec = Api_codec.Response.make ~schema:me_openapi_schema ~encode:me_to_yojson
+let me_codec = me_response

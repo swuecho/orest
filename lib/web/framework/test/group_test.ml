@@ -13,7 +13,7 @@ let group =
     ~policy:(policy "group error") ()
 
 let response = Endpoint.json_response ~description:"Item" Api_codec.Response.string
-let id = Route.param ~name:"id" Parameter.Codec.int64
+let id = Route.param ~name:"id" Request_decoder.Codec.int64
 
 let get ?tags ?policy operation_id handler =
   Endpoint.Json.get ~group ?tags ?policy

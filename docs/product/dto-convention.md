@@ -43,23 +43,27 @@ HTTP request
   → service use case
 ```
 
-For example, the account registration endpoint combines the DTO-owned parts:
+For example, the account registration endpoint derives its codec from the type:
 
 ```ocaml
+type registration_request = { user : new_user }
+[@@deriving of_yojson { strict = true }, openapi_schema, request_codec]
+
 let registration_codec =
-  Api_codec.Request.make ~schema:registration_request_openapi_schema
-    ~decode:registration_request_of_yojson ~validate:validate_registration
+  registration_request_codec ~validate:validate_registration
 ```
 
-The codec is built in the DTO module. The DTO owns the request type, its decoder
-and schema, its input validation, and the conversion to
+The `request_codec` derivation emits `registration_request_codec`, a function that is
+applied to the DTO-owned validator. Because the decoder and the schema are generated
+from the same type declaration, they cannot drift. The DTO owns the request type, its
+decoder and schema, its input validation, and the conversion to
 `Account_input.registration`. A dedicated application command type is used only
 when it adds meaning beyond an existing domain input type.
 
 All request record decoders use strict mode:
 
 ```ocaml
-[@@deriving of_yojson { strict = true }, openapi_schema]
+[@@deriving of_yojson { strict = true }, openapi_schema, request_codec]
 ```
 
 This rejects unknown fields and agrees with the generated
@@ -76,21 +80,25 @@ domain value
 ```
 
 Response JSON must be produced from typed records rather than assembled with
-raw `Yojson.Safe.t` values. A single-key envelope such as `{"article": ...}` is
-expressed by wrapping the resource codec, which also registers the envelope
-component:
+raw `Yojson.Safe.t` values. The `response_codec` derivation pairs the encoder and
+schema in a single value:
 
 ```ocaml
-let article_codec =
-  Api_codec.Response.make ~schema:article_openapi_schema
-    ~encode:article_to_yojson
-  |> Api_codec.Response.contramap of_view
+type entry = { ... }
+[@@deriving to_yojson, openapi_schema, response_codec]
 
-let response_codec =
-  Api_codec.Response.wrap ~key:"article" ~component:"ArticleResponse" article_codec
+let entry_codec = Api_codec.Response.contramap entry_of entry_response
 ```
 
-Envelopes with several keys, such as the article list with its count, remain
+A single-key envelope such as `{"user": ...}` is expressed by wrapping the
+resource codec, which also registers the envelope component:
+
+```ocaml
+let response_codec =
+  Api_codec.Response.wrap ~key:"user" ~component:"UserResponse" user_codec
+```
+
+Envelopes with several keys, such as the entry list with its count, remain
 derived records.
 
 The dynamic-key error response is the sole exception. It has a typed OCaml
@@ -103,11 +111,11 @@ OCaml fields use `snake_case`. When the API requires another spelling, use a
 JSON key attribute:
 
 ```ocaml
-type article =
+type entry =
   { tag_list : string list [@key "tagList"];
     created_at : Timestamp.t [@key "createdAt"];
-    favorites_count : int64
-      [@key "favoritesCount"] [@openapi.format "int64"] }
+    created_by : Id.t [@key "createdBy"] }
+[@@deriving to_yojson, openapi_schema, response_codec]
 ```
 
 `Timestamp.t` from `dto_support` holds a `Ptime.t`, encodes as RFC 3339, and
@@ -131,7 +139,7 @@ Reusable records declare a stable, globally unique component name:
 
 ```ocaml
 type profile = { ... }
-[@@deriving to_yojson, openapi_schema]
+[@@deriving to_yojson, openapi_schema, response_codec]
 [@@openapi.component "Profile"]
 ```
 
@@ -142,7 +150,9 @@ Conflicting definitions with the same name are rejected while generating the
 document.
 
 Use `[@openapi.required]` when an option is always present in JSON but may have
-a `null` value. Use `[@openapi.format "..."]` for formats such as `int64`.
+a `null` value. Declare database identifiers as `Id.t` (a string on the wire; see
+[generated TypeScript client](typescript-client.md)) and use `[@openapi.format "..."]`
+for other formats.
 
 A PATCH-style field that must distinguish absent from `null` from a value is
 declared as `Json_field.String.t` (or another `'a Json_field.t`) with
@@ -152,10 +162,13 @@ apart.
 ## Adding a DTO
 
 1. Define request and response wire records in the feature DTO module.
-2. Derive strict request decoders, response encoders, and schemas.
+2. Derive strict request decoders, response encoders, and schemas, plus the matching
+   `request_codec`/`response_codec`.
 3. Add `[@key]`, `[@openapi.required]`, formats, and component names as needed.
-4. Convert requests to application commands with `validate_*`.
-5. Convert domain values to typed response DTOs before encoding.
+4. Convert requests to application commands with `validate_*` and apply
+   `<name>_codec ~validate`.
+5. Convert domain values to typed response DTOs before encoding, then
+   `Api_codec.Response.contramap`.
 6. Keep request types abstract in the DTO interface.
 7. Assemble body descriptors in the feature endpoint module.
 8. Register routes and call services in the controller.

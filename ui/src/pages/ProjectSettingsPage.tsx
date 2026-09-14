@@ -48,7 +48,7 @@ function formatDate(value: string): string {
 
 export function ProjectSettingsPage() {
   const { project: projectParam } = useParams();
-  const projectId = Number(projectParam);
+  const projectId = projectParam ?? '';
   const navigate = useNavigate();
   const { project: findProject, team: findTeam, reload: reloadWorkspace } = useWorkspace();
   const role = findProject(projectId)?.role ?? null;
@@ -131,8 +131,8 @@ export function ProjectSettingsPage() {
 
   async function onAddMember(event: FormEvent) {
     event.preventDefault();
-    const userId = Number(memberId);
-    if (!Number.isInteger(userId) || userId < 1) {
+    const userId = memberId.trim();
+    if (!/^[0-9]+$/.test(userId) || Number(userId) < 1) {
       toast.error('Enter a numeric user id.');
       return;
     }
@@ -148,7 +148,7 @@ export function ProjectSettingsPage() {
     toast.success(`Saved member #${userId}.`);
   }
 
-  async function onRemoveMember(userId: number) {
+  async function onRemoveMember(userId: string) {
     const result = await api(
       removeProjectMember({ path: { project: projectId, user: userId } }),
     );

@@ -40,7 +40,7 @@ function formatDate(value: string): string {
 
 export function EntriesPage() {
   const { project } = useParams();
-  const projectId = Number(project);
+  const projectId = project ?? '';
   const navigate = useNavigate();
   const { project: findProject } = useWorkspace();
   const role = findProject(projectId)?.role ?? null;

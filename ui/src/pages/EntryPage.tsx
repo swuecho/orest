@@ -67,8 +67,8 @@ import { useUnsavedChanges } from '../hooks/useUnsavedChanges';
 
 export function EntryPage() {
   const params = useParams();
-  const projectId = Number(params.project);
-  const id = Number(params.id);
+  const projectId = params.project ?? '';
+  const id = params.id ?? '';
   const navigate = useNavigate();
   const { project: findProject, me } = useWorkspace();
   const currentUserId = me?.id ?? null;
@@ -116,9 +116,9 @@ export function EntryPage() {
   const [ownerInput, setOwnerInput] = useState('');
   const [commentBody, setCommentBody] = useState('');
   const [creatingComment, setCreatingComment] = useState(false);
-  const [editingId, setEditingId] = useState<number | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [editBody, setEditBody] = useState('');
-  const [replyParentId, setReplyParentId] = useState<number | null>(null);
+  const [replyParentId, setReplyParentId] = useState<string | null>(null);
   const [replyBody, setReplyBody] = useState('');
   const [submittingReply, setSubmittingReply] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<RegistryComment | null>(null);
@@ -236,8 +236,8 @@ export function EntryPage() {
 
   async function onAddOwner(event: FormEvent) {
     event.preventDefault();
-    const userId = Number(ownerInput);
-    if (!Number.isInteger(userId) || userId < 1) {
+    const userId = ownerInput.trim();
+    if (!/^[0-9]+$/.test(userId) || Number(userId) < 1) {
       toast.error('Enter a numeric user id.');
       return;
     }
@@ -248,7 +248,7 @@ export function EntryPage() {
     toast.success(`Added owner #${userId}.`);
   }
 
-  async function onRemoveOwner(userId: number) {
+  async function onRemoveOwner(userId: string) {
     const result = await api(removeEntryOwner({ path: { project: projectId, id, user: userId } }));
     if (!result) return;
     setDetail(result.data);
@@ -281,7 +281,7 @@ export function EntryPage() {
     setReplyBody('');
   }
 
-  async function onSubmitReply(parentId: number) {
+  async function onSubmitReply(parentId: string) {
     if (!replyBody.trim()) return;
     setSubmittingReply(true);
     const result = await api(
@@ -302,7 +302,7 @@ export function EntryPage() {
     setEditBody(comment.body);
   }
 
-  async function onSaveComment(commentId: number) {
+  async function onSaveComment(commentId: string) {
     const result = await api(
       updateEntryComment({
         path: { project: projectId, comment: commentId },
@@ -315,7 +315,7 @@ export function EntryPage() {
     await reloadDiscussion();
   }
 
-  async function onDeleteComment(commentId: number) {
+  async function onDeleteComment(commentId: string) {
     const result = await api(
       deleteEntryComment({ path: { project: projectId, comment: commentId } }),
     );

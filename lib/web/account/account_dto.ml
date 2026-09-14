@@ -3,7 +3,7 @@ type login_user = { email : string; password : string }
 [@@openapi.component "LoginUser"]
 
 type login_request = { user : login_user }
-[@@deriving of_yojson { strict = true }, openapi_schema]
+[@@deriving of_yojson { strict = true }, openapi_schema, request_codec]
 [@@openapi.component "LoginRequest"]
 
 let validate_login (request : login_request) =
@@ -17,7 +17,7 @@ type new_user = { username : string; email : string; password : string }
 [@@deriving of_yojson { strict = true }, openapi_schema] [@@openapi.component "NewUser"]
 
 type registration_request = { user : new_user }
-[@@deriving of_yojson { strict = true }, openapi_schema]
+[@@deriving of_yojson { strict = true }, openapi_schema, request_codec]
 [@@openapi.component "RegistrationRequest"]
 
 let validate_registration (request : registration_request) =
@@ -44,7 +44,7 @@ type update = {
 [@@openapi.component "UpdateUser"]
 
 type update_request = { user : update }
-[@@deriving of_yojson { strict = true }, openapi_schema]
+[@@deriving of_yojson { strict = true }, openapi_schema, request_codec]
 [@@openapi.component "UpdateUserRequest"]
 
 let validate_update (request : update_request) =
@@ -80,17 +80,9 @@ let validate_update (request : update_request) =
    }
     : Account_input.update)
 
-let login_codec =
-  Api_codec.Request.make ~schema:login_request_openapi_schema
-    ~decode:login_request_of_yojson ~validate:validate_login
-
-let registration_codec =
-  Api_codec.Request.make ~schema:registration_request_openapi_schema
-    ~decode:registration_request_of_yojson ~validate:validate_registration
-
-let update_codec =
-  Api_codec.Request.make ~schema:update_request_openapi_schema
-    ~decode:update_request_of_yojson ~validate:validate_update
+let login_codec = login_request_codec ~validate:validate_login
+let registration_codec = registration_request_codec ~validate:validate_registration
+let update_codec = update_request_codec ~validate:validate_update
 
 type user = {
   email : string;
@@ -99,19 +91,19 @@ type user = {
   bio : string option; [@openapi.required]
   image : string option; [@openapi.required]
 }
-[@@deriving to_yojson, openapi_schema] [@@openapi.component "User"]
+[@@deriving to_yojson, openapi_schema, response_codec] [@@openapi.component "User"]
 
 let user_codec =
-  Api_codec.Response.make ~schema:user_openapi_schema
-    ~encode:(fun ((user : Account.t), token) ->
-      user_to_yojson
-        {
-          email = Email.to_string user.email;
-          token;
-          username = Username.to_string user.username;
-          bio = user.bio;
-          image = user.image;
-        })
+  Api_codec.Response.contramap
+    (fun ((user : Account.t), token) ->
+      {
+        email = Email.to_string user.email;
+        token;
+        username = Username.to_string user.username;
+        bio = user.bio;
+        image = user.image;
+      })
+    user_response
 
 let response_codec =
   Api_codec.Response.wrap ~key:"user" ~component:"UserResponse" user_codec

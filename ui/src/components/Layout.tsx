@@ -11,7 +11,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
   const { project, team } = useWorkspace();
   const navigate = useNavigate();
   const params = useParams();
-  const projectId = params.project ? Number(params.project) : null;
+  const projectId = params.project ?? null;
   const current = projectId !== null ? project(projectId) : null;
   const currentTeam = current ? team(current.teamId) : null;
   const role = current?.role ?? null;
