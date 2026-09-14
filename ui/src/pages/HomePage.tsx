@@ -45,6 +45,7 @@ export function HomePage() {
   }, [projects]);
 
   const [teamId, setTeamId] = useState<string | null>(null);
+  const [projectQuery, setProjectQuery] = useState('');
   const [initialized, setInitialized] = useState(false);
 
   useEffect(() => {
@@ -90,6 +91,10 @@ export function HomePage() {
   const activeTeam = teamId === null ? null : teams.find((team) => team.id === teamId) ?? null;
   const scopedProjects =
     teamId === null ? sharedProjects : projects.filter((project) => project.teamId === teamId);
+  const visibleProjects = scopedProjects.filter((project) => {
+    const query = projectQuery.trim().toLocaleLowerCase();
+    return !query || project.name.toLocaleLowerCase().includes(query) || project.slug.toLocaleLowerCase().includes(query);
+  });
   const savedProject = saved
     ? projects.find((project) => project.id === saved.projectId) ?? null
     : null;
@@ -189,9 +194,23 @@ export function HomePage() {
         </nav>
 
         <section className="home-picker__projects" aria-label="Projects">
-          <p className="home-picker__heading">
-            {activeTeam ? `Projects in ${activeTeam.name}` : 'Shared projects'}
-          </p>
+          <div className="home-picker__project-header">
+            <p className="home-picker__heading">
+              {activeTeam ? `Projects in ${activeTeam.name}` : 'Shared projects'}
+            </p>
+            {scopedProjects.length > 3 ? (
+              <label className="home-project-search">
+                <span className="api-keys-sr-only">Search projects</span>
+                <input
+                  className="ds-input"
+                  type="search"
+                  value={projectQuery}
+                  onChange={(event) => setProjectQuery(event.target.value)}
+                  placeholder="Search projects…"
+                />
+              </label>
+            ) : null}
+          </div>
           {scopedProjects.length === 0 ? (
             <EmptyState
               title="No projects here"
@@ -207,8 +226,10 @@ export function HomePage() {
               }
             />
           ) : (
-            <ul className="home-projects">
-              {scopedProjects.map((project) => (
+            visibleProjects.length === 0 ? (
+              <EmptyState title="No matching projects" description="Try a different project name or key." />
+            ) : <ul className="home-projects">
+              {visibleProjects.map((project) => (
                 <li key={project.id}>
                   <button
                     type="button"

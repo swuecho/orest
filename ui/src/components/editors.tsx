@@ -18,8 +18,9 @@ const ContentViewImpl = lazy(() =>
 
 function Loading({ minHeight }: { minHeight: string }) {
   return (
-    <div className="editor-loading" style={{ minHeight }}>
+    <div className="editor-loading editor-loading--skeleton" style={{ minHeight }} role="status" aria-live="polite">
       <Spinner />
+      <span>Loading editor…</span>
     </div>
   );
 }

@@ -209,7 +209,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
           >
             ☰
           </button>
-          <Link to="/" className="app-brand">
+          <Link to="/" className="app-brand" aria-label="Registry home">
             <span className="app-brand__mark">
               <LayersIcon size={16} />
             </span>

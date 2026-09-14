@@ -146,7 +146,7 @@ export function ProjectSettingsPage({ section: tab = 'general' }: { section?: Ta
     event.preventDefault();
     const name = tagName.trim().toLowerCase();
     if (!name) {
-      toast.error('Enter a tag name.');
+      toast.error('Enter a channel key.');
       return;
     }
     const result = await api(
@@ -168,7 +168,7 @@ export function ProjectSettingsPage({ section: tab = 'general' }: { section?: Ta
     setTagColor('');
     setTagProtected(false);
     setTagPosition('0');
-    toast.success(`Saved tag ${name}.`);
+    toast.success(`Saved release channel ${name}.`);
   }
 
   async function onDeleteTag(name: string) {
@@ -176,7 +176,7 @@ export function ProjectSettingsPage({ section: tab = 'general' }: { section?: Ta
     if (!result) return;
     const listed = await listProjectTags({ path: { project: projectId } });
     setTags(listed.data?.tags ?? []);
-    toast.success(`Removed tag ${name}.`);
+    toast.success(`Removed release channel ${name}.`);
   }
 
   if (loading) {
@@ -203,7 +203,7 @@ export function ProjectSettingsPage({ section: tab = 'general' }: { section?: Ta
       {error ? <Alert tone="danger">{error}</Alert> : null}
 
       <nav className="settings-links" aria-label="Project settings sections">
-        {([['general', 'General'], ['access', 'Access'], ['channels', 'Version channels']] as const).map(([path, label]) =>
+        {([['general', 'General'], ['access', 'Access'], ['channels', 'Release channels']] as const).map(([path, label]) =>
           <NavLink key={path} to={`/projects/${projectId}/settings/${path}`} className={({ isActive }) => `app-nav__link${isActive ? ' app-nav__link--active' : ''}`}>{label}</NavLink>)}
       </nav>
 
@@ -231,13 +231,9 @@ export function ProjectSettingsPage({ section: tab = 'general' }: { section?: Ta
                   disabled={!canEditProject}
                 />
                 {canEditProject ? (
-                  <Cluster justify="space-between">
+                  <Cluster justify="flex-start">
                     <Button type="submit" loading={savingGeneral}>
-                      Save
-                    </Button>
-                    <Button variant="danger-ghost" onClick={() => setConfirmDelete(true)}>
-                      <TrashIcon size={15} />
-                      Delete project
+                      Save changes
                     </Button>
                   </Cluster>
                 ) : (
@@ -251,9 +247,24 @@ export function ProjectSettingsPage({ section: tab = 'general' }: { section?: Ta
         </Card>
       ) : null}
 
+      {tab === 'general' && canEditProject ? (
+        <Card className="danger-zone">
+          <CardHeader
+            title="Danger zone"
+            description="Deleting a project permanently removes its entries, versions, release channels, and access settings."
+            actions={
+              <Button variant="danger" onClick={() => setConfirmDelete(true)}>
+                <TrashIcon size={15} />
+                Delete project
+              </Button>
+            }
+          />
+        </Card>
+      ) : null}
+
       {tab === 'members' ? (
         <MembersCard
-          description="Effective access uses the higher of a team role and a direct project role. Removing direct access does not remove inherited team access."
+          description="Manage direct project access. Team members may also inherit a role; the highest applicable role takes effect."
           members={members}
           directory={directory}
           canManage={canEditMembers}
@@ -267,16 +278,16 @@ export function ProjectSettingsPage({ section: tab = 'general' }: { section?: Ta
       {tab === 'tags' ? (
         <Card>
           <CardHeader
-            title="Tag catalogue"
-            description="Protected tags (like prod) may only be moved by admins."
+            title="Release channels"
+            description="Use stable names such as Production, Staging, or Development to identify approved entry versions. Protected channels can only be moved by administrators."
           />
           {tags.length === 0 ? (
-            <EmptyState title="No tags defined" description="Assigning a tag to an entry also creates it here." />
+            <EmptyState title="No release channels" description="Create a channel, then assign it to an approved entry version." />
           ) : (
             <Table>
               <thead>
                 <tr>
-                  <th>Tag</th>
+                  <th>Channel</th>
                   <th>Protection</th>
                   <th>Position</th>
                   <th />
@@ -286,9 +297,9 @@ export function ProjectSettingsPage({ section: tab = 'general' }: { section?: Ta
                 {tags.map((tag) => (
                   <tr key={tag.name}>
                     <td>
-                      <Badge tone="accent">{tag.name}</Badge>
+                      <Badge tone="accent">{tag.displayName || tag.name}</Badge>
                       {tag.displayName ? (
-                        <span className="ds-muted ds-small"> {tag.displayName}</span>
+                        <span className="ds-muted ds-small ds-mono"> {tag.name}</span>
                       ) : null}
                     </td>
                     <td>
@@ -317,13 +328,13 @@ export function ProjectSettingsPage({ section: tab = 'general' }: { section?: Ta
                 <Stack gap={3}>
                   <Cluster gap={3} align="flex-end">
                     <TextField
-                      label="Tag"
+                      label="Channel key"
                       value={tagName}
                       onChange={(event) => setTagName(event.target.value)}
                       placeholder="prod"
                     />
                     <TextField
-                      label="Display name"
+                      label="Channel name"
                       value={tagDisplay}
                       onChange={(event) => setTagDisplay(event.target.value)}
                       placeholder="Production"
@@ -349,12 +360,12 @@ export function ProjectSettingsPage({ section: tab = 'general' }: { section?: Ta
                       checked={tagProtected}
                       onChange={(event) => setTagProtected(event.target.checked)}
                     />
-                    <span>Protected (admin-only moves)</span>
+                    <span>Protect channel (administrator-only changes)</span>
                   </label>
                   <Cluster>
                     <Button type="submit" variant="secondary" size="sm">
                       <PlusIcon size={15} />
-                      Save tag
+                      Save channel
                     </Button>
                   </Cluster>
                 </Stack>
@@ -368,7 +379,7 @@ export function ProjectSettingsPage({ section: tab = 'general' }: { section?: Ta
         open={confirmDelete}
         tone="danger"
         title="Delete this project?"
-        description="Every entry, version, and tag in the project is removed. This cannot be undone."
+        description={`Every entry, version, release channel, and access setting in ${project.name} will be permanently removed. This cannot be undone.`}
         confirmLabel="Delete project"
         onConfirm={onDeleteProject}
         onCancel={() => setConfirmDelete(false)}

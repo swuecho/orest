@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { ChevronRightIcon } from './icons';
+import { ChevronDownIcon, ChevronRightIcon } from './icons';
 
 /**
  * The current team/project context, rendered as a link back to Home.
@@ -13,6 +13,7 @@ export function ScopeButton({ parent, current }: { parent?: string; current?: st
       to="/"
       className="shell-current"
       title="Go to Home to change team or project"
+      aria-label={`Switch workspace. Current project: ${current ?? 'Home'}${parent ? `, team: ${parent}` : ''}`}
     >
       <span className="shell-current__path">
         {parent ? (
@@ -23,7 +24,8 @@ export function ScopeButton({ parent, current }: { parent?: string; current?: st
         ) : null}
         <span className="shell-current__name">{current ?? 'Home'}</span>
       </span>
-      <span className="shell-current__hint">Switch</span>
+      <span className="shell-current__hint">Switch workspace</span>
+      <ChevronDownIcon size={14} className="shell-current__chevron" />
     </Link>
   );
 }

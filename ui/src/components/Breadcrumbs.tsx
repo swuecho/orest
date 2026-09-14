@@ -15,8 +15,8 @@ export function Breadcrumbs({ entryName }: { entryName?: string }) {
     crumbs.push(team ? { label: team.name, to: `/teams/${team.id}/projects` } : { label: 'Shared with me', to: '/shared-projects' });
     crumbs.push({ label: project?.name ?? 'Project', to: `/projects/${params.project}/entries` });
     if (pathname.includes('/settings')) {
-      crumbs.push({ label: 'Project settings', to: `/projects/${params.project}/settings/general` });
-      crumbs.push({ label: pathname.endsWith('/access') ? 'Access' : pathname.endsWith('/channels') ? 'Version channels' : 'General' });
+      crumbs.push({ label: 'Settings', to: `/projects/${params.project}/settings/general` });
+      crumbs.push({ label: pathname.endsWith('/access') ? 'Access' : pathname.endsWith('/channels') ? 'Release channels' : 'General' });
     } else {
       crumbs.push({ label: 'Entries', to: `/projects/${params.project}/entries` });
       if (params.id) crumbs.push({ label: entryName ?? `Entry ${params.id}` });
@@ -34,7 +34,7 @@ export function Breadcrumbs({ entryName }: { entryName?: string }) {
     crumbs.push({ label: 'All teams', to: '/teams' });
     if (pathname === '/teams/new') crumbs.push({ label: 'New team' });
   }
-  return <nav className="app-breadcrumbs" aria-label="Breadcrumb">
+  return <nav className="app-breadcrumbs" aria-label="Breadcrumb" title={crumbs.map((crumb) => crumb.label).join(' / ')}>
     {crumbs.map((crumb, index) => <Fragment key={index}>
       {index > 0 ? <ChevronRightIcon size={14} className="app-breadcrumbs__sep" /> : null}
       {index === crumbs.length - 1 ? <span aria-current="page" className="app-breadcrumbs__current">{crumb.label}</span>

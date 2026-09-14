@@ -8,6 +8,10 @@ export type UserDirectory = {
   name: (userId: string | null | undefined) => string;
   /** Avatar image URL, when the server has one. */
   image: (userId: string | null | undefined) => string | undefined;
+  /** People visible in this scope, for searchable member selection. */
+  users: UserSummary[];
+  /** Resolves an exact username or a valid numeric id to its user id. */
+  resolve: (value: string) => string | undefined;
   loading: boolean;
   error: string | null;
 };
@@ -64,7 +68,14 @@ function useDirectory(scope: 'project' | 'team', id: string): UserDirectory {
     [users],
   );
 
-  return { name, image, loading, error };
+  const resolve = useCallback((value: string) => {
+    const normalized = value.trim().toLocaleLowerCase();
+    if (!normalized) return undefined;
+    if (/^[1-9][0-9]*$/.test(value.trim())) return value.trim();
+    return [...users.values()].find((user) => user.username.toLocaleLowerCase() === normalized)?.id;
+  }, [users]);
+
+  return { name, image, users: [...users.values()].sort((a, b) => a.username.localeCompare(b.username)), resolve, loading, error };
 }
 
 export function useProjectUserDirectory(projectId: string): UserDirectory {

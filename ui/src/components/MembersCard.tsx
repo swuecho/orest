@@ -7,6 +7,7 @@ import {
   CardHeader,
   Cluster,
   EmptyState,
+  ConfirmDialog,
   SelectField,
   Table,
   TextField,
@@ -15,6 +16,7 @@ import {
 import { ASSIGNABLE_ROLES, roleLabel } from '../workspace/roles';
 import type { UserDirectory } from '../workspace/useUserDirectory';
 import { PlusIcon, UsersIcon } from './icons';
+import { formatDateTime } from '../lib/format';
 
 /** The shape both team and project member lists share. */
 export type MemberRow = { userId: string; role: string; createdAt: string };
@@ -33,10 +35,6 @@ type MembersCardProps = {
   emptyTitle?: string;
   emptyDescription?: string;
 };
-
-function formatDate(value: string): string {
-  return new Date(value).toLocaleString();
-}
 
 /**
  * The member list + add form, shared by team and project scopes.
@@ -60,12 +58,13 @@ export function MembersCard({
   const [userId, setUserId] = useState('');
   const [role, setRole] = useState('member');
   const [busy, setBusy] = useState(false);
+  const [pendingRemoval, setPendingRemoval] = useState<MemberRow | null>(null);
 
   async function onAdd(event: FormEvent) {
     event.preventDefault();
-    const id = userId.trim();
-    if (!/^[0-9]+$/.test(id) || Number(id) < 1) {
-      toast.error('Enter a numeric user id.');
+    const id = directory.resolve(userId);
+    if (!id) {
+      toast.error('Choose a person from the directory or enter a valid user ID.');
       return;
     }
     setBusy(true);
@@ -73,13 +72,15 @@ export function MembersCard({
     setBusy(false);
     if (!applied) return;
     setUserId('');
-    toast.success(`Saved member #${id}.`);
+    toast.success(`Saved access for ${directory.name(id)}.`);
   }
 
   async function onRemove(id: string) {
     const applied = await removeMember(id);
-    if (applied) toast.success(`Removed member #${id}.`);
+    if (applied) toast.success(`Removed direct access for ${directory.name(id)}.`);
   }
+
+  const ownerCount = members.filter((member) => member.role === 'owner').length;
 
   return (
     <Card>
@@ -107,11 +108,17 @@ export function MembersCard({
                 <td>
                   <Badge tone="neutral">{roleLabel(member.role)}</Badge>
                 </td>
-                <td className="ds-muted ds-small">{formatDate(member.createdAt)}</td>
+                <td className="ds-muted ds-small"><time dateTime={member.createdAt}>{formatDateTime(member.createdAt)}</time></td>
                 <td>
                   {canManage ? (
-                    <Button variant="danger-ghost" size="sm" onClick={() => onRemove(member.userId)}>
-                      Remove
+                    <Button
+                      variant="danger-ghost"
+                      size="sm"
+                      disabled={member.role === 'owner' && ownerCount <= 1}
+                      title={member.role === 'owner' && ownerCount <= 1 ? 'A project or team must keep at least one owner.' : 'Remove direct access'}
+                      onClick={() => setPendingRemoval(member)}
+                    >
+                      Remove access
                     </Button>
                   ) : null}
                 </td>
@@ -125,11 +132,18 @@ export function MembersCard({
           <form onSubmit={onAdd}>
             <Cluster gap={3} align="flex-end">
               <TextField
-                label="User id"
+                label="Person"
                 value={userId}
                 onChange={(event) => setUserId(event.target.value)}
-                placeholder="42"
+                placeholder="Username or user ID…"
+                list="member-directory"
+                autoComplete="off"
               />
+              <datalist id="member-directory">
+                {directory.users.filter((user) => !members.some((member) => member.userId === user.id)).map((user) => (
+                  <option key={user.id} value={user.username} />
+                ))}
+              </datalist>
               <SelectField
                 label="Role"
                 value={role}
@@ -149,6 +163,18 @@ export function MembersCard({
           </form>
         </CardBody>
       ) : null}
+      <ConfirmDialog
+        open={Boolean(pendingRemoval)}
+        tone="danger"
+        title={`Remove ${pendingRemoval ? directory.name(pendingRemoval.userId) : ''}?`}
+        description="This removes direct access only. Access inherited from the team is not affected."
+        confirmLabel="Remove access"
+        onConfirm={() => {
+          if (pendingRemoval) void onRemove(pendingRemoval.userId);
+          setPendingRemoval(null);
+        }}
+        onCancel={() => setPendingRemoval(null)}
+      />
     </Card>
   );
 }

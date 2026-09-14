@@ -7,7 +7,7 @@ import {
 } from '@api';
 import { apiErrorMessage } from '../api/errors';
 import { EntryEditor } from '../components/editors';
-import { InboxIcon, PlusIcon, RefreshIcon } from '../components/icons';
+import { ChevronDownIcon, InboxIcon, PlusIcon, RefreshIcon } from '../components/icons';
 import { KindBadge } from '../components/KindBadge';
 import {
   Alert,
@@ -28,15 +28,12 @@ import {
 } from '../design-system';
 import { canEdit } from '../workspace/roles';
 import { useWorkspace } from '../workspace/WorkspaceContext';
+import { formatDate } from '../lib/format';
 
 export const KINDS = ['config', 'template', 'prompt'];
 export const FORMATS = ['text', 'json', 'yaml', 'markdown'];
 
 const PAGE_SIZE = 25;
-
-function formatDate(value: string): string {
-  return new Date(value).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
-}
 
 export function EntriesPage() {
   const { project } = useParams();
@@ -66,6 +63,7 @@ export function EntriesPage() {
   const isFirstRender = useRef(true);
 
   const [showCreate, setShowCreate] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [newKind, setNewKind] = useState('prompt');
   const [newName, setNewName] = useState('');
   const [newDescription, setNewDescription] = useState('');
@@ -149,6 +147,7 @@ export function EntriesPage() {
   }, [projectId, kindFilter, tagFilter, statusFilter, starredOnly, qFilter, page, reload]);
 
   const hasFilters = Boolean(searchInput || tagInput || kindFilter || statusFilter !== 'active' || starredOnly);
+  const activeFilterCount = [tagInput, kindFilter, statusFilter !== 'active', starredOnly].filter(Boolean).length;
 
   function clearFilters() {
     setSearchInput('');
@@ -185,9 +184,9 @@ export function EntriesPage() {
         description="Config, template, and prompt documents with immutable version history."
         actions={
           editable ? (
-            <Button onClick={() => setShowCreate((open) => !open)}>
+            <Button variant={showCreate ? 'secondary' : 'primary'} onClick={() => setShowCreate((open) => !open)}>
               <PlusIcon size={16} />
-              {showCreate ? 'Close' : 'New entry'}
+              {showCreate ? 'Close editor' : 'New entry'}
             </Button>
           ) : null
         }
@@ -274,7 +273,7 @@ export function EntriesPage() {
             </Button>
           }
         />
-        <div className="app-toolbar entries-filters">
+        <div className="app-toolbar entries-toolbar">
           <div className="app-toolbar__field">
             <TextField
               label="Search"
@@ -283,6 +282,17 @@ export function EntriesPage() {
               placeholder="Search by name…"
             />
           </div>
+          <Button
+            variant="secondary"
+            aria-expanded={filtersOpen}
+            aria-controls="entry-filters"
+            onClick={() => setFiltersOpen((open) => !open)}
+          >
+            Filters{activeFilterCount ? ` (${activeFilterCount})` : ''}
+            <ChevronDownIcon size={14} />
+          </Button>
+        </div>
+        <div id="entry-filters" className={`entries-filters-panel${filtersOpen || activeFilterCount ? ' entries-filters-panel--open' : ''}`}>
           <div className="app-toolbar__field">
             <SelectField
               label="Kind"
@@ -328,7 +338,7 @@ export function EntriesPage() {
 
         {hasFilters ? (
           <div className="entries-filter-summary">
-            <span>Filters applied</span>
+            <span>{activeFilterCount ? `${activeFilterCount} ${activeFilterCount === 1 ? 'filter' : 'filters'} applied` : 'Search applied'}</span>
             <Button variant="ghost" size="sm" onClick={clearFilters}>Clear filters</Button>
           </div>
         ) : null}
@@ -349,12 +359,7 @@ export function EntriesPage() {
             title={hasFilters ? "No matching entries" : "No entries yet"}
             description={hasFilters ? "Try a different name, kind, status, or tag." : "Create your first config, template, or prompt to get started."}
             action={
-              hasFilters ? <Button variant="secondary" onClick={clearFilters}>Clear filters</Button> : editable ? (
-                <Button onClick={() => setShowCreate(true)}>
-                  <PlusIcon size={16} />
-                  New entry
-                </Button>
-              ) : undefined
+              hasFilters ? <Button variant="secondary" onClick={clearFilters}>Clear filters</Button> : undefined
             }
           />
         ) : (

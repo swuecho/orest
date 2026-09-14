@@ -1,4 +1,19 @@
-/** Locale-aware date and time, e.g. "9/12/2026, 3:04:22 PM". */
+/** Unambiguous, locale-aware date and time with an explicit time zone. */
 export function formatDateTime(value: string): string {
-  return new Date(value).toLocaleString();
+  return new Intl.DateTimeFormat(undefined, {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZoneName: 'short',
+  }).format(new Date(value));
+}
+
+export function formatDate(value: string): string {
+  return new Intl.DateTimeFormat(undefined, {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  }).format(new Date(value));
 }
