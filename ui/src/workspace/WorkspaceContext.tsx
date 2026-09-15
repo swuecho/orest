@@ -2,21 +2,20 @@ import {
   createContext,
   useCallback,
   useContext,
-  useEffect,
   useMemo,
-  useState,
   type ReactNode,
 } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   createProject as apiCreateProject,
   createTeam as apiCreateTeam,
-  getMe,
   type Me,
   type MeProject,
   type MeTeam,
   type Project,
   type Team,
 } from '@api';
+import { getMeOptions, getMeQueryKey } from '@api/query';
 import { apiErrorMessage } from '../api/errors';
 import { unwrap } from '../api/result';
 import { useAuth } from '../auth/AuthContext';
@@ -43,28 +42,22 @@ const WorkspaceContext = createContext<WorkspaceContextValue | undefined>(undefi
 
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const { status } = useAuth();
-  const [me, setMe] = useState<Me | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const queryClient = useQueryClient();
+
+  // The workspace is a query from the contract, so it is cached and shared, and a
+  // refresh invalidates one key instead of threading a manual loading state.
+  const meQuery = useQuery({
+    ...getMeOptions(),
+    enabled: status === 'authenticated',
+  });
 
   const reload = useCallback(async () => {
-    const result = await getMe({});
-    if (result.data) {
-      setMe(result.data);
-      setError(null);
-    } else {
-      setError(apiErrorMessage(result.error));
-    }
-    setLoading(false);
-  }, []);
+    await queryClient.invalidateQueries({ queryKey: getMeQueryKey() });
+  }, [queryClient]);
 
-  useEffect(() => {
-    if (status === 'authenticated') void reload();
-    else if (status === 'anonymous') {
-      setMe(null);
-      setLoading(false);
-    }
-  }, [status, reload]);
+  const me = meQuery.data ?? null;
+  const loading = status === 'authenticated' && meQuery.isPending;
+  const error = meQuery.error ? apiErrorMessage(meQuery.error) : null;
 
   const projects = useMemo(() => me?.projects ?? [], [me]);
   const teams = useMemo(() => me?.teams ?? [], [me]);

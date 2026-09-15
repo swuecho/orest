@@ -1,4 +1,5 @@
 import type { MeProject, MeTeam } from '@api';
+import { z } from 'zod';
 
 type NavigationAccess = { projects: Pick<MeProject, 'id'>[]; teams: Pick<MeTeam, 'id'>[] };
 type SelectionAccess = { projects: Pick<MeProject, 'id' | 'teamId'>[]; teams: Pick<MeTeam, 'id'>[] };
@@ -42,16 +43,25 @@ export type ScopeSelection = { teamId: string | null; projectId: string };
 
 export const selectionKey = (userId: string) => `registry:selection:${userId}`;
 
+// The stored shape, validated on read. `teamId` may be absent in data written by an
+// older build, so it is normalized to `null` rather than rejected.
+const scopeSelectionSchema = z.object({
+  teamId: z
+    .string()
+    .nullish()
+    .transform((value) => value ?? null),
+  projectId: z.string().min(1),
+});
+
 /** Reads the persisted selection without validating it against `/me`. */
 export function readSelection(userId: string): ScopeSelection | null {
   try {
     const raw = globalThis.localStorage.getItem(selectionKey(userId));
     if (!raw) return null;
-    const parsed: unknown = JSON.parse(raw);
-    if (typeof parsed !== 'object' || parsed === null) return null;
-    const { teamId, projectId } = parsed as { teamId?: unknown; projectId?: unknown };
-    if (typeof projectId !== 'string' || !projectId) return null;
-    return { teamId: typeof teamId === 'string' ? teamId : null, projectId };
+    // Storage is a trust boundary: the value was written by an older build and can be
+    // edited by hand, so it is validated rather than cast.
+    const parsed = scopeSelectionSchema.safeParse(JSON.parse(raw));
+    return parsed.success ? parsed.data : null;
   } catch {
     return null;
   }

@@ -1,7 +1,13 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { createApiKey, listApiKeys, revokeApiKey, type ApiKey } from '@api';
+import { useState, type FormEvent } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type { ApiKey } from '@api';
+import {
+  createApiKeyMutation,
+  listApiKeysOptions,
+  listApiKeysQueryKey,
+  revokeApiKeyMutation,
+} from '@api/query';
 import { apiErrorMessage } from '../api/errors';
-import { useApi } from '../api/useApi';
 import { KeyIcon, PlusIcon, RefreshIcon, TrashIcon } from '../components/icons';
 import {
   Alert,
@@ -31,67 +37,59 @@ type Revealed = { name: string; secret: string };
 
 export function ApiKeysPage() {
   const toast = useToast();
-  const api = useApi();
+  const queryClient = useQueryClient();
   const { projects } = useWorkspace();
 
-  const [keys, setKeys] = useState<ApiKey[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [reload, setReload] = useState(0);
+  const keysQuery = useQuery(listApiKeysOptions());
+  const keys = keysQuery.data?.apiKeys ?? [];
+  const loading = keysQuery.isPending;
+  const error = keysQuery.error ? apiErrorMessage(keysQuery.error) : null;
 
   const [name, setName] = useState('');
   const [expiresAt, setExpiresAt] = useState('');
-  const [creating, setCreating] = useState(false);
   const [revealed, setRevealed] = useState<Revealed | null>(null);
 
   const [confirmRevoke, setConfirmRevoke] = useState<ApiKey | null>(null);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    const result = await listApiKeys({});
-    if (result.data) {
-      setKeys(result.data.apiKeys);
-    } else {
-      setError(apiErrorMessage(result.error));
-    }
-    setLoading(false);
-  }, []);
+  const createKey = useMutation(createApiKeyMutation());
+  const revokeKey = useMutation(revokeApiKeyMutation());
 
-  useEffect(() => {
-    void load();
-  }, [load, reload]);
-
-  async function onCreate(event: FormEvent) {
+  function onCreate(event: FormEvent) {
     event.preventDefault();
-    setCreating(true);
-    const result = await api(
-      createApiKey({
+    createKey.mutate(
+      {
         body: {
           name: name.trim(),
           expiresAt: expiresAt ? new Date(expiresAt).toISOString() : null,
         },
-      }),
+      },
+      {
+        onSuccess: (data) => {
+          setRevealed({ name: data.apiKey.name, secret: data.secret });
+          setName('');
+          setExpiresAt('');
+          void queryClient.invalidateQueries({ queryKey: listApiKeysQueryKey() });
+          toast.success('API key created. Copy the secret now.');
+        },
+        onError: (mutationError) => toast.error(apiErrorMessage(mutationError)),
+      },
     );
-    setCreating(false);
-    if (!result) return;
-    setKeys((current) => [result.data.apiKey, ...current]);
-    setRevealed({ name: result.data.apiKey.name, secret: result.data.secret });
-    setName('');
-    setExpiresAt('');
-    toast.success('API key created. Copy the secret now.');
   }
 
-  async function onRevoke() {
+  function onRevoke() {
     if (!confirmRevoke) return;
     const target = confirmRevoke;
     setConfirmRevoke(null);
-    const result = await api(revokeApiKey({ path: { id: target.id } }));
-    if (!result) return;
-    setKeys((current) =>
-      current.map((key) => (key.id === result.data.id ? result.data : key)),
+    revokeKey.mutate(
+      { path: { id: target.id } },
+      {
+        onSuccess: () => {
+          void queryClient.invalidateQueries({ queryKey: listApiKeysQueryKey() });
+          toast.success(`Revoked "${target.name}".`);
+        },
+        onError: (mutationError) => toast.error(apiErrorMessage(mutationError)),
+      },
     );
-    toast.success(`Revoked "${target.name}".`);
   }
 
   async function copySecret() {
@@ -168,7 +166,7 @@ export function ApiKeysPage() {
                 onChange={(event) => setExpiresAt(event.target.value)}
                 hint="Local time. Leave blank for no expiration."
               />
-              <Button type="submit" loading={creating} disabled={!name.trim()}>
+              <Button type="submit" loading={createKey.isPending} disabled={!name.trim()}>
                 <PlusIcon size={15} />
                 Create key
               </Button>
@@ -182,7 +180,7 @@ export function ApiKeysPage() {
           title="Your keys"
           description={loading ? 'Loading credentials…' : `${keys.length} ${keys.length === 1 ? 'key' : 'keys'} · Revoke credentials you no longer use.`}
           actions={
-            <Button variant="secondary" size="sm" disabled={loading} onClick={() => setReload((v) => v + 1)}>
+            <Button variant="secondary" size="sm" disabled={loading} onClick={() => void keysQuery.refetch()}>
               <RefreshIcon size={15} />
               Refresh
             </Button>

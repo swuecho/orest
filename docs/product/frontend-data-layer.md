@@ -85,7 +85,9 @@ const entry = zRegistryEntry.parse(payload);
 ```
 
 Use this at trust boundaries (a hand-written fetch, a WebSocket message, data
-read from storage). Generated queries already return the contract type.
+read from storage). Generated queries already return the contract type;
+`ui/src/workspace/navigation.ts` validates the persisted scope selection this way
+rather than casting it.
 
 ## Provider
 
@@ -93,6 +95,36 @@ read from storage). Generated queries already return the contract type.
 `ui/src/api/queryClient.ts`: a 30 second `staleTime`, no refetch-on-focus, and
 transport-only retries. Adjust caching per query by passing options alongside
 the generated value, e.g. `useQuery({ ...listProjectsOptions(), staleTime: 0 })`.
+
+## Adoption in the UI
+
+Reads use the generated `*Options` with `useQuery`, and writes use the generated
+`*Mutation` with `useMutation` plus `queryClient.invalidateQueries` for the lists
+they change:
+
+```tsx
+const entries = useQuery(listProjectRegistryEntriesOptions({ path, query }));
+const create = useMutation(createProjectRegistryEntryMutation());
+create.mutate(vars, {
+  onSuccess: () => queryClient.invalidateQueries({
+    queryKey: listProjectRegistryEntriesQueryKey({ path: { project } }),
+  }),
+  onError: (error) => toast.error(apiErrorMessage(error)),
+});
+```
+
+- `useWorkspace` reads `/api/me` with `getMeOptions`; `reload` invalidates
+  `getMeQueryKey` instead of re-running a manual loader.
+- `EntriesPage`, `ApiKeysPage`, `TeamPage`, and `ProjectSettingsPage` read with
+  generated queries and write with generated mutations, invalidating the query
+  keys they affect.
+- `useUserDirectory` reads the project/team user directory with a query.
+- `navigation.ts` validates the `localStorage` scope selection with a Zod schema.
+
+`EntryPage` still uses the hand-written `useApi` helper for its reads and writes,
+and `AuthContext` calls the login/register/current-user SDK functions directly for
+the session bootstrap. Those are the remaining call sites to migrate; `useApi`
+stays until they are.
 
 ## Development loop
 

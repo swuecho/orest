@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type { RegistryEntry } from '@api';
 import {
-  createProjectRegistryEntry,
-  listProjectRegistryEntries,
-  type RegistryEntry,
-} from '@api';
+  createProjectRegistryEntryMutation,
+  listProjectRegistryEntriesOptions,
+  listProjectRegistryEntriesQueryKey,
+} from '@api/query';
 import { apiErrorMessage } from '../api/errors';
 import {
   FORMATS,
@@ -59,11 +61,28 @@ export function EntriesPage() {
   const qFilter = searchParams.get('q') ?? '';
   const page = Math.max(1, Number(searchParams.get('page')) || 1);
 
-  const [entries, setEntries] = useState<RegistryEntry[]>([]);
-  const [hasNext, setHasNext] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [reload, setReload] = useState(0);
+  const queryClient = useQueryClient();
+  const entriesQuery = useQuery({
+    ...listProjectRegistryEntriesOptions({
+      path: { project: projectId },
+      query: {
+        kind: kindFilter || undefined,
+        tag: tagFilter || undefined,
+        status: statusFilter === 'all' ? undefined : statusFilter,
+        starred: starredOnly ? true : undefined,
+        q: qFilter || undefined,
+        limit: PAGE_SIZE + 1,
+        offset: (page - 1) * PAGE_SIZE,
+      },
+    }),
+    enabled: projectId !== '',
+  });
+  // One extra row is requested to detect whether a next page exists, until the API
+  // returns pagination metadata.
+  const entries: RegistryEntry[] = (entriesQuery.data?.entries ?? []).slice(0, PAGE_SIZE);
+  const hasNext = (entriesQuery.data?.entries.length ?? 0) > PAGE_SIZE;
+  const loading = entriesQuery.isPending;
+  const error = entriesQuery.error ? apiErrorMessage(entriesQuery.error) : null;
 
   // Free-text fields are debounced before they reach the URL (and the request).
   const [searchInput, setSearchInput] = useState(qFilter);
@@ -77,7 +96,6 @@ export function EntriesPage() {
   const [newDescription, setNewDescription] = useState('');
   const [newContent, setNewContent] = useState('');
   const [newFormat, setNewFormat] = useState<EntryFormat>('text');
-  const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
 
   function updateParams(
@@ -121,39 +139,6 @@ export function EntriesPage() {
     return () => clearTimeout(timer);
   }, [searchInput, tagInput, setSearchParams]);
 
-  useEffect(() => {
-    let cancelled = false;
-    setLoading(true);
-    setError(null);
-    void listProjectRegistryEntries({
-      path: { project: projectId },
-      query: {
-        kind: kindFilter || undefined,
-        tag: tagFilter || undefined,
-        status: statusFilter === 'all' ? undefined : statusFilter,
-        starred: starredOnly ? true : undefined,
-        q: qFilter || undefined,
-        limit: PAGE_SIZE + 1,
-        offset: (page - 1) * PAGE_SIZE,
-      },
-    }).then((result) => {
-      if (cancelled) return;
-      if (result.data) {
-        // One extra row is requested to detect whether a next page exists.
-        setHasNext(result.data.entries.length > PAGE_SIZE);
-        setEntries(result.data.entries.slice(0, PAGE_SIZE));
-      } else {
-        setError(apiErrorMessage(result.error));
-        setEntries([]);
-        setHasNext(false);
-      }
-      setLoading(false);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [projectId, kindFilter, tagFilter, statusFilter, starredOnly, qFilter, page, reload]);
-
   const hasFilters = Boolean(searchInput || tagInput || kindFilter || statusFilter !== 'active' || starredOnly);
   const activeFilterCount = [tagInput, kindFilter, statusFilter !== 'active', starredOnly].filter(Boolean).length;
 
@@ -163,26 +148,32 @@ export function EntriesPage() {
     setSearchParams({}, { replace: true });
   }
 
-  async function onCreate(event: FormEvent) {
+  const createEntry = useMutation(createProjectRegistryEntryMutation());
+
+  function onCreate(event: FormEvent) {
     event.preventDefault();
-    setCreating(true);
     setCreateError(null);
-    const result = await createProjectRegistryEntry({
-      path: { project: projectId },
-      body: {
-        kind: newKind,
-        name: newName,
-        content: newContent,
-        format: newFormat,
-        description: newDescription || null,
+    createEntry.mutate(
+      {
+        path: { project: projectId },
+        body: {
+          kind: newKind,
+          name: newName,
+          content: newContent,
+          format: newFormat,
+          description: newDescription || null,
+        },
       },
-    });
-    setCreating(false);
-    if (result.data) {
-      navigate(`/projects/${projectId}/entries/${result.data.entry.id}`);
-    } else {
-      setCreateError(apiErrorMessage(result.error));
-    }
+      {
+        onSuccess: (data) => {
+          void queryClient.invalidateQueries({
+            queryKey: listProjectRegistryEntriesQueryKey({ path: { project: projectId } }),
+          });
+          navigate(`/projects/${projectId}/entries/${data.entry.id}`);
+        },
+        onError: (mutationError) => setCreateError(apiErrorMessage(mutationError)),
+      },
+    );
   }
 
   return (
@@ -260,7 +251,7 @@ export function EntriesPage() {
                   <Button variant="secondary" onClick={() => setShowCreate(false)}>
                     Cancel
                   </Button>
-                  <Button type="submit" loading={creating}>
+                  <Button type="submit" loading={createEntry.isPending}>
                     Create entry
                   </Button>
                 </Cluster>
@@ -275,7 +266,7 @@ export function EntriesPage() {
           title="Entry library"
           description={loading ? 'Loading…' : `${entries.length} ${entries.length === 1 ? 'entry' : 'entries'} on this page`}
           actions={
-            <Button variant="secondary" size="sm" disabled={loading} onClick={() => setReload((value) => value + 1)}>
+            <Button variant="secondary" size="sm" disabled={loading} onClick={() => void entriesQuery.refetch()}>
               <RefreshIcon size={15} />
               Refresh
             </Button>

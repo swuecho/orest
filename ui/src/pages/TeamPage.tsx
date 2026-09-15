@@ -1,19 +1,19 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type { Project, Team, TeamMember } from '@api';
 import {
-  deleteTeam,
-  getTeam,
-  listTeamMembers,
-  listTeamProjects,
-  removeTeamMember,
-  updateTeam,
-  upsertTeamMember,
-  type Project,
-  type Team,
-  type TeamMember,
-} from '@api';
+  deleteTeamMutation,
+  getTeamOptions,
+  getTeamQueryKey,
+  listTeamMembersOptions,
+  listTeamMembersQueryKey,
+  listTeamProjectsOptions,
+  removeTeamMemberMutation,
+  updateTeamMutation,
+  upsertTeamMemberMutation,
+} from '@api/query';
 import { apiErrorMessage } from '../api/errors';
-import { useApi } from '../api/useApi';
 import { MembersCard } from '../components/MembersCard';
 import { PlusIcon, TrashIcon } from '../components/icons';
 import { formatDateTime } from '../lib/format';
@@ -48,82 +48,87 @@ export function TeamPage({ section: tab = 'projects' }: { section?: Tab }) {
   const canManage = canManageTeam(role);
   const canDelete = canDeleteTeam(role);
   const toast = useToast();
-  const api = useApi();
+  const queryClient = useQueryClient();
   const directory = useTeamUserDirectory(teamId);
 
-  const [team, setTeam] = useState<Team | null>(null);
-  const [members, setMembers] = useState<TeamMember[]>([]);
-  const [projects, setProjects] = useState<Project[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const teamQuery = useQuery(getTeamOptions({ path: { team: teamId } }));
+  const membersQuery = useQuery(listTeamMembersOptions({ path: { team: teamId } }));
+  const projectsQuery = useQuery(listTeamProjectsOptions({ path: { team: teamId } }));
 
-  const [name, setName] = useState('');
-  const [savingName, setSavingName] = useState(false);
+  const team = teamQuery.data ?? null;
+  const members = membersQuery.data?.members ?? [];
+  const projects = projectsQuery.data?.projects ?? [];
+  const loading = teamQuery.isPending || membersQuery.isPending || projectsQuery.isPending;
+  const error = teamQuery.error ? apiErrorMessage(teamQuery.error) : null;
+
+  // The name field is a draft over the loaded team, so a refetch does not clobber edits.
+  const [nameDraft, setNameDraft] = useState<string | null>(null);
+  const name = nameDraft ?? team?.name ?? '';
   const [confirmDelete, setConfirmDelete] = useState(false);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    const [teamResult, membersResult, projectsResult] = await Promise.all([
-      getTeam({ path: { team: teamId } }),
-      listTeamMembers({ path: { team: teamId } }),
-      listTeamProjects({ path: { team: teamId } }),
-    ]);
-    if (!teamResult.data) {
-      setError(apiErrorMessage(teamResult.error));
-      setLoading(false);
-      return;
-    }
-    setTeam(teamResult.data);
-    setName(teamResult.data.name);
-    setMembers(membersResult.data?.members ?? []);
-    setProjects(projectsResult.data?.projects ?? []);
-    setLoading(false);
-  }, [teamId]);
+  const renameTeam = useMutation(updateTeamMutation());
+  const removeTeam = useMutation(deleteTeamMutation());
+  const addMember = useMutation(upsertTeamMemberMutation());
+  const removeMember = useMutation(removeTeamMemberMutation());
 
-  useEffect(() => {
-    void load();
-  }, [load]);
-
-  async function onRename(event: FormEvent) {
+  function onRename(event: FormEvent) {
     event.preventDefault();
-    setSavingName(true);
-    const result = await api(updateTeam({ path: { team: teamId }, body: { name } }));
-    setSavingName(false);
-    if (!result) return;
-    setTeam(result.data);
-    await reload();
-    toast.success('Team renamed.');
+    renameTeam.mutate(
+      { path: { team: teamId }, body: { name } },
+      {
+        onSuccess: () => {
+          setNameDraft(null);
+          void queryClient.invalidateQueries({
+            queryKey: getTeamQueryKey({ path: { team: teamId } }),
+          });
+          void reload();
+          toast.success('Team renamed.');
+        },
+        onError: (mutationError) => toast.error(apiErrorMessage(mutationError)),
+      },
+    );
   }
 
-  async function onDeleteTeam() {
+  function onDeleteTeam() {
     setConfirmDelete(false);
-    const result = await api(deleteTeam({ path: { team: teamId } }));
-    if (!result) return;
-    await reload();
-    navigate('/', { replace: true });
+    removeTeam.mutate(
+      { path: { team: teamId } },
+      {
+        onSuccess: async () => {
+          await reload();
+          navigate('/', { replace: true });
+        },
+        onError: (mutationError) => toast.error(apiErrorMessage(mutationError)),
+      },
+    );
   }
 
   async function onAddMember(userId: string, role: Role): Promise<boolean> {
-    const result = await api(
-      upsertTeamMember({
-        path: { team: teamId, user: userId },
-        body: { role },
-      }),
-    );
-    if (!result) return false;
-    setMembers(result.data.members);
-    await reload();
-    return true;
+    try {
+      await addMember.mutateAsync({ path: { team: teamId, user: userId }, body: { role } });
+      await queryClient.invalidateQueries({
+        queryKey: listTeamMembersQueryKey({ path: { team: teamId } }),
+      });
+      await reload();
+      return true;
+    } catch (mutationError) {
+      toast.error(apiErrorMessage(mutationError));
+      return false;
+    }
   }
 
   async function onRemoveMember(userId: string): Promise<boolean> {
-    const result = await api(removeTeamMember({ path: { team: teamId, user: userId } }));
-    if (!result) return false;
-    const listed = await listTeamMembers({ path: { team: teamId } });
-    setMembers(listed.data?.members ?? []);
-    await reload();
-    return true;
+    try {
+      await removeMember.mutateAsync({ path: { team: teamId, user: userId } });
+      await queryClient.invalidateQueries({
+        queryKey: listTeamMembersQueryKey({ path: { team: teamId } }),
+      });
+      await reload();
+      return true;
+    } catch (mutationError) {
+      toast.error(apiErrorMessage(mutationError));
+      return false;
+    }
   }
 
   if (loading) {
@@ -224,12 +229,12 @@ export function TeamPage({ section: tab = 'projects' }: { section?: Tab }) {
                     label="Name"
                     className="entry-grow"
                     value={name}
-                    onChange={(event) => setName(event.target.value)}
+                    onChange={(event) => setNameDraft(event.target.value)}
                     disabled={!canManage}
                     required
                   />
                   {canManage ? (
-                    <Button type="submit" loading={savingName}>
+                    <Button type="submit" loading={renameTeam.isPending}>
                       Save
                     </Button>
                   ) : (

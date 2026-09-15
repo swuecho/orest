@@ -1,21 +1,22 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { NavLink, useNavigate, useParams } from 'react-router-dom';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type { Project, ProjectMember, ProjectTag } from '@api';
 import {
-  deleteProject,
-  deleteProjectTag,
-  getProject,
-  listProjectMembers,
-  listProjectTags,
-  removeProjectMember,
-  updateProject,
-  upsertProjectMember,
-  upsertProjectTag,
-  type Project,
-  type ProjectMember,
-  type ProjectTag,
-} from '@api';
+  deleteProjectMutation,
+  deleteProjectTagMutation,
+  getProjectOptions,
+  getProjectQueryKey,
+  listProjectMembersOptions,
+  listProjectMembersQueryKey,
+  listProjectTagsOptions,
+  listProjectTagsQueryKey,
+  removeProjectMemberMutation,
+  updateProjectMutation,
+  upsertProjectMemberMutation,
+  upsertProjectTagMutation,
+} from '@api/query';
 import { apiErrorMessage } from '../api/errors';
-import { useApi } from '../api/useApi';
 import { MembersCard } from '../components/MembersCard';
 import { PlusIcon, TrashIcon } from '../components/icons';
 import {
@@ -56,18 +57,25 @@ export function ProjectSettingsPage({ section: tab = 'general' }: { section?: Ta
   const canEditMembers = canManageMembers(role);
   const canEditTags = canManageTags(role);
   const toast = useToast();
-  const api = useApi();
+  const queryClient = useQueryClient();
   const directory = useProjectUserDirectory(projectId);
 
-  const [project, setProject] = useState<Project | null>(null);
-  const [members, setMembers] = useState<ProjectMember[]>([]);
-  const [tags, setTags] = useState<ProjectTag[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const projectQuery = useQuery(getProjectOptions({ path: { project: projectId } }));
+  const membersQuery = useQuery(listProjectMembersOptions({ path: { project: projectId } }));
+  const tagsQuery = useQuery(listProjectTagsOptions({ path: { project: projectId } }));
 
-  const [name, setName] = useState('');
-  const [description, setDescription] = useState('');
-  const [savingGeneral, setSavingGeneral] = useState(false);
+  const project = projectQuery.data ?? null;
+  const members = membersQuery.data?.members ?? [];
+  const tags = tagsQuery.data?.tags ?? [];
+  const loading = projectQuery.isPending || membersQuery.isPending || tagsQuery.isPending;
+  const error = projectQuery.error ? apiErrorMessage(projectQuery.error) : null;
+
+  // The general fields are drafts over the loaded project, so a refetch does not clobber
+  // edits in progress.
+  const [nameDraft, setNameDraft] = useState<string | null>(null);
+  const [descriptionDraft, setDescriptionDraft] = useState<string | null>(null);
+  const name = nameDraft ?? project?.name ?? '';
+  const description = descriptionDraft ?? project?.description ?? '';
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   const [tagName, setTagName] = useState('');
@@ -76,112 +84,122 @@ export function ProjectSettingsPage({ section: tab = 'general' }: { section?: Ta
   const [tagProtected, setTagProtected] = useState(false);
   const [tagPosition, setTagPosition] = useState('0');
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    const [projectResult, membersResult, tagsResult] = await Promise.all([
-      getProject({ path: { project: projectId } }),
-      listProjectMembers({ path: { project: projectId } }),
-      listProjectTags({ path: { project: projectId } }),
-    ]);
-    if (!projectResult.data) {
-      setError(apiErrorMessage(projectResult.error));
-      setLoading(false);
-      return;
-    }
-    setProject(projectResult.data);
-    setName(projectResult.data.name);
-    setDescription(projectResult.data.description ?? '');
-    setMembers(membersResult.data?.members ?? []);
-    setTags(tagsResult.data?.tags ?? []);
-    setLoading(false);
-  }, [projectId]);
+  const saveGeneral = useMutation(updateProjectMutation());
+  const removeProject = useMutation(deleteProjectMutation());
+  const addMember = useMutation(upsertProjectMemberMutation());
+  const removeMember = useMutation(removeProjectMemberMutation());
+  const addTag = useMutation(upsertProjectTagMutation());
+  const removeTag = useMutation(deleteProjectTagMutation());
 
-  useEffect(() => {
-    void load();
-  }, [load]);
-
-  async function onSaveGeneral(event: FormEvent) {
+  function onSaveGeneral(event: FormEvent) {
     event.preventDefault();
-    setSavingGeneral(true);
-    const result = await api(
-      updateProject({
-        path: { project: projectId },
-        body: { name, description: description || null },
-      }),
+    saveGeneral.mutate(
+      { path: { project: projectId }, body: { name, description: description || null } },
+      {
+        onSuccess: () => {
+          setNameDraft(null);
+          setDescriptionDraft(null);
+          void queryClient.invalidateQueries({
+            queryKey: getProjectQueryKey({ path: { project: projectId } }),
+          });
+          void reloadWorkspace();
+          toast.success('Project updated.');
+        },
+        onError: (mutationError) => toast.error(apiErrorMessage(mutationError)),
+      },
     );
-    setSavingGeneral(false);
-    if (!result) return;
-    setProject(result.data);
-    await reloadWorkspace();
-    toast.success('Project updated.');
   }
 
-  async function onDeleteProject() {
+  function onDeleteProject() {
     setConfirmDelete(false);
-    const result = await api(deleteProject({ path: { project: projectId } }));
-    if (!result) return;
-    await reloadWorkspace();
-    navigate('/', { replace: true });
+    removeProject.mutate(
+      { path: { project: projectId } },
+      {
+        onSuccess: async () => {
+          await reloadWorkspace();
+          navigate('/', { replace: true });
+        },
+        onError: (mutationError) => toast.error(apiErrorMessage(mutationError)),
+      },
+    );
   }
 
   async function onAddMember(userId: string, role: Role): Promise<boolean> {
-    const result = await api(
-      upsertProjectMember({
+    try {
+      await addMember.mutateAsync({
         path: { project: projectId, user: userId },
         body: { role },
-      }),
-    );
-    if (!result) return false;
-    setMembers(result.data.members);
-    return true;
+      });
+      await queryClient.invalidateQueries({
+        queryKey: listProjectMembersQueryKey({ path: { project: projectId } }),
+      });
+      return true;
+    } catch (mutationError) {
+      toast.error(apiErrorMessage(mutationError));
+      return false;
+    }
   }
 
   async function onRemoveMember(userId: string): Promise<boolean> {
-    const result = await api(
-      removeProjectMember({ path: { project: projectId, user: userId } }),
-    );
-    if (!result) return false;
-    const listed = await listProjectMembers({ path: { project: projectId } });
-    setMembers(listed.data?.members ?? []);
-    return true;
+    try {
+      await removeMember.mutateAsync({ path: { project: projectId, user: userId } });
+      await queryClient.invalidateQueries({
+        queryKey: listProjectMembersQueryKey({ path: { project: projectId } }),
+      });
+      return true;
+    } catch (mutationError) {
+      toast.error(apiErrorMessage(mutationError));
+      return false;
+    }
   }
 
-  async function onAddTag(event: FormEvent) {
+  function onAddTag(event: FormEvent) {
     event.preventDefault();
-    const name = tagName.trim().toLowerCase();
-    if (!name) {
+    const tag = tagName.trim().toLowerCase();
+    if (!tag) {
       toast.error('Enter a channel key.');
       return;
     }
-    const result = await api(
-      upsertProjectTag({
-        path: { project: projectId, tag: name },
+    addTag.mutate(
+      {
+        path: { project: projectId, tag },
         body: {
           displayName: tagDisplay || null,
           color: tagColor || null,
           protected: tagProtected,
           position: Number(tagPosition) || 0,
         },
-      }),
+      },
+      {
+        onSuccess: () => {
+          void queryClient.invalidateQueries({
+            queryKey: listProjectTagsQueryKey({ path: { project: projectId } }),
+          });
+          setTagName('');
+          setTagDisplay('');
+          setTagColor('');
+          setTagProtected(false);
+          setTagPosition('0');
+          toast.success(`Saved release channel ${tag}.`);
+        },
+        onError: (mutationError) => toast.error(apiErrorMessage(mutationError)),
+      },
     );
-    if (!result) return;
-    const listed = await listProjectTags({ path: { project: projectId } });
-    setTags(listed.data?.tags ?? []);
-    setTagName('');
-    setTagDisplay('');
-    setTagColor('');
-    setTagProtected(false);
-    setTagPosition('0');
-    toast.success(`Saved release channel ${name}.`);
   }
 
-  async function onDeleteTag(name: string) {
-    const result = await api(deleteProjectTag({ path: { project: projectId, tag: name } }));
-    if (!result) return;
-    const listed = await listProjectTags({ path: { project: projectId } });
-    setTags(listed.data?.tags ?? []);
-    toast.success(`Removed release channel ${name}.`);
+  function onDeleteTag(tag: string) {
+    removeTag.mutate(
+      { path: { project: projectId, tag } },
+      {
+        onSuccess: () => {
+          void queryClient.invalidateQueries({
+            queryKey: listProjectTagsQueryKey({ path: { project: projectId } }),
+          });
+          toast.success(`Removed release channel ${tag}.`);
+        },
+        onError: (mutationError) => toast.error(apiErrorMessage(mutationError)),
+      },
+    );
   }
 
   if (loading) {
@@ -224,20 +242,20 @@ export function ProjectSettingsPage({ section: tab = 'general' }: { section?: Ta
                 <TextField
                   label="Name"
                   value={name}
-                  onChange={(event) => setName(event.target.value)}
+                  onChange={(event) => setNameDraft(event.target.value)}
                   disabled={!canEditProject}
                   required
                 />
                 <TextField
                   label="Description"
                   value={description}
-                  onChange={(event) => setDescription(event.target.value)}
+                  onChange={(event) => setDescriptionDraft(event.target.value)}
                   placeholder="Optional"
                   disabled={!canEditProject}
                 />
                 {canEditProject ? (
                   <Cluster justify="flex-start">
-                    <Button type="submit" loading={savingGeneral}>
+                    <Button type="submit" loading={saveGeneral.isPending}>
                       Save changes
                     </Button>
                   </Cluster>
