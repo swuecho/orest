@@ -5,6 +5,10 @@ BUILD_DIR ?= _build
 OPENAPI_OUTPUT ?= openapi.json
 DEV_BUILD_DIR ?= _build_dev
 DOCTOR_BUILD_DIR ?= _build_doctor
+# The OpenAPI export gets its own build directory. Reusing a directory that a
+# `dune --watch` owns makes the export attach to that watcher's RPC and hang, so
+# `make dev` and `make dev-ui` can run side by side.
+CLIENT_BUILD_DIR ?= _build_client
 TEST_WATCH_BUILD_DIR ?= _build_test_watch
 TEST ?=
 
@@ -18,10 +22,11 @@ else
 TEST_COMMAND = runtest --build-dir "$(BUILD_DIR)" $(TEST_WATCH_FLAGS)
 endif
 
-.PHONY: help dev doctor build test test-watch validate-test test-framework check check-client client client-ocaml contract-check contract-baseline observability-up observability-down format watch run openapi seed-demo generate-queries
+.PHONY: help dev dev-ui doctor build test test-watch validate-test test-framework check check-client client client-watch client-ocaml contract-check contract-baseline observability-up observability-down format watch run openapi mock seed-demo generate-queries
 
 help:
 	@echo "dev             Start the database, migrate, and restart the API on edits"
+	@echo "dev-ui          Start the UI dev server and keep the client in sync (needs Node)"
 	@echo "doctor          Diagnose tools, configuration, API port, and database access"
 	@echo "build           Compile all targets"
 	@echo "test            Run all tests, or one suite with TEST=registry_test"
@@ -30,6 +35,7 @@ help:
 	@echo "check           Build, test, and check formatting (same as CI)"
 	@echo "check-client    Regenerate the OpenAPI client and build the UI (needs Node)"
 	@echo "client          Regenerate the OpenAPI document and TypeScript client (needs Node)"
+	@echo "client-watch    Regenerate the TypeScript client while the API contract changes"
 	@echo "client-ocaml    Regenerate the OCaml client from the endpoint contract"
 	@echo "contract-check  Fail if the contract breaks an existing client"
 	@echo "contract-baseline  Rewrite the contract baseline after an intended change"
@@ -39,12 +45,20 @@ help:
 	@echo "watch           Rebuild on changes using the active OPAM switch"
 	@echo "run             Start the API using environment configuration"
 	@echo "openapi         Export the API contract without starting the server"
+	@echo "mock            Serve the contract as a mock on :8080 without a database"
 	@echo "generate-queries Regenerate lib/infrastructure/queries.ml with sqlc-ocaml"
 	@echo "seed-demo       Load registry demo data (idempotent)"
 	@echo "Set BUILD_DIR=_build_check to work alongside a running watcher."
+	@echo "Set CLIENT_BUILD_DIR to move the client export off its own build directory."
 
 dev:
 	@DEV_BUILD_DIR="$(DEV_BUILD_DIR)" DOCTOR_BUILD_DIR="$(DOCTOR_BUILD_DIR)" sh scripts/dev.sh
+
+# Run the UI dev server against the running API. Generates the typed client first, then
+# keeps it fresh as the API contract changes, so no manual `make client` is needed. Pair
+# with `make dev` in another shell.
+dev-ui:
+	@CLIENT_BUILD_DIR="$(CLIENT_BUILD_DIR)" sh scripts/dev_ui.sh
 
 doctor:
 	@DOCTOR_BUILD_DIR="$(DOCTOR_BUILD_DIR)" sh scripts/doctor.sh
@@ -87,7 +101,13 @@ check-client:
 # Refresh the generated contract in place, e.g. after pulling API changes. The
 # generated client is not committed, so run this before starting the UI.
 client:
-	@CLIENT_BUILD_DIR="$(BUILD_DIR)" sh scripts/generate_client.sh
+	@CLIENT_BUILD_DIR="$(CLIENT_BUILD_DIR)" sh scripts/generate_client.sh
+
+# Regenerate the TypeScript client whenever the running API's /openapi.json changes.
+# `make dev-ui` runs this for you; use it directly to keep a separately started UI
+# in sync. Honors PORT/INTERFACE for an API that is not on the default port.
+client-watch:
+	node scripts/watch_client.mjs
 
 # Refresh the generated OCaml client from the contract. Unlike the TypeScript client it
 # is transport-agnostic and is not compiled into this repository; it is a starting point
@@ -123,6 +143,12 @@ run:
 
 openapi:
 	$(DUNE) exec --build-dir "$(BUILD_DIR)" ./scripts/export_openapi.exe -- --output "$(OPENAPI_OUTPUT)"
+
+# Serve the API contract as a mock on :8080, without a database. Run this instead of
+# `make dev` to develop a frontend against the documented shapes; every documented
+# operation answers an example of its first success response.
+mock:
+	$(DUNE) exec --build-dir "$(BUILD_DIR)" ./scripts/mock_server.exe -- --port 8080
 
 # Regenerate the sqlc-ocaml query modules from db/schema.sql and db/queries.sql.
 # Requires the sqlc CLI and a built plugin (see sqlc.yaml); see

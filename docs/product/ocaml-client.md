@@ -17,7 +17,10 @@ has three parts:
 Because all three use the same contract as the server, a parameter that is
 added, renamed, made required, or removed becomes a compile error in a consumer
 rather than a runtime surprise. This is the tapir-style property: one
-description, typed clients for free.
+description, typed clients for free. The payload is typed too: a generated
+operation takes the consumer's own decoder for the response and, when it has one,
+the consumer's own encoder for the request body, so both directions carry an
+application value rather than raw JSON.
 
 ## Generate
 
@@ -35,7 +38,10 @@ listening server: the command builds the endpoints with the in-memory ports,
 exactly as the OpenAPI export does.
 
 The generated code references `Api_client` and `Yojson.Safe.t`, so a consumer
-library depends on `orest-web.api_client` and `yojson`.
+library depends on `orest-web.api_client` and `yojson`. A call that you want
+typed also references the consumer's own DTO decoder (for example
+`Registry_entry.of_yojson`), which is why the generator does not need to know the
+application types.
 
 ## Use
 
@@ -59,32 +65,56 @@ let () =
   | Error error -> ...
 ```
 
-Or use the generated facade, whose labels come from the contract:
+Or use the generated facade, whose labels come from the contract, and pass the
+application's decoder so the result is typed:
 
 ```ocaml
 match Orest_api_client.get_project_registry_entry
-        ~project ~id client with
-| Ok json -> ...
+        ~project ~id ~decode:Registry_entry.of_yojson client with
+| Ok (entry : Registry_entry.t) -> ...
 | Error error -> ...
 ```
 
+Pass `~decode:Api_client.json_decoder` to keep the raw `Yojson.Safe.t` result, so
+a call site can choose how much typing it wants.
+
 The generated functions make path parameters required labelled arguments, query
 and header parameters labelled arguments (`~name` when required, `?name` when
-optional), a repeated query parameter a list, and the JSON body `~body` or
-`?body`. The client is the final positional argument, so the optional arguments
-work at every call site.
+optional), a repeated query parameter a list, the success decoder `~decode`, and,
+for an operation with a request body, the encoder `~encode` and the value `~body`
+(or `?body`). The client is the final positional argument, so the optional
+arguments work at every call site.
+
+## Typed payloads
+
+Both directions of the payload are typed by the consumer, not by the generator. A
+JSON operation takes `~decode`, and the result type is inferred from it; an
+operation with a request body takes `~encode` and `~body`:
+
+```ocaml
+match Orest_api_client.create_note
+        ~encode:Note.to_yojson ~body:{ Note.text = "hello" }
+        ~decode:Note.of_yojson client with
+| Ok (note : Note.t) -> ...
+| Error error -> ...
+```
+
+Pass `~decode:Api_client.json_decoder` and `~encode:(fun json -> json)` to keep a
+raw `Yojson.Safe.t`, so a call site chooses how much typing it wants. Request-body
+validation still runs on the server; the encoder only produces the wire value.
 
 ## What the generator types, and what it does not
 
 The contract carries JSON Schemas, not application types. The generator uses
-them to infer only the outer shape: `integer` becomes `int`, `boolean` becomes
-`bool`, an array becomes a list, and everything else remains `string`. Bodies
-and JSON responses stay `Yojson.Safe.t`.
+them to infer only the outer shape of the *call*: a parameter's `integer` becomes
+`int`, `boolean` becomes `bool`, an array becomes a list, and everything else
+remains `string`.
 
-That is deliberate. Inventing OCaml record and variant types from JSON Schema
+Payloads are typed by the consumer through `~decode` and `~encode`, so the
+generator never invents OCaml record and variant types from JSON Schema, which
 would duplicate the DTO modules the application already has and would be lossy
-for `oneOf`, `anyOf`, and `$ref`. The value here is the shape of the call, not
-the shape of the payload.
+for `oneOf`, `anyOf`, and `$ref`. The generator types the shape of the call; the
+application types the shape of the payload.
 
 ## Transports
 

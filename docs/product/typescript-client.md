@@ -50,6 +50,11 @@ Run the complete reproducibility check with:
 npm run check
 ```
 
+During development, `make dev-ui` regenerates the client on startup and keeps a
+watcher on the running API's `/openapi.json`, so backend edits that change the
+contract refresh the client without a manual step. Use `make client-watch` when
+the UI runs outside `make dev-ui`.
+
 ## Authentication
 
 Every authenticated endpoint declares the same OpenAPI HTTP bearer scheme
@@ -103,3 +108,12 @@ the build. `make check` separately validates the document's structure with
 `Orest_web_testing.Openapi_assert` (resolved `$ref`s, unique operation ids,
 documented responses, matching path parameters, defined security schemes), so
 contract bugs are caught even without Node.
+
+## Query hooks and runtime validation
+
+Besides the fetch SDK and the models, the generated client contains a TanStack
+Query layer (`@tanstack/react-query.gen.ts`) and Zod schemas (`zod.gen.ts`),
+emitted by the `'@tanstack/react-query'` and `'zod'` plugins in
+`openapi-ts.config.ts`. The UI consumes them through the `@api/query` and
+`@api/zod` path aliases; see [Frontend data layer](frontend-data-layer.md) for
+the query, error, and validation conventions.

@@ -1,6 +1,19 @@
 import type { ErrorMessage } from '@api';
 
-/** Turns the API's `{ error, details? }` body into one readable message. */
+/**
+ * The API's machine-readable [`code`] for an error, or `undefined` when the failure was
+ * a transport error or an unexpected shape. Prefer switching on this over matching the
+ * human-readable message.
+ */
+export function apiErrorCode(error: unknown): ErrorMessage['code'] | undefined {
+  if (error && typeof error === 'object' && 'code' in error) {
+    const code = (error as { code?: unknown }).code;
+    if (typeof code === 'string') return code as ErrorMessage['code'];
+  }
+  return undefined;
+}
+
+/** Turns the API's `{ error, code, details? }` body into one readable message. */
 export function apiErrorMessage(error: unknown): string {
   if (error && typeof error === 'object' && 'error' in error) {
     const candidate = error as ErrorMessage;

@@ -64,6 +64,50 @@ let test_unregistered_application_error_is_internal _ =
   let unknown = App_error.application ~name:"not_registered" ~message:"nope" in
   assert_equal `Internal_Server_Error (Error_policy.status_of_error ~registry unknown)
 
+let test_error_codes_are_stable _ =
+  assert_equal "unauthorized" (Error_policy.error_code App_error.Missing_token);
+  assert_equal "not_found" (Error_policy.error_code (App_error.Not_found "entry"));
+  assert_equal "invalid_input" (Error_policy.error_code (App_error.Invalid_input []));
+  assert_equal "quota_exceeded" (Error_policy.error_code ~registry error);
+  assert_equal "internal_error"
+    (Error_policy.error_code (App_error.application ~name:"unknown" ~message:"x"));
+  assert_equal "malformed_body"
+    (Error_policy.request_error_code (Request_error.Malformed_body "x"))
+
+let test_response_body_carries_code _ =
+  let request = Dream.request "" in
+  let body =
+    Error_policy.respond_error ~registry request error
+    |> Lwt_main.run |> Dream.body |> Lwt_main.run |> Yojson.Safe.from_string
+  in
+  match body with
+  | `Assoc fields -> (
+      match List.assoc_opt "code" fields with
+      | Some (`String code) -> assert_equal "quota_exceeded" code
+      | _ -> assert_failure "code missing from the error body")
+  | _ -> assert_failure "expected an object body"
+
+let test_schema_enumerates_registered_codes _ =
+  let codes =
+    match Error_policy.error_schema_for ~registry () with
+    | `Assoc fields -> (
+        match List.assoc_opt "properties" fields with
+        | Some (`Assoc properties) -> (
+            match List.assoc_opt "code" properties with
+            | Some (`Assoc code) -> (
+                match List.assoc_opt "enum" code with
+                | Some (`List codes) ->
+                    List.filter_map
+                      (function `String code -> Some code | _ -> None)
+                      codes
+                | _ -> [])
+            | _ -> [])
+        | _ -> [])
+    | _ -> []
+  in
+  assert_bool "registered code is documented" (List.mem "quota_exceeded" codes);
+  assert_bool "framework code is documented" (List.mem "not_found" codes)
+
 let test_reregistration_is_rejected _ =
   assert_raises
     (Invalid_argument
@@ -83,6 +127,10 @@ let suite =
          >:: test_catalogue_includes_registered_status;
          "endpoint documents the registered status"
          >:: test_endpoint_documents_registered_status;
+         "error codes are stable" >:: test_error_codes_are_stable;
+         "error body carries the code" >:: test_response_body_carries_code;
+         "schema enumerates registered codes"
+         >:: test_schema_enumerates_registered_codes;
          "unregistered error is internal"
          >:: test_unregistered_application_error_is_internal;
          "re-registration is rejected" >:: test_reregistration_is_rejected;

@@ -119,7 +119,7 @@ let test_missing_token _ =
   in
   assert_equal 401 (Dream.status response |> Dream.status_to_int);
   assert_equal
-    (`Assoc [ ("error", `String "unauthorized") ])
+    (`Assoc [ ("error", `String "unauthorized"); ("code", `String "unauthorized") ])
     (Dream.body response |> Lwt_main.run |> Yojson.Safe.from_string)
 
 let authenticated_user = { id = 42 }
@@ -491,7 +491,9 @@ let test_handler_exception_uses_error_policy _ =
       Route.(root / "test")
       (fun _context -> failwith "boom")
   in
-  assert_equal (500, {|{"error":"internal server error"}|}) (status raising);
+  assert_equal
+    (500, {|{"error":"internal server error","code":"internal_error"}|})
+    (status raising);
   (* A rejected promise is handled the same way as a synchronous exception. *)
   let rejecting =
     Endpoint.Json.get ~auth:Authentication.public ~summary:"test"
@@ -553,7 +555,7 @@ let test_typed_route_derives_pattern_and_parameters _ =
   (* Every invalid path parameter is reported, labelled with its name. *)
   assert_equal
     ( 422,
-      {|{"error":"id is invalid, note is invalid","details":[{"field":"id","message":"is invalid"},{"field":"note","message":"is invalid"}]}|}
+      {|{"error":"id is invalid, note is invalid","code":"invalid_input","details":[{"field":"id","message":"is invalid"},{"field":"note","message":"is invalid"}]}|}
     )
     (call "/items/nope/notes/nah")
 
@@ -579,7 +581,7 @@ let test_route_and_query_errors_accumulate _ =
   let rendered = router (Dream.request ~target:"/items/nope" "") |> Lwt_main.run in
   assert_equal 422 (Dream.status rendered |> Dream.status_to_int);
   assert_equal
-    {|{"error":"id is invalid, limit is required","details":[{"field":"id","message":"is invalid"},{"field":"limit","message":"is required"}]}|}
+    {|{"error":"id is invalid, limit is required","code":"invalid_input","details":[{"field":"id","message":"is invalid"},{"field":"limit","message":"is required"}]}|}
     (Dream.body rendered |> Lwt_main.run)
 
 let test_route_segments_are_validated _ =

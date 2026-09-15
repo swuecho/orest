@@ -59,3 +59,16 @@ It is deliberately shallow: it reflects the documented shape, not application
 state. Use it to run a consumer — the UI, or another service's tests — against
 the contract without the real ports, or as the starting point for a fake that
 adds behavior.
+
+### Run it as a dev server
+
+`make mock` serves that handler on `:8080`, wrapped in the framework's middleware
+(CORS, correlation, security headers, access log), so a frontend pointed at the
+API base URL works against the contract with no database. Stop `make dev` first;
+the mock listens on the same port. It builds the endpoints from the in-process
+ports, exactly as the OpenAPI export does, so it needs no `DATABASE_URL`:
+
+```sh
+make mock
+curl http://127.0.0.1:8080/api/teams   # an example built from the response schema
+```

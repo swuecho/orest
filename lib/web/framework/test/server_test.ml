@@ -173,14 +173,20 @@ let test_openapi_version_and_servers _ =
 let test_unknown_route_is_json_404 _ =
   let reply = Http_harness.send (handler ()) "/nowhere" in
   assert_equal 404 reply.status;
-  assert_equal (`Assoc [ ("error", `String "route") ]) (Http_harness.json reply)
+  assert_equal
+    (`Assoc [ ("error", `String "route"); ("code", `String "not_found") ])
+    (Http_harness.json reply)
 
 let test_wrong_method_is_405 _ =
   let reply = Http_harness.send (handler ()) ~method_:`POST "/ping" in
   assert_equal 405 reply.status;
   assert_equal (Some "GET, HEAD") (header "Allow" reply);
   assert_equal
-    (`Assoc [ ("error", `String "method not allowed; allowed: GET, HEAD") ])
+    (`Assoc
+       [
+         ("error", `String "method not allowed; allowed: GET, HEAD");
+         ("code", `String "method_not_allowed");
+       ])
     (Http_harness.json reply)
 
 let test_cors_exposes_correlation _ =
@@ -258,7 +264,10 @@ let test_middleware_exceptions_use_the_error_responder _ =
   let reply = Http_harness.send handler "/ping" in
   assert_equal 500 reply.status;
   assert_equal
-    (`Assoc [ ("error", `String "internal server error") ])
+    (`Assoc
+       [
+         ("error", `String "internal server error"); ("code", `String "internal_error");
+       ])
     (Http_harness.json reply)
 
 let test_head_reuses_get_without_body _ =
@@ -309,7 +318,10 @@ let test_top_level_exception_boundary _ =
   let reply = Http_harness.send handler "/anything" in
   assert_equal 500 reply.status;
   assert_equal
-    (`Assoc [ ("error", `String "internal server error") ])
+    (`Assoc
+       [
+         ("error", `String "internal server error"); ("code", `String "internal_error");
+       ])
     (Http_harness.json reply)
 
 (* The endpoint policy is the server's default fallback renderer, so a 404 or 405

@@ -26,7 +26,7 @@ for health responses, CORS headers, and invalid registry inputs.
 ```text
 HTTP status: expected 201, actual 500
 Response body:
-{"error":"internal server error"}
+{"error":"internal server error","code":"internal_error"}
 ```
 
 `json expected reply` compares the complete parsed JSON value. Object field
@@ -70,7 +70,7 @@ Http_assert.validation ~field:"title" "can't be blank" reply
 This looks for the message in a response such as:
 
 ```json
-{"error":"title can't be blank","details":[{"field":"title","message":"can't be blank"}]}
+{"error":"title can't be blank","code":"invalid_input","details":[{"field":"title","message":"can't be blank"}]}
 ```
 
 For a field-to-messages error object:

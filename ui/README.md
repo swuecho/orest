@@ -68,8 +68,18 @@ the component and token reference.
 ## Prerequisites
 
 - Node.js 24 (`nvm use 24`).
-- The generated API client: run `npm run generate` once in [`client/`](../client).
+- The generated API client. Run `make dev-ui` from the repository root to
+generate it, watch it, and start Vite in one command, or run `npm run generate`
+once in [`client/`](../client) for a manual setup.
 - A running API on `http://localhost:8080` (for example `make dev`).
+
+## Data layer
+
+Requests go through the contract-generated TanStack Query hooks and Zod schemas
+rather than hand-written `useEffect` plumbing. The conventions (generated
+`*Options`, typed errors, the shared `QueryClient`, and the `@api/query` /
+`@api/zod` aliases) are documented in
+[Frontend data layer](../docs/product/frontend-data-layer.md).
 
 ## Run
 

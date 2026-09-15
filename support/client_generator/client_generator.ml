@@ -1,6 +1,6 @@
 (* Emit an OCaml client module from the contract. The generator reads only
    [Api_contract]; it depends on no application type, no codec, and no Dream handler.
-   The runtime it targets is {!Api_client}, whose [call_json]/[call_unit] interpret the
+   The runtime it targets is {!Api_client}, whose [call_decode]/[call_unit] interpret the
    response. Keeping the generated code thin means its correctness is mostly the
    runtime's correctness, which is unit-tested separately. *)
 
@@ -115,18 +115,21 @@ let generate_operation ~runtime (operation : Api_contract.operation) =
   let path = select `Path in
   let query = select `Query in
   let header = select `Header in
-  let call =
-    if expects_json operation then runtime ^ ".call_json" else runtime ^ ".call_unit"
-  in
-  let body_argument =
+  let json = expects_json operation in
+  let call = if json then runtime ^ ".call_decode" else runtime ^ ".call_unit" in
+  (* A JSON operation takes its decoder, and an operation with a body takes its encoder,
+     as labelled arguments, so read and written payloads use the application's own DTO
+     types, inferred at the call site. *)
+  let decode_argument = if json then [ "~decode" ] else [] in
+  let body_arguments, encoded_body =
     match operation.request_body with
-    | None -> []
-    | Some body when body.required -> [ "~body" ]
-    | Some _ -> [ "?body" ]
+    | None -> ([], [])
+    | Some body when body.required -> ([ "~encode"; "~body" ], [ "~body:(encode body)" ])
+    | Some _ -> ([ "~encode"; "?body" ], [ "?body:(Option.map encode body)" ])
   in
   let arguments =
     List.map (fun argument -> argument.argument) (path @ query @ header)
-    @ [ "?(headers = [])" ] @ body_argument
+    @ decode_argument @ [ "?(headers = [])" ] @ body_arguments
   in
   let call_arguments =
     [ Printf.sprintf "~operation_id:%S" operation.operation_id ]
@@ -134,7 +137,7 @@ let generate_operation ~runtime (operation : Api_contract.operation) =
     @ (if query = [] then [] else [ Printf.sprintf "~query:(%s)" (join_bindings query) ])
     @ (if header = [] then [ "~headers" ]
        else [ Printf.sprintf "~headers:(headers @ %s)" (join_bindings header) ])
-    @ body_argument
+    @ decode_argument @ encoded_body
   in
   (* [~operation_id] stays on the function line; the remaining arguments are indented so
      a diff of two generated versions is readable. *)

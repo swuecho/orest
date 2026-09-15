@@ -31,6 +31,15 @@ val unprocessable_entity : Dream.status
 val status_of_error : ?registry:registry -> App_error.t -> Dream.status
 val status_of_request_error : Request_error.t -> Dream.status
 
+val error_code : ?registry:registry -> App_error.t -> string
+(** The stable [code] rendered in the default error body for an application error. It is
+    derived from the error constructor, never from diagnostic text, so a client can
+    branch on it. A registered application error uses its registered name; an
+    unregistered one is [internal_error]. *)
+
+val request_error_code : Request_error.t -> string
+(** The stable [code] rendered in the default error body for a request error. *)
+
 val error_catalogue : ?registry:registry -> unit -> (Dream.status * string) list
 (** Every distinct status an application error can produce, with its documented
     description, ordered by status code. Derived from the same cases as
@@ -42,7 +51,22 @@ val request_error_catalogue :
     API that reassigns a status passes the function it renders with. *)
 
 val error_schema : Yojson.Safe.t
-(** The schema of the default [{"error": string}] body, registered as [ErrorMessage]. *)
+(** The schema of the default [{"error": string, "code": string}] body under the empty
+    registry, registered as [ErrorMessage]. *)
+
+val error_schema_for : ?registry:registry -> unit -> Yojson.Safe.t
+(** The default error schema with [code] enumerated from every framework code plus the
+    registered application names. Use it when a policy registers application errors, so
+    the documented [code] union matches what the server can send. *)
+
+val error_codes : ?registry:registry -> unit -> string list
+(** Every [code] the default error body can carry, sorted and unique. *)
+
+val framework_error_codes : string list
+(** The framework's own application-error [code] values. *)
+
+val request_error_codes : string list
+(** The request-error [code] values, which share the default body schema. *)
 
 val log_error : Dream.request -> App_error.t -> unit
 (** Logs infrastructure failures with their component, operation, kind, private

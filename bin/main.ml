@@ -32,6 +32,7 @@ let serve (config : Config.t) database =
   Lwt.finalize
     (fun () ->
       Server.run ~title:App.api_title ~telemetry
+        ~servers:[ Config.Public_url.to_string config.public_api_url ]
         ~middleware:[ App.auth_rate_limit auth_limiter ]
         config.server
         (App.endpoints ~runtime ports))

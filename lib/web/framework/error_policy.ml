@@ -89,6 +89,28 @@ let documented_error registry error =
 let status_of_error ?(registry = empty_registry) error =
   (classify registry error).case_status
 
+(* A stable, machine-readable identifier for each error case. Clients branch on it, so
+   it is derived from the error constructor rather than from the diagnostic text, and it
+   never carries server-side detail. A registered application error uses its registered
+   name; an unregistered one is answered as [internal_error] to match its status. *)
+let error_code ?(registry = empty_registry) : App_error.t -> string = function
+  | App_error.Invalid_input _ -> "invalid_input"
+  | App_error.Missing_token | App_error.Unauthorized | App_error.Invalid_credentials ->
+      "unauthorized"
+  | App_error.Forbidden _ -> "forbidden"
+  | App_error.Conflict _ -> "conflict"
+  | App_error.Not_found _ -> "not_found"
+  | App_error.Method_not_allowed _ -> "method_not_allowed"
+  | App_error.Too_many_requests -> "too_many_requests"
+  | App_error.Infrastructure_failure
+      { kind = App_error.Unavailable | App_error.Timeout; _ } ->
+      "unavailable"
+  | App_error.Infrastructure_failure
+      { kind = App_error.Constraint_violation _ | App_error.Unexpected; _ } ->
+      "internal_error"
+  | App_error.Application_error { name; _ } -> (
+      match find name registry with Some _ -> name | None -> "internal_error")
+
 (* Register before endpoints are built so the generated document includes the response.
    A name may be registered once; re-registering it with different metadata is a
    construction error rather than a silent override. *)
@@ -171,6 +193,11 @@ let documented_request_error error =
 
 let status_of_request_error error = (classify_request_error error).request_case_status
 
+let request_error_code : Request_error.t -> string = function
+  | Request_error.Malformed_body _ -> "malformed_body"
+  | Request_error.Payload_too_large -> "payload_too_large"
+  | Request_error.Unsupported_media_type -> "unsupported_media_type"
+
 let representative_request_errors =
   [
     Request_error.Malformed_body "";
@@ -244,18 +271,54 @@ let detail ({ Validation.field; message } : Validation.error) =
   `Assoc [ ("field", `String field); ("message", `String message) ]
 
 (* Validation failures keep their structure under [details] so clients can attach each
-   message to its field; [error] stays a single readable summary. *)
-let error_body ?(details = []) message =
-  `Assoc
-    (("error", `String message)
-    ::
-    (match details with
+   message to its field; [error] stays a single readable summary and [code] is the stable
+   value a client branches on. *)
+let error_body ?code ?(details = []) message =
+  let code_fields =
+    match code with Some code -> [ ("code", `String code) ] | None -> []
+  in
+  let detail_fields =
+    match details with
     | [] -> []
-    | details -> [ ("details", `List (List.map detail details)) ]))
+    | details -> [ ("details", `List (List.map detail details)) ]
+  in
+  `Assoc (("error", `String message) :: (code_fields @ detail_fields))
+
+(* The codes the framework itself can produce. [method_not_allowed] is answered by the
+   router rather than an operation, so it appears in the body but not in a per-operation
+   catalogue. Request errors share this body schema, so their codes are listed too. *)
+let framework_error_codes =
+  [
+    "invalid_input";
+    "unauthorized";
+    "forbidden";
+    "conflict";
+    "not_found";
+    "method_not_allowed";
+    "too_many_requests";
+    "unavailable";
+    "internal_error";
+  ]
+
+let request_error_codes =
+  [ "malformed_body"; "payload_too_large"; "unsupported_media_type" ]
+
+let error_codes ?(registry = empty_registry) () =
+  let registered = List.map (fun (name, _, _) -> name) registry in
+  List.sort_uniq String.compare
+    (framework_error_codes @ request_error_codes @ registered)
+
+let code_schema codes =
+  `Assoc
+    [
+      ("type", `String "string");
+      ("enum", `List (List.map (fun code -> `String code) codes));
+    ]
 
 (* The schema of the default error body, for the OpenAPI catalogue of endpoints that keep
-   the default policy. *)
-let error_schema =
+   the default policy. [code] is a closed set of literals so a generated client gets a
+   union it can switch on exhaustively. *)
+let error_schema_for ?(registry = empty_registry) () =
   `Assoc
     [
       ("type", `String "object");
@@ -263,6 +326,7 @@ let error_schema =
         `Assoc
           [
             ("error", `Assoc [ ("type", `String "string") ]);
+            ("code", code_schema (error_codes ~registry ()));
             ( "details",
               `Assoc
                 [
@@ -282,22 +346,26 @@ let error_schema =
                       ] );
                 ] );
           ] );
-      ("required", `List [ `String "error" ]);
+      ("required", `List [ `String "error"; `String "code" ]);
       ("additionalProperties", `Bool false);
       ("x-component-name", `String "ErrorMessage");
     ]
 
+let error_schema = error_schema_for ()
+
 let respond_error ?registry request error =
+  let code = error_code ?registry error in
   let body = function
     | App_error.Invalid_input details as error ->
-        error_body ~details (error_message error)
-    | error -> error_body (error_message error)
+        error_body ~code ~details (error_message error)
+    | error -> error_body ~code (error_message error)
   in
   error_responder ?registry ~body request error
 
 let respond_request_error request error =
   request_error_responder
-    ~body:(fun error -> error_body (request_error_message error))
+    ~body:(fun error ->
+      error_body ~code:(request_error_code error) (request_error_message error))
     request error
 
 (* [guard handler] is the top-level exception boundary: an exception escaping any

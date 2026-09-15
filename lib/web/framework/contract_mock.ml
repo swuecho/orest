@@ -118,5 +118,5 @@ let handler operations =
     (List.map route operations
     @ [
         Dream.any "/**" (fun _request ->
-            Dream.json ~status:`Not_Found {|{"error":"not found"}|});
+            Dream.json ~status:`Not_Found {|{"error":"not found","code":"not_found"}|});
       ])

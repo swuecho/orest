@@ -1,4 +1,5 @@
-import { apiErrorMessage } from './errors';
+import type { ErrorMessage } from '@api';
+import { apiErrorCode, apiErrorMessage } from './errors';
 
 /** The shape returned by every generated-client operation. */
 export type ApiResult<T> = { data?: T; error?: unknown };
@@ -6,11 +7,15 @@ export type ApiResult<T> = { data?: T; error?: unknown };
 /** A successful result whose data is present, so callers keep using `result.data`. */
 export type Ok<T> = { data: T };
 
-/** A failed API call, carrying the server-provided message. */
+/** A failed API call, carrying the server-provided message and machine-readable code. */
 export class ApiError extends Error {
+  /** The API's stable error code, absent for a transport failure. */
+  readonly code: ErrorMessage['code'] | undefined;
+
   constructor(readonly payload?: unknown) {
     super(apiErrorMessage(payload));
     this.name = 'ApiError';
+    this.code = apiErrorCode(payload);
   }
 }
 

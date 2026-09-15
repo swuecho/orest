@@ -308,8 +308,8 @@ Typed policies reuse the existing `App_error.t` model:
   anonymous.
 
 `Endpoint` forwards these errors to the route's configured error renderer, so the
-standard `{ "error": ... }` body is unchanged: a missing or invalid token is
-rendered as `unauthorized`.
+standard `{ "error": ..., "code": ... }` body is unchanged: a missing or invalid
+token is rendered as `unauthorized`.
 
 ## Separation from untyped endpoints
 

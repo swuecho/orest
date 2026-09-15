@@ -114,6 +114,12 @@ let policy =
 media types. Both must encode the shape described by `schema`; the constructor
 does not validate arbitrary JSON against that schema.
 
+The default body carries a machine-readable `code`; this custom `ExampleError` shape
+does not. To let generated clients branch on the cause, add a `code` field to the
+DTO (set it from `Error_policy.error_code` / `Error_policy.request_error_code`) and
+document it as an enum, starting from `Error_policy.error_schema_for ~registry ()`,
+whose `code` enumerates every framework and registered code.
+
 The optional `request_error_status` is used for both HTTP responses and the
 OpenAPI catalogue. Omit it to retain the framework defaults. This example
 changes malformed JSON from 400 to 422. Match on error

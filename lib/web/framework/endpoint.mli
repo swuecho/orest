@@ -83,18 +83,21 @@ val response :
 val error_responses :
   ?schema:Yojson.Safe.t -> ?registry:Error_policy.registry -> unit -> response list
 (** Every status an application error can be answered with, derived from the shared
-    status policy in {!Error_policy}, each documented with [schema] (default: the
-    framework's [{"error": string}] body). Pass [registry] to include
-    application-defined errors registered with {!Error_policy.register}. *)
+    status policy in {!Error_policy}, each documented with [schema] (default:
+    {!Error_policy.error_schema_for} under [registry], whose [code] enumerates every
+    code the registry can produce). Pass [registry] to include application-defined
+    errors registered with {!Error_policy.register}. *)
 
 val request_error_responses :
   ?schema:Yojson.Safe.t ->
+  ?registry:Error_policy.registry ->
   ?status:(Request_error.t -> Dream.status) ->
   unit ->
   response list
 (** Every status a request error can be answered with under [status] (default: the
-    shared policy), documented with [schema]. An API that overrides the request-error
-    status in its responder passes the same function here so the document matches. *)
+    shared policy), documented with [schema] (default: {!Error_policy.error_schema_for}
+    under [registry]). An API that overrides the request-error status in its responder
+    passes the same function here so the document matches. *)
 
 val policy :
   ?error_responses:response list ->
@@ -114,18 +117,19 @@ val policy :
 val json_policy :
   ?request_error_status:(Request_error.t -> Dream.status) ->
   ?registry:Error_policy.registry ->
-  schema:Yojson.Safe.t ->
+  ?schema:Yojson.Safe.t ->
   error_body:(App_error.t -> Yojson.Safe.t) ->
   request_error_body:(Request_error.t -> Yojson.Safe.t) ->
   unit ->
   policy
-(** Preferred constructor for JSON error policies. The shared schema and optional
-    request-error status mapping drive both rendering and documentation. [registry]
-    (default {!Error_policy.empty_registry}) supplies the statuses of
-    application-defined errors. Application statuses and infrastructure logging retain
-    the framework defaults. Status mappings must depend on the request-error
-    constructor, not its diagnostic message. Use [policy] for custom responders or
-    explicitly restricted catalogues. *)
+(** Preferred constructor for JSON error policies. [schema] drives documentation and
+    defaults to {!Error_policy.error_schema_for} under [registry], so the documented
+    [code] union matches the registered errors. The optional request-error status
+    mapping drives both rendering and documentation. [registry] (default
+    {!Error_policy.empty_registry}) supplies the statuses of application-defined errors.
+    Application statuses and infrastructure logging retain the framework defaults.
+    Status mappings must depend on the request-error constructor, not its diagnostic
+    message. Use [policy] for custom responders or explicitly restricted catalogues. *)
 
 val policy_respond_error : policy -> error_responder
 (** [policy_respond_error policy] is the responder [policy] uses for application errors.

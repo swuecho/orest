@@ -87,6 +87,26 @@ val call_json :
 (** Like {!call} but expects a JSON body; a body-less success is an {!Invalid_response}.
 *)
 
+val json_decoder : Yojson.Safe.t -> (Yojson.Safe.t, string) result
+(** The identity decoder, for a caller that wants the raw JSON a typed call otherwise
+    decodes. *)
+
+val call_decode :
+  ?path:(string * string) list ->
+  ?query:(string * string) list ->
+  ?headers:(string * string) list ->
+  ?body:Yojson.Safe.t ->
+  operation_id:string ->
+  decode:(Yojson.Safe.t -> ('a, string) result) ->
+  t ->
+  ('a, error) result Lwt.t
+(** Like {!call_json} but runs [decode] on the success body, so the result carries an
+    application value instead of {!Yojson.Safe.t}. [decode] is inferred from the
+    application's own DTO ([My_dto.of_yojson]), so the client invents no types of its
+    own; the contract's JSON Schema is not inverted into an OCaml type. A decode failure
+    is an {!Invalid_response}. Generated JSON operations pass a [~decode] argument, so
+    the same shape-typed facade returns a typed payload. *)
+
 val call_unit :
   ?path:(string * string) list ->
   ?query:(string * string) list ->

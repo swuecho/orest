@@ -8,7 +8,9 @@
 # refreshes it on demand.
 #
 # Honors CLIENT_BUILD_DIR so callers can reuse their own dune build directory and
-# avoid clashing with a running watcher.
+# avoid clashing with a running watcher. Makefile targets default it to
+# _build_client, because a build that targets a watcher's directory attaches to
+# that watcher's RPC and can hang indefinitely.
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -24,12 +26,18 @@ fi
 
 generate_spec() {
   build_dir="${CLIENT_BUILD_DIR:-_build}"
+  exe="$build_dir/default/scripts/export_openapi.exe"
+
+  # Build the exporter with `dune build` and run the produced binary directly.
+  # `dune exec` attaches to a running `dune --watch` RPC and hangs when the same
+  # build directory has a watcher (the common `make dev` + `make dev-ui` pairing),
+  # whereas a build request is forwarded and returns.
   if command -v opam >/dev/null 2>&1; then
-    opam exec -- dune exec --build-dir "$build_dir" \
-      ./scripts/export_openapi.exe -- --output openapi.json
+    opam exec -- dune build --build-dir "$build_dir" ./scripts/export_openapi.exe
+    opam exec -- "$exe" --output openapi.json
   else
-    dune exec --build-dir "$build_dir" \
-      ./scripts/export_openapi.exe -- --output openapi.json
+    dune build --build-dir "$build_dir" ./scripts/export_openapi.exe
+    "$exe" --output openapi.json
   fi
 }
 

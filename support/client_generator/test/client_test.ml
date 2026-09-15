@@ -217,18 +217,27 @@ let contains haystack needle =
 let test_generated_source _ =
   let source = Client_generator.generate Fixture.contracts in
   assert_bool "a path parameter becomes a required labelled argument"
-    (contains source "let get_entry ~id ?(headers = []) client =");
-  assert_bool "a JSON operation uses call_json" (contains source "Api_client.call_json");
+    (contains source "let get_entry ~id ~decode ?(headers = []) client =");
+  assert_bool "a JSON operation uses call_decode"
+    (contains source "Api_client.call_decode");
+  assert_bool "a JSON operation takes a decoder" (contains source "~decode");
   assert_bool "a no-content operation uses call_unit"
     (contains source "let delete_entry ~id ?(headers = []) client =");
   assert_bool "the operation id is carried verbatim"
     (contains source {|~operation_id:"getEntry"|});
   assert_bool "query parameters keep their required and optional shapes"
-    (contains source "let search ?tag ~limit ?offset ?(headers = []) client =");
+    (contains source "let search ?tag ~limit ?offset ~decode ?(headers = []) client =");
   assert_bool "a required body is a labelled argument"
-    (contains source "let create_entry ?(headers = []) ~body client =");
+    (contains source "let create_entry ~decode ?(headers = []) ~encode ~body client =");
+  assert_bool "a required body encodes the domain value"
+    (contains source "~body:(encode body)");
+  assert_bool "a typed body operation is generated"
+    (contains source "let create_note ~decode ?(headers = []) ~encode ~body client =");
+  assert_bool "an optional body is optional and encoded when present"
+    (contains source "let patch_note ~id ~decode ?(headers = []) ~encode ?body client ="
+    && contains source "?body:(Option.map encode body)");
   assert_bool "a header parameter is a labelled argument"
-    (contains source "let get_traced ~x_trace_id ?(headers = []) client =")
+    (contains source "let get_traced ~x_trace_id ~decode ?(headers = []) client =")
 
 let test_generated_name_collision _ =
   let raised =
@@ -249,14 +258,37 @@ let generated_client ?(auth = fun () -> None) () =
     ~base_url:"http://fixture.test" ~operations:Fixture.contracts ()
 
 let test_generated_get_entry _ =
-  match run (Generated_fixture_client.get_entry ~id:"42" (generated_client ())) with
+  match
+    run
+      (Generated_fixture_client.get_entry ~id:"42" ~decode:Api_client.json_decoder
+         (generated_client ()))
+  with
   | Ok json -> assert_equal (`String "42") (member "id" json)
+  | Error error -> assert_failure (show_error error)
+
+(* A decoder is the application's own DTO, so the same generated call returns a typed
+   value instead of JSON. *)
+let id_decoder = function
+  | `Assoc fields -> (
+      match List.assoc_opt "id" fields with
+      | Some (`String id) -> Ok id
+      | _ -> Error "id is missing")
+  | _ -> Error "expected an object"
+
+let test_generated_typed_decode _ =
+  match
+    run
+      (Generated_fixture_client.get_entry ~id:"42" ~decode:id_decoder
+         (generated_client ()))
+  with
+  | Ok id -> assert_equal "42" id
   | Error error -> assert_failure (show_error error)
 
 let test_generated_search _ =
   match
     run
-      (Generated_fixture_client.search ~tag:[ "a"; "b" ] ~limit:10 (generated_client ()))
+      (Generated_fixture_client.search ~tag:[ "a"; "b" ] ~limit:10
+         ~decode:Api_client.json_decoder (generated_client ()))
   with
   | Ok json ->
       assert_equal (`List [ `String "a"; `String "b" ]) (member "tags" json);
@@ -265,7 +297,11 @@ let test_generated_search _ =
   | Error error -> assert_failure (show_error error)
 
 let test_generated_search_optional _ =
-  match run (Generated_fixture_client.search ~limit:5 (generated_client ())) with
+  match
+    run
+      (Generated_fixture_client.search ~limit:5 ~decode:Api_client.json_decoder
+         (generated_client ()))
+  with
   | Ok json ->
       assert_equal (`List []) (member "tags" json);
       assert_equal (`Int 5) (member "limit" json)
@@ -276,9 +312,41 @@ let test_generated_create_entry _ =
     run
       (Generated_fixture_client.create_entry
          ~body:(`Assoc [ ("name", `String "x") ])
-         (generated_client ()))
+         ~encode:(fun json -> json)
+         ~decode:Api_client.json_decoder (generated_client ()))
   with
   | Ok json -> assert_equal (`String "x") (member "name" json)
+  | Error error -> assert_failure (show_error error)
+
+(* The same generated call takes the application's own DTO type and encoder for the
+   request body, so both directions of the payload are typed. *)
+let test_generated_typed_body _ =
+  match
+    run
+      (Generated_fixture_client.create_note ~decode:Api_client.json_decoder
+         ~encode:Fixture.note_to_yojson ~body:{ Fixture.text = "hello" }
+         (generated_client ()))
+  with
+  | Ok json -> assert_equal (`String "hello") (member "text" json)
+  | Error error -> assert_failure (show_error error)
+
+(* An optional body is encoded when present and omitted otherwise; the encoder is still
+   required so the payload type is fixed. *)
+let test_generated_typed_optional_body _ =
+  let client = generated_client () in
+  (match
+     run
+       (Generated_fixture_client.patch_note ~id:"7" ~encode:Fixture.note_to_yojson
+          ~body:{ Fixture.text = "hi" } ~decode:Api_client.json_decoder client)
+   with
+  | Ok json -> assert_equal (`String "hi") (member "text" json)
+  | Error error -> assert_failure (show_error error));
+  match
+    run
+      (Generated_fixture_client.patch_note ~id:"7" ~encode:Fixture.note_to_yojson
+         ~decode:Api_client.json_decoder client)
+  with
+  | Ok json -> assert_equal `Null (member "text" json)
   | Error error -> assert_failure (show_error error)
 
 let test_generated_delete_entry _ =
@@ -287,7 +355,11 @@ let test_generated_delete_entry _ =
   | Error error -> assert_failure (show_error error)
 
 let test_generated_required_auth _ =
-  match run (Generated_fixture_client.get_secret (generated_client ())) with
+  match
+    run
+      (Generated_fixture_client.get_secret ~decode:Api_client.json_decoder
+         (generated_client ()))
+  with
   | Error (Api_client.Unexpected_status { status = 401; _ }) -> ()
   | Error error -> assert_failure ("expected a 401, got " ^ show_error error)
   | Ok _ ->
@@ -295,14 +367,17 @@ let test_generated_required_auth _ =
 
 let test_generated_authenticated _ =
   let client = generated_client ~auth:(fun () -> Some "secret") () in
-  match run (Generated_fixture_client.get_secret client) with
+  match
+    run (Generated_fixture_client.get_secret ~decode:Api_client.json_decoder client)
+  with
   | Ok json -> assert_equal (`String "secret") (member "subject" json)
   | Error error -> assert_failure (show_error error)
 
 let test_generated_required_header _ =
   match
     run
-      (Generated_fixture_client.get_traced ~x_trace_id:"trace-1" (generated_client ()))
+      (Generated_fixture_client.get_traced ~x_trace_id:"trace-1"
+         ~decode:Api_client.json_decoder (generated_client ()))
   with
   | Ok json -> assert_equal (`String "trace-1") (member "trace" json)
   | Error error -> assert_failure (show_error error)
@@ -315,7 +390,8 @@ let test_client_span _ =
   let result =
     run
       (App_telemetry.with_telemetry telemetry (fun () ->
-           Generated_fixture_client.get_entry ~id:"42" (generated_client ())))
+           Generated_fixture_client.get_entry ~id:"42" ~decode:Api_client.json_decoder
+             (generated_client ())))
   in
   let _ = expect_ok result in
   match !spans with
@@ -371,9 +447,12 @@ let suite =
          "generated source" >:: test_generated_source;
          "generated name collision" >:: test_generated_name_collision;
          "generated get entry" >:: test_generated_get_entry;
+         "generated typed decode" >:: test_generated_typed_decode;
          "generated search" >:: test_generated_search;
          "generated search optional" >:: test_generated_search_optional;
          "generated create entry" >:: test_generated_create_entry;
+         "generated typed body" >:: test_generated_typed_body;
+         "generated typed optional body" >:: test_generated_typed_optional_body;
          "generated delete entry" >:: test_generated_delete_entry;
          "generated required auth" >:: test_generated_required_auth;
          "generated authenticated" >:: test_generated_authenticated;

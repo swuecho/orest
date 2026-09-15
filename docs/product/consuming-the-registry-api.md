@@ -129,10 +129,12 @@ curl -sS http://localhost:8080/api/me \
 }
 ```
 
-> Failures return `{"error":"..."}`: `401 {"error":"unauthorized"}` for a
-> missing/expired token, `401 {"error":"invalid credentials"}` for a bad
-> login, `403 {"error":"forbidden"}` for insufficient role, and
-> `404 {"error":"..."}` for unknown or unassigned resources.
+> Failures return `{"error":"...","code":"..."}`. The `code` is stable and
+> machine-readable: `401 {"error":"unauthorized","code":"unauthorized"}` for a
+> missing/expired token,
+> `401 {"error":"invalid credentials","code":"unauthorized"}` for a bad login,
+> `403 {"error":"forbidden","code":"forbidden"}` for insufficient role, and
+> `404 {"error":"...","code":"not_found"}` for unknown or unassigned resources.
 
 ---
 
@@ -347,7 +349,7 @@ returns `409`.
 | Status | Meaning |
 | --- | --- |
 | `200` | Success |
-| `401` | Missing/expired token (`{"error":"unauthorized"}`) |
+| `401` | Missing/expired token (`{"error":"unauthorized","code":"unauthorized"}`) |
 | `403` | Authenticated but lacking the required role |
 | `404` | Unknown project/entry, or a tag not assigned to the entry |
 | `409` | Version conflict (stale `baseVersion`) |

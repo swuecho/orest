@@ -206,12 +206,51 @@ Client responses contain only a generic server message. For example:
 
 ```json
 {
-  "error": "internal server error"
+  "error": "internal server error",
+  "code": "internal_error"
 }
 ```
 
 A custom renderer may use a different envelope. It also contains only the generic
 message.
+
+## Machine-readable error codes
+
+Every default error body carries a stable `code` next to the readable `error`
+summary and, for validation failures, the structured `details`:
+
+```json
+{
+  "error": "id is invalid",
+  "code": "invalid_input",
+  "details": [{ "field": "id", "message": "is invalid" }]
+}
+```
+
+The code is derived from the error constructor, never from diagnostic text, so a
+client can branch on it without matching message strings. The framework codes are:
+
+```text
+invalid_input          422
+unauthorized           401  (Missing_token, Unauthorized, Invalid_credentials)
+forbidden              403
+conflict               409
+not_found              404
+method_not_allowed     405  (server router fallback)
+too_many_requests      429  (rate limiter)
+unavailable            503  (Unavailable, Timeout)
+internal_error         500  (Constraint_violation, Unexpected, unregistered application error)
+malformed_body         400
+payload_too_large      413
+unsupported_media_type 415
+```
+
+A registered application error uses its registered name as its code; an
+unregistered name is answered as `internal_error` to match its status. The
+`ErrorMessage` OpenAPI component enumerates every code a policy can produce, so a
+generated client receives a union it can switch on exhaustively. A custom error
+body keeps its own shape and codes; pass `Error_policy.error_schema_for ~registry`
+(or a matching schema) so the document still agrees with the renderer.
 
 The following values must never be copied into a client response:
 

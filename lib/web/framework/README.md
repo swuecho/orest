@@ -182,10 +182,15 @@ builders, matching the `Endpoint.Json` and `Endpoint.No_content` builders minus
 
 ## Error policy
 
-The default policy answers `{"error": message}` and, for validation failures,
-adds `"details": [{"field", "message"}, ...]`. Its schema is registered as the
-`ErrorMessage` component. An API with its own error format supplies a policy
-once and passes it to every builder:
+The default policy answers `{"error": message, "code": code}` and, for validation
+failures, adds `"details": [{"field", "message"}, ...]`. The `code` is a stable
+value derived from the error constructor (`not_found`, `conflict`, `invalid_input`,
+`unauthorized`, `forbidden`, `too_many_requests`, `unavailable`, `internal_error`,
+`malformed_body`, `payload_too_large`, `unsupported_media_type`, or a registered
+application error's name), so a generated client can branch on it rather than on
+the message. Its schema is registered as the `ErrorMessage` component, with `code`
+as a closed union. An API with its own error format supplies a policy once and
+passes it to every builder:
 
 ```ocaml
 let policy =

@@ -7,6 +7,10 @@ open Orest_web
 
 type principal = { subject : string }
 
+(* A typed request body, so the generated client can take an encoder and a domain value
+   rather than raw JSON. *)
+type note = { text : string } [@@deriving to_yojson, of_yojson, openapi_schema]
+
 let token_auth =
   Authentication.scheme ~scheme:"Token" (fun token ->
       if String.equal token "secret" then App_effect.return { subject = token }
@@ -20,6 +24,9 @@ let json_response ?(status = `OK) ~description () =
 
 let json_body =
   Api_codec.Request.identity ~schema:json_schema ~decode:(fun json -> Ok json)
+
+let note_body =
+  Api_codec.Request.identity ~schema:note_openapi_schema ~decode:note_of_yojson
 
 let id = Route.param ~name:"id" Request_decoder.Codec.id
 
@@ -53,6 +60,31 @@ let delete_entry =
     Route.(root / "entries" /: id)
     (fun _id _context -> App_effect.return ())
     ~auth:Authentication.public ~summary:"Delete entry" ~operation_id:"deleteEntry"
+
+let create_note =
+  Endpoint.Json.post
+    Route.(root / "notes")
+    (fun context -> App_effect.return (note_to_yojson (Handler_context.body context)))
+    ~auth:Authentication.public ~summary:"Create note" ~operation_id:"createNote"
+    ~body:note_body
+    ~response:(json_response ~status:`Created ~description:"Created" ())
+
+let patch_note =
+  Endpoint.Json.patch_optional
+    Route.(root / "notes" /: id)
+    (fun id context ->
+      App_effect.return
+        (`Assoc
+           [
+             ("id", `String (Int64.to_string id));
+             ( "text",
+               match Handler_context.body context with
+               | Some note -> `String note.text
+               | None -> `Null );
+           ]))
+    ~auth:Authentication.public ~summary:"Patch note" ~operation_id:"patchNote"
+    ~body:note_body
+    ~response:(json_response ~description:"Patched" ())
 
 let get_secret =
   Endpoint.Json.get
@@ -96,7 +128,16 @@ let get_traced =
     ~response:(json_response ~description:"Traced" ())
 
 let endpoints =
-  [ get_entry; create_entry; delete_entry; get_secret; search; get_traced ]
+  [
+    get_entry;
+    create_entry;
+    create_note;
+    patch_note;
+    delete_entry;
+    get_secret;
+    search;
+    get_traced;
+  ]
 
 let contracts = Endpoint.contracts endpoints
 

@@ -165,6 +165,8 @@ make test-watch     # Watch all tests
 make test-framework # Only the reusable HTTP framework tests
 make check          # Build, test, and check formatting; also used by CI
 make client         # Regenerate openapi.json and the TypeScript API client
+make client-watch   # Regenerate the TypeScript client as the API contract changes
+make mock           # Serve the contract as a mock on :8080, without a database
 make format         # Apply formatting changes
 make watch          # Rebuild on edits
 make openapi        # Export openapi.json without starting the API
@@ -176,7 +178,13 @@ rewriting source files. If an editor watcher already owns the default build
 directory, use `make check BUILD_DIR=_build_check`. The generated TypeScript
 client and `openapi.json` are not committed; `make doctor` and `make dev`
 refresh them from the current contract, and `make client` does so on demand.
-Run `make check-client` to regenerate and typecheck the client and build the UI.
+`make dev-ui` additionally watches the running API's `/openapi.json` and
+regenerates the client on every contract change, so no manual `make client` is
+needed while Vite is running; `make client-watch` provides the same watcher for
+a separately started UI. Run `make check-client` to regenerate and typecheck the
+client and build the UI. `make mock` serves an example of every documented
+operation on the same `:8080` without a database, for developing a consumer
+against the contract.
 
 `TEST` accepts an OCaml test filename without `.ml`, including framework suites
 such as `endpoint_test`. Unknown names fail with the available choices. Focused

@@ -290,6 +290,24 @@ let call_json ?(path = []) ?(query = []) ?(headers = []) ?body ~operation_id cli
            (Invalid_response { operation_id; message = "expected a JSON response body" }))
   | Error _ as error -> Lwt.return error
 
+let json_decoder value = Ok value
+
+let call_decode ?(path = []) ?(query = []) ?(headers = []) ?body ~operation_id ~decode
+    client =
+  let open Lwt.Syntax in
+  let* result = call ~path ~query ~headers ?body ~operation_id client in
+  match result with
+  | Ok (Some json) -> (
+      match decode json with
+      | Ok value -> Lwt.return (Ok value)
+      | Error message -> Lwt.return (Error (Invalid_response { operation_id; message }))
+      )
+  | Ok None ->
+      Lwt.return
+        (Error
+           (Invalid_response { operation_id; message = "expected a JSON response body" }))
+  | Error _ as error -> Lwt.return error
+
 let call_unit ?(path = []) ?(query = []) ?(headers = []) ?body ~operation_id client =
   call ~path ~query ~headers ?body ~operation_id client
   |> Lwt.map (Result.map (fun _ -> ()))

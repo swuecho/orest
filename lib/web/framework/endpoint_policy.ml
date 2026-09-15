@@ -17,11 +17,21 @@ let documented_responses ?schema catalogue =
       response ?schema ~status:(status_string status) ~description ())
     catalogue
 
-let error_responses ?(schema = Error_policy.error_schema)
-    ?(registry = Error_policy.empty_registry) () =
+let error_responses ?schema ?(registry = Error_policy.empty_registry) () =
+  let schema =
+    match schema with
+    | Some schema -> schema
+    | None -> Error_policy.error_schema_for ~registry ()
+  in
   documented_responses ~schema (Error_policy.error_catalogue ~registry ())
 
-let request_error_responses ?(schema = Error_policy.error_schema) ?status () =
+let request_error_responses ?schema ?(registry = Error_policy.empty_registry) ?status ()
+    =
+  let schema =
+    match schema with
+    | Some schema -> schema
+    | None -> Error_policy.error_schema_for ~registry ()
+  in
   documented_responses ~schema (Error_policy.request_error_catalogue ?status ())
 
 let policy ?(error_responses = error_responses ())
@@ -30,12 +40,17 @@ let policy ?(error_responses = error_responses ())
     ?(respond_request_error = Error_policy.respond_request_error) () =
   { error_responses; request_error_responses; respond_error; respond_request_error }
 
-let json_policy ?request_error_status ?(registry = Error_policy.empty_registry) ~schema
+let json_policy ?request_error_status ?(registry = Error_policy.empty_registry) ?schema
     ~error_body ~request_error_body () =
+  let schema =
+    match schema with
+    | Some schema -> schema
+    | None -> Error_policy.error_schema_for ~registry ()
+  in
   policy
     ~error_responses:(error_responses ~schema ~registry ())
     ~request_error_responses:
-      (request_error_responses ~schema ?status:request_error_status ())
+      (request_error_responses ~schema ~registry ?status:request_error_status ())
     ~respond_error:(Error_policy.error_responder ~registry ~body:error_body)
     ~respond_request_error:
       (Error_policy.request_error_responder ?status:request_error_status

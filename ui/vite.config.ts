@@ -21,6 +21,18 @@ export default defineConfig({
         ),
       },
       {
+        find: '@api/query',
+        replacement: fileURLToPath(
+          new URL('../client/src/generated/@tanstack/react-query.gen.ts', import.meta.url),
+        ),
+      },
+      {
+        find: '@api/zod',
+        replacement: fileURLToPath(
+          new URL('../client/src/generated/zod.gen.ts', import.meta.url),
+        ),
+      },
+      {
         find: '@api',
         replacement: fileURLToPath(new URL('../client/src/generated/index.ts', import.meta.url)),
       },

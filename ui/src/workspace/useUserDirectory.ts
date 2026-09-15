@@ -1,5 +1,7 @@
-import { useCallback, useEffect, useState } from 'react';
-import { listProjectUsers, listTeamUsers, type UserSummary } from '@api';
+import { useCallback, useMemo } from 'react';
+import { useQuery, type UseQueryResult } from '@tanstack/react-query';
+import type { ErrorMessage, Me, UserSummary } from '@api';
+import { listProjectUsersOptions, listTeamUsersOptions } from '@api/query';
 import { apiErrorMessage } from '../api/errors';
 import { useWorkspace } from './WorkspaceContext';
 
@@ -20,36 +22,20 @@ export type UserDirectory = {
  * Resolves the user ids that appear in a project or team (members, owners,
  * watchers, authors, activity actors) to display names. The current user is
  * resolved from the session so they always have a name.
+ *
+ * Both callers below run a generated `queryOptions` from the contract, so
+ * caching, deduplication, and refetching are handled by the shared query client
+ * instead of a hand-written `useEffect`.
  */
-function useDirectory(scope: 'project' | 'team', id: string): UserDirectory {
-  const { me } = useWorkspace();
-  const [users, setUsers] = useState<Map<string, UserSummary>>(() => new Map());
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    setLoading(true);
-    setError(null);
-    void (async () => {
-      const result =
-        scope === 'project'
-          ? await listProjectUsers({ path: { project: id } })
-          : await listTeamUsers({ path: { team: id } });
-      if (cancelled) return;
-      if (result.data) {
-        const map = new Map<string, UserSummary>();
-        for (const user of result.data.users) map.set(user.id, user);
-        setUsers(map);
-      } else {
-        setError(apiErrorMessage(result.error));
-      }
-      setLoading(false);
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [scope, id]);
+function useDirectory(
+  query: UseQueryResult<{ users: UserSummary[] }, ErrorMessage>,
+  me: Me | null,
+): UserDirectory {
+  const users = useMemo(() => {
+    const map = new Map<string, UserSummary>();
+    for (const user of query.data?.users ?? []) map.set(user.id, user);
+    return map;
+  }, [query.data]);
 
   const name = useCallback(
     (userId: string | null | undefined) => {
@@ -68,20 +54,34 @@ function useDirectory(scope: 'project' | 'team', id: string): UserDirectory {
     [users],
   );
 
-  const resolve = useCallback((value: string) => {
-    const normalized = value.trim().toLocaleLowerCase();
-    if (!normalized) return undefined;
-    if (/^[1-9][0-9]*$/.test(value.trim())) return value.trim();
-    return [...users.values()].find((user) => user.username.toLocaleLowerCase() === normalized)?.id;
-  }, [users]);
+  const resolve = useCallback(
+    (value: string) => {
+      const normalized = value.trim().toLocaleLowerCase();
+      if (!normalized) return undefined;
+      if (/^[1-9][0-9]*$/.test(value.trim())) return value.trim();
+      return [...users.values()].find(
+        (user) => user.username.toLocaleLowerCase() === normalized,
+      )?.id;
+    },
+    [users],
+  );
 
-  return { name, image, users: [...users.values()].sort((a, b) => a.username.localeCompare(b.username)), resolve, loading, error };
+  return {
+    name,
+    image,
+    users: [...users.values()].sort((a, b) => a.username.localeCompare(b.username)),
+    resolve,
+    loading: query.isPending,
+    error: query.error ? apiErrorMessage(query.error) : null,
+  };
 }
 
 export function useProjectUserDirectory(projectId: string): UserDirectory {
-  return useDirectory('project', projectId);
+  const { me } = useWorkspace();
+  return useDirectory(useQuery(listProjectUsersOptions({ path: { project: projectId } })), me);
 }
 
 export function useTeamUserDirectory(teamId: string): UserDirectory {
-  return useDirectory('team', teamId);
+  const { me } = useWorkspace();
+  return useDirectory(useQuery(listTeamUsersOptions({ path: { team: teamId } })), me);
 }
