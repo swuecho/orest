@@ -9,7 +9,10 @@ type t = {
   ports : App.ports;
   shutdown : Server_shutdown.t;
   handler : Dream.handler;
+  operations : Api_contract.operation list;
 }
+(** [operations] is the contract of the endpoints [handler] serves, used by {!send} to
+    validate responses. *)
 
 type reply = Http_harness.reply = {
   status : int;
@@ -51,12 +54,17 @@ val request :
 
 val send :
   t ->
+  ?validate:bool ->
   ?token:string ->
   ?json:string ->
   ?headers:(string * string) list ->
   ?method_:Dream.method_ ->
   string ->
   reply
-(** Runs one request through the handler with [Dream.test]. *)
+(** Runs one request through the handler with [Dream.test]. Unless [validate] is
+    [false], the response body is validated against the matched operation's documented
+    schema and a mismatch raises [Failure]; this makes every test that goes through the
+    harness a contract-conformance test. Pass [~validate:false] only to inspect a
+    deliberately non-conformant response. *)
 
 val json : reply -> Yojson.Safe.t

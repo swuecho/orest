@@ -1,0 +1,61 @@
+(* Contract conformance for tests. A response handler can drift from the schema the
+   contract documents for it — a renamed field, a missing required one, a value outside a
+   documented enum — and no type checks it because the wire value is built by a codec,
+   not the type. {!send} runs a request through the HTTP harness and validates the
+   response body against the matched operation's schema, so those drifts fail a test.
+   {!check_request} does the same for a request body, for tests that exercise the
+   documented input. *)
+
+type direction = [ `Request | `Response ]
+
+type failure = {
+  operation_id : string;
+  direction : direction;
+  errors : Json_schema.error list;
+}
+
+val pp_failure : Format.formatter -> failure -> unit
+
+val find_operation :
+  Api_contract.operation list ->
+  method_:Dream.method_ ->
+  target:string ->
+  Api_contract.operation option
+(** The operation whose path template and method match [target], ignoring a query
+    string. [target] is the concrete request path; the operation's path uses Dream's
+    [/:name] parameter form. *)
+
+val check_request :
+  Api_contract.operation list ->
+  method_:Dream.method_ ->
+  target:string ->
+  json:string option ->
+  failure list
+(** Validates a JSON request body against the matched operation's documented request
+    body, when it has one. An unmatched operation or a bodyless one yields no failure.
+*)
+
+val check_response :
+  Api_contract.operation list ->
+  method_:Dream.method_ ->
+  target:string ->
+  status:int ->
+  body:string ->
+  failure list
+(** Validates a JSON response body against the schema documented for [status] on the
+    matched operation. An undocumented status, or an operation with no schema for it,
+    yields no failure; a documented JSON response with an empty body is a failure. *)
+
+val send :
+  Dream.handler ->
+  Api_contract.operation list ->
+  ?token_scheme:string ->
+  ?token:string ->
+  ?json:string ->
+  ?headers:(string * string) list ->
+  ?method_:Dream.method_ ->
+  string ->
+  Http_harness.reply
+(** [send handler operations ...] is {!Http_harness.send}, but the response body is
+    validated against the matched operation's schema and a mismatch raises [Failure]
+    with the operation id, the direction, and every violation. *)

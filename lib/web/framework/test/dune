@@ -15,7 +15,9 @@
   telemetry_test
   request_log_test
   rate_limit_test
-  contract_mock_test)
+  contract_mock_test
+  json_schema_test
+  conformance_test)
  (flags
   (:standard -open Orest_web -open Orest_web_testing))
  (libraries
@@ -26,6 +28,7 @@
   app_kernel
   env_config
   api_contract
+  json_schema
   validation_support
   openapi_document
   ounit2

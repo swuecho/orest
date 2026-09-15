@@ -1,0 +1,111 @@
+(* Contract conformance for tests. See the .mli for the contract. *)
+
+type direction = [ `Request | `Response ]
+
+type failure = {
+  operation_id : string;
+  direction : direction;
+  errors : Json_schema.error list;
+}
+
+let pp_failure formatter { operation_id; direction; errors } =
+  Format.fprintf formatter "%s %s: %a" operation_id
+    (match direction with `Request -> "request" | `Response -> "response")
+    (Format.pp_print_list
+       ~pp_sep:(fun formatter () -> Format.fprintf formatter "; ")
+       Json_schema.pp_error)
+    errors
+
+let split_path path =
+  String.split_on_char '/' path |> List.filter (fun segment -> segment <> "")
+
+let strip_query target =
+  match String.index_opt target '?' with
+  | Some index -> String.sub target 0 index
+  | None -> target
+
+let is_parameter segment =
+  String.length segment > 0 && (segment.[0] = ':' || segment.[0] = '{')
+
+let path_matches template target =
+  let template_segments = split_path template in
+  let target_segments = split_path (strip_query target) in
+  List.length template_segments = List.length target_segments
+  && List.for_all2
+       (fun template target -> is_parameter template || String.equal template target)
+       template_segments target_segments
+
+let method_matches (contract : Api_contract.http_method) (request : Dream.method_) =
+  match (contract, request) with
+  | `GET, `GET | `POST, `POST | `PUT, `PUT | `PATCH, `PATCH | `DELETE, `DELETE -> true
+  | _ -> false
+
+let find_operation operations ~method_ ~target =
+  List.find_opt
+    (fun (operation : Api_contract.operation) ->
+      method_matches operation.meth method_ && path_matches operation.path target)
+    operations
+
+let response_schema (operation : Api_contract.operation) status =
+  match
+    List.find_opt
+      (fun (response : Api_contract.response) ->
+        String.equal response.status (string_of_int status))
+      operation.responses
+  with
+  | Some response -> response.schema
+  | None -> None
+
+let violation ~operation_id ~direction message =
+  [ { operation_id; direction; errors = [ { Json_schema.path = "$"; message } ] } ]
+
+let validate_json schema ~operation_id ~direction body =
+  match Yojson.Safe.from_string body with
+  | exception _ -> violation ~operation_id ~direction "is not valid JSON"
+  | value -> (
+      match Json_schema.validate ~schema value with
+      | Ok () -> []
+      | Error errors -> [ { operation_id; direction; errors } ])
+
+let check_request operations ~method_ ~target ~json =
+  match json with
+  | None -> []
+  | Some body -> (
+      match find_operation operations ~method_ ~target with
+      | None -> []
+      | Some operation -> (
+          match operation.request_body with
+          | None -> []
+          | Some request_body ->
+              validate_json request_body.schema ~operation_id:operation.operation_id
+                ~direction:`Request body))
+
+let check_response operations ~method_ ~target ~status ~body =
+  match find_operation operations ~method_ ~target with
+  | None -> []
+  | Some operation -> (
+      match response_schema operation status with
+      | None -> []
+      | Some schema ->
+          if String.trim body = "" then
+            violation ~operation_id:operation.operation_id ~direction:`Response
+              "has no body for a documented JSON response"
+          else
+            validate_json schema ~operation_id:operation.operation_id
+              ~direction:`Response body)
+
+let send handler operations ?token_scheme ?token ?json ?headers ?method_ target =
+  let method_ = Option.value method_ ~default:`GET in
+  let reply =
+    Http_harness.send handler ?token_scheme ?token ?json ?headers ~method_ target
+  in
+  let failures =
+    check_response operations ~method_ ~target ~status:reply.status ~body:reply.body
+  in
+  (match failures with
+  | [] -> ()
+  | failures ->
+      failwith
+        (Printf.sprintf "contract conformance:\n%s"
+           (String.concat "\n" (List.map (Format.asprintf "%a" pp_failure) failures))));
+  reply

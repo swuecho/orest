@@ -3,10 +3,14 @@ open OUnit2
 (* The assembled application contract is the input to the generated TypeScript client
    and the documentation page, so its structure is verified end to end here. *)
 
-let document () =
+let operations () =
   let config = Harness.config () in
   App.endpoints ~runtime:(Harness.runtime ~config ()) (Fake_ports.create ())
   |> Endpoint.contracts
+
+let document () =
+  let config = Harness.config () in
+  operations ()
   |> Openapi_document.json ~title:App.api_title
        ~servers:[ Config.Public_url.to_string config.public_api_url ]
 
@@ -14,6 +18,35 @@ let test_app_contract_is_structurally_valid _ =
   match Orest_web_testing.Openapi_assert.errors (document ()) with
   | [] -> ()
   | errors -> assert_failure ("\n" ^ String.concat "\n" errors)
+
+(* The mock server answers with {!Contract_mock.example}, so validating that example
+   against the schema it was generated from checks the generator every consumer relies
+   on, across every documented endpoint. *)
+let test_mock_examples_are_schema_valid _ =
+  let success_schema (operation : Api_contract.operation) =
+    List.find_map
+      (fun (response : Api_contract.response) ->
+        match (int_of_string_opt response.status, response.schema) with
+        | Some status, Some schema when status >= 200 && status < 300 -> Some schema
+        | _ -> None)
+      operation.responses
+  in
+  let failures =
+    List.filter_map
+      (fun (operation : Api_contract.operation) ->
+        match success_schema operation with
+        | None -> None
+        | Some schema -> (
+            match Json_schema.validate ~schema (Contract_mock.example schema) with
+            | Ok () -> None
+            | Error errors ->
+                Some
+                  (Printf.sprintf "%s: %s" operation.operation_id
+                     (String.concat "; "
+                        (List.map (Format.asprintf "%a" Json_schema.pp_error) errors)))))
+      (operations ())
+  in
+  assert_equal [] failures
 
 let paths document =
   match document with
@@ -45,6 +78,8 @@ let suite =
   >::: [
          "app contract is structurally valid"
          >:: test_app_contract_is_structurally_valid;
+         "mock examples satisfy the schema they were generated from"
+         >:: test_mock_examples_are_schema_valid;
          "contract includes the documented surface"
          >:: test_contract_includes_the_documented_surface;
        ]

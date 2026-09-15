@@ -3,6 +3,7 @@ type t = {
   ports : App.ports;
   shutdown : Server_shutdown.t;
   handler : Dream.handler;
+  operations : Api_contract.operation list;
 }
 
 type reply = Http_harness.reply = {
@@ -61,11 +62,13 @@ let create ?env ?ports ?(configure_ports = Fun.id) ?readiness () =
   let ports = configure_ports ports in
   let shutdown = Server_shutdown.create () in
   let runtime = runtime ?readiness ~config () in
+  let endpoints = App.endpoints ~runtime ports in
   {
     config;
     ports;
     shutdown;
     handler = App.handler ~logger:false ~config ~shutdown ~runtime ports;
+    operations = Endpoint.contracts endpoints;
   }
 
 let token_scheme = "Bearer"
@@ -73,7 +76,12 @@ let token_scheme = "Bearer"
 let request ?token ?json ?headers ?method_ target =
   Http_harness.request ~token_scheme ?token ?json ?headers ?method_ target
 
-let send harness ?token ?json ?headers ?method_ target =
-  Http_harness.send harness.handler ~token_scheme ?token ?json ?headers ?method_ target
+let send harness ?(validate = true) ?token ?json ?headers ?method_ target =
+  if validate then
+    Conformance.send harness.handler harness.operations ~token_scheme ?token ?json
+      ?headers ?method_ target
+  else
+    Http_harness.send harness.handler ~token_scheme ?token ?json ?headers ?method_
+      target
 
 let json = Http_harness.json

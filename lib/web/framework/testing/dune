@@ -1,4 +1,4 @@
 (library
  (name orest_web_testing)
  (public_name orest-web.testing)
- (libraries dream lwt lwt.unix yojson))
+ (libraries api_contract json_schema dream lwt lwt.unix yojson))

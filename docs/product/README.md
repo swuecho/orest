@@ -27,6 +27,7 @@ Use these guides to work on and operate the registry API.
 - [Typed payloads plan](typed-payloads-plan.md)
 - [Request deadlines and telemetry](observability-and-deadlines.md)
 - [Contract checks and the mock server](contract-checks.md)
+- [The executable contract](executable-contract.md)
 - [Generating the query modules with sqlc-ocaml](sqlc-generation.md)
 - [Registry web UI (`ui/`)](../../ui/README.md)
 

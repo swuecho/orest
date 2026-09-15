@@ -376,6 +376,16 @@ schemes are defined, and JSON request bodies carry a schema. `make check` runs i
 against the full application contract from `test/openapi_contract_test.ml`, and
 the framework validates its own generated documents in `test/openapi_test.ml`.
 
+`Json_schema` validates a JSON value against the subset of JSON Schema the
+schema derivation emits, and `Orest_web_testing.Conformance` applies it to the
+contract: `Conformance.send` runs a request through the HTTP harness and
+validates the response body against the matched operation's documented schema,
+and `Conformance.check_request` does the same for a request body. An application
+test that goes through the harness therefore fails when a handler's response
+drifts from the contract, not a generated client; the app's `Harness.send` wraps
+`Conformance.send` for exactly that reason. See
+[the executable contract](../../../docs/product/executable-contract.md).
+
 ## Dependencies
 
 `app_kernel` (`App_error`, `App_effect`), `validation_support`, `api_contract`,

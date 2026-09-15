@@ -44,6 +44,10 @@ which makes the breaking change explicit in review.
 The check builds the endpoints with the in-memory ports, exactly as the OpenAPI
 export and the OCaml client generator do; it needs no database or server.
 
+The compatibility check compares contracts to each other. To check the values an
+API actually sends against its own published schema, see
+[the executable contract](executable-contract.md).
+
 ## Mock server
 
 `Orest_web.Contract_mock.handler` turns a contract into a Dream handler that

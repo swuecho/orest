@@ -188,5 +188,7 @@
   orest_test_support
   orest_web
   openapi_document
+  api_contract
+  json_schema
   ounit2
   yojson))
