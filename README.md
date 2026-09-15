@@ -81,6 +81,8 @@ The application recognizes these environment variables:
 - `JWT_SECRET` (set this to a strong secret outside local development)
 - `JWT_LIFETIME_SECONDS` (defaults to 604800, seven days)
 - `MAX_JSON_BODY_BYTES` (defaults to 1048576 bytes)
+- `SECURITY_HEADERS` (defaults to true; set to false to omit the response security
+  headers, for example when an edge proxy sets them)
 - `OTEL_EXPORTER_OTLP_ENDPOINT` (unset by default; an OpenTelemetry collector
   base URL. When set, spans are exported as OTLP/HTTP to
   `<endpoint>/v1/traces`)
@@ -94,6 +96,22 @@ The application recognizes these environment variables:
 
 Invalid values for any of these are reported together at startup and the
 process exits with status 2.
+
+## Security
+
+- Passwords are hashed with Argon2id (`m_cost` 64 MiB, `t_cost` 3). Because hashing
+  is deliberately expensive, `POST /api/users` (registration) and
+  `POST /api/users/login` are rate-limited by client address (ten attempts per
+  minute); the limiter answers `429` with a `Retry-After` header before the
+  password is hashed.
+- Every response carries HSTS, `X-Content-Type-Options: nosniff`, a referrer
+  policy, `X-Frame-Options: DENY`, and `Content-Security-Policy: frame-ancestors
+  'none'`. Set `SECURITY_HEADERS=false` when these are set at the edge.
+- Tokens are HS256 JWTs; set a strong `JWT_SECRET` outside development. API keys
+  are stored as hashes and can be revoked.
+- CORS and the JSON body limit are configurable; see the variables above.
+- A caller's W3C `traceparent` is continued and propagated on outbound calls, so a
+  request is one trace across services.
 
 ## Local development
 

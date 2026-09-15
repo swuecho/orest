@@ -32,12 +32,7 @@ let random_hex bytes =
   let state = Lazy.force random_state in
   String.init (bytes * 2) (fun _ -> "0123456789abcdef".[Random.State.int state 16])
 
-let start ~kind ~name ~attributes =
-  let trace_id, parent_span_id =
-    match Lwt.get trace_key with
-    | Some context -> (context.trace_id, Some context.span_id)
-    | None -> (random_hex 16, None)
-  in
+let make_span ~trace_id ~parent_span_id ~kind ~name ~attributes =
   {
     name;
     kind;
@@ -49,6 +44,45 @@ let start ~kind ~name ~attributes =
     span_id = random_hex 8;
     parent_span_id;
   }
+
+let start ~kind ~name ~attributes =
+  match Lwt.get trace_key with
+  | Some context ->
+      make_span ~trace_id:context.trace_id ~parent_span_id:(Some context.span_id) ~kind
+        ~name ~attributes
+  | None ->
+      make_span ~trace_id:(random_hex 16) ~parent_span_id:None ~kind ~name ~attributes
+
+let start_with_parent ~trace_id ~parent_span_id ~kind ~name ~attributes =
+  make_span ~trace_id ~parent_span_id:(Some parent_span_id) ~kind ~name ~attributes
+
+let current_trace () =
+  Option.map (fun context -> (context.trace_id, context.span_id)) (Lwt.get trace_key)
+
+let traceparent ~trace_id ~parent_span_id =
+  "00-" ^ trace_id ^ "-" ^ parent_span_id ^ "-01"
+
+let is_lower_hex value =
+  String.length value > 0
+  && String.for_all
+       (fun character ->
+         (character >= '0' && character <= '9') || (character >= 'a' && character <= 'f'))
+       value
+
+let all_zero value = String.for_all (fun character -> character = '0') value
+
+let parse_traceparent value =
+  match String.split_on_char '-' value with
+  | [ version; trace_id; parent_span_id; flags ]
+    when String.equal version "00"
+         && String.length trace_id = 32
+         && String.length parent_span_id = 16
+         && String.length flags = 2
+         && is_lower_hex trace_id && is_lower_hex parent_span_id && is_lower_hex flags
+         && (not (all_zero trace_id))
+         && not (all_zero parent_span_id) ->
+      Some (trace_id, parent_span_id)
+  | _ -> None
 
 let with_span (span : span) f =
   Lwt.with_value trace_key (Some { trace_id = span.trace_id; span_id = span.span_id }) f

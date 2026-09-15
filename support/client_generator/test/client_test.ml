@@ -328,6 +328,29 @@ let test_client_span _ =
   | spans ->
       assert_failure (Printf.sprintf "expected one span, got %d" (List.length spans))
 
+(* The client injects a traceparent naming its own span, so a downstream service continues
+   the same trace. *)
+let test_client_injects_traceparent _ =
+  let transport, captured = scripted () in
+  let client = api_client transport in
+  let parent =
+    App_telemetry.start ~kind:App_telemetry.Server ~name:"parent" ~attributes:[]
+  in
+  let _ =
+    run
+      (App_telemetry.with_span parent (fun () ->
+           Api_client.call ~operation_id:"getEntry" ~path:[ ("id", "1") ] client))
+  in
+  match !captured with
+  | None -> assert_failure "the client did not send a request"
+  | Some request -> (
+      match header "traceparent" request with
+      | None -> assert_failure "the request has no traceparent header"
+      | Some value ->
+          assert_bool "continues the parent trace"
+            (String.starts_with ~prefix:("00-" ^ parent.trace_id ^ "-") value);
+          assert_bool "is marked sampled" (String.ends_with ~suffix:"-01" value))
+
 let suite =
   "client"
   >::: [
@@ -356,6 +379,7 @@ let suite =
          "generated authenticated" >:: test_generated_authenticated;
          "generated required header" >:: test_generated_required_header;
          "client span" >:: test_client_span;
+         "client injects traceparent" >:: test_client_injects_traceparent;
        ]
 
 let () = run_test_tt_main suite

@@ -42,6 +42,8 @@ let settings =
             | Some seconds when seconds > 0. -> Ok (Some seconds)
             | _ ->
                 Error "must be a positive number of seconds, or empty for no deadline"))
+  and+ security_headers =
+    Env_config.variable "SECURITY_HEADERS" ~default:"true" Env_config.Parse.bool
   and+ shutdown_timeout_seconds =
     Env_config.variable "SHUTDOWN_TIMEOUT_SECONDS"
       ~default:(string_of_float Server_settings.(default.shutdown_timeout_seconds))
@@ -51,4 +53,7 @@ let settings =
     ~cors:
       (Cors.make ~allow_methods ~allow_headers ~expose_headers ~allow_credentials
          ~max_age_seconds ())
-    ~max_json_body_bytes ~request_timeout_seconds ~shutdown_timeout_seconds ()
+    ~max_json_body_bytes
+    ~security_headers:
+      (if security_headers then Security_headers.default else Security_headers.none)
+    ~request_timeout_seconds ~shutdown_timeout_seconds ()

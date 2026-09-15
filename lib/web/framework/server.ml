@@ -54,6 +54,7 @@ let handler ?(logger = true) ?error_responder ?(policy = Endpoint.policy ())
   @@ Request_id.correlate
   @@ Request_telemetry.middleware ~telemetry
   @@ Cors.middleware ~allow_origin:settings.cors_allow_origin ~cors:settings.cors
+  @@ Security_headers.middleware settings.security_headers
   @@ strip_head_body @@ log
   @@ Request_deadline.middleware ~respond:error_responder
        ~request_timeout_seconds:settings.request_timeout_seconds

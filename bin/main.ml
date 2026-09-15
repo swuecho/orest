@@ -25,11 +25,15 @@ let serve (config : Config.t) database =
     }
   in
   let telemetry, shutdown = telemetry config in
+  (* Ten credential attempts per address per minute; Argon2id makes each one costly. *)
+  let auth_limiter = Rate_limit.create ~limit:10 ~window_seconds:60. () in
   (* The server returns after the socket is drained; flushing the exporter here keeps the
      last batch of spans from being lost. *)
   Lwt.finalize
     (fun () ->
-      Server.run ~title:App.api_title ~telemetry config.server
+      Server.run ~title:App.api_title ~telemetry
+        ~middleware:[ App.auth_rate_limit auth_limiter ]
+        config.server
         (App.endpoints ~runtime ports))
     shutdown
 

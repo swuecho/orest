@@ -48,6 +48,29 @@ val start : kind:kind -> name:string -> attributes:(string * string) list -> spa
     and its parent is the current span, when one is installed; otherwise it starts a new
     trace. Finish it with {!finish}. *)
 
+val start_with_parent :
+  trace_id:string ->
+  parent_span_id:string ->
+  kind:kind ->
+  name:string ->
+  attributes:(string * string) list ->
+  span
+(** [start_with_parent] begins a span that continues a remote trace parsed from a
+    [traceparent] header: it uses [trace_id] and names [parent_span_id] as its parent.
+*)
+
+val current_trace : unit -> (string * string) option
+(** The [(trace_id, span_id)] of the span installed with {!with_span}, if any. Used to
+    inject a [traceparent] header on an outgoing request. *)
+
+val traceparent : trace_id:string -> parent_span_id:string -> string
+(** The W3C [traceparent] header value for a trace and parent span. The sampled flag is
+    set because this framework exports every span. *)
+
+val parse_traceparent : string -> (string * string) option
+(** [parse_traceparent value] is [(trace_id, parent_span_id)] for a valid version-0
+    [traceparent], or [None]. Rejects malformed, zero, or version-[ff] values. *)
+
 val with_span : span -> (unit -> 'a) -> 'a
 (** [with_span span f] runs [f ()] with [span] as the current trace context, so spans
     started inside it become children of [span]. *)

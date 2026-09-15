@@ -107,6 +107,7 @@ let settings : Server.settings =
     cors_allow_origin = "*";
     cors = Server.default_cors;
     max_json_body_bytes = 4096;
+    security_headers = Security_headers.default;
     request_timeout_seconds = None;
     shutdown_timeout_seconds = 1.;
   }

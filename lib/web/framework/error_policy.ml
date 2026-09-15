@@ -32,6 +32,11 @@ let not_found_case =
 let method_not_allowed_case =
   { case_status = `Method_Not_Allowed; case_description = "Method is not allowed" }
 
+(* Rate limiting is a server-level concern like [Method_not_allowed], so it is answered
+   with a status but not listed in a per-operation catalogue. *)
+let too_many_requests_case =
+  { case_status = `Too_Many_Requests; case_description = "Too many requests" }
+
 let unavailable_case =
   {
     case_status = `Service_Unavailable;
@@ -64,6 +69,7 @@ let classify registry : App_error.t -> error_case = function
   | App_error.Conflict _ -> conflict_case
   | App_error.Not_found _ -> not_found_case
   | App_error.Method_not_allowed _ -> method_not_allowed_case
+  | App_error.Too_many_requests -> too_many_requests_case
   | App_error.Infrastructure_failure
       { kind = App_error.Unavailable | App_error.Timeout; _ } ->
       unavailable_case
@@ -200,7 +206,7 @@ let log_error request = function
       log_infrastructure_failure request failure
   | App_error.Invalid_input _ | App_error.Missing_token | App_error.Unauthorized
   | App_error.Invalid_credentials | App_error.Forbidden _ | App_error.Conflict _
-  | App_error.Not_found _ | App_error.Method_not_allowed _
+  | App_error.Not_found _ | App_error.Method_not_allowed _ | App_error.Too_many_requests
   | App_error.Application_error _ ->
       ()
 
@@ -225,6 +231,7 @@ let error_message = function
   | App_error.Not_found message -> message
   | App_error.Method_not_allowed methods ->
       "method not allowed; allowed: " ^ String.concat ", " methods
+  | App_error.Too_many_requests -> "too many requests"
   | App_error.Infrastructure_failure _ -> "internal server error"
   | App_error.Application_error { message; _ } -> message
 

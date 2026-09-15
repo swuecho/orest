@@ -35,6 +35,26 @@ let endpoints ~runtime ports =
 
 let api_title = "Orest registry API"
 
+(* Login and registration hash the password with Argon2id, which is deliberately
+   expensive; limiting those two paths by client address protects the process from
+   repeated hashing as well as from credential guessing. *)
+let credential_paths = [ "/api/users"; "/api/users/login" ]
+
+let request_path request =
+  let target = Dream.target request in
+  match String.index_opt target '?' with
+  | Some index -> String.sub target 0 index
+  | None -> target
+
+let auth_rate_limit limiter =
+  Rate_limit.middleware
+    ~key:(fun request ->
+      match Dream.method_ request with
+      | `POST when List.mem (request_path request) credential_paths ->
+          Some ("auth:" ^ Rate_limit.client_address request)
+      | _ -> None)
+    limiter
+
 let handler ?logger ~(config : Config.t) ~shutdown ~runtime ports =
   Server.handler ?logger ~title:api_title
     ~servers:[ Config.Public_url.to_string config.public_api_url ]

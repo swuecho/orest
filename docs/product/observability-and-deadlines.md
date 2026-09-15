@@ -113,6 +113,13 @@ Because a span carries a trace id and a parent span id, a trace backend groups
 the spans of one request: the server span is named by the operation id, and the
 database and client spans share its trace id and name it as their parent.
 
+The trace also crosses services. An incoming W3C `traceparent` header continues
+the caller's trace (the server span keeps the caller's trace id and names the
+caller's span as its parent), and `Api_client.call` injects a `traceparent`
+naming its client span, so a downstream service continues the same trace. Spans
+the framework does not sample are exported, so the header carries the sampled
+flag.
+
 ### Local stack
 
 The documented development flow runs the API on the host (see

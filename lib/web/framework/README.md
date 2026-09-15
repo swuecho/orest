@@ -106,9 +106,11 @@ builders, matching the `Endpoint.Json` and `Endpoint.No_content` builders minus
 | `Error_policy` | The HTTP status of every application and request error, the catalogue derived from the same cases, an immutable value-based registry for application-defined errors, and the default error rendering and logging. |
 | `Request_id` | `X-Request-Id` correlation. |
 | `Request_trace` | The trace and span id of the current request, set by the telemetry middleware; `current` exposes it to code and the `X-Trace-Id` header returns it. |
-| `Request_log` | The access log, one line per request with method, target, status, duration, request id, and trace id. |
+| `Request_log` | The access log: one aligned line per request with time, status (colored on a terminal), duration, request id, trace id, method, and target last (its length varies). |
 | `Request_body` | The JSON body limit middleware and bounded body decoding. |
 | `Cors` | The cross-origin policy and middleware. |
+| `Security_headers` | Response security headers (HSTS, `nosniff`, referrer policy, frame options, CSP); applied by `Server.handler` and configurable through `Server_settings`. |
+| `Rate_limit` | An in-memory fixed-window limiter; `middleware` answers `429` with a `Retry-After` header. |
 | `Server_settings` | Plain server settings with `default` and `make`; the environment-backed specification lives in the optional `orest_web_env` library. |
 | `Router` | JSON `404`, `405`, and `HEAD` fallbacks, including the `Allow` header. |
 | `Server` | `cors`, `handler` (the standard stack: correlation, logging, CORS, body limit, typed endpoints, optional docs, extra routes, and a top-level exception boundary), `serve`, and `run`. `handler`/`run` take `~policy` so the endpoint error policy also renders `404`, `405`, and middleware failures; `~routes` mounts extra Dream routes before the fallbacks, and `~docs:false` leaves `/openapi.json` and `/docs` unmounted. |
@@ -152,6 +154,11 @@ builders, matching the `Endpoint.Json` and `Endpoint.No_content` builders minus
   status once; the documented error responses are derived from the same match,
   so the OpenAPI catalogue cannot drift. Public endpoints do not document 401
   or 403, and request errors are documented only where a body is read.
+- **Security headers are on by default.** `Server.handler` adds HSTS, `nosniff`,
+  a referrer policy, `X-Frame-Options`, and a framing-only CSP to every
+  response. `Server_settings.security_headers` (or `SECURITY_HEADERS=false`)
+  selects {!Security_headers.none} for a deployment that sets them at the edge.
+  `Rate_limit.middleware` provides per-key limiting for expensive routes.
 - **Construction fails fast.** Duplicate routes, duplicate operation ids,
   duplicate parameters, repeated route parameter names, and conflicting
   security scheme definitions raise `Invalid_argument` when the endpoint list
@@ -167,9 +174,11 @@ builders, matching the `Endpoint.Json` and `Endpoint.No_content` builders minus
   Its attributes use the route template ([http.route]) rather than the concrete
   path, so they stay low-cardinality; an unmatched request reports `url.path` so
   a 404 is still debuggable. The span, the `X-Trace-Id` response header, and the
-  access log share one trace id, and the log also carries the request id. The
-  default is a no-op, so nothing is emitted until an adapter is passed to
-  `Server.run ~telemetry`.
+  access log share one trace id, and the log also carries the request id. An
+  incoming W3C `traceparent` continues the caller's trace, and an outgoing client
+  request carries a `traceparent` naming its span, so a distributed request is
+  one trace. The default telemetry is a no-op, so nothing is emitted until an
+  adapter is passed to `Server.run ~telemetry`.
 
 ## Error policy
 

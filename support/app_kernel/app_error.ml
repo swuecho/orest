@@ -24,6 +24,7 @@ type t =
   | Conflict of string
   | Not_found of string
   | Method_not_allowed of string list
+  | Too_many_requests
   | Infrastructure_failure of infrastructure_failure
   | Application_error of application_error
 

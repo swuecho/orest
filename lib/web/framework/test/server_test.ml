@@ -10,6 +10,7 @@ let settings : Server.settings =
     cors_allow_origin = "http://app.test";
     cors = Server.default_cors;
     max_json_body_bytes = 32;
+    security_headers = Security_headers.default;
     request_timeout_seconds = None;
     shutdown_timeout_seconds = 1.;
   }
@@ -383,6 +384,24 @@ let test_request_timeout _ =
   assert_bool "a timeout response is still correlated"
     (Option.is_some (header "X-Request-Id" reply))
 
+let test_security_headers _ =
+  let reply = Http_harness.send (handler ()) "/ping" in
+  assert_equal (Some "nosniff") (header "X-Content-Type-Options" reply);
+  assert_equal (Some "DENY") (header "X-Frame-Options" reply);
+  assert_equal (Some "strict-origin-when-cross-origin") (header "Referrer-Policy" reply);
+  assert_equal (Some "frame-ancestors 'none'") (header "Content-Security-Policy" reply);
+  assert_bool "HSTS is present"
+    (Option.is_some (header "Strict-Transport-Security" reply))
+
+let test_security_headers_can_be_disabled _ =
+  let disabled = { settings with security_headers = Security_headers.none } in
+  let handler =
+    Server.handler ~logger:false ~title:"Test API" disabled
+      ~shutdown:(Server_shutdown.create ()) endpoints
+  in
+  assert_equal None
+    (header "X-Content-Type-Options" (Http_harness.send handler "/ping"))
+
 let suite =
   "server"
   >::: [
@@ -409,6 +428,8 @@ let suite =
          "extra routes are mounted" >:: test_extra_routes_are_mounted;
          "documentation can be disabled" >:: test_documentation_can_be_disabled;
          "request timeout" >:: test_request_timeout;
+         "security headers" >:: test_security_headers;
+         "security headers can be disabled" >:: test_security_headers_can_be_disabled;
          "top-level exception boundary" >:: test_top_level_exception_boundary;
        ]
 

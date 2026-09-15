@@ -26,6 +26,11 @@ val endpoints : runtime:runtime -> ports -> Endpoint.t list
 val api_title : string
 (** The title of the OpenAPI document and the documentation page. *)
 
+val auth_rate_limit : Rate_limit.t -> Dream.middleware
+(** [auth_rate_limit t] limits the credential endpoints ([POST /api/users] and
+    [POST /api/users/login]) by client address, so repeated password hashing cannot be
+    used to exhaust the process. Pass it to {!Orest_web.Server.run} [~middleware]. *)
+
 val handler :
   ?logger:bool ->
   config:Config.t ->

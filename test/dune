@@ -2,6 +2,10 @@
  (name app_effect_test)
  (libraries app_kernel lwt lwt.unix unix ounit2))
 
+(test
+ (name app_telemetry_test)
+ (libraries app_kernel lwt lwt.unix unix ounit2))
+
 (rule
  (alias runtest)
  (deps

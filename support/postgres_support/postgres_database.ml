@@ -148,6 +148,7 @@ module Make (Queries : QUERIES) = struct
     | App_error.Conflict _ -> `Error "conflict"
     | App_error.Not_found _ -> `Error "not_found"
     | App_error.Method_not_allowed _ -> `Error "method_not_allowed"
+    | App_error.Too_many_requests -> `Error "too_many_requests"
     | App_error.Application_error { name; _ } -> `Error name
 
   let execute : type params output cardinality.

@@ -19,10 +19,23 @@ let middleware ~telemetry inner request =
   App_telemetry.with_telemetry telemetry (fun () ->
       let method_ = Dream.method_to_string (Dream.method_ request) in
       let concrete = concrete_path request in
+      let incoming_trace =
+        match Dream.header request "traceparent" with
+        | Some value -> App_telemetry.parse_traceparent value
+        | None -> None
+      in
       let span =
-        App_telemetry.start ~kind:App_telemetry.Server
-          ~name:(method_ ^ " " ^ concrete)
-          ~attributes:[ ("http.request.method", method_) ]
+        match incoming_trace with
+        | Some (trace_id, parent_span_id) ->
+            (* Continue the caller's trace so a distributed request is one trace. *)
+            App_telemetry.start_with_parent ~trace_id ~parent_span_id
+              ~kind:App_telemetry.Server
+              ~name:(method_ ^ " " ^ concrete)
+              ~attributes:[ ("http.request.method", method_) ]
+        | None ->
+            App_telemetry.start ~kind:App_telemetry.Server
+              ~name:(method_ ^ " " ^ concrete)
+              ~attributes:[ ("http.request.method", method_) ]
       in
       Request_trace.set request { trace_id = span.trace_id; span_id = span.span_id };
       App_telemetry.with_span span (fun () ->

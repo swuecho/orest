@@ -42,6 +42,7 @@ let settings : Server.settings =
     cors_allow_origin = "*";
     cors = Server.default_cors;
     max_json_body_bytes = 4096;
+    security_headers = Security_headers.default;
     request_timeout_seconds = None;
     shutdown_timeout_seconds = 1.;
   }
@@ -154,12 +155,32 @@ let test_child_span_links_to_the_request _ =
   | spans ->
       assert_failure (Printf.sprintf "expected two spans, got %d" (List.length spans))
 
+(* An incoming W3C traceparent is continued: the server span keeps the caller's trace id
+   and names the caller's span as its parent. *)
+let test_incoming_traceparent _ =
+  let telemetry, spans = capture () in
+  let trace_id = "4bf92f3577b34da6a3ce929d0e0e4736" in
+  let parent_span_id = "00f067aa0ba902b7" in
+  let reply =
+    Http_harness.send (handler telemetry)
+      ~headers:[ ("traceparent", "00-" ^ trace_id ^ "-" ^ parent_span_id ^ "-01") ]
+      "/ping"
+  in
+  assert_equal 200 reply.status;
+  match !spans with
+  | [ span ] ->
+      assert_equal trace_id span.trace_id;
+      assert_equal (Some parent_span_id) span.parent_span_id
+  | spans ->
+      assert_failure (Printf.sprintf "expected one span, got %d" (List.length spans))
+
 let suite =
   "telemetry"
   >::: [
          "server span" >:: test_server_span;
          "route template" >:: test_route_template;
          "trace response header" >:: test_trace_header;
+         "incoming traceparent" >:: test_incoming_traceparent;
          "server fault span" >:: test_server_fault_span;
          "client error is not a span error" >:: test_client_error_is_not_a_span_error;
          "router fallback has no operation" >:: test_router_fallback_has_no_operation;

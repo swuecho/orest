@@ -25,6 +25,9 @@ type t =
       (** A known path was requested with a method it does not support; the list is the
           methods that are available. Produced by the server's router fallback, not by
           endpoint handlers. *)
+  | Too_many_requests
+      (** A client exceeded a rate limit. Produced by the rate-limiting middleware, not
+          by endpoint handlers; the [Retry-After] header carries the wait. *)
   | Infrastructure_failure of infrastructure_failure
   | Application_error of application_error
       (** An error defined by the application. [name] is a stable identifier whose HTTP

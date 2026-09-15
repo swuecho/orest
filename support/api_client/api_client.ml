@@ -135,8 +135,18 @@ let first_missing (operation : Api_contract.operation) ~path ~query ~headers =
       parameter.required && not (List.mem parameter.name (supplied parameter.location)))
     operation.parameters
 
+let traceparent_headers () =
+  match App_telemetry.current_trace () with
+  | Some (trace_id, span_id) ->
+      [ ("traceparent", App_telemetry.traceparent ~trace_id ~parent_span_id:span_id) ]
+  | None -> []
+
 let request_headers client (operation : Api_contract.operation) call_headers body =
   let headers = client.headers @ call_headers in
+  let headers =
+    if has_header "traceparent" headers then headers
+    else traceparent_headers () @ headers
+  in
   let headers =
     match operation.security with
     | Api_contract.No_security -> headers
@@ -243,27 +253,31 @@ let call ?(path = []) ?(query = []) ?(headers = []) ?body ~operation_id client =
     App_telemetry.start ~kind:App_telemetry.Client ~name:("client " ^ operation_id)
       ~attributes:[ ("operation.id", operation_id) ]
   in
-  let open Lwt.Syntax in
-  let* result = perform client ~operation_id ~path ~query ~headers ~body in
-  (match result with
-  | Error _ -> App_telemetry.finish span (`Error "transport")
-  | Ok (_operation, response) ->
-      let outcome =
-        if response.status >= 200 && response.status < 300 then `Ok
-        else `Error (string_of_int response.status)
-      in
-      (* The status is only known now, so it is added to the started span. *)
-      App_telemetry.finish
-        {
-          span with
-          attributes =
-            span.attributes
-            @ [ ("http.response.status_code", string_of_int response.status) ];
-        }
-        outcome);
-  match result with
-  | Error _ as error -> Lwt.return error
-  | Ok (operation, response) -> interpret operation response
+  (* The client span is installed for the exchange so the outgoing request can carry a
+     [traceparent] naming it as the parent, and a downstream service continues the same
+     trace. *)
+  App_telemetry.with_span span (fun () ->
+      let open Lwt.Syntax in
+      let* result = perform client ~operation_id ~path ~query ~headers ~body in
+      (match result with
+      | Error _ -> App_telemetry.finish span (`Error "transport")
+      | Ok (_operation, response) ->
+          let outcome =
+            if response.status >= 200 && response.status < 300 then `Ok
+            else `Error (string_of_int response.status)
+          in
+          (* The status is only known now, so it is added to the started span. *)
+          App_telemetry.finish
+            {
+              span with
+              attributes =
+                span.attributes
+                @ [ ("http.response.status_code", string_of_int response.status) ];
+            }
+            outcome);
+      match result with
+      | Error _ as error -> Lwt.return error
+      | Ok (operation, response) -> interpret operation response)
 
 let call_json ?(path = []) ?(query = []) ?(headers = []) ?body ~operation_id client =
   let open Lwt.Syntax in
