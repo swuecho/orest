@@ -11,8 +11,9 @@ source, and `client/openapi-ts.config.ts` generates the layers below from it:
 | `@tanstack/react-query` | `@tanstack/react-query.gen.ts` | `@api/query` | `queryOptions`, `infiniteQueryOptions`, and mutation options per operation. |
 
 Two post-processing scripts add a fourth module outside the plugin pipeline.
-`scripts/brand_types.mjs` rewrites the identifier aliases into nominal types, and
-`scripts/generate_routes.mjs` emits `routes.gen.ts`, aliased as `@api/routes`.
+`scripts/brand_types.mjs` rewrites the identifier aliases into nominal types in
+both `types.gen.ts` and `zod.gen.ts`, and `scripts/generate_routes.mjs` emits
+`routes.gen.ts`, aliased as `@api/routes`.
 That module exports the `asProjectId` / `asUserId` / … coercions for turning an
 untrusted string (a route param, a form value) into the matching branded id, plus
 one typed URL builder per operation. See
@@ -93,9 +94,12 @@ const entry = zRegistryEntry.parse(payload);
 ```
 
 Use this at trust boundaries (a hand-written fetch, a WebSocket message, data
-read from storage). Generated queries already return the contract type;
-`ui/src/workspace/navigation.ts` validates the persisted scope selection this way
-rather than casting it.
+read from storage). The generated id schemas are branded too, so
+`zRegistryEntry.parse(payload)` yields the contract type rather than a
+structurally similar object with plain strings: its `id` is an `EntryId` and the
+result is assignable to `RegistryEntry`. Generated queries already return the
+contract type; `ui/src/workspace/navigation.ts` validates the persisted scope
+selection this way rather than casting it.
 
 ## Provider
 

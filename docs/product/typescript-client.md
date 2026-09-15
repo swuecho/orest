@@ -43,8 +43,9 @@ npm run typecheck
 `npm run generate` first exports `../openapi.json`, then runs Hey API using
 `openapi-ts.config.ts`. Two post-processing scripts run immediately after
 (see `generate:client` in `client/package.json`) and rewrite the generated
-output: `scripts/brand_types.mjs` turns each `x-brand` alias into a nominal type,
-and `scripts/generate_routes.mjs` writes `routes.gen.ts`. Output is written to
+output: `scripts/brand_types.mjs` turns each `x-brand` alias into a nominal type
+in both `types.gen.ts` and `zod.gen.ts`, and `scripts/generate_routes.mjs` writes
+`routes.gen.ts`. Output is written to
 `client/src/generated` and is ignored by Git. Treat that directory as a generated
 dependency; do not edit its files manually.
 
@@ -104,8 +105,10 @@ export type ProjectId = string & { readonly __brand: 'ProjectId' };
 ```
 
 Every identifier kind is branded, so an `EntryId` cannot be passed where a
-`ProjectId` is expected. Convert an untrusted string with the coercion from
-`@api/routes` at the boundary where it enters the typed layer:
+`ProjectId` is expected. The matching Zod alias validates a string but casts its
+output, so `zProject.parse(value).id` is a `ProjectId` and a validated payload is
+assignable to the generated model. Convert an untrusted string with the coercion
+from `@api/routes` at the boundary where it enters the typed layer:
 
 ```ts
 import { asProjectId } from '@api/routes';
