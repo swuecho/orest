@@ -3,4 +3,4 @@
  (wrapped true)
  (preprocess
   (pps ppx_deriving_yojson ppx_openapi_schema))
- (libraries ptime digestif dto_support openapi_schema_runtime yojson))
+ (libraries ptime digestif yojson openapi_schema_runtime))

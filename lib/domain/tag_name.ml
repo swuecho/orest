@@ -13,3 +13,10 @@ let parse value =
 let to_string value = value
 let compare = String.compare
 let equal = String.equal
+
+include Wire.String_value (struct
+  type nonrec t = t
+
+  let to_string = to_string
+  let parse = parse
+end)

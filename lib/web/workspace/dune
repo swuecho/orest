@@ -12,6 +12,5 @@
   orest_application
   validation_support
   openapi_schema_runtime
-  dto_support
   dream
   yojson))

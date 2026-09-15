@@ -26,7 +26,9 @@
 
 (test
  (name dto_support_test)
- (libraries dto_support ptime yojson ounit2))
+ (flags
+  (:standard -open Orest_domain))
+ (libraries orest_domain dto_support ptime yojson ounit2))
 
 (test
  (name security_test)

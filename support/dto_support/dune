@@ -1,4 +1,5 @@
 (library
  (name dto_support)
  (wrapped false)
- (libraries yojson ptime openapi_schema_runtime))
+ (modules json_field)
+ (libraries yojson openapi_schema_runtime))

@@ -118,7 +118,7 @@ type entry =
 [@@deriving to_yojson, openapi_schema, response_codec]
 ```
 
-`Timestamp.t` from `dto_support` holds a `Ptime.t`, encodes as RFC 3339, and
+`Timestamp.t` (in `Orest_domain`) holds a `Ptime.t`, encodes as RFC 3339, and
 documents the `date-time` format itself.
 
 The OpenAPI PPX reads the same `[@key]` attribute, so codecs and documentation
@@ -192,7 +192,9 @@ type t = {
 let openapi_schema = t_openapi_schema
 ```
 
-The identifier and value modules own their wire form. `Team_id` exposes
+The identifier and value modules own their wire form, each with one `include`:
+`Wire.Int_id` for an opaque `int64` id, `Wire.String_value` for a validated string,
+and `Wire.String_enum` for a closed set. `Team_id` therefore exposes
 `to_yojson`/`of_yojson`/`t_openapi_schema` that emit a string and declare the
 branded `TeamId` component, so `[@openapi.brand]` is not repeated on the field;
 `Team_slug` emits a plain string; `Timestamp` emits a `date-time` string. The web
@@ -204,7 +206,7 @@ let team_codec = Api_codec.Response.of_module (module Team)
 
 Two costs come with this shape. Wire annotations (`[@key]`,
 `[@openapi.component]`) live on the domain record, and every layer that
-constructs the record depends on `dto_support` for `Timestamp.t`. Use it for 1:1
+constructs the record depends on `orest_domain` for `Timestamp.t`. Use it for 1:1
 shapes; keep an explicit DTO for projections, envelopes, and aggregates
 (`entry_detail`, `me`, `save_response`) whose wire shape differs from the domain.
 `Team`, `Project`, `UserSummary`, and `RegistryEntry` are declared this way;

@@ -1,8 +1,8 @@
 (** RFC 3339 timestamps on the wire, [Ptime.t] in records.
 
-    Declared as [Timestamp.t] in a DTO record, the derivers pick up {!to_yojson},
-    {!of_yojson}, and {!t_openapi_schema}, so the record holds the domain's [Ptime.t]
-    directly and the [date-time] format is documented without an attribute. *)
+    A domain record that declares a field as [Timestamp.t] derives a [string] schema
+    with the [date-time] format and an RFC 3339 codec, so the record holds the domain's
+    [Ptime.t] directly and the format is documented without an attribute. *)
 
 type t = Ptime.t
 

@@ -1,9 +1,9 @@
 (** Integer identifiers on the wire, [int64] in records.
 
     Database identifiers are 64-bit and can exceed JavaScript's safe integer range, so
-    they cross the wire as strings. Declared as [Id.t] in a DTO record, the derivers
-    pick up {!to_yojson}, {!of_yojson}, and {!t_openapi_schema}, so the field holds the
-    domain's [int64] directly and the generated TypeScript client uses [string]. *)
+    they cross the wire as strings. A domain record that declares a field as [Id.t]
+    derives a [string] schema and codec for it, so the field holds the domain's [int64]
+    directly and the generated TypeScript client uses [string]. *)
 
 type t = int64
 

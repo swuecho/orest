@@ -17,16 +17,10 @@ let of_string value =
 let equal left right = left = right
 let compare left right = Stdlib.compare left right
 
-(* Wire codec: a string with the closed set of kinds as its enum. *)
-let to_yojson value = `String (to_string value)
+include Wire.String_enum (struct
+  type nonrec t = t
 
-let of_yojson = function
-  | `String value -> of_string value
-  | _ -> Error "expected a string"
-
-let t_openapi_schema =
-  `Assoc
-    [
-      ("type", `String "string");
-      ("enum", `List (List.map (fun value -> `String (to_string value)) all));
-    ]
+  let all = all
+  let to_string = to_string
+  let of_string = of_string
+end)

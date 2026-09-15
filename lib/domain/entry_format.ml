@@ -19,3 +19,11 @@ let of_string value =
 
 let default = Text
 let equal left right = left = right
+
+include Wire.String_enum (struct
+  type nonrec t = t
+
+  let all = all
+  let to_string = to_string
+  let of_string = of_string
+end)

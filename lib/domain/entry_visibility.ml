@@ -11,15 +11,11 @@ let of_string value =
 
 let default = Project
 let equal left right = left = right
-let to_yojson value = `String (to_string value)
 
-let of_yojson = function
-  | `String value -> of_string value
-  | _ -> Error "expected a string"
+include Wire.String_enum (struct
+  type nonrec t = t
 
-let t_openapi_schema =
-  `Assoc
-    [
-      ("type", `String "string");
-      ("enum", `List (List.map (fun value -> `String (to_string value)) all));
-    ]
+  let all = all
+  let to_string = to_string
+  let of_string = of_string
+end)
