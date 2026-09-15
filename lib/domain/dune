@@ -1,4 +1,6 @@
 (library
  (name orest_domain)
  (wrapped true)
- (libraries ptime digestif))
+ (preprocess
+  (pps ppx_deriving_yojson ppx_openapi_schema))
+ (libraries ptime digestif dto_support openapi_schema_runtime yojson))

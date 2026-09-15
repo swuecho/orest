@@ -171,6 +171,43 @@ declared as `Json_field.String.t` (or another `'a Json_field.t`) with
 `[@default Json_field.Absent]`; a derived `option` cannot tell the first two
 apart.
 
+## The domain type as the wire type
+
+When a response is a faithful projection of a domain record — same fields, same
+meaning — it does not need a DTO. Give each domain value type its wire codec and
+derive the contract on the record itself:
+
+```ocaml
+(* lib/domain/team.ml *)
+type t = {
+  id : Team_id.t;
+  slug : Team_slug.t;
+  name : string;
+  is_personal : bool; [@key "isPersonal"]
+  created_by : User_id.t; [@key "createdBy"]
+  created_at : Timestamp.t; [@key "createdAt"]
+}
+[@@deriving to_yojson, openapi_schema] [@@openapi.component "Team"]
+
+let openapi_schema = t_openapi_schema
+```
+
+The identifier and value modules own their wire form. `Team_id` exposes
+`to_yojson`/`of_yojson`/`t_openapi_schema` that emit a string and declare the
+branded `TeamId` component, so `[@openapi.brand]` is not repeated on the field;
+`Team_slug` emits a plain string; `Timestamp` emits a `date-time` string. The web
+layer then has no `team` DTO and no `team_of` converter:
+
+```ocaml
+let team_codec = Api_codec.Response.of_module (module Team)
+```
+
+Two costs come with this shape. Wire annotations (`[@key]`,
+`[@openapi.component]`) live on the domain record, and every layer that
+constructs the record depends on `dto_support` for `Timestamp.t`. Use it for 1:1
+shapes; keep an explicit DTO for projections, envelopes, and aggregates
+(`entry_detail`, `me`, `save_response`) whose wire shape differs from the domain.
+
 ## Adding a DTO
 
 1. Define request and response wire records in the feature DTO module.
@@ -180,7 +217,8 @@ apart.
 4. Convert requests to application commands with `validate_*` and apply
    `<name>_codec ~validate`.
 5. Convert domain values to typed response DTOs before encoding, then
-   `Api_codec.Response.contramap`.
+   `Api_codec.Response.contramap`. For a 1:1 response, skip the DTO entirely: see
+   [The domain type as the wire type](#the-domain-type-as-the-wire-type).
 6. Keep request types abstract in the DTO interface.
 7. Assemble body descriptors in the feature endpoint module.
 8. Register routes and call services in the controller.

@@ -31,6 +31,7 @@
   orest_web_testing
   orest_app
   api_contract
+  dto_support
   dream
   lwt
   lwt.unix

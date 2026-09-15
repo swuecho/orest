@@ -11,6 +11,7 @@
   jwt_support
   argon2_support
   validation_support
+  dto_support
   lwt
   lwt.unix
   ptime

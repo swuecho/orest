@@ -1,16 +1,6 @@
 (* Wire types, validation, and codecs for teams, projects, membership, and the tag
    catalogue. Validation is pure; authorization lives in the workspace service. *)
 
-type team = {
-  id : Id.t; [@openapi.brand "TeamId"]
-  slug : string;
-  name : string;
-  is_personal : bool; [@key "isPersonal"]
-  created_by : Id.t; [@key "createdBy"] [@openapi.brand "UserId"]
-  created_at : Timestamp.t; [@key "createdAt"]
-}
-[@@deriving to_yojson, openapi_schema, response_codec] [@@openapi.component "Team"]
-
 type team_member = {
   user_id : Id.t; [@key "userId"] [@openapi.brand "UserId"]
   role : string; [@openapi.enum "owner,admin,member,viewer"]
@@ -185,16 +175,6 @@ let validate_tag (request : tag_request) =
    }
     : Workspace_service.tag_input)
 
-let team_of (team : Team.t) : team =
-  {
-    id = Team_id.to_int64 team.id;
-    slug = Team_slug.to_string team.slug;
-    name = team.name;
-    is_personal = team.is_personal;
-    created_by = User_id.to_int64 team.created_by;
-    created_at = team.created_at;
-  }
-
 let team_member_of (member : Team_member.t) : team_member =
   {
     user_id = User_id.to_int64 member.user_id;
@@ -273,7 +253,7 @@ let member_body = member_request_codec ~validate:validate_member
 let create_project_body = create_project_request_codec ~validate:validate_create_project
 let update_project_body = update_project_request_codec ~validate:validate_update_project
 let tag_body = tag_request_codec ~validate:validate_tag
-let team_codec = Api_codec.Response.contramap team_of team_response
+let team_codec = Api_codec.Response.of_module (module Team)
 
 let team_list_codec =
   Api_codec.Response.(wrap ~key:"teams" ~component:"TeamListResponse" (list team_codec))
