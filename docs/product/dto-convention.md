@@ -207,6 +207,9 @@ Two costs come with this shape. Wire annotations (`[@key]`,
 constructs the record depends on `dto_support` for `Timestamp.t`. Use it for 1:1
 shapes; keep an explicit DTO for projections, envelopes, and aggregates
 (`entry_detail`, `me`, `save_response`) whose wire shape differs from the domain.
+`Team`, `Project`, `UserSummary`, and `RegistryEntry` are declared this way;
+`TeamMember`, `ProjectMember`, `ProjectTag`, `RegistryEntryDetail`, and `Me` keep
+explicit DTOs because their wire shape is a projection or an aggregate.
 
 ## Adding a DTO
 

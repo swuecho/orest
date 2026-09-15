@@ -2,22 +2,6 @@
    template, or prompt content; versions are immutable snapshots; tags are free-form
    labels that point at a version. *)
 
-type entry = {
-  id : Id.t; [@openapi.brand "EntryId"]
-  project_id : Id.t; [@key "projectId"] [@openapi.brand "ProjectId"]
-  kind : string; [@openapi.enum "config,template,prompt"]
-  name : string;
-  description : string option;
-  visibility : string; [@openapi.enum "project,private"]
-  status : string; [@openapi.enum "active,archived"]
-  archived_at : Timestamp.t option; [@key "archivedAt"] [@default None]
-  created_by : Id.t; [@key "createdBy"] [@openapi.brand "UserId"]
-  created_at : Timestamp.t; [@key "createdAt"]
-  updated_at : Timestamp.t; [@key "updatedAt"]
-}
-[@@deriving to_yojson, openapi_schema, response_codec]
-[@@openapi.component "RegistryEntry"]
-
 type version_summary = {
   number : int;
   format : string; [@openapi.enum "text,json,yaml,markdown"]
@@ -51,7 +35,7 @@ type tag_assignment = {
 [@@openapi.component "RegistryTagAssignment"]
 
 type entry_detail = {
-  entry : entry;
+  entry : Entry.t;
   latest : version_summary option;
   tags : tag_assignment list;
   owners : Id.t list; [@openapi.brand "UserId"]
@@ -223,21 +207,6 @@ let create_comment_body = create_comment_request_codec ~validate:validate_create
 let update_comment_body = update_comment_request_codec ~validate:validate_update_comment
 let assign_body = assign_request_codec ~validate:validate_assign
 
-let entry_of (entry : Entry.t) : entry =
-  {
-    id = Entry_id.to_int64 entry.id;
-    project_id = Project_id.to_int64 entry.project_id;
-    kind = Entry_kind.to_string entry.kind;
-    name = Entry_name.to_string entry.name;
-    description = entry.description;
-    visibility = Entry_visibility.to_string entry.visibility;
-    status = Entry_status.to_string entry.status;
-    archived_at = entry.archived_at;
-    created_by = User_id.to_int64 entry.created_by;
-    created_at = entry.created_at;
-    updated_at = entry.updated_at;
-  }
-
 let version_summary_of (version : Entry_version.t) : version_summary =
   {
     number = version.number;
@@ -269,7 +238,7 @@ let tag_assignment_of (assignment : Tag_assignment.t) : tag_assignment =
 
 let entry_detail_of (view : Entry_service.view) : entry_detail =
   {
-    entry = entry_of view.entry;
+    entry = view.entry;
     latest = Option.map version_summary_of view.latest;
     tags = List.map tag_assignment_of view.tags;
     owners = List.map User_id.to_int64 view.owners;
@@ -312,7 +281,7 @@ let activity_of (activity : Activity.t) : activity =
     created_at = activity.created_at;
   }
 
-let entry_codec = Api_codec.Response.contramap entry_of entry_response
+let entry_codec = Api_codec.Response.of_module (module Entry)
 
 let entry_list_codec =
   Api_codec.Response.(

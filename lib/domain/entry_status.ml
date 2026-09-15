@@ -11,3 +11,15 @@ let of_string value =
 
 let default = Active
 let equal left right = left = right
+let to_yojson value = `String (to_string value)
+
+let of_yojson = function
+  | `String value -> of_string value
+  | _ -> Error "expected a string"
+
+let t_openapi_schema =
+  `Assoc
+    [
+      ("type", `String "string");
+      ("enum", `List (List.map (fun value -> `String (to_string value)) all));
+    ]

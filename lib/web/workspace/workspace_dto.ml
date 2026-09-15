@@ -9,18 +9,6 @@ type team_member = {
 [@@deriving to_yojson, openapi_schema, response_codec]
 [@@openapi.component "TeamMember"]
 
-type project = {
-  id : Id.t; [@openapi.brand "ProjectId"]
-  team_id : Id.t; [@key "teamId"] [@openapi.brand "TeamId"]
-  slug : string;
-  name : string;
-  description : string option;
-  created_by : Id.t; [@key "createdBy"] [@openapi.brand "UserId"]
-  created_at : Timestamp.t; [@key "createdAt"]
-  archived_at : Timestamp.t option; [@key "archivedAt"] [@default None]
-}
-[@@deriving to_yojson, openapi_schema, response_codec] [@@openapi.component "Project"]
-
 type project_member = {
   user_id : Id.t; [@key "userId"] [@openapi.brand "UserId"]
   role : string; [@openapi.enum "owner,admin,member,viewer"]
@@ -28,14 +16,6 @@ type project_member = {
 }
 [@@deriving to_yojson, openapi_schema, response_codec]
 [@@openapi.component "ProjectMember"]
-
-type user_summary = {
-  id : Id.t; [@openapi.brand "UserId"]
-  username : string;
-  image : string option; [@default None]
-}
-[@@deriving to_yojson, openapi_schema, response_codec]
-[@@openapi.component "UserSummary"]
 
 type project_tag = {
   name : string;
@@ -182,30 +162,11 @@ let team_member_of (member : Team_member.t) : team_member =
     created_at = member.created_at;
   }
 
-let project_of (project : Project.t) : project =
-  {
-    id = Project_id.to_int64 project.id;
-    team_id = Team_id.to_int64 project.team_id;
-    slug = Project_slug.to_string project.slug;
-    name = project.name;
-    description = project.description;
-    created_by = User_id.to_int64 project.created_by;
-    created_at = project.created_at;
-    archived_at = project.archived_at;
-  }
-
 let project_member_of (member : Project_member.t) : project_member =
   {
     user_id = User_id.to_int64 member.user_id;
     role = Team_role.to_string member.role;
     created_at = member.created_at;
-  }
-
-let user_summary_of (user : User_summary.t) : user_summary =
-  {
-    id = User_id.to_int64 user.id;
-    username = Username.to_string user.username;
-    image = user.image;
   }
 
 let project_tag_of (tag : Project_tag.t) : project_tag =
@@ -264,7 +225,7 @@ let team_member_list_codec =
   Api_codec.Response.(
     wrap ~key:"members" ~component:"TeamMemberListResponse" (list team_member_codec))
 
-let project_codec = Api_codec.Response.contramap project_of project_response
+let project_codec = Api_codec.Response.of_module (module Project)
 
 let project_list_codec =
   Api_codec.Response.(
@@ -278,8 +239,7 @@ let project_member_list_codec =
     wrap ~key:"members" ~component:"ProjectMemberListResponse"
       (list project_member_codec))
 
-let user_summary_codec =
-  Api_codec.Response.contramap user_summary_of user_summary_response
+let user_summary_codec = Api_codec.Response.of_module (module User_summary)
 
 let user_directory_codec =
   Api_codec.Response.(
