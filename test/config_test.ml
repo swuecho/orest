@@ -12,7 +12,23 @@ let test_defaults _context =
         (Config.Public_url.to_string config.public_api_url);
       assert_equal 604_800 config.jwt_lifetime_seconds;
       assert_equal 1_048_576 config.server.max_json_body_bytes;
-      assert_equal 30. config.server.shutdown_timeout_seconds
+      assert_equal 30. config.server.shutdown_timeout_seconds;
+      assert_equal None config.database_statement_timeout_ms
+
+let test_statement_timeout _context =
+  let load values = Config.load_from (lookup values) in
+  (match load [ ("DATABASE_STATEMENT_TIMEOUT_MS", "5000") ] with
+  | Ok config -> assert_equal (Some 5_000) config.database_statement_timeout_ms
+  | Error _ -> assert_failure "expected 5000 to parse");
+  (match load [ ("DATABASE_STATEMENT_TIMEOUT_MS", "0") ] with
+  | Ok config -> assert_equal None config.database_statement_timeout_ms
+  | Error _ -> assert_failure "expected 0 to disable the timeout");
+  match load [ ("DATABASE_STATEMENT_TIMEOUT_MS", "-1") ] with
+  | Ok _ -> assert_failure "expected a negative timeout to be rejected"
+  | Error errors ->
+      assert_equal
+        [ "DATABASE_STATEMENT_TIMEOUT_MS" ]
+        (List.map (fun (error : Config.error) -> error.variable) errors)
 
 let test_accumulates_errors _context =
   let values =
@@ -44,5 +60,6 @@ let () =
     ("config"
     >::: [
            "defaults" >:: test_defaults;
+           "statement timeout" >:: test_statement_timeout;
            "accumulates errors" >:: test_accumulates_errors;
          ])

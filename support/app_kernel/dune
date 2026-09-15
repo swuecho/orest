@@ -2,4 +2,4 @@
  (name app_kernel)
  (public_name orest-web.app_kernel)
  (wrapped false)
- (libraries validation_support lwt lwt.unix))
+ (libraries validation_support lwt lwt.unix unix))

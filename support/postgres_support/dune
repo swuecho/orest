@@ -6,6 +6,7 @@
   validation_support
   lwt
   lwt.unix
+  unix
   sqlc-ocaml-runtime-lwt
   caqti
   caqti-lwt

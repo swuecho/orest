@@ -134,7 +134,14 @@ let make ?description ?(deprecated = false) ~tags ~parameters ~request_body ~res
       security;
     }
   in
-  { contract; handler = guard ~operation_id ~respond_error handler }
+  let guarded = guard ~operation_id ~respond_error handler in
+  {
+    contract;
+    handler =
+      (fun request ->
+        Endpoint_operation.set request operation_id;
+        guarded request);
+  }
 
 let resolve_authentication : type context.
     context authentication -> Dream.request -> context App_effect.t =

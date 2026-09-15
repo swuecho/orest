@@ -25,6 +25,16 @@ type t = private {
           default [http://localhost:8080]. *)
   jwt_secret : Jwt_secret.t;
   jwt_lifetime_seconds : int;  (** [JWT_LIFETIME_SECONDS], default seven days. *)
+  database_statement_timeout_ms : int option;
+      (** [DATABASE_STATEMENT_TIMEOUT_MS], default [0] (no timeout). A positive value is
+          applied as PostgreSQL [statement_timeout] on every new pooled connection. *)
+  otel_exporter_otlp_endpoint : string option;
+      (** [OTEL_EXPORTER_OTLP_ENDPOINT], unset by default. When set, telemetry spans are
+          exported as OTLP/HTTP to this collector base URL; spans are sent to
+          [<endpoint>/v1/traces]. *)
+  otel_service_name : string;
+      (** [OTEL_SERVICE_NAME], default ["orest"]. The OTLP resource attribute
+          [service.name]. *)
   server : Orest_web.Server.settings;
       (** Listening, CORS, body limit, and shutdown settings; see
           {!Orest_web.Server.settings}. *)

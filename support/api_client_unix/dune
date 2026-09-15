@@ -1,0 +1,14 @@
+(library
+ (name api_client_unix)
+ (public_name orest-web-client-unix)
+ (wrapped false)
+ (modules api_client_unix)
+ (libraries
+  api_client
+  lwt
+  lwt.unix
+  unix
+  uri
+  httpun
+  httpun-lwt-unix
+  bigstringaf))

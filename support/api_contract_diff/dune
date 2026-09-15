@@ -1,0 +1,6 @@
+(library
+ (name api_contract_diff)
+ (public_name orest-web.api_contract_diff)
+ (wrapped false)
+ (modules api_contract_diff)
+ (libraries api_contract yojson))

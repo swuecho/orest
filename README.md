@@ -64,6 +64,9 @@ implementations.
 The application recognizes these environment variables:
 
 - `DATABASE_URL`
+- `DATABASE_STATEMENT_TIMEOUT_MS` (defaults to 0, no timeout; a positive value
+  sets PostgreSQL `statement_timeout` on every pooled connection, so a statement
+  that runs longer is aborted and answered as a retryable timeout)
 - `PUBLIC_API_URL`
 - `INTERFACE`
 - `PORT`
@@ -77,6 +80,14 @@ The application recognizes these environment variables:
 - `JWT_SECRET` (set this to a strong secret outside local development)
 - `JWT_LIFETIME_SECONDS` (defaults to 604800, seven days)
 - `MAX_JSON_BODY_BYTES` (defaults to 1048576 bytes)
+- `OTEL_EXPORTER_OTLP_ENDPOINT` (unset by default; an OpenTelemetry collector
+  base URL. When set, spans are exported as OTLP/HTTP to
+  `<endpoint>/v1/traces`)
+- `OTEL_SERVICE_NAME` (defaults to `orest`; the OTLP `service.name` resource
+  attribute)
+- `REQUEST_TIMEOUT_SECONDS` (unset by default; a positive value sets a
+  per-request deadline. A request that outlives it is cancelled and answered
+  as a retryable timeout, and database queries run under the remaining budget)
 - `SHUTDOWN_TIMEOUT_SECONDS` (defaults to 30; longest wait for in-flight
   requests before the database pool is released)
 
@@ -109,13 +120,16 @@ DATABASE_URL=postgresql://hwu@localhost:5432/hwu \
 changes must be added as a new file under `db/migrations`; never edit a
 migration after it has been applied because Migra validates stored checksums.
 
-Alternatively, run the containerized development stack:
+Alternatively, run the API in a container. That needs a base image built outside
+this repository and tagged `sqlc-ocaml-example-base:local`, so the `api` and
+`migrate` services are behind the `api` Compose profile; the default
+`docker compose up` starts only the database and the observability stack:
 
 ```sh
-docker compose up --build
+docker compose --profile api up --build
 ```
 
-Compose runs migrations to completion before starting the API.
+With the profile, Compose runs migrations to completion before starting the API.
 
 ### Everyday development commands
 

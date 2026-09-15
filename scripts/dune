@@ -24,3 +24,31 @@
   orest_test_support
   openapi_document
   yojson))
+
+(executable
+ (name generate_client)
+ (flags
+  (:standard -open Orest_test_support -open Orest_app -open Orest_web))
+ (libraries
+  orest_config
+  app_kernel
+  orest_web
+  orest_app
+  orest_test_support
+  client_generator
+  yojson
+  unix))
+
+(executable
+ (name check_contract)
+ (flags
+  (:standard -open Orest_test_support -open Orest_app -open Orest_web))
+ (libraries
+  orest_config
+  app_kernel
+  orest_web
+  orest_app
+  orest_test_support
+  api_contract_diff
+  yojson
+  unix))

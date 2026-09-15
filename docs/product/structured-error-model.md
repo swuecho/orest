@@ -286,6 +286,18 @@ keyed by an `Idempotency-Key`); a retry of a request that may already have
 committed can duplicate it. Retry reads and readiness checks by default and
 treat writes as a deliberate decision.
 
+### Database statement timeout
+
+`DATABASE_STATEMENT_TIMEOUT_MS` (default `0`, disabled) is applied as
+`SET statement_timeout` on every new pooled connection by
+`Database.connect_uri ~statement_timeout_ms`. This bounds statements
+server-side: PostgreSQL aborts a slow query and returns SQLSTATE 57014, which
+`Postgres_error` classifies as `Timeout`. That is preferable to wrapping a query
+in `App_effect.timeout`, because cancelling a client promise can leave a pooled
+connection in an unknown state, whereas a server-side abort returns a normal
+error on a healthy connection. A statement that times out is `retryable`, so an
+idempotent read can be wrapped in `App_effect.retry`.
+
 ## Startup and readiness
 
 Database connection acquisition uses the same structured model with operation

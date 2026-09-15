@@ -24,6 +24,7 @@ depends: [
   "dream"
   "lwt"
   "yojson"
+  "uri"
   "ptime"
   "ppx_deriving_yojson"
   "ppxlib"

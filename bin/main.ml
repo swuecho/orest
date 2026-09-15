@@ -1,3 +1,9 @@
+let telemetry (config : Config.t) =
+  match config.otel_exporter_otlp_endpoint with
+  | None -> (App_telemetry.noop, fun () -> Lwt.return_unit)
+  | Some endpoint ->
+      Otel_telemetry.exporter ~endpoint ~service_name:config.otel_service_name ()
+
 let serve (config : Config.t) database =
   let ports : App.ports =
     {
@@ -18,18 +24,26 @@ let serve (config : Config.t) database =
       readiness = (fun () -> Database.readiness database);
     }
   in
-  Server.run ~title:App.api_title config.server (App.endpoints ~runtime ports)
+  let telemetry, shutdown = telemetry config in
+  (* The server returns after the socket is drained; flushing the exporter here keeps the
+     last batch of spans from being lost. *)
+  Lwt.finalize
+    (fun () ->
+      Server.run ~title:App.api_title ~telemetry config.server
+        (App.endpoints ~runtime ports))
+    shutdown
 
-let database_resource database_url =
+let database_resource (config : Config.t) =
   Scoped_resource.make
-    ~acquire:(fun () -> Database.connect_uri database_url |> Lwt.return)
+    ~acquire:(fun () ->
+      Database.connect_uri ?statement_timeout_ms:config.database_statement_timeout_ms
+        (Config.Database_url.to_string config.database_url)
+      |> Lwt.return)
     ~release:Database.close
 
 let run (config : Config.t) =
   let application =
-    Scoped_resource.use
-      (database_resource (Config.Database_url.to_string config.database_url))
-      (fun database ->
+    Scoped_resource.use (database_resource config) (fun database ->
         let open Lwt.Syntax in
         let+ () = serve config database in
         Ok ())

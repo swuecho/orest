@@ -112,6 +112,9 @@ builders, matching the `Endpoint.Json` and `Endpoint.No_content` builders minus
 | `Server` | `cors`, `handler` (the standard stack: correlation, logging, CORS, body limit, typed endpoints, optional docs, extra routes, and a top-level exception boundary), `serve`, and `run`. `handler`/`run` take `~policy` so the endpoint error policy also renders `404`, `405`, and middleware failures; `~routes` mounts extra Dream routes before the fallbacks, and `~docs:false` leaves `/openapi.json` and `/docs` unmounted. |
 | `Signals` | SIGINT/SIGTERM handling for drained shutdown. |
 | `Server_shutdown` | Tracks in-flight requests so shutdown can wait for them. |
+| `Request_deadline` | The per-request deadline watchdog: runs the handler with `App_effect.run_with_deadline` and cancels and renders a timeout when the budget is spent. |
+| `App_telemetry` / `Request_telemetry` | One `Server` span per request, plus the ambient `App_telemetry.t` that database and client calls record against. |
+| `Contract_mock` | A Dream handler generated from an `Api_contract.operation` list, answering each operation with an example of its documented success response. |
 | `Health` | `GET /health/live` and `GET /health/ready` over a readiness check. |
 | `Api_docs` | `GET /openapi.json` and `GET /docs`, rendering the contract with the configured `title`, `version`, and `servers`. |
 | `Request_error` | Malformed body, payload too large, unsupported media type. |
@@ -151,6 +154,16 @@ builders, matching the `Endpoint.Json` and `Endpoint.No_content` builders minus
   duplicate parameters, repeated route parameter names, and conflicting
   security scheme definitions raise `Invalid_argument` when the endpoint list
   is assembled, not on the first request.
+- **A request can be bounded end to end.** With `request_timeout_seconds` set,
+  the handler runs inside `App_effect.run_with_deadline`, so a database query or
+  an outbound call reads the remaining budget with `App_effect.remaining` and
+  bounds itself with `App_effect.within_deadline`. A request that outlives the
+  deadline is cancelled and rendered as a retryable timeout.
+- **Telemetry is a value, not a global.** A `Server` span is recorded per
+  request, named by the matched operation id when one matched, and installed as
+  the ambient `App_telemetry.t` so database and client calls report against it.
+  The default is a no-op, so nothing is emitted until an adapter is passed to
+  `Server.run ~telemetry`.
 
 ## Error policy
 
@@ -299,7 +312,8 @@ on `env_config`. Applications that want the documented environment variables
 depend on the optional `orest_web_env` library and call `Orest_web_env.settings`,
 an `Env_config.t` that reads `INTERFACE`, `PORT`, `CORS_ALLOW_ORIGIN`,
 `CORS_ALLOW_METHODS`, `CORS_ALLOW_HEADERS`, `CORS_EXPOSE_HEADERS`,
-`CORS_ALLOW_CREDENTIALS`, `CORS_MAX_AGE_SECONDS`, `MAX_JSON_BODY_BYTES`, and
+`CORS_ALLOW_CREDENTIALS`, `CORS_MAX_AGE_SECONDS`, `MAX_JSON_BODY_BYTES`,
+`REQUEST_TIMEOUT_SECONDS`, and
 `SHUTDOWN_TIMEOUT_SECONDS`, with defaults. An application embeds it in its own
 `Env_config` specification.
 

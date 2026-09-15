@@ -1,6 +1,6 @@
 (test
  (name app_effect_test)
- (libraries app_kernel lwt lwt.unix ounit2))
+ (libraries app_kernel lwt lwt.unix unix ounit2))
 
 (rule
  (alias runtest)

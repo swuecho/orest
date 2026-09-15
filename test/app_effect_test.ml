@@ -113,6 +113,81 @@ let schedule_rejects_invalid_values _ =
   assert_raises (Invalid_argument "App_effect.schedule: backoff must be at least 1")
     (fun () -> App_effect.schedule ~backoff:0.5 ())
 
+(* Deadlines are read through Lwt's implicit callback-argument map, so they must survive
+   a bind and be restored when the scope returns. *)
+let deadline_is_scoped_and_nests _ =
+  assert_equal None (App_effect.current_deadline ());
+  let outer = ref None and inner = ref None and after = ref None in
+  let computation =
+    App_effect.run_with_deadline 2000.0 (fun () ->
+        let open App_effect.Syntax in
+        let* _ = App_effect.return () in
+        outer := App_effect.current_deadline ();
+        let* () =
+          App_effect.run_with_deadline 1000.0 (fun () ->
+              App_effect.return (inner := App_effect.current_deadline ()))
+        in
+        let* _ = App_effect.return () in
+        after := App_effect.current_deadline ();
+        App_effect.return ())
+  in
+  assert_equal (Ok ()) (run computation);
+  assert_equal (Some 2000.0) !outer;
+  assert_equal (Some 1000.0) !inner;
+  assert_equal (Some 2000.0) !after;
+  assert_equal None (App_effect.current_deadline ())
+
+let within_deadline_without_a_deadline_is_identity _ =
+  assert_equal (Ok 7) (run (App_effect.within_deadline (App_effect.return 7)))
+
+let within_deadline_fails_at_once_when_expired _ =
+  let result =
+    App_effect.run_with_deadline
+      (Unix.gettimeofday () -. 1.0)
+      (fun () -> App_effect.within_deadline ~sleep:no_sleep (App_effect.return 7))
+  in
+  match run result with
+  | Error (App_error.Infrastructure_failure { kind = App_error.Timeout; _ }) -> ()
+  | Ok _ -> assert_failure "expected an expired deadline to fail"
+  | Error _ -> assert_failure "expected a Timeout infrastructure failure"
+
+let within_deadline_cancels_a_slow_computation _ =
+  let finalized = ref false in
+  (* [Lwt.task] is cancellable; [Lwt.wait] would ignore the cancellation [Lwt.pick]
+     performs below. *)
+  let slow =
+    Lwt.finalize
+      (fun () -> fst (Lwt.task ()))
+      (fun () ->
+        finalized := true;
+        Lwt.return_unit)
+  in
+  let result =
+    App_effect.run_with_deadline
+      (Unix.gettimeofday () +. 10.0)
+      (fun () -> App_effect.within_deadline ~sleep:no_sleep slow)
+  in
+  (match run result with
+  | Error (App_error.Infrastructure_failure { kind = App_error.Timeout; _ }) -> ()
+  | _ -> assert_failure "expected the deadline to cancel the computation");
+  assert_bool "cancelling runs the computation's finalizer" !finalized
+
+let timeout_cancels_the_losing_computation _ =
+  let finalized = ref false in
+  (* [Lwt.task] is cancellable; [Lwt.wait] would ignore the cancellation [Lwt.pick]
+     performs below. *)
+  let slow =
+    Lwt.finalize
+      (fun () -> fst (Lwt.task ()))
+      (fun () ->
+        finalized := true;
+        Lwt.return_unit)
+  in
+  (match run (App_effect.timeout ~sleep:no_sleep 5. slow) with
+  | Error (App_error.Infrastructure_failure { kind = App_error.Timeout; _ }) -> ()
+  | _ -> assert_failure "expected a timeout");
+  assert_bool "timeout cancels the losing computation" !finalized
+
 let () =
   run_test_tt_main
     ("app_effect"
@@ -132,4 +207,13 @@ let () =
            "timeout fails when the deadline passes"
            >:: timeout_fails_when_the_deadline_passes;
            "schedule rejects invalid values" >:: schedule_rejects_invalid_values;
+           "deadline is scoped and nests" >:: deadline_is_scoped_and_nests;
+           "within_deadline without a deadline is identity"
+           >:: within_deadline_without_a_deadline_is_identity;
+           "within_deadline fails at once when expired"
+           >:: within_deadline_fails_at_once_when_expired;
+           "within_deadline cancels a slow computation"
+           >:: within_deadline_cancels_a_slow_computation;
+           "timeout cancels the losing computation"
+           >:: timeout_cancels_the_losing_computation;
          ])

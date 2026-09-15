@@ -1,0 +1,40 @@
+(library
+ (name client_fixture)
+ (wrapped false)
+ (modules fixture)
+ (libraries orest_web app_kernel api_contract yojson lwt lwt.unix dream))
+
+(executable
+ (name generate_fixture)
+ (modules generate_fixture)
+ (libraries client_fixture client_generator yojson))
+
+; The client is generated at build time from the fixture contract, exactly as a consumer
+; would generate it, and then compiled into the test. A generator change that emits
+; unbuildable code therefore fails the build here rather than at a consumer.
+
+(rule
+ (targets generated_fixture_client.ml)
+ (deps generate_fixture.exe)
+ (action
+  (with-stdout-to
+   generated_fixture_client.ml
+   (run ./generate_fixture.exe))))
+
+(test
+ (name client_test)
+ (modules client_test generated_fixture_client)
+ (flags
+  (:standard -open Orest_web))
+ (libraries
+  client_fixture
+  client_generator
+  api_client
+  orest_web
+  app_kernel
+  api_contract
+  yojson
+  ounit2
+  lwt
+  lwt.unix
+  dream))

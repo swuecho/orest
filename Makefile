@@ -18,7 +18,7 @@ else
 TEST_COMMAND = runtest --build-dir "$(BUILD_DIR)" $(TEST_WATCH_FLAGS)
 endif
 
-.PHONY: help dev doctor build test test-watch validate-test test-framework check check-client client format watch run openapi seed-demo generate-queries
+.PHONY: help dev doctor build test test-watch validate-test test-framework check check-client client client-ocaml contract-check contract-baseline observability-up observability-down format watch run openapi seed-demo generate-queries
 
 help:
 	@echo "dev             Start the database, migrate, and restart the API on edits"
@@ -30,6 +30,11 @@ help:
 	@echo "check           Build, test, and check formatting (same as CI)"
 	@echo "check-client    Regenerate the OpenAPI client and build the UI (needs Node)"
 	@echo "client          Regenerate the OpenAPI document and TypeScript client (needs Node)"
+	@echo "client-ocaml    Regenerate the OCaml client from the endpoint contract"
+	@echo "contract-check  Fail if the contract breaks an existing client"
+	@echo "contract-baseline  Rewrite the contract baseline after an intended change"
+	@echo "observability-up  Start the collector, Tempo, Prometheus, and Grafana"
+	@echo "observability-down  Stop the observability stack"
 	@echo "format          Apply the project's formatting rules"
 	@echo "watch           Rebuild on changes using the active OPAM switch"
 	@echo "run             Start the API using environment configuration"
@@ -68,6 +73,7 @@ test-framework:
 
 check:
 	$(DUNE) build --build-dir "$(BUILD_DIR)" @all @runtest @fmt
+	@$(MAKE) --no-print-directory contract-check
 
 # The generated TypeScript client and the UI compile against the exported OpenAPI
 # document. Regenerating both from the contract here means a contract change that
@@ -82,6 +88,29 @@ check-client:
 # generated client is not committed, so run this before starting the UI.
 client:
 	@CLIENT_BUILD_DIR="$(BUILD_DIR)" sh scripts/generate_client.sh
+
+# Refresh the generated OCaml client from the contract. Unlike the TypeScript client it
+# is transport-agnostic and is not compiled into this repository; it is a starting point
+# for an OCaml consumer.
+client-ocaml:
+	$(DUNE) exec --build-dir "$(BUILD_DIR)" ./scripts/generate_client.exe -- \
+	  --output client/ocaml/orest_api_client.ml
+
+# Fail when the current endpoint contract would break an existing client. The baseline
+# is committed; regenerate it with `make contract-baseline` after an intended change.
+contract-check:
+	$(DUNE) exec --build-dir "$(BUILD_DIR)" ./scripts/check_contract.exe
+
+contract-baseline:
+	$(DUNE) exec --build-dir "$(BUILD_DIR)" ./scripts/check_contract.exe -- --update
+
+# The API runs on the host (see docs/product/setup.md); this starts only the observability
+# stack. Point the API at the collector with OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318.
+observability-up:
+	docker compose up -d otel-collector tempo prometheus grafana
+
+observability-down:
+	docker compose stop otel-collector tempo prometheus grafana
 
 format:
 	$(DUNE) fmt --build-dir "$(BUILD_DIR)"

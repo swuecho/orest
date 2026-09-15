@@ -1,0 +1,2084 @@
+{
+  "operations": [
+    {
+      "method": "GET",
+      "path": "/health/live",
+      "operationId": "getLiveness",
+      "parameters": [],
+      "responses": [
+        { "status": "200", "schema": "md5:78165cf2648f115b358f874ff3ac5fcb" }
+      ],
+      "security": { "type": "none" }
+    },
+    {
+      "method": "GET",
+      "path": "/health/ready",
+      "operationId": "getReadiness",
+      "parameters": [],
+      "responses": [
+        { "status": "200", "schema": "md5:78165cf2648f115b358f874ff3ac5fcb" },
+        { "status": "503" }
+      ],
+      "security": { "type": "none" }
+    },
+    {
+      "method": "POST",
+      "path": "/api/users/login",
+      "operationId": "loginUser",
+      "parameters": [],
+      "responses": [
+        { "status": "200", "schema": "md5:e0e030852d43abb9c17763d983674166" },
+        { "status": "404" },
+        { "status": "409" },
+        { "status": "422" },
+        { "status": "500" },
+        { "status": "503" },
+        { "status": "400" },
+        { "status": "413" },
+        { "status": "415" }
+      ],
+      "requestBody": {
+        "required": true,
+        "schema": "md5:adb481e8b308d475d901c7fcc8ceabad"
+      },
+      "security": { "type": "none" }
+    },
+    {
+      "method": "POST",
+      "path": "/api/users",
+      "operationId": "registerUser",
+      "parameters": [],
+      "responses": [
+        { "status": "201", "schema": "md5:e0e030852d43abb9c17763d983674166" },
+        { "status": "404" },
+        { "status": "409" },
+        { "status": "422" },
+        { "status": "500" },
+        { "status": "503" },
+        { "status": "400" },
+        { "status": "413" },
+        { "status": "415" }
+      ],
+      "requestBody": {
+        "required": true,
+        "schema": "md5:9e272eea76db74cf6f7b158e4c70d846"
+      },
+      "security": { "type": "none" }
+    },
+    {
+      "method": "GET",
+      "path": "/api/user",
+      "operationId": "getCurrentUser",
+      "parameters": [],
+      "responses": [
+        { "status": "200", "schema": "md5:e0e030852d43abb9c17763d983674166" },
+        { "status": "401" },
+        { "status": "403" },
+        { "status": "404" },
+        { "status": "409" },
+        { "status": "422" },
+        { "status": "500" },
+        { "status": "503" }
+      ],
+      "security": {
+        "type": "required",
+        "scheme": {
+          "name": "BearerAuth",
+          "kind": "http_bearer",
+          "header_scheme": "Bearer",
+          "description": "Standard HTTP bearer token in the Authorization header."
+        }
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/api/user",
+      "operationId": "updateCurrentUser",
+      "parameters": [],
+      "responses": [
+        { "status": "200", "schema": "md5:e0e030852d43abb9c17763d983674166" },
+        { "status": "401" },
+        { "status": "403" },
+        { "status": "404" },
+        { "status": "409" },
+        { "status": "422" },
+        { "status": "500" },
+        { "status": "503" },
+        { "status": "400" },
+        { "status": "413" },
+        { "status": "415" }
+      ],
+      "requestBody": {
+        "required": true,
+        "schema": "md5:ff2ac7625eea391bc10b4d244e4fa188"
+      },
+      "security": {
+        "type": "required",
+        "scheme": {
+          "name": "BearerAuth",
+          "kind": "http_bearer",
+          "header_scheme": "Bearer",
+          "description": "Standard HTTP bearer token in the Authorization header."
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/api-keys",
+      "operationId": "listApiKeys",
+      "parameters": [],
+      "responses": [
+        { "status": "200", "schema": "md5:1dd46f714a8100122483ff33d39e4623" },
+        { "status": "401" },
+        { "status": "403" },
+        { "status": "404" },
+        { "status": "409" },
+        { "status": "422" },
+        { "status": "500" },
+        { "status": "503" }
+      ],
+      "security": {
+        "type": "required",
+        "scheme": {
+          "name": "BearerAuth",
+          "kind": "http_bearer",
+          "header_scheme": "Bearer",
+          "description": "Standard HTTP bearer token in the Authorization header."
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/api-keys",
+      "operationId": "createApiKey",
+      "parameters": [],
+      "responses": [
+        { "status": "201", "schema": "md5:a071709de0c0f6c83c5667ed4ac79372" },
+        { "status": "401" },
+        { "status": "403" },
+        { "status": "404" },
+        { "status": "409" },
+        { "status": "422" },
+        { "status": "500" },
+        { "status": "503" },
+        { "status": "400" },
+        { "status": "413" },
+        { "status": "415" }
+      ],
+      "requestBody": {
+        "required": true,
+        "schema": "md5:713b20d8c67b417cc5dc15292f67a8ee"
+      },
+      "security": {
+        "type": "required",
+        "scheme": {
+          "name": "BearerAuth",
+          "kind": "http_bearer",
+          "header_scheme": "Bearer",
+          "description": "Standard HTTP bearer token in the Authorization header."
+        }
+      }
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/api-keys/:id",
+      "operationId": "revokeApiKey",
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": "md5:2809284b6e54d0d34017715ffe5636bd"
+        }
+      ],
+      "responses": [
+        { "status": "200", "schema": "md5:352da7885c08bb2af18879041737aea8" },
+        { "status": "401" },
+        { "status": "403" },
+        { "status": "404" },
+        { "status": "409" },
+        { "status": "422" },
+        { "status": "500" },
+        { "status": "503" }
+      ],
+      "security": {
+        "type": "required",
+        "scheme": {
+          "name": "BearerAuth",
+          "kind": "http_bearer",
+          "header_scheme": "Bearer",
+          "description": "Standard HTTP bearer token in the Authorization header."
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/projects/:project/entries",
+      "operationId": "listProjectRegistryEntries",
+      "parameters": [
+        {
+          "name": "project",
+          "in": "path",
+          "required": true,
+          "schema": "md5:2809284b6e54d0d34017715ffe5636bd"
+        },
+        {
+          "name": "kind",
+          "in": "query",
+          "required": false,
+          "schema": "md5:2809284b6e54d0d34017715ffe5636bd"
+        },
+        {
+          "name": "tag",
+          "in": "query",
+          "required": false,
+          "schema": "md5:2809284b6e54d0d34017715ffe5636bd"
+        },
+        {
+          "name": "status",
+          "in": "query",
+          "required": false,
+          "schema": "md5:2809284b6e54d0d34017715ffe5636bd"
+        },
+        {
+          "name": "starred",
+          "in": "query",
+          "required": false,
+          "schema": "md5:18f385e37f1b4cc48868896f9f385d1b"
+        },
+        {
+          "name": "q",
+          "in": "query",
+          "required": false,
+          "schema": "md5:2809284b6e54d0d34017715ffe5636bd"
+        },
+        {
+          "name": "limit",
+          "in": "query",
+          "required": false,
+          "schema": "md5:987434f426a7002fc01406e2ac533c03"
+        },
+        {
+          "name": "offset",
+          "in": "query",
+          "required": false,
+          "schema": "md5:987434f426a7002fc01406e2ac533c03"
+        }
+      ],
+      "responses": [
+        { "status": "200", "schema": "md5:a9d6fb20f828938993bcbf44984939c9" },
+        { "status": "401" },
+        { "status": "403" },
+        { "status": "404" },
+        { "status": "409" },
+        { "status": "422" },
+        { "status": "500" },
+        { "status": "503" }
+      ],
+      "security": {
+        "type": "required",
+        "scheme": {
+          "name": "BearerAuth",
+          "kind": "http_bearer",
+          "header_scheme": "Bearer",
+          "description": "Standard HTTP bearer token in the Authorization header."
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/projects/:project/entries",
+      "operationId": "createProjectRegistryEntry",
+      "parameters": [
+        {
+          "name": "project",
+          "in": "path",
+          "required": true,
+          "schema": "md5:2809284b6e54d0d34017715ffe5636bd"
+        }
+      ],
+      "responses": [
+        { "status": "201", "schema": "md5:c17b3c6db062a600ded275a022f96dc5" },
+        { "status": "401" },
+        { "status": "403" },
+        { "status": "404" },
+        { "status": "409" },
+        { "status": "422" },
+        { "status": "500" },
+        { "status": "503" },
+        { "status": "400" },
+        { "status": "413" },
+        { "status": "415" }
+      ],
+      "requestBody": {
+        "required": true,
+        "schema": "md5:7008485de47bc1e3d9cf27efc349fe20"
+      },
+      "security": {
+        "type": "required",
+        "scheme": {
+          "name": "BearerAuth",
+          "kind": "http_bearer",
+          "header_scheme": "Bearer",
+          "description": "Standard HTTP bearer token in the Authorization header."
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/projects/:project/entries/:id",
+      "operationId": "getProjectRegistryEntry",
+      "parameters": [
+        {
+          "name": "project",
+          "in": "path",
+          "required": true,
+          "schema": "md5:2809284b6e54d0d34017715ffe5636bd"
+        },
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": "md5:2809284b6e54d0d34017715ffe5636bd"
+        }
+      ],
+      "responses": [
+        { "status": "200", "schema": "md5:c17b3c6db062a600ded275a022f96dc5" },
+        { "status": "401" },
+        { "status": "403" },
+        { "status": "404" },
+        { "status": "409" },
+        { "status": "422" },
+        { "status": "500" },
+        { "status": "503" }
+      ],
+      "security": {
+        "type": "required",
+        "scheme": {
+          "name": "BearerAuth",
+          "kind": "http_bearer",
+          "header_scheme": "Bearer",
+          "description": "Standard HTTP bearer token in the Authorization header."
+        }
+      }
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/projects/:project/entries/:id",
+      "operationId": "updateProjectRegistryEntry",
+      "parameters": [
+        {
+          "name": "project",
+          "in": "path",
+          "required": true,
+          "schema": "md5:2809284b6e54d0d34017715ffe5636bd"
+        },
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": "md5:2809284b6e54d0d34017715ffe5636bd"
+        }
+      ],
+      "responses": [
+        { "status": "200", "schema": "md5:af213949c36253abb4ffb96847f9a090" },
+        { "status": "401" },
+        { "status": "403" },
+        { "status": "404" },
+        { "status": "409" },
+        { "status": "422" },
+        { "status": "500" },
+        { "status": "503" },
+        { "status": "400" },
+        { "status": "413" },
+        { "status": "415" }
+      ],
+      "requestBody": {
+        "required": true,
+        "schema": "md5:e9d5efac19cf54e6d3082eb5ee4682a2"
+      },
+      "security": {
+        "type": "required",
+        "scheme": {
+          "name": "BearerAuth",
+          "kind": "http_bearer",
+          "header_scheme": "Bearer",
+          "description": "Standard HTTP bearer token in the Authorization header."
+        }
+      }
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/projects/:project/entries/:id",
+      "operationId": "deleteProjectRegistryEntry",
+      "parameters": [
+        {
+          "name": "project",
+          "in": "path",
+          "required": true,
+          "schema": "md5:2809284b6e54d0d34017715ffe5636bd"
+        },
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": "md5:2809284b6e54d0d34017715ffe5636bd"
+        }
+      ],
+      "responses": [
+        { "status": "204" },
+        { "status": "401" },
+        { "status": "403" },
+        { "status": "404" },
+        { "status": "409" },
+        { "status": "422" },
+        { "status": "500" },
+        { "status": "503" }
+      ],
+      "security": {
+        "type": "required",
+        "scheme": {
+          "name": "BearerAuth",
+          "kind": "http_bearer",
+          "header_scheme": "Bearer",
+          "description": "Standard HTTP bearer token in the Authorization header."
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/projects/:project/entries/:id/versions",
+      "operationId": "listProjectRegistryVersions",
+      "parameters": [
+        {
+          "name": "project",
+          "in": "path",
+          "required": true,
+          "schema": "md5:2809284b6e54d0d34017715ffe5636bd"
+        },
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": "md5:2809284b6e54d0d34017715ffe5636bd"
+        }
+      ],
+      "responses": [
+        { "status": "200", "schema": "md5:62e035fe0f2a7ac83e02b6acb1322931" },
+        { "status": "401" },
+        { "status": "403" },
+        { "status": "404" },
+        { "status": "409" },
+        { "status": "422" },
+        { "status": "500" },
+        { "status": "503" }
+      ],
+      "security": {
+        "type": "required",
+        "scheme": {
+          "name": "BearerAuth",
+          "kind": "http_bearer",
+          "header_scheme": "Bearer",
+          "description": "Standard HTTP bearer token in the Authorization header."
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/projects/:project/entries/:id/versions",
+      "operationId": "saveProjectRegistryVersion",
+      "parameters": [
+        {
+          "name": "project",
+          "in": "path",
+          "required": true,
+          "schema": "md5:2809284b6e54d0d34017715ffe5636bd"
+        },
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": "md5:2809284b6e54d0d34017715ffe5636bd"
+        }
+      ],
+      "responses": [
+        { "status": "200", "schema": "md5:f8605edf5711e522f8f6430d400ac59e" },
+        { "status": "401" },
+        { "status": "403" },
+        { "status": "404" },
+        { "status": "409" },
+        { "status": "422" },
+        { "status": "500" },
+        { "status": "503" },
+        { "status": "400" },
+        { "status": "413" },
+        { "status": "415" }
+      ],
+      "requestBody": {
+        "required": true,
+        "schema": "md5:e28530efa7d41d7944db3a29271b75db"
+      },
+      "security": {
+        "type": "required",
+        "scheme": {
+          "name": "BearerAuth",
+          "kind": "http_bearer",
+          "header_scheme": "Bearer",
+          "description": "Standard HTTP bearer token in the Authorization header."
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/projects/:project/entries/:id/versions/:number",
+      "operationId": "getProjectRegistryVersion",
+      "parameters": [
+        {
+          "name": "project",
+          "in": "path",
+          "required": true,
+          "schema": "md5:2809284b6e54d0d34017715ffe5636bd"
+        },
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": "md5:2809284b6e54d0d34017715ffe5636bd"
+        },
+        {
+          "name": "number",
+          "in": "path",
+          "required": true,
+          "schema": "md5:987434f426a7002fc01406e2ac533c03"
+        }
+      ],
+      "responses": [
+        { "status": "200", "schema": "md5:c30659b3bdc796f082f9a5fc6aabccba" },
+        { "status": "401" },
+        { "status": "403" },
+        { "status": "404" },
+        { "status": "409" },
+        { "status": "422" },
+        { "status": "500" },
+        { "status": "503" }
+      ],
+      "security": {
+        "type": "required",
+        "scheme": {
+          "name": "BearerAuth",
+          "kind": "http_bearer",
+          "header_scheme": "Bearer",
+          "description": "Standard HTTP bearer token in the Authorization header."
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/projects/:project/entries/:id/resolve",
+      "operationId": "resolveProjectRegistryEntry",
+      "parameters": [
+        {
+          "name": "project",
+          "in": "path",
+          "required": true,
+          "schema": "md5:2809284b6e54d0d34017715ffe5636bd"
+        },
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": "md5:2809284b6e54d0d34017715ffe5636bd"
+        },
+        {
+          "name": "tag",
+          "in": "query",
+          "required": false,
+          "schema": "md5:2809284b6e54d0d34017715ffe5636bd"
+        }
+      ],
+      "responses": [
+        { "status": "200", "schema": "md5:c30659b3bdc796f082f9a5fc6aabccba" },
+        { "status": "401" },
+        { "status": "403" },
+        { "status": "404" },
+        { "status": "409" },
+        { "status": "422" },
+        { "status": "500" },
+        { "status": "503" }
+      ],
+      "security": {
+        "type": "required",
+        "scheme": {
+          "name": "BearerAuth",
+          "kind": "http_bearer",
+          "header_scheme": "Bearer",
+          "description": "Standard HTTP bearer token in the Authorization header."
+        }
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/api/projects/:project/entries/:id/tags/:tag",
+      "operationId": "assignProjectRegistryTag",
+      "parameters": [
+        {
+          "name": "project",
+          "in": "path",
+          "required": true,
+          "schema": "md5:2809284b6e54d0d34017715ffe5636bd"
+        },
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": "md5:2809284b6e54d0d34017715ffe5636bd"
+        },
+        {
+          "name": "tag",
+          "in": "path",
+          "required": true,
+          "schema": "md5:2809284b6e54d0d34017715ffe5636bd"
+        }
+      ],
+      "responses": [
+        { "status": "200", "schema": "md5:c17b3c6db062a600ded275a022f96dc5" },
+        { "status": "401" },
+        { "status": "403" },
+        { "status": "404" },
+        { "status": "409" },
+        { "status": "422" },
+        { "status": "500" },
+        { "status": "503" },
+        { "status": "400" },
+        { "status": "413" },
+        { "status": "415" }
+      ],
+      "requestBody": {
+        "required": true,
+        "schema": "md5:b49808e1a0056101aac2a36330984dbc"
+      },
+      "security": {
+        "type": "required",
+        "scheme": {
+          "name": "BearerAuth",
+          "kind": "http_bearer",
+          "header_scheme": "Bearer",
+          "description": "Standard HTTP bearer token in the Authorization header."
+        }
+      }
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/projects/:project/entries/:id/tags/:tag",
+      "operationId": "unassignProjectRegistryTag",
+      "parameters": [
+        {
+          "name": "project",
+          "in": "path",
+          "required": true,
+          "schema": "md5:2809284b6e54d0d34017715ffe5636bd"
+        },
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": "md5:2809284b6e54d0d34017715ffe5636bd"
+        },
+        {
+          "name": "tag",
+          "in": "path",
+          "required": true,
+          "schema": "md5:2809284b6e54d0d34017715ffe5636bd"
+        }
+      ],
+      "responses": [
+        { "status": "200", "schema": "md5:c17b3c6db062a600ded275a022f96dc5" },
+        { "status": "401" },
+        { "status": "403" },
+        { "status": "404" },
+        { "status": "409" },
+        { "status": "422" },
+        { "status": "500" },
+        { "status": "503" }
+      ],
+      "security": {
+        "type": "required",
+        "scheme": {
+          "name": "BearerAuth",
+          "kind": "http_bearer",
+          "header_scheme": "Bearer",
+          "description": "Standard HTTP bearer token in the Authorization header."
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/projects/:project/activity",
+      "operationId": "listProjectActivity",
+      "parameters": [
+        {
+          "name": "project",
+          "in": "path",
+          "required": true,
+          "schema": "md5:2809284b6e54d0d34017715ffe5636bd"
+        },
+        {
+          "name": "limit",
+          "in": "query",
+          "required": false,
+          "schema": "md5:987434f426a7002fc01406e2ac533c03"
+        },
+        {
+          "name": "offset",
+          "in": "query",
+          "required": false,
+          "schema": "md5:987434f426a7002fc01406e2ac533c03"
+        }
+      ],
+      "responses": [
+        { "status": "200", "schema": "md5:e121aa83df93b7f3171a375a65825996" },
+        { "status": "401" },
+        { "status": "403" },
+        { "status": "404" },
+        { "status": "409" },
+        { "status": "422" },
+        { "status": "500" },
+        { "status": "503" }
+      ],
+      "security": {
+        "type": "required",
+        "scheme": {
+          "name": "BearerAuth",
+          "kind": "http_bearer",
+          "header_scheme": "Bearer",
+          "description": "Standard HTTP bearer token in the Authorization header."
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/projects/:project/entries/:id/activity",
+      "operationId": "listEntryActivity",
+      "parameters": [
+        {
+          "name": "project",
+          "in": "path",
+          "required": true,
+          "schema": "md5:2809284b6e54d0d34017715ffe5636bd"
+        },
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": "md5:2809284b6e54d0d34017715ffe5636bd"
+        },
+        {
+          "name": "limit",
+          "in": "query",
+          "required": false,
+          "schema": "md5:987434f426a7002fc01406e2ac533c03"
+        },
+        {
+          "name": "offset",
+          "in": "query",
+          "required": false,
+          "schema": "md5:987434f426a7002fc01406e2ac533c03"
+        }
+      ],
+      "responses": [
+        { "status": "200", "schema": "md5:e121aa83df93b7f3171a375a65825996" },
+        { "status": "401" },
+        { "status": "403" },
+        { "status": "404" },
+        { "status": "409" },
+        { "status": "422" },
+        { "status": "500" },
+        { "status": "503" }
+      ],
+      "security": {
+        "type": "required",
+        "scheme": {
+          "name": "BearerAuth",
+          "kind": "http_bearer",
+          "header_scheme": "Bearer",
+          "description": "Standard HTTP bearer token in the Authorization header."
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/projects/:project/entries/:id/comments",
+      "operationId": "listEntryComments",
+      "parameters": [
+        {
+          "name": "project",
+          "in": "path",
+          "required": true,
+          "schema": "md5:2809284b6e54d0d34017715ffe5636bd"
+        },
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": "md5:2809284b6e54d0d34017715ffe5636bd"
+        }
+      ],
+      "responses": [
+        { "status": "200", "schema": "md5:484a8f1e9f762698659a76299f8737ac" },
+        { "status": "401" },
+        { "status": "403" },
+        { "status": "404" },
+        { "status": "409" },
+        { "status": "422" },
+        { "status": "500" },
+        { "status": "503" }
+      ],
+      "security": {
+        "type": "required",
+        "scheme": {
+          "name": "BearerAuth",
+          "kind": "http_bearer",
+          "header_scheme": "Bearer",
+          "description": "Standard HTTP bearer token in the Authorization header."
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/projects/:project/entries/:id/comments",
+      "operationId": "createEntryComment",
+      "parameters": [
+        {
+          "name": "project",
+          "in": "path",
+          "required": true,
+          "schema": "md5:2809284b6e54d0d34017715ffe5636bd"
+        },
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": "md5:2809284b6e54d0d34017715ffe5636bd"
+        }
+      ],
+      "responses": [
+        { "status": "201", "schema": "md5:7c907f1a4dc2d314a124c0b8d2c33d00" },
+        { "status": "401" },
+        { "status": "403" },
+        { "status": "404" },
+        { "status": "409" },
+        { "status": "422" },
+        { "status": "500" },
+        { "status": "503" },
+        { "status": "400" },
+        { "status": "413" },
+        { "status": "415" }
+      ],
+      "requestBody": {
+        "required": true,
+        "schema": "md5:3a1ac2c0f8cd0921655d75ee5a3cdcba"
+      },
+      "security": {
+        "type": "required",
+        "scheme": {
+          "name": "BearerAuth",
+          "kind": "http_bearer",
+          "header_scheme": "Bearer",
+          "description": "Standard HTTP bearer token in the Authorization header."
+        }
+      }
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/projects/:project/comments/:comment",
+      "operationId": "updateEntryComment",
+      "parameters": [
+        {
+          "name": "project",
+          "in": "path",
+          "required": true,
+          "schema": "md5:2809284b6e54d0d34017715ffe5636bd"
+        },
+        {
+          "name": "comment",
+          "in": "path",
+          "required": true,
+          "schema": "md5:2809284b6e54d0d34017715ffe5636bd"
+        }
+      ],
+      "responses": [
+        { "status": "200", "schema": "md5:7c907f1a4dc2d314a124c0b8d2c33d00" },
+        { "status": "401" },
+        { "status": "403" },
+        { "status": "404" },
+        { "status": "409" },
+        { "status": "422" },
+        { "status": "500" },
+        { "status": "503" },
+        { "status": "400" },
+        { "status": "413" },
+        { "status": "415" }
+      ],
+      "requestBody": {
+        "required": true,
+        "schema": "md5:079c694ff7875a0fdff7cbd72603e4c9"
+      },
+      "security": {
+        "type": "required",
+        "scheme": {
+          "name": "BearerAuth",
+          "kind": "http_bearer",
+          "header_scheme": "Bearer",
+          "description": "Standard HTTP bearer token in the Authorization header."
+        }
+      }
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/projects/:project/comments/:comment",
+      "operationId": "deleteEntryComment",
+      "parameters": [
+        {
+          "name": "project",
+          "in": "path",
+          "required": true,
+          "schema": "md5:2809284b6e54d0d34017715ffe5636bd"
+        },
+        {
+          "name": "comment",
+          "in": "path",
+          "required": true,
+          "schema": "md5:2809284b6e54d0d34017715ffe5636bd"
+        }
+      ],
+      "responses": [
+        { "status": "204" },
+        { "status": "401" },
+        { "status": "403" },
+        { "status": "404" },
+        { "status": "409" },
+        { "status": "422" },
+        { "status": "500" },
+        { "status": "503" }
+      ],
+      "security": {
+        "type": "required",
+        "scheme": {
+          "name": "BearerAuth",
+          "kind": "http_bearer",
+          "header_scheme": "Bearer",
+          "description": "Standard HTTP bearer token in the Authorization header."
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/projects/:project/comments/:comment/resolve",
+      "operationId": "resolveEntryComment",
+      "parameters": [
+        {
+          "name": "project",
+          "in": "path",
+          "required": true,
+          "schema": "md5:2809284b6e54d0d34017715ffe5636bd"
+        },
+        {
+          "name": "comment",
+          "in": "path",
+          "required": true,
+          "schema": "md5:2809284b6e54d0d34017715ffe5636bd"
+        }
+      ],
+      "responses": [
+        { "status": "200", "schema": "md5:7c907f1a4dc2d314a124c0b8d2c33d00" },
+        { "status": "401" },
+        { "status": "403" },
+        { "status": "404" },
+        { "status": "409" },
+        { "status": "422" },
+        { "status": "500" },
+        { "status": "503" }
+      ],
+      "security": {
+        "type": "required",
+        "scheme": {
+          "name": "BearerAuth",
+          "kind": "http_bearer",
+          "header_scheme": "Bearer",
+          "description": "Standard HTTP bearer token in the Authorization header."
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/projects/:project/comments/:comment/unresolve",
+      "operationId": "unresolveEntryComment",
+      "parameters": [
+        {
+          "name": "project",
+          "in": "path",
+          "required": true,
+          "schema": "md5:2809284b6e54d0d34017715ffe5636bd"
+        },
+        {
+          "name": "comment",
+          "in": "path",
+          "required": true,
+          "schema": "md5:2809284b6e54d0d34017715ffe5636bd"
+        }
+      ],
+      "responses": [
+        { "status": "200", "schema": "md5:7c907f1a4dc2d314a124c0b8d2c33d00" },
+        { "status": "401" },
+        { "status": "403" },
+        { "status": "404" },
+        { "status": "409" },
+        { "status": "422" },
+        { "status": "500" },
+        { "status": "503" }
+      ],
+      "security": {
+        "type": "required",
+        "scheme": {
+          "name": "BearerAuth",
+          "kind": "http_bearer",
+          "header_scheme": "Bearer",
+          "description": "Standard HTTP bearer token in the Authorization header."
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/projects/:project/entries/:id/owners/:user",
+      "operationId": "addEntryOwner",
+      "parameters": [
+        {
+          "name": "project",
+          "in": "path",
+          "required": true,
+          "schema": "md5:2809284b6e54d0d34017715ffe5636bd"
+        },
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": "md5:2809284b6e54d0d34017715ffe5636bd"
+        },
+        {
+          "name": "user",
+          "in": "path",
+          "required": true,
+          "schema": "md5:2809284b6e54d0d34017715ffe5636bd"
+        }
+      ],
+      "responses": [
+        { "status": "200", "schema": "md5:c17b3c6db062a600ded275a022f96dc5" },
+        { "status": "401" },
+        { "status": "403" },
+        { "status": "404" },
+        { "status": "409" },
+        { "status": "422" },
+        { "status": "500" },
+        { "status": "503" }
+      ],
+      "security": {
+        "type": "required",
+        "scheme": {
+          "name": "BearerAuth",
+          "kind": "http_bearer",
+          "header_scheme": "Bearer",
+          "description": "Standard HTTP bearer token in the Authorization header."
+        }
+      }
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/projects/:project/entries/:id/owners/:user",
+      "operationId": "removeEntryOwner",
+      "parameters": [
+        {
+          "name": "project",
+          "in": "path",
+          "required": true,
+          "schema": "md5:2809284b6e54d0d34017715ffe5636bd"
+        },
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": "md5:2809284b6e54d0d34017715ffe5636bd"
+        },
+        {
+          "name": "user",
+          "in": "path",
+          "required": true,
+          "schema": "md5:2809284b6e54d0d34017715ffe5636bd"
+        }
+      ],
+      "responses": [
+        { "status": "200", "schema": "md5:c17b3c6db062a600ded275a022f96dc5" },
+        { "status": "401" },
+        { "status": "403" },
+        { "status": "404" },
+        { "status": "409" },
+        { "status": "422" },
+        { "status": "500" },
+        { "status": "503" }
+      ],
+      "security": {
+        "type": "required",
+        "scheme": {
+          "name": "BearerAuth",
+          "kind": "http_bearer",
+          "header_scheme": "Bearer",
+          "description": "Standard HTTP bearer token in the Authorization header."
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/projects/:project/entries/:id/watch",
+      "operationId": "watchEntry",
+      "parameters": [
+        {
+          "name": "project",
+          "in": "path",
+          "required": true,
+          "schema": "md5:2809284b6e54d0d34017715ffe5636bd"
+        },
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": "md5:2809284b6e54d0d34017715ffe5636bd"
+        }
+      ],
+      "responses": [
+        { "status": "200", "schema": "md5:c17b3c6db062a600ded275a022f96dc5" },
+        { "status": "401" },
+        { "status": "403" },
+        { "status": "404" },
+        { "status": "409" },
+        { "status": "422" },
+        { "status": "500" },
+        { "status": "503" }
+      ],
+      "security": {
+        "type": "required",
+        "scheme": {
+          "name": "BearerAuth",
+          "kind": "http_bearer",
+          "header_scheme": "Bearer",
+          "description": "Standard HTTP bearer token in the Authorization header."
+        }
+      }
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/projects/:project/entries/:id/watch",
+      "operationId": "unwatchEntry",
+      "parameters": [
+        {
+          "name": "project",
+          "in": "path",
+          "required": true,
+          "schema": "md5:2809284b6e54d0d34017715ffe5636bd"
+        },
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": "md5:2809284b6e54d0d34017715ffe5636bd"
+        }
+      ],
+      "responses": [
+        { "status": "200", "schema": "md5:c17b3c6db062a600ded275a022f96dc5" },
+        { "status": "401" },
+        { "status": "403" },
+        { "status": "404" },
+        { "status": "409" },
+        { "status": "422" },
+        { "status": "500" },
+        { "status": "503" }
+      ],
+      "security": {
+        "type": "required",
+        "scheme": {
+          "name": "BearerAuth",
+          "kind": "http_bearer",
+          "header_scheme": "Bearer",
+          "description": "Standard HTTP bearer token in the Authorization header."
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/projects/:project/entries/:id/star",
+      "operationId": "starEntry",
+      "parameters": [
+        {
+          "name": "project",
+          "in": "path",
+          "required": true,
+          "schema": "md5:2809284b6e54d0d34017715ffe5636bd"
+        },
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": "md5:2809284b6e54d0d34017715ffe5636bd"
+        }
+      ],
+      "responses": [
+        { "status": "200", "schema": "md5:c17b3c6db062a600ded275a022f96dc5" },
+        { "status": "401" },
+        { "status": "403" },
+        { "status": "404" },
+        { "status": "409" },
+        { "status": "422" },
+        { "status": "500" },
+        { "status": "503" }
+      ],
+      "security": {
+        "type": "required",
+        "scheme": {
+          "name": "BearerAuth",
+          "kind": "http_bearer",
+          "header_scheme": "Bearer",
+          "description": "Standard HTTP bearer token in the Authorization header."
+        }
+      }
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/projects/:project/entries/:id/star",
+      "operationId": "unstarEntry",
+      "parameters": [
+        {
+          "name": "project",
+          "in": "path",
+          "required": true,
+          "schema": "md5:2809284b6e54d0d34017715ffe5636bd"
+        },
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": "md5:2809284b6e54d0d34017715ffe5636bd"
+        }
+      ],
+      "responses": [
+        { "status": "200", "schema": "md5:c17b3c6db062a600ded275a022f96dc5" },
+        { "status": "401" },
+        { "status": "403" },
+        { "status": "404" },
+        { "status": "409" },
+        { "status": "422" },
+        { "status": "500" },
+        { "status": "503" }
+      ],
+      "security": {
+        "type": "required",
+        "scheme": {
+          "name": "BearerAuth",
+          "kind": "http_bearer",
+          "header_scheme": "Bearer",
+          "description": "Standard HTTP bearer token in the Authorization header."
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/me",
+      "operationId": "getMe",
+      "parameters": [],
+      "responses": [
+        { "status": "200", "schema": "md5:cb06ac7a3925eee085c6ceb2aef3ed61" },
+        { "status": "401" },
+        { "status": "403" },
+        { "status": "404" },
+        { "status": "409" },
+        { "status": "422" },
+        { "status": "500" },
+        { "status": "503" }
+      ],
+      "security": {
+        "type": "required",
+        "scheme": {
+          "name": "BearerAuth",
+          "kind": "http_bearer",
+          "header_scheme": "Bearer",
+          "description": "Standard HTTP bearer token in the Authorization header."
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/teams",
+      "operationId": "listTeams",
+      "parameters": [],
+      "responses": [
+        { "status": "200", "schema": "md5:b1affa02c9471f78524ae998b46b122e" },
+        { "status": "401" },
+        { "status": "403" },
+        { "status": "404" },
+        { "status": "409" },
+        { "status": "422" },
+        { "status": "500" },
+        { "status": "503" }
+      ],
+      "security": {
+        "type": "required",
+        "scheme": {
+          "name": "BearerAuth",
+          "kind": "http_bearer",
+          "header_scheme": "Bearer",
+          "description": "Standard HTTP bearer token in the Authorization header."
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/teams",
+      "operationId": "createTeam",
+      "parameters": [],
+      "responses": [
+        { "status": "201", "schema": "md5:267f41beb68438b713562e73718bef6a" },
+        { "status": "401" },
+        { "status": "403" },
+        { "status": "404" },
+        { "status": "409" },
+        { "status": "422" },
+        { "status": "500" },
+        { "status": "503" },
+        { "status": "400" },
+        { "status": "413" },
+        { "status": "415" }
+      ],
+      "requestBody": {
+        "required": true,
+        "schema": "md5:de26031730ece43870a14bf264f1eb8b"
+      },
+      "security": {
+        "type": "required",
+        "scheme": {
+          "name": "BearerAuth",
+          "kind": "http_bearer",
+          "header_scheme": "Bearer",
+          "description": "Standard HTTP bearer token in the Authorization header."
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/teams/:team",
+      "operationId": "getTeam",
+      "parameters": [
+        {
+          "name": "team",
+          "in": "path",
+          "required": true,
+          "schema": "md5:2809284b6e54d0d34017715ffe5636bd"
+        }
+      ],
+      "responses": [
+        { "status": "200", "schema": "md5:267f41beb68438b713562e73718bef6a" },
+        { "status": "401" },
+        { "status": "403" },
+        { "status": "404" },
+        { "status": "409" },
+        { "status": "422" },
+        { "status": "500" },
+        { "status": "503" }
+      ],
+      "security": {
+        "type": "required",
+        "scheme": {
+          "name": "BearerAuth",
+          "kind": "http_bearer",
+          "header_scheme": "Bearer",
+          "description": "Standard HTTP bearer token in the Authorization header."
+        }
+      }
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/teams/:team",
+      "operationId": "updateTeam",
+      "parameters": [
+        {
+          "name": "team",
+          "in": "path",
+          "required": true,
+          "schema": "md5:2809284b6e54d0d34017715ffe5636bd"
+        }
+      ],
+      "responses": [
+        { "status": "200", "schema": "md5:267f41beb68438b713562e73718bef6a" },
+        { "status": "401" },
+        { "status": "403" },
+        { "status": "404" },
+        { "status": "409" },
+        { "status": "422" },
+        { "status": "500" },
+        { "status": "503" },
+        { "status": "400" },
+        { "status": "413" },
+        { "status": "415" }
+      ],
+      "requestBody": {
+        "required": true,
+        "schema": "md5:3e3a3eba676cddf1c59aad707a98d8bd"
+      },
+      "security": {
+        "type": "required",
+        "scheme": {
+          "name": "BearerAuth",
+          "kind": "http_bearer",
+          "header_scheme": "Bearer",
+          "description": "Standard HTTP bearer token in the Authorization header."
+        }
+      }
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/teams/:team",
+      "operationId": "deleteTeam",
+      "parameters": [
+        {
+          "name": "team",
+          "in": "path",
+          "required": true,
+          "schema": "md5:2809284b6e54d0d34017715ffe5636bd"
+        }
+      ],
+      "responses": [
+        { "status": "204" },
+        { "status": "401" },
+        { "status": "403" },
+        { "status": "404" },
+        { "status": "409" },
+        { "status": "422" },
+        { "status": "500" },
+        { "status": "503" }
+      ],
+      "security": {
+        "type": "required",
+        "scheme": {
+          "name": "BearerAuth",
+          "kind": "http_bearer",
+          "header_scheme": "Bearer",
+          "description": "Standard HTTP bearer token in the Authorization header."
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/teams/:team/members",
+      "operationId": "listTeamMembers",
+      "parameters": [
+        {
+          "name": "team",
+          "in": "path",
+          "required": true,
+          "schema": "md5:2809284b6e54d0d34017715ffe5636bd"
+        }
+      ],
+      "responses": [
+        { "status": "200", "schema": "md5:c093da68ba7e3bdd2f2ed5362a484b95" },
+        { "status": "401" },
+        { "status": "403" },
+        { "status": "404" },
+        { "status": "409" },
+        { "status": "422" },
+        { "status": "500" },
+        { "status": "503" }
+      ],
+      "security": {
+        "type": "required",
+        "scheme": {
+          "name": "BearerAuth",
+          "kind": "http_bearer",
+          "header_scheme": "Bearer",
+          "description": "Standard HTTP bearer token in the Authorization header."
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/teams/:team/users",
+      "operationId": "listTeamUsers",
+      "parameters": [
+        {
+          "name": "team",
+          "in": "path",
+          "required": true,
+          "schema": "md5:2809284b6e54d0d34017715ffe5636bd"
+        }
+      ],
+      "responses": [
+        { "status": "200", "schema": "md5:c1208aff5e3114c341456e2af7617018" },
+        { "status": "401" },
+        { "status": "403" },
+        { "status": "404" },
+        { "status": "409" },
+        { "status": "422" },
+        { "status": "500" },
+        { "status": "503" }
+      ],
+      "security": {
+        "type": "required",
+        "scheme": {
+          "name": "BearerAuth",
+          "kind": "http_bearer",
+          "header_scheme": "Bearer",
+          "description": "Standard HTTP bearer token in the Authorization header."
+        }
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/api/teams/:team/members/:user",
+      "operationId": "upsertTeamMember",
+      "parameters": [
+        {
+          "name": "team",
+          "in": "path",
+          "required": true,
+          "schema": "md5:2809284b6e54d0d34017715ffe5636bd"
+        },
+        {
+          "name": "user",
+          "in": "path",
+          "required": true,
+          "schema": "md5:2809284b6e54d0d34017715ffe5636bd"
+        }
+      ],
+      "responses": [
+        { "status": "200", "schema": "md5:c093da68ba7e3bdd2f2ed5362a484b95" },
+        { "status": "401" },
+        { "status": "403" },
+        { "status": "404" },
+        { "status": "409" },
+        { "status": "422" },
+        { "status": "500" },
+        { "status": "503" },
+        { "status": "400" },
+        { "status": "413" },
+        { "status": "415" }
+      ],
+      "requestBody": {
+        "required": true,
+        "schema": "md5:5e31b76a73eee10dcb37d5fd8c520884"
+      },
+      "security": {
+        "type": "required",
+        "scheme": {
+          "name": "BearerAuth",
+          "kind": "http_bearer",
+          "header_scheme": "Bearer",
+          "description": "Standard HTTP bearer token in the Authorization header."
+        }
+      }
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/teams/:team/members/:user",
+      "operationId": "removeTeamMember",
+      "parameters": [
+        {
+          "name": "team",
+          "in": "path",
+          "required": true,
+          "schema": "md5:2809284b6e54d0d34017715ffe5636bd"
+        },
+        {
+          "name": "user",
+          "in": "path",
+          "required": true,
+          "schema": "md5:2809284b6e54d0d34017715ffe5636bd"
+        }
+      ],
+      "responses": [
+        { "status": "204" },
+        { "status": "401" },
+        { "status": "403" },
+        { "status": "404" },
+        { "status": "409" },
+        { "status": "422" },
+        { "status": "500" },
+        { "status": "503" }
+      ],
+      "security": {
+        "type": "required",
+        "scheme": {
+          "name": "BearerAuth",
+          "kind": "http_bearer",
+          "header_scheme": "Bearer",
+          "description": "Standard HTTP bearer token in the Authorization header."
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/teams/:team/projects",
+      "operationId": "listTeamProjects",
+      "parameters": [
+        {
+          "name": "team",
+          "in": "path",
+          "required": true,
+          "schema": "md5:2809284b6e54d0d34017715ffe5636bd"
+        }
+      ],
+      "responses": [
+        { "status": "200", "schema": "md5:c851a152f352246ac9b29bd957c698e7" },
+        { "status": "401" },
+        { "status": "403" },
+        { "status": "404" },
+        { "status": "409" },
+        { "status": "422" },
+        { "status": "500" },
+        { "status": "503" }
+      ],
+      "security": {
+        "type": "required",
+        "scheme": {
+          "name": "BearerAuth",
+          "kind": "http_bearer",
+          "header_scheme": "Bearer",
+          "description": "Standard HTTP bearer token in the Authorization header."
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/teams/:team/projects",
+      "operationId": "createProject",
+      "parameters": [
+        {
+          "name": "team",
+          "in": "path",
+          "required": true,
+          "schema": "md5:2809284b6e54d0d34017715ffe5636bd"
+        }
+      ],
+      "responses": [
+        { "status": "201", "schema": "md5:df4ba1ee3cb4a57892a20032940448c7" },
+        { "status": "401" },
+        { "status": "403" },
+        { "status": "404" },
+        { "status": "409" },
+        { "status": "422" },
+        { "status": "500" },
+        { "status": "503" },
+        { "status": "400" },
+        { "status": "413" },
+        { "status": "415" }
+      ],
+      "requestBody": {
+        "required": true,
+        "schema": "md5:9354630059fed7f7e5dbc94570a20d02"
+      },
+      "security": {
+        "type": "required",
+        "scheme": {
+          "name": "BearerAuth",
+          "kind": "http_bearer",
+          "header_scheme": "Bearer",
+          "description": "Standard HTTP bearer token in the Authorization header."
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/projects",
+      "operationId": "listProjects",
+      "parameters": [],
+      "responses": [
+        { "status": "200", "schema": "md5:c851a152f352246ac9b29bd957c698e7" },
+        { "status": "401" },
+        { "status": "403" },
+        { "status": "404" },
+        { "status": "409" },
+        { "status": "422" },
+        { "status": "500" },
+        { "status": "503" }
+      ],
+      "security": {
+        "type": "required",
+        "scheme": {
+          "name": "BearerAuth",
+          "kind": "http_bearer",
+          "header_scheme": "Bearer",
+          "description": "Standard HTTP bearer token in the Authorization header."
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/projects/:project",
+      "operationId": "getProject",
+      "parameters": [
+        {
+          "name": "project",
+          "in": "path",
+          "required": true,
+          "schema": "md5:2809284b6e54d0d34017715ffe5636bd"
+        }
+      ],
+      "responses": [
+        { "status": "200", "schema": "md5:df4ba1ee3cb4a57892a20032940448c7" },
+        { "status": "401" },
+        { "status": "403" },
+        { "status": "404" },
+        { "status": "409" },
+        { "status": "422" },
+        { "status": "500" },
+        { "status": "503" }
+      ],
+      "security": {
+        "type": "required",
+        "scheme": {
+          "name": "BearerAuth",
+          "kind": "http_bearer",
+          "header_scheme": "Bearer",
+          "description": "Standard HTTP bearer token in the Authorization header."
+        }
+      }
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/projects/:project",
+      "operationId": "updateProject",
+      "parameters": [
+        {
+          "name": "project",
+          "in": "path",
+          "required": true,
+          "schema": "md5:2809284b6e54d0d34017715ffe5636bd"
+        }
+      ],
+      "responses": [
+        { "status": "200", "schema": "md5:df4ba1ee3cb4a57892a20032940448c7" },
+        { "status": "401" },
+        { "status": "403" },
+        { "status": "404" },
+        { "status": "409" },
+        { "status": "422" },
+        { "status": "500" },
+        { "status": "503" },
+        { "status": "400" },
+        { "status": "413" },
+        { "status": "415" }
+      ],
+      "requestBody": {
+        "required": true,
+        "schema": "md5:c2a0951ab16d3d259d405cf23e8aa760"
+      },
+      "security": {
+        "type": "required",
+        "scheme": {
+          "name": "BearerAuth",
+          "kind": "http_bearer",
+          "header_scheme": "Bearer",
+          "description": "Standard HTTP bearer token in the Authorization header."
+        }
+      }
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/projects/:project",
+      "operationId": "deleteProject",
+      "parameters": [
+        {
+          "name": "project",
+          "in": "path",
+          "required": true,
+          "schema": "md5:2809284b6e54d0d34017715ffe5636bd"
+        }
+      ],
+      "responses": [
+        { "status": "204" },
+        { "status": "401" },
+        { "status": "403" },
+        { "status": "404" },
+        { "status": "409" },
+        { "status": "422" },
+        { "status": "500" },
+        { "status": "503" }
+      ],
+      "security": {
+        "type": "required",
+        "scheme": {
+          "name": "BearerAuth",
+          "kind": "http_bearer",
+          "header_scheme": "Bearer",
+          "description": "Standard HTTP bearer token in the Authorization header."
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/projects/:project/members",
+      "operationId": "listProjectMembers",
+      "parameters": [
+        {
+          "name": "project",
+          "in": "path",
+          "required": true,
+          "schema": "md5:2809284b6e54d0d34017715ffe5636bd"
+        }
+      ],
+      "responses": [
+        { "status": "200", "schema": "md5:e7d70285268ede27b96a74589f92824d" },
+        { "status": "401" },
+        { "status": "403" },
+        { "status": "404" },
+        { "status": "409" },
+        { "status": "422" },
+        { "status": "500" },
+        { "status": "503" }
+      ],
+      "security": {
+        "type": "required",
+        "scheme": {
+          "name": "BearerAuth",
+          "kind": "http_bearer",
+          "header_scheme": "Bearer",
+          "description": "Standard HTTP bearer token in the Authorization header."
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/projects/:project/users",
+      "operationId": "listProjectUsers",
+      "parameters": [
+        {
+          "name": "project",
+          "in": "path",
+          "required": true,
+          "schema": "md5:2809284b6e54d0d34017715ffe5636bd"
+        }
+      ],
+      "responses": [
+        { "status": "200", "schema": "md5:c1208aff5e3114c341456e2af7617018" },
+        { "status": "401" },
+        { "status": "403" },
+        { "status": "404" },
+        { "status": "409" },
+        { "status": "422" },
+        { "status": "500" },
+        { "status": "503" }
+      ],
+      "security": {
+        "type": "required",
+        "scheme": {
+          "name": "BearerAuth",
+          "kind": "http_bearer",
+          "header_scheme": "Bearer",
+          "description": "Standard HTTP bearer token in the Authorization header."
+        }
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/api/projects/:project/members/:user",
+      "operationId": "upsertProjectMember",
+      "parameters": [
+        {
+          "name": "project",
+          "in": "path",
+          "required": true,
+          "schema": "md5:2809284b6e54d0d34017715ffe5636bd"
+        },
+        {
+          "name": "user",
+          "in": "path",
+          "required": true,
+          "schema": "md5:2809284b6e54d0d34017715ffe5636bd"
+        }
+      ],
+      "responses": [
+        { "status": "200", "schema": "md5:e7d70285268ede27b96a74589f92824d" },
+        { "status": "401" },
+        { "status": "403" },
+        { "status": "404" },
+        { "status": "409" },
+        { "status": "422" },
+        { "status": "500" },
+        { "status": "503" },
+        { "status": "400" },
+        { "status": "413" },
+        { "status": "415" }
+      ],
+      "requestBody": {
+        "required": true,
+        "schema": "md5:5e31b76a73eee10dcb37d5fd8c520884"
+      },
+      "security": {
+        "type": "required",
+        "scheme": {
+          "name": "BearerAuth",
+          "kind": "http_bearer",
+          "header_scheme": "Bearer",
+          "description": "Standard HTTP bearer token in the Authorization header."
+        }
+      }
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/projects/:project/members/:user",
+      "operationId": "removeProjectMember",
+      "parameters": [
+        {
+          "name": "project",
+          "in": "path",
+          "required": true,
+          "schema": "md5:2809284b6e54d0d34017715ffe5636bd"
+        },
+        {
+          "name": "user",
+          "in": "path",
+          "required": true,
+          "schema": "md5:2809284b6e54d0d34017715ffe5636bd"
+        }
+      ],
+      "responses": [
+        { "status": "204" },
+        { "status": "401" },
+        { "status": "403" },
+        { "status": "404" },
+        { "status": "409" },
+        { "status": "422" },
+        { "status": "500" },
+        { "status": "503" }
+      ],
+      "security": {
+        "type": "required",
+        "scheme": {
+          "name": "BearerAuth",
+          "kind": "http_bearer",
+          "header_scheme": "Bearer",
+          "description": "Standard HTTP bearer token in the Authorization header."
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/projects/:project/tags",
+      "operationId": "listProjectTags",
+      "parameters": [
+        {
+          "name": "project",
+          "in": "path",
+          "required": true,
+          "schema": "md5:2809284b6e54d0d34017715ffe5636bd"
+        }
+      ],
+      "responses": [
+        { "status": "200", "schema": "md5:7d3b97774bf4a5ad04829297a9e16d97" },
+        { "status": "401" },
+        { "status": "403" },
+        { "status": "404" },
+        { "status": "409" },
+        { "status": "422" },
+        { "status": "500" },
+        { "status": "503" }
+      ],
+      "security": {
+        "type": "required",
+        "scheme": {
+          "name": "BearerAuth",
+          "kind": "http_bearer",
+          "header_scheme": "Bearer",
+          "description": "Standard HTTP bearer token in the Authorization header."
+        }
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/api/projects/:project/tags/:tag",
+      "operationId": "upsertProjectTag",
+      "parameters": [
+        {
+          "name": "project",
+          "in": "path",
+          "required": true,
+          "schema": "md5:2809284b6e54d0d34017715ffe5636bd"
+        },
+        {
+          "name": "tag",
+          "in": "path",
+          "required": true,
+          "schema": "md5:2809284b6e54d0d34017715ffe5636bd"
+        }
+      ],
+      "responses": [
+        { "status": "200", "schema": "md5:d971d48b6370344da450dc8783668b77" },
+        { "status": "401" },
+        { "status": "403" },
+        { "status": "404" },
+        { "status": "409" },
+        { "status": "422" },
+        { "status": "500" },
+        { "status": "503" },
+        { "status": "400" },
+        { "status": "413" },
+        { "status": "415" }
+      ],
+      "requestBody": {
+        "required": true,
+        "schema": "md5:00fc26a3bd1f2f86b2a3358ba587a263"
+      },
+      "security": {
+        "type": "required",
+        "scheme": {
+          "name": "BearerAuth",
+          "kind": "http_bearer",
+          "header_scheme": "Bearer",
+          "description": "Standard HTTP bearer token in the Authorization header."
+        }
+      }
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/projects/:project/tags/:tag",
+      "operationId": "deleteProjectTag",
+      "parameters": [
+        {
+          "name": "project",
+          "in": "path",
+          "required": true,
+          "schema": "md5:2809284b6e54d0d34017715ffe5636bd"
+        },
+        {
+          "name": "tag",
+          "in": "path",
+          "required": true,
+          "schema": "md5:2809284b6e54d0d34017715ffe5636bd"
+        }
+      ],
+      "responses": [
+        { "status": "204" },
+        { "status": "401" },
+        { "status": "403" },
+        { "status": "404" },
+        { "status": "409" },
+        { "status": "422" },
+        { "status": "500" },
+        { "status": "503" }
+      ],
+      "security": {
+        "type": "required",
+        "scheme": {
+          "name": "BearerAuth",
+          "kind": "http_bearer",
+          "header_scheme": "Bearer",
+          "description": "Standard HTTP bearer token in the Authorization header."
+        }
+      }
+    }
+  ]
+}

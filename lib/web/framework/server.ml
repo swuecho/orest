@@ -24,8 +24,8 @@ let apply_middleware middleware handler =
   List.fold_right (fun middleware handler -> middleware handler) middleware handler
 
 let handler ?(logger = true) ?error_responder ?(policy = Endpoint.policy ())
-    ?(middleware = []) ~title ?version ?servers ?(routes = []) ?(docs = true)
-    (settings : Server_settings.t) ~shutdown endpoints =
+    ?(middleware = []) ?(telemetry = App_telemetry.noop) ~title ?version ?servers
+    ?(routes = []) ?(docs = true) (settings : Server_settings.t) ~shutdown endpoints =
   (* The endpoint policy is the single source for how application errors render. Its
      responder is the default for the router-level fallbacks, so a request answered
      with 404 or 405 uses the same body and status mapping as a handler error. Passing
@@ -52,8 +52,11 @@ let handler ?(logger = true) ?error_responder ?(policy = Endpoint.policy ())
      id. *)
   Server_shutdown.middleware shutdown
   @@ Request_id.correlate
+  @@ Request_telemetry.middleware ~telemetry
   @@ Cors.middleware ~allow_origin:settings.cors_allow_origin ~cors:settings.cors
   @@ strip_head_body @@ log
+  @@ Request_deadline.middleware ~respond:error_responder
+       ~request_timeout_seconds:settings.request_timeout_seconds
   @@ Error_policy.guard ~respond:error_responder ~component:"server"
        ~operation:"middleware"
   @@ Request_body.limit_json_body ~max_bytes:settings.max_json_body_bytes
@@ -78,11 +81,11 @@ let serve (settings : Server_settings.t) ~shutdown ~stop handler =
                 settings.shutdown_timeout_seconds
                 (Server_shutdown.active_requests shutdown)))
 
-let run ?logger ?error_responder ?policy ?middleware ~title ?version ?servers ?routes
-    ?docs settings endpoints =
+let run ?logger ?error_responder ?policy ?middleware ?telemetry ~title ?version ?servers
+    ?routes ?docs settings endpoints =
   let shutdown = Server_shutdown.create () in
   let handler =
-    handler ?logger ?error_responder ?policy ?middleware ~title ?version ?servers
-      ?routes ?docs settings ~shutdown endpoints
+    handler ?logger ?error_responder ?policy ?middleware ?telemetry ~title ?version
+      ?servers ?routes ?docs settings ~shutdown endpoints
   in
   Signals.with_stop (fun stop -> serve settings ~shutdown ~stop handler)

@@ -52,7 +52,13 @@ module type S = sig
   type one
   type many
 
-  val connect_uri : string -> (t, App_error.t) result
+  val connect_uri : ?statement_timeout_ms:int -> string -> (t, App_error.t) result
+  (** Connects to [database_url] and builds the pool. When [statement_timeout_ms] is
+      [Some milliseconds], every new connection runs [SET statement_timeout = ms] before
+      it is used, so PostgreSQL aborts any statement that runs longer. The aborted
+      statement fails with SQLSTATE 57014, which maps to a [Timeout] infrastructure
+      failure, making a statement timeout retryable by {!App_effect.retry}. *)
+
   val close : t -> unit Lwt.t
   val pool_size : t -> int
 

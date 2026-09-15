@@ -33,6 +33,15 @@ let settings =
     Env_config.variable "MAX_JSON_BODY_BYTES"
       ~default:(string_of_int Request_body.default_max_json_body_bytes)
       Env_config.Parse.positive_int
+  and+ request_timeout_seconds =
+    Env_config.variable "REQUEST_TIMEOUT_SECONDS" ~default:"" (fun value ->
+        match String.trim value with
+        | "" -> Ok None
+        | value -> (
+            match float_of_string_opt value with
+            | Some seconds when seconds > 0. -> Ok (Some seconds)
+            | _ ->
+                Error "must be a positive number of seconds, or empty for no deadline"))
   and+ shutdown_timeout_seconds =
     Env_config.variable "SHUTDOWN_TIMEOUT_SECONDS"
       ~default:(string_of_float Server_settings.(default.shutdown_timeout_seconds))
@@ -42,4 +51,4 @@ let settings =
     ~cors:
       (Cors.make ~allow_methods ~allow_headers ~expose_headers ~allow_credentials
          ~max_age_seconds ())
-    ~max_json_body_bytes ~shutdown_timeout_seconds ()
+    ~max_json_body_bytes ~request_timeout_seconds ~shutdown_timeout_seconds ()

@@ -9,11 +9,16 @@ type t = {
   cors_allow_origin : string;
   cors : Cors.t;
   max_json_body_bytes : int;
+  request_timeout_seconds : float option;
+      (** Per-request deadline in seconds, or [None] for no deadline. A request that
+          outlives it is cancelled and answered as a [Timeout] infrastructure failure.
+      *)
   shutdown_timeout_seconds : float;  (** Longest wait for in-flight requests. *)
 }
 
 val default : t
-(** [0.0.0.0:8080], wildcard origin, one mebibyte body limit, and a 30-second drain. *)
+(** [0.0.0.0:8080], wildcard origin, one mebibyte body limit, no request deadline, and a
+    30-second drain. *)
 
 val make :
   ?interface:string ->
@@ -21,6 +26,7 @@ val make :
   ?cors_allow_origin:string ->
   ?cors:Cors.t ->
   ?max_json_body_bytes:int ->
+  ?request_timeout_seconds:float option ->
   ?shutdown_timeout_seconds:float ->
   unit ->
   t

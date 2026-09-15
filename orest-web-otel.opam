@@ -1,0 +1,23 @@
+opam-version: "2.0"
+synopsis: "OTLP/HTTP exporter for orest-web telemetry"
+description: """
+orest-web-otel turns the orest-web App_telemetry seam into an OpenTelemetry export:
+finished spans are batched and POSTed as OTLP/HTTP JSON to a collector. It is a separate
+package because it depends on an HTTP client, which the orest-web framework itself does
+not.
+"""
+maintainer: "orest maintainers"
+authors: "orest contributors"
+license: "MIT"
+build: [
+  ["dune" "subst"] {dev}
+  ["dune" "build" "-p" name "-j" jobs]
+]
+depends: [
+  "ocaml" {>= "5.0"}
+  "dune" {>= "3.19"}
+  "orest-web"
+  "orest-web-client-unix"
+  "lwt"
+  "yojson"
+]

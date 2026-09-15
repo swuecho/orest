@@ -1,0 +1,3 @@
+(test
+ (name contract_diff_test)
+ (libraries api_contract api_contract_diff yojson ounit2))

@@ -1,0 +1,6 @@
+(library
+ (name client_generator)
+ (public_name orest-web.client_generator)
+ (wrapped false)
+ (modules client_generator)
+ (libraries api_contract yojson))

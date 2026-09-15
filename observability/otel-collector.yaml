@@ -1,0 +1,57 @@
+# OpenTelemetry Collector for the local stack.
+#
+# It receives OTLP over gRPC (4317) and HTTP (4318) from the API, forwards traces to
+# Tempo, and derives request metrics from the spans with the spanmetrics connector,
+# which Prometheus scrapes on 8889. The API only needs OTEL_EXPORTER_OTLP_ENDPOINT.
+
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+      http:
+        endpoint: 0.0.0.0:4318
+
+processors:
+  batch: {}
+
+connectors:
+  # Turns spans into RED metrics: traces_span_metrics_calls_total and
+  # traces_span_metrics_duration_milliseconds_*.
+  spanmetrics:
+    metrics_flush_interval: 5s
+    histogram:
+      explicit:
+        buckets: [5ms, 10ms, 25ms, 50ms, 100ms, 250ms, 500ms, 1s, 2.5s, 5s, 10s]
+    dimensions:
+      - name: operation.id
+      - name: http.request.method
+      - name: http.response.status_code
+
+exporters:
+  otlp/tempo:
+    endpoint: tempo:4317
+    tls:
+      insecure: true
+  prometheus:
+    endpoint: 0.0.0.0:8889
+    resource_to_telemetry_conversion:
+      enabled: true
+
+service:
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [otlp/tempo, spanmetrics]
+    metrics:
+      receivers: [spanmetrics]
+      exporters: [prometheus]
+  telemetry:
+    logs:
+      level: warn
+    metrics:
+      level: detailed
+      # Collector-internal metrics (otelcol_*), scraped by Prometheus alongside the
+      # span-derived metrics on 8889.
+      address: 0.0.0.0:8888

@@ -31,6 +31,27 @@ module Jwt_secret = struct
   let to_string value = value
 end
 
+module Database_statement_timeout = struct
+  (* [0] disables the timeout; a positive value is a number of milliseconds. *)
+  let parse value =
+    match int_of_string_opt (String.trim value) with
+    | Some 0 -> Ok None
+    | Some milliseconds when milliseconds > 0 -> Ok (Some milliseconds)
+    | _ -> Error "must be a non-negative integer number of milliseconds"
+end
+
+module Otel_endpoint = struct
+  (* An unset or empty value disables export. *)
+  let parse value =
+    match String.trim value with
+    | "" -> Ok None
+    | value -> (
+        let uri = Uri.of_string value in
+        match Uri.scheme uri with
+        | Some ("http" | "https") when Option.is_some (Uri.host uri) -> Ok (Some value)
+        | _ -> Error "must be an absolute HTTP or HTTPS URL, or empty to disable")
+end
+
 type error = Env_config.error = { variable : string; message : string }
 
 type t = {
@@ -38,6 +59,9 @@ type t = {
   public_api_url : Public_url.t;
   jwt_secret : Jwt_secret.t;
   jwt_lifetime_seconds : int;
+  database_statement_timeout_ms : int option;
+  otel_exporter_otlp_endpoint : string option;
+  otel_service_name : string;
   server : Orest_web.Server.settings;
 }
 
@@ -59,8 +83,27 @@ let specification =
   and+ jwt_lifetime_seconds =
     Env_config.variable "JWT_LIFETIME_SECONDS" ~default:"604800"
       Env_config.Parse.positive_int
+  and+ database_statement_timeout_ms =
+    Env_config.variable "DATABASE_STATEMENT_TIMEOUT_MS" ~default:"0"
+      Database_statement_timeout.parse
+  and+ otel_exporter_otlp_endpoint =
+    Env_config.variable "OTEL_EXPORTER_OTLP_ENDPOINT" ~default:"" Otel_endpoint.parse
+  and+ otel_service_name =
+    Env_config.variable "OTEL_SERVICE_NAME" ~default:"orest" (fun value ->
+        match String.trim value with
+        | "" -> Error "must not be empty"
+        | value -> Ok value)
   and+ server = Orest_web_env.settings in
-  { database_url; public_api_url; jwt_secret; jwt_lifetime_seconds; server }
+  {
+    database_url;
+    public_api_url;
+    jwt_secret;
+    jwt_lifetime_seconds;
+    database_statement_timeout_ms;
+    otel_exporter_otlp_endpoint;
+    otel_service_name;
+    server;
+  }
 
 let load_from lookup = Env_config.load specification lookup
 let load () = load_from Sys.getenv_opt

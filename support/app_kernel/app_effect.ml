@@ -65,6 +65,27 @@ let timeout ?(sleep = Lwt_unix.sleep) seconds computation =
   in
   Lwt.pick [ computation; expired ]
 
+(* A per-fiber absolute deadline, read through Lwt's callback-argument map. [Lwt.get] is
+   only meaningful inside {!run_with_deadline}, which is exactly the request scope. *)
+let deadline_key : float Lwt.key = Lwt.new_key ()
+let current_deadline () = Lwt.get deadline_key
+
+let remaining () =
+  Option.map (fun deadline -> deadline -. Unix.gettimeofday ()) (current_deadline ())
+
+let run_with_deadline deadline f = Lwt.with_value deadline_key (Some deadline) f
+
+let deadline_failure seconds =
+  App_error.infrastructure_failure ~component:"effect" ~operation:"deadline"
+    ~kind:App_error.Timeout
+    ~diagnostic:(Printf.sprintf "deadline passed %.3fs ago" (-.seconds))
+
+let within_deadline ?(sleep = Lwt_unix.sleep) computation =
+  match remaining () with
+  | None -> computation
+  | Some seconds when seconds <= 0. -> fail (deadline_failure seconds)
+  | Some seconds -> timeout ~sleep seconds computation
+
 module Syntax = struct
   let ( let* ) = bind
   let ( let+ ) computation f = map f computation

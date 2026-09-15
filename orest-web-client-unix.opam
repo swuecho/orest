@@ -1,0 +1,25 @@
+opam-version: "2.0"
+synopsis: "HTTP/1.1 network transport for the orest-web generated client"
+description: """
+orest-web-client-unix provides Api_client_unix.transport, an HTTP/1.1 client over a
+fresh TCP connection per request, for the transport-agnostic client runtime in
+orest-web. It is a separate package so that the orest-web framework does not depend on
+an HTTP client.
+"""
+maintainer: "orest maintainers"
+authors: "orest contributors"
+license: "MIT"
+build: [
+  ["dune" "subst"] {dev}
+  ["dune" "build" "-p" name "-j" jobs]
+]
+depends: [
+  "ocaml" {>= "5.0"}
+  "dune" {>= "3.19"}
+  "orest-web"
+  "lwt"
+  "uri"
+  "httpun"
+  "httpun-lwt-unix"
+  "bigstringaf"
+]

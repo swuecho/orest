@@ -1,0 +1,61 @@
+# Contract checks and the mock server
+
+The contract is the single description of the API. Two tools make it useful
+beyond the server and the generated client: a breaking-change check for CI, and
+a mock server for consumers.
+
+## Breaking-change check
+
+`Api_contract_diff.diff ~old ~current` classifies every client-visible
+difference as `Breaking` or `Compatible`. Only what a client observes is
+compared; tags, summaries, descriptions, and response descriptions are ignored.
+A `Breaking` change is one where an existing client can stop working:
+
+- an operation is removed, or its method or path changes;
+- a parameter is added and required, or an existing parameter becomes required,
+  or its schema changes;
+- a required request body is added, or the body becomes required, or its schema
+  changes;
+- a success response status is removed, or its schema changes;
+- authentication becomes required, or the security scheme changes.
+
+Removing a parameter or an error response, adding an optional parameter, and
+adding an operation are `Compatible`.
+
+A baseline of the client-visible contract is committed at
+`contract/baseline.json`. It stores a digest for each schema rather than the
+schema itself, so it stays small and does not churn when only wording changes.
+
+```sh
+make contract-check     # fail if the current contract breaks the baseline
+make contract-baseline  # rewrite the baseline after an intended change
+```
+
+`make check` runs `contract-check`, so a contract change that would break a
+client fails CI. Reviewing an intended breaking change means running
+`contract-baseline` and committing the new baseline in the same pull request,
+which makes the breaking change explicit in review.
+
+The check builds the endpoints with the in-memory ports, exactly as the OpenAPI
+export and the OCaml client generator do; it needs no database or server.
+
+## Mock server
+
+`Orest_web.Contract_mock.handler` turns a contract into a Dream handler that
+answers each documented operation with an example of its first success
+response, generated from the response schema:
+
+```ocaml
+let handler =
+  Orest_web.Contract_mock.handler
+    (Orest_web.Endpoint.contracts App.endpoints)
+```
+
+Unmatched paths answer a JSON `404`. The example generator handles objects
+(required properties first), arrays, strings with `format`/`enum`, integers,
+numbers, booleans, and `oneOf`/`anyOf` (the first non-null branch).
+
+It is deliberately shallow: it reflects the documented shape, not application
+state. Use it to run a consumer — the UI, or another service's tests — against
+the contract without the real ports, or as the starting point for a fake that
+adds behavior.

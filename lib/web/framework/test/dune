@@ -11,7 +11,9 @@
   error_registry_test
   openapi_test
   server_test
-  server_shutdown_test)
+  server_shutdown_test
+  telemetry_test
+  contract_mock_test)
  (flags
   (:standard -open Orest_web -open Orest_web_testing))
  (libraries

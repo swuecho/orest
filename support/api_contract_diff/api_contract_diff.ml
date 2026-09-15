@@ -1,0 +1,507 @@
+(* Contract comparison. Only what a client observes is compared: the method, path,
+   parameters, request body, response statuses and schemas, and the security shape.
+   Documentation fields are deliberately ignored so a wording change is not reported as a
+   contract change. *)
+
+open Api_contract
+
+type severity = Breaking | Compatible
+type change = { severity : severity; operation_id : string; description : string }
+
+let is_breaking change = change.severity = Breaking
+
+let pp_change formatter { severity; operation_id; description } =
+  Format.fprintf formatter "%s %s: %s"
+    (match severity with Breaking -> "breaking" | Compatible -> "compatible")
+    operation_id description
+
+let location_name : Api_contract.parameter_location -> string = function
+  | `Path -> "path"
+  | `Query -> "query"
+  | `Header -> "header"
+
+let parameter_key (parameter : Api_contract.parameter) =
+  (parameter.name, parameter.location)
+
+let status_is_success status =
+  match int_of_string_opt status with
+  | Some status -> status >= 200 && status < 300
+  | None -> false
+
+(* Parameters are identified by (name, location), so moving one reads as a removal plus
+   an addition; the addition is breaking when the new parameter is required. *)
+let diff_parameters ~operation_id old current =
+  let changes = ref [] in
+  let add severity description =
+    changes := { severity; operation_id; description } :: !changes
+  in
+  List.iter
+    (fun (parameter : Api_contract.parameter) ->
+      match
+        List.find_opt
+          (fun (candidate : Api_contract.parameter) ->
+            parameter_key candidate = parameter_key parameter)
+          current
+      with
+      | None ->
+          add Compatible
+            (Printf.sprintf "removed %s parameter %S"
+               (location_name parameter.location)
+               parameter.name)
+      | Some updated ->
+          let name =
+            Printf.sprintf "%s parameter %S"
+              (location_name parameter.location)
+              parameter.name
+          in
+          if (not parameter.required) && updated.required then
+            add Breaking (name ^ " is now required")
+          else if parameter.required && not updated.required then
+            add Compatible (name ^ " is now optional")
+          else if parameter.schema <> updated.schema then
+            add Breaking (name ^ " changed schema"))
+    old;
+  List.iter
+    (fun (parameter : Api_contract.parameter) ->
+      if
+        not
+          (List.exists
+             (fun (candidate : Api_contract.parameter) ->
+               parameter_key candidate = parameter_key parameter)
+             old)
+      then
+        add
+          (if parameter.required then Breaking else Compatible)
+          (Printf.sprintf "added %s parameter %S"
+             (location_name parameter.location)
+             parameter.name))
+    current;
+  List.rev !changes
+
+let diff_body ~operation_id old current =
+  let change severity description = [ { severity; operation_id; description } ] in
+  match (old, current) with
+  | None, None -> []
+  | None, Some (body : Api_contract.request_body) ->
+      change (if body.required then Breaking else Compatible) "added a request body"
+  | Some _, None -> change Compatible "removed the request body"
+  | ( Some (old_body : Api_contract.request_body),
+      Some (new_body : Api_contract.request_body) ) ->
+      (if (not old_body.required) && new_body.required then
+         change Breaking "request body is now required"
+       else [])
+      @
+      if old_body.schema <> new_body.schema then
+        change Breaking "request body changed schema"
+      else []
+
+let diff_responses ~operation_id old current =
+  List.filter_map
+    (fun (response : Api_contract.response) ->
+      match
+        List.find_opt
+          (fun (candidate : Api_contract.response) ->
+            candidate.status = response.status)
+          current
+      with
+      | None ->
+          Some
+            {
+              severity =
+                (if status_is_success response.status then Breaking else Compatible);
+              operation_id;
+              description = Printf.sprintf "removed response %s" response.status;
+            }
+      | Some updated ->
+          if status_is_success response.status && response.schema <> updated.schema then
+            Some
+              {
+                severity = Breaking;
+                operation_id;
+                description =
+                  Printf.sprintf "response %s changed schema" response.status;
+              }
+          else None)
+    old
+
+let diff_security ~operation_id old current =
+  match (old, current) with
+  | Api_contract.No_security, Required_token _ ->
+      [
+        {
+          severity = Breaking;
+          operation_id;
+          description = "authentication is now required";
+        };
+      ]
+  | No_security, Optional_token _ ->
+      [
+        {
+          severity = Compatible;
+          operation_id;
+          description = "authentication is now accepted";
+        };
+      ]
+  | Required_token _, No_security ->
+      [
+        {
+          severity = Compatible;
+          operation_id;
+          description = "authentication is no longer required";
+        };
+      ]
+  | Optional_token _, No_security ->
+      [
+        {
+          severity = Compatible;
+          operation_id;
+          description = "authentication is no longer accepted";
+        };
+      ]
+  | Required_token old_scheme, Required_token new_scheme
+  | Optional_token old_scheme, Optional_token new_scheme
+    when old_scheme <> new_scheme ->
+      [
+        {
+          severity = Breaking;
+          operation_id;
+          description =
+            Printf.sprintf "security scheme changed from %S to %S"
+              old_scheme.scheme_name new_scheme.scheme_name;
+        };
+      ]
+  | _ -> []
+
+let diff_operation (old : Api_contract.operation) (current : Api_contract.operation) =
+  let operation_id = current.operation_id in
+  let change severity description = { severity; operation_id; description } in
+  (if old.meth <> current.meth then [ change Breaking "changed HTTP method" ] else [])
+  @ (if old.path <> current.path then [ change Breaking "changed path" ] else [])
+  @ diff_parameters ~operation_id old.parameters current.parameters
+  @ diff_body ~operation_id old.request_body current.request_body
+  @ diff_responses ~operation_id old.responses current.responses
+  @ diff_security ~operation_id old.security current.security
+
+let diff ~old ~current =
+  let changes = ref [] in
+  List.iter
+    (fun (previous : Api_contract.operation) ->
+      match
+        List.find_opt
+          (fun (candidate : Api_contract.operation) ->
+            candidate.operation_id = previous.operation_id)
+          current
+      with
+      | None ->
+          changes :=
+            {
+              severity = Breaking;
+              operation_id = previous.operation_id;
+              description = "removed operation";
+            }
+            :: !changes
+      | Some updated -> changes := diff_operation previous updated @ !changes)
+    old;
+  List.iter
+    (fun (added : Api_contract.operation) ->
+      if
+        not
+          (List.exists
+             (fun (previous : Api_contract.operation) ->
+               previous.operation_id = added.operation_id)
+             old)
+      then
+        changes :=
+          {
+            severity = Compatible;
+            operation_id = added.operation_id;
+            description = "added operation";
+          }
+          :: !changes)
+    current;
+  List.rev !changes
+  |> List.sort (fun left right ->
+      match String.compare left.operation_id right.operation_id with
+      | 0 -> String.compare left.description right.description
+      | order -> order)
+
+(* A JSON snapshot of the client-visible contract. Fields the diff ignores are not
+   written and take placeholder values when read, which keeps a committed baseline small
+   and stable. *)
+
+module Snapshot = struct
+  let ( let* ) = Result.bind
+
+  let parse to_result json =
+    try Ok (to_result json) with
+    | Yojson.Safe.Util.Type_error (message, _) -> Error message
+    | Not_found -> Error "missing field"
+
+  let string json = parse Yojson.Safe.Util.to_string json
+  let bool json = parse Yojson.Safe.Util.to_bool json
+  let list json = parse Yojson.Safe.Util.to_list json
+
+  let member name json =
+    let fields = parse Yojson.Safe.Util.to_assoc json in
+    let* fields = fields in
+    match List.assoc_opt name fields with
+    | Some value -> Ok value
+    | None -> Error ("missing field " ^ name)
+
+  let optional name json =
+    match member name json with
+    | Ok `Null | Error _ -> Ok None
+    | Ok value -> Ok (Some value)
+
+  let location_to_string : Api_contract.parameter_location -> string = function
+    | `Path -> "path"
+    | `Query -> "query"
+    | `Header -> "header"
+
+  let location_of_string = function
+    | "path" -> Ok `Path
+    | "query" -> Ok `Query
+    | "header" -> Ok `Header
+    | other -> Error ("unknown parameter location " ^ other)
+
+  let scheme_kind_to_string : Api_contract.scheme_kind -> string = function
+    | Header_token -> "header_token"
+    | Http_bearer -> "http_bearer"
+
+  let scheme_kind_of_string = function
+    | "header_token" -> Ok Api_contract.Header_token
+    | "http_bearer" -> Ok Api_contract.Http_bearer
+    | other -> Error ("unknown security scheme kind " ^ other)
+
+  let digest_schema schema =
+    `String ("md5:" ^ Digest.to_hex (Digest.string (Yojson.Safe.to_string schema)))
+
+  let parameter_to_yojson (parameter : Api_contract.parameter) =
+    `Assoc
+      [
+        ("name", `String parameter.name);
+        ("in", `String (location_to_string parameter.location));
+        ("required", `Bool parameter.required);
+        ("schema", digest_schema parameter.schema);
+      ]
+
+  let parameter_of_yojson json =
+    let* name = member "name" json in
+    let* name = string name in
+    let* location = member "in" json in
+    let* location = string location in
+    let* location = location_of_string location in
+    let* required = member "required" json in
+    let* required = bool required in
+    let* schema = member "schema" json in
+    Ok
+      ({ Api_contract.name; location; required; description = None; schema }
+        : Api_contract.parameter)
+
+  let request_body_to_yojson (body : Api_contract.request_body) =
+    `Assoc [ ("required", `Bool body.required); ("schema", digest_schema body.schema) ]
+
+  let request_body_of_yojson json =
+    let* required = member "required" json in
+    let* required = bool required in
+    let* schema = member "schema" json in
+    Ok ({ Api_contract.required; schema } : Api_contract.request_body)
+
+  (* Only a success response's schema is snapshotted: a changed error body does not
+     change what an existing client must send, and the diff only reports removed
+     non-success statuses. *)
+  let response_to_yojson (response : Api_contract.response) =
+    `Assoc
+      ([ ("status", `String response.status) ]
+      @
+      match response.schema with
+      | Some schema when status_is_success response.status ->
+          [ ("schema", digest_schema schema) ]
+      | _ -> [])
+
+  let response_of_yojson json =
+    let* status = member "status" json in
+    let* status = string status in
+    let* schema = optional "schema" json in
+    Ok
+      ({ Api_contract.status; description = ""; schema; headers = [] }
+        : Api_contract.response)
+
+  let security_to_yojson = function
+    | Api_contract.No_security -> `Assoc [ ("type", `String "none") ]
+    | Required_token scheme ->
+        `Assoc
+          [
+            ("type", `String "required");
+            ( "scheme",
+              `Assoc
+                [
+                  ("name", `String scheme.scheme_name);
+                  ("kind", `String (scheme_kind_to_string scheme.scheme_kind));
+                  ("header_scheme", `String scheme.header_scheme);
+                  ("description", `String scheme.description);
+                ] );
+          ]
+    | Optional_token scheme ->
+        `Assoc
+          [
+            ("type", `String "optional");
+            ( "scheme",
+              `Assoc
+                [
+                  ("name", `String scheme.scheme_name);
+                  ("kind", `String (scheme_kind_to_string scheme.scheme_kind));
+                  ("header_scheme", `String scheme.header_scheme);
+                  ("description", `String scheme.description);
+                ] );
+          ]
+
+  let scheme_of_yojson json =
+    let* name = member "name" json in
+    let* name = string name in
+    let* kind = member "kind" json in
+    let* kind = string kind in
+    let* kind = scheme_kind_of_string kind in
+    let* header_scheme = member "header_scheme" json in
+    let* header_scheme = string header_scheme in
+    let* description = member "description" json in
+    let* description = string description in
+    Ok
+      ({
+         Api_contract.scheme_name = name;
+         scheme_kind = kind;
+         header_scheme;
+         description;
+       }
+        : Api_contract.security_scheme)
+
+  let security_of_yojson json =
+    let* kind = member "type" json in
+    let* kind = string kind in
+    match kind with
+    | "none" -> Ok Api_contract.No_security
+    | "required" ->
+        let* scheme = member "scheme" json in
+        let* scheme = scheme_of_yojson scheme in
+        Ok (Api_contract.Required_token scheme)
+    | "optional" ->
+        let* scheme = member "scheme" json in
+        let* scheme = scheme_of_yojson scheme in
+        Ok (Api_contract.Optional_token scheme)
+    | other -> Error ("unknown security type " ^ other)
+
+  let method_to_string : Api_contract.http_method -> string = function
+    | `GET -> "GET"
+    | `POST -> "POST"
+    | `PUT -> "PUT"
+    | `PATCH -> "PATCH"
+    | `DELETE -> "DELETE"
+
+  let method_of_string = function
+    | "GET" -> Ok `GET
+    | "POST" -> Ok `POST
+    | "PUT" -> Ok `PUT
+    | "PATCH" -> Ok `PATCH
+    | "DELETE" -> Ok `DELETE
+    | other -> Error ("unknown method " ^ other)
+
+  let operation_to_yojson (operation : Api_contract.operation) =
+    `Assoc
+      ([
+         ("method", `String (method_to_string operation.meth));
+         ("path", `String operation.path);
+         ("operationId", `String operation.operation_id);
+         ("parameters", `List (List.map parameter_to_yojson operation.parameters));
+         ("responses", `List (List.map response_to_yojson operation.responses));
+       ]
+      @ (match operation.request_body with
+        | Some body -> [ ("requestBody", request_body_to_yojson body) ]
+        | None -> [])
+      @ [ ("security", security_to_yojson operation.security) ])
+
+  let traverse f items =
+    List.fold_right
+      (fun item acc ->
+        let* acc = acc in
+        let* item = f item in
+        Ok (item :: acc))
+      items (Ok [])
+
+  let operation_of_yojson json =
+    let* meth = member "method" json in
+    let* meth = string meth in
+    let* meth = method_of_string meth in
+    let* path = member "path" json in
+    let* path = string path in
+    let* operation_id = member "operationId" json in
+    let* operation_id = string operation_id in
+    let* parameters = member "parameters" json in
+    let* parameters = list parameters in
+    let* parameters = traverse parameter_of_yojson parameters in
+    let* responses = member "responses" json in
+    let* responses = list responses in
+    let* responses = traverse response_of_yojson responses in
+    let* request_body = optional "requestBody" json in
+    let* request_body =
+      match request_body with
+      | None -> Ok None
+      | Some body -> request_body_of_yojson body |> Result.map Option.some
+    in
+    let* security = member "security" json in
+    let* security = security_of_yojson security in
+    Ok
+      ({
+         Api_contract.meth;
+         path;
+         tags = [];
+         summary = "";
+         description = None;
+         operation_id;
+         deprecated = false;
+         parameters;
+         request_body;
+         responses;
+         security;
+       }
+        : Api_contract.operation)
+
+  let to_yojson operations =
+    `Assoc [ ("operations", `List (List.map operation_to_yojson operations)) ]
+
+  (* Replace every schema with its digest, so a baseline stays small and is stable under
+     schema wording that does not change the JSON. A live contract must be passed through
+     this before it is compared with a baseline. *)
+  let digest operations =
+    List.map
+      (fun (operation : Api_contract.operation) ->
+        {
+          operation with
+          parameters =
+            List.map
+              (fun (parameter : Api_contract.parameter) ->
+                { parameter with schema = digest_schema parameter.schema })
+              operation.parameters;
+          request_body =
+            Option.map
+              (fun (body : Api_contract.request_body) ->
+                { body with schema = digest_schema body.schema })
+              operation.request_body;
+          responses =
+            List.map
+              (fun (response : Api_contract.response) ->
+                {
+                  response with
+                  schema =
+                    (if status_is_success response.status then
+                       Option.map digest_schema response.schema
+                     else None);
+                })
+              operation.responses;
+        })
+      operations
+
+  let of_yojson json =
+    let* operations = member "operations" json in
+    let* operations = list operations in
+    traverse operation_of_yojson operations
+end

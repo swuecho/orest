@@ -10,6 +10,7 @@ let settings : Server.settings =
     cors_allow_origin = "http://app.test";
     cors = Server.default_cors;
     max_json_body_bytes = 32;
+    request_timeout_seconds = None;
     shutdown_timeout_seconds = 1.;
   }
 
@@ -357,6 +358,30 @@ let test_documentation_can_be_disabled _ =
   assert_equal 404 (Http_harness.send handler "/docs").status;
   assert_equal 200 (Http_harness.send handler "/ping").status
 
+let test_request_timeout _ =
+  let response =
+    Endpoint.json_response ~description:"Slow"
+      (Api_codec.Response.make ~schema:string_schema ~encode:Fun.id)
+  in
+  let slow =
+    Endpoint.Json.get
+      Route.(root / "slow")
+      (fun _context ->
+        let open Lwt.Syntax in
+        let+ () = Lwt_unix.sleep 10.0 in
+        (Ok (`String "late") : (Yojson.Safe.t, App_error.t) result))
+      ~auth:Authentication.public ~summary:"Slow" ~operation_id:"slow" ~response
+  in
+  let handler =
+    Server.handler ~logger:false ~title:"Test API"
+      { settings with request_timeout_seconds = Some 0.05 }
+      ~shutdown:(Server_shutdown.create ()) [ slow ]
+  in
+  let reply = Http_harness.send handler "/slow" in
+  assert_equal 503 reply.status;
+  assert_bool "a timeout response is still correlated"
+    (Option.is_some (header "X-Request-Id" reply))
+
 let suite =
   "server"
   >::: [
@@ -382,6 +407,7 @@ let suite =
          "policy renders fallbacks" >:: test_policy_renders_fallbacks;
          "extra routes are mounted" >:: test_extra_routes_are_mounted;
          "documentation can be disabled" >:: test_documentation_can_be_disabled;
+         "request timeout" >:: test_request_timeout;
          "top-level exception boundary" >:: test_top_level_exception_boundary;
        ]
 

@@ -13,6 +13,7 @@ depends: [
   "dune" {>= "3.19"}
   "ocamlformat" {= "0.29.0" & with-dev-setup}
   "orest-web"
+  "orest-web-otel"
   "base64"
   "passe" {>= "0.1.0"}
   "digestif"

@@ -1,0 +1,6 @@
+(library
+ (name otel_telemetry)
+ (public_name orest-web-otel)
+ (wrapped false)
+ (modules otel_telemetry)
+ (libraries app_kernel api_client api_client_unix yojson lwt lwt.unix unix))
