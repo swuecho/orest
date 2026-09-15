@@ -1,7 +1,7 @@
 type 'a param = {
   name : string;
   description : string option;
-  codec : 'a Request_decoder.Codec.t;
+  codec : 'a Scalar_codec.t;
 }
 
 type ('handler, 'result) t =
@@ -58,12 +58,12 @@ let rec parameters : type h r. (h, r) t -> Api_contract.parameter list = functio
         location = `Path;
         required = true;
         description = param.description;
-        schema = Request_decoder.Codec.schema param.codec;
+        schema = Scalar_codec.schema param.codec;
       }
       :: parameters rest
 
 let decode param request =
-  Request_decoder.Codec.parse param.codec (Dream.param request param.name)
+  Scalar_codec.parse param.codec (Dream.param request param.name)
   |> Result.map_error (fun message -> [ { Validation.field = param.name; message } ])
 
 let rec errors : type h r. (h, r) t -> Dream.request -> Validation.error list =

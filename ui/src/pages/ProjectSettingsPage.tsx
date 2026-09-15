@@ -35,7 +35,12 @@ import {
   PageHeader,
   useToast,
 } from '../design-system';
-import { canManageMembers, canManageProject, canManageTags } from '../workspace/roles';
+import {
+  canManageMembers,
+  canManageProject,
+  canManageTags,
+  type Role,
+} from '../workspace/roles';
 import { useWorkspace } from '../workspace/WorkspaceContext';
 import { useProjectUserDirectory } from '../workspace/useUserDirectory';
 
@@ -120,7 +125,7 @@ export function ProjectSettingsPage({ section: tab = 'general' }: { section?: Ta
     navigate('/', { replace: true });
   }
 
-  async function onAddMember(userId: string, role: string): Promise<boolean> {
+  async function onAddMember(userId: string, role: Role): Promise<boolean> {
     const result = await api(
       upsertProjectMember({
         path: { project: projectId, user: userId },

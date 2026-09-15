@@ -6,6 +6,15 @@ import {
   type RegistryEntry,
 } from '@api';
 import { apiErrorMessage } from '../api/errors';
+import {
+  FORMATS,
+  KINDS,
+  asEntryKind,
+  asEntryStatus,
+  type EntryFormat,
+  type EntryKind,
+  type EntryStatus,
+} from '../api/vocab';
 import { EntryEditor } from '../components/editors';
 import { ChevronDownIcon, InboxIcon, PlusIcon, RefreshIcon } from '../components/icons';
 import { KindBadge } from '../components/KindBadge';
@@ -30,9 +39,6 @@ import { canEdit } from '../workspace/roles';
 import { useWorkspace } from '../workspace/WorkspaceContext';
 import { formatDate } from '../lib/format';
 
-export const KINDS = ['config', 'template', 'prompt'];
-export const FORMATS = ['text', 'json', 'yaml', 'markdown'];
-
 const PAGE_SIZE = 25;
 
 export function EntriesPage() {
@@ -44,9 +50,11 @@ export function EntriesPage() {
   const editable = canEdit(role);
 
   const [searchParams, setSearchParams] = useSearchParams();
-  const kindFilter = searchParams.get('kind') ?? '';
+  const kindFilter: EntryKind | '' = asEntryKind(searchParams.get('kind')) ?? '';
   const tagFilter = searchParams.get('tag') ?? '';
-  const statusFilter = searchParams.get('status') ?? 'active';
+  const statusParam = searchParams.get('status');
+  const statusFilter: EntryStatus | 'all' =
+    statusParam === 'all' ? 'all' : asEntryStatus(statusParam) ?? 'active';
   const starredOnly = searchParams.get('starred') === 'true';
   const qFilter = searchParams.get('q') ?? '';
   const page = Math.max(1, Number(searchParams.get('page')) || 1);
@@ -64,11 +72,11 @@ export function EntriesPage() {
 
   const [showCreate, setShowCreate] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const [newKind, setNewKind] = useState('prompt');
+  const [newKind, setNewKind] = useState<EntryKind>('prompt');
   const [newName, setNewName] = useState('');
   const [newDescription, setNewDescription] = useState('');
   const [newContent, setNewContent] = useState('');
-  const [newFormat, setNewFormat] = useState('text');
+  const [newFormat, setNewFormat] = useState<EntryFormat>('text');
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
 
@@ -122,7 +130,7 @@ export function EntriesPage() {
       query: {
         kind: kindFilter || undefined,
         tag: tagFilter || undefined,
-        status: statusFilter === 'all' ? undefined : statusFilter || undefined,
+        status: statusFilter === 'all' ? undefined : statusFilter,
         starred: starredOnly ? true : undefined,
         q: qFilter || undefined,
         limit: PAGE_SIZE + 1,
@@ -205,7 +213,7 @@ export function EntriesPage() {
                   <SelectField
                     label="Kind"
                     value={newKind}
-                    onChange={(event) => setNewKind(event.target.value)}
+                    onChange={(event) => setNewKind(event.target.value as EntryKind)}
                   >
                     {KINDS.map((kind) => (
                       <option key={kind} value={kind}>
@@ -223,7 +231,7 @@ export function EntriesPage() {
                   <SelectField
                     label="Format"
                     value={newFormat}
-                    onChange={(event) => setNewFormat(event.target.value)}
+                    onChange={(event) => setNewFormat(event.target.value as EntryFormat)}
                   >
                     {FORMATS.map((format) => (
                       <option key={format} value={format}>

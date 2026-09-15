@@ -4,52 +4,7 @@
     request's query and header inputs. Path parameters use the same codecs through
     {!Route.param}. *)
 
-module Codec : sig
-  type 'a t
-
-  val make : schema:Yojson.Safe.t -> (string -> ('a, string) result) -> 'a t
-  val string : string t
-  val nonempty_string : string t
-  val int : int t
-  val int32 : int32 t
-  val int64 : int64 t
-
-  val id : int64 t
-  (** An integer identifier serialized as a string, so it stays exact in JSON clients
-      that cannot represent large 64-bit integers. *)
-
-  val float : float t
-
-  val bool : bool t
-  (** Accepts [true]/[false] and [1]/[0], case-insensitively. *)
-
-  val uuid : string t
-  (** A canonical UUID, lowercased, with [format: uuid]. *)
-
-  val date : Ptime.t t
-  (** A [YYYY-MM-DD] date at midnight UTC, with [format: date]. *)
-
-  val date_time : Ptime.t t
-  (** An RFC 3339 timestamp, with [format: date-time]. *)
-
-  val enumeration : (string * 'a) list -> 'a t
-  (** [enumeration [("draft", Draft); ("published", Published)]] parses one of the
-      listed wire strings and documents the allowed values as an [enum]. *)
-
-  val or_else : 'a t -> 'a t -> 'a t
-  (** [or_else left right] parses with [left], falling back to [right], and documents
-      both as an [anyOf]. *)
-
-  val parse : 'a t -> string -> ('a, string) result
-  val schema : 'a t -> Yojson.Safe.t
-  val map : ('a -> 'b) -> 'a t -> 'b t
-
-  val refine : ('a -> ('b, string) result) -> 'a t -> 'b t
-  (** [refine parse codec] parses with [codec] and then applies a fallible [parse] to
-      the result, keeping [codec]'s schema. Opaque domain types are built from the
-      primitive codecs this way: [refine Tag_name.parse string] or
-      [refine Limit.of_int32 int32]. *)
-end
+module Codec = Scalar_codec
 
 type 'a t
 
@@ -59,6 +14,18 @@ val decode : 'a t -> Dream.request -> ('a, App_error.t) result
 (** [decode decoder request] synchronously extracts and validates request metadata.
     Reading a request body and performing authentication remain asynchronous endpoint
     concerns. *)
+
+val decode_lazy : 'a t -> Dream.request -> ('a Lazy.t, App_error.t) result
+(** [decode_lazy decoder request] is {!decode} without forcing the decoded value. The
+    parameter is still parsed and validated eagerly, so errors are reported before the
+    handler runs; only the successful value is deferred. The endpoint compiler uses this
+    so that {!no_input} can stand in for any request type. *)
+
+val no_input : 'a. 'a t
+(** A polymorphic decoder for endpoints that declare no query or header inputs. Its
+    result is never observed; forcing it is a programming error. Endpoint builders use
+    it as the default for their [request] argument, so an endpoint without inputs does
+    not repeat [Endpoint.no_request]. *)
 
 val succeed : 'a -> 'a t
 (** [succeed value] describes a request with no path or query inputs. *)

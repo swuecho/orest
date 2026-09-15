@@ -1,0 +1,6 @@
+(library
+ (name orest_web_env)
+ (public_name orest-web.env)
+ (flags
+  (:standard -open Orest_web))
+ (libraries orest_web env_config))

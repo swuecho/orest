@@ -5,11 +5,11 @@
 type entry = {
   id : Id.t;
   project_id : Id.t; [@key "projectId"]
-  kind : string;
+  kind : string; [@openapi.enum "config,template,prompt"]
   name : string;
   description : string option;
-  visibility : string;
-  status : string;
+  visibility : string; [@openapi.enum "project,private"]
+  status : string; [@openapi.enum "active,archived"]
   archived_at : Timestamp.t option; [@key "archivedAt"] [@default None]
   created_by : Id.t; [@key "createdBy"]
   created_at : Timestamp.t; [@key "createdAt"]
@@ -20,7 +20,7 @@ type entry = {
 
 type version_summary = {
   number : int;
-  format : string;
+  format : string; [@openapi.enum "text,json,yaml,markdown"]
   content_hash : string; [@key "contentHash"]
   message : string option;
   author_id : Id.t; [@key "authorId"]
@@ -32,7 +32,7 @@ type version_summary = {
 type version = {
   number : int;
   content : string;
-  format : string;
+  format : string; [@openapi.enum "text,json,yaml,markdown"]
   content_hash : string; [@key "contentHash"]
   message : string option;
   author_id : Id.t; [@key "authorId"]
@@ -100,10 +100,10 @@ type activity = {
 [@@openapi.component "RegistryActivity"]
 
 type create_request = {
-  kind : string;
+  kind : string; [@openapi.enum "config,template,prompt"]
   name : string;
   content : string;
-  format : string; [@default "text"]
+  format : string; [@default "text"] [@openapi.enum "text,json,yaml,markdown"]
   description : string option; [@default None]
   message : string option; [@default None]
 }
@@ -112,7 +112,7 @@ type create_request = {
 
 type save_request = {
   content : string;
-  format : string; [@default "text"]
+  format : string; [@default "text"] [@openapi.enum "text,json,yaml,markdown"]
   message : string option; [@default None]
   base_version : int option; [@key "baseVersion"] [@default None]
 }
@@ -133,8 +133,8 @@ type update_comment_request = { body : string }
 
 type update_request = {
   description : string option; [@default None]
-  visibility : string option; [@default None]
-  status : string option; [@default None]
+  visibility : string option; [@default None] [@openapi.enum "project,private"]
+  status : string option; [@default None] [@openapi.enum "active,archived"]
 }
 [@@deriving of_yojson { strict = true }, openapi_schema, request_codec]
 [@@openapi.component "UpdateRegistryEntryRequest"]

@@ -13,7 +13,7 @@ type team = {
 
 type team_member = {
   user_id : Id.t; [@key "userId"]
-  role : string;
+  role : string; [@openapi.enum "owner,admin,member,viewer"]
   created_at : Timestamp.t; [@key "createdAt"]
 }
 [@@deriving to_yojson, openapi_schema, response_codec]
@@ -33,7 +33,7 @@ type project = {
 
 type project_member = {
   user_id : Id.t; [@key "userId"]
-  role : string;
+  role : string; [@openapi.enum "owner,admin,member,viewer"]
   created_at : Timestamp.t; [@key "createdAt"]
 }
 [@@deriving to_yojson, openapi_schema, response_codec]
@@ -57,7 +57,12 @@ type project_tag = {
 [@@deriving to_yojson, openapi_schema, response_codec]
 [@@openapi.component "ProjectTag"]
 
-type me_team = { id : Id.t; slug : string; name : string; role : string }
+type me_team = {
+  id : Id.t;
+  slug : string;
+  name : string;
+  role : string; [@openapi.enum "owner,admin,member,viewer"]
+}
 [@@deriving to_yojson, openapi_schema, response_codec] [@@openapi.component "MeTeam"]
 
 type me_project = {
@@ -65,7 +70,7 @@ type me_project = {
   team_id : Id.t; [@key "teamId"]
   slug : string;
   name : string;
-  role : string option;
+  role : string option; [@openapi.enum "owner,admin,member,viewer"]
 }
 [@@deriving to_yojson, openapi_schema, response_codec] [@@openapi.component "MeProject"]
 
@@ -86,7 +91,7 @@ type update_team_request = { name : string }
 [@@deriving of_yojson { strict = true }, openapi_schema, request_codec]
 [@@openapi.component "UpdateTeamRequest"]
 
-type member_request = { role : string }
+type member_request = { role : string [@openapi.enum "owner,admin,member,viewer"] }
 [@@deriving of_yojson { strict = true }, openapi_schema, request_codec]
 [@@openapi.component "MemberRequest"]
 

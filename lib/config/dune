@@ -1,4 +1,4 @@
 (library
  (name orest_config)
  (wrapped true)
- (libraries env_config orest_web uri))
+ (libraries env_config orest_web orest_web_env uri))

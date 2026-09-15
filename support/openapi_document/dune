@@ -1,5 +1,6 @@
 (library
  (name openapi_document)
+ (public_name orest-web.openapi_document)
  (wrapped false)
  (modules openapi_document)
  (libraries api_contract yojson))

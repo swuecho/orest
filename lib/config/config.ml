@@ -59,7 +59,7 @@ let specification =
   and+ jwt_lifetime_seconds =
     Env_config.variable "JWT_LIFETIME_SECONDS" ~default:"604800"
       Env_config.Parse.positive_int
-  and+ server = Orest_web.Server.settings in
+  and+ server = Orest_web_env.settings in
   { database_url; public_api_url; jwt_secret; jwt_lifetime_seconds; server }
 
 let load_from lookup = Env_config.load specification lookup

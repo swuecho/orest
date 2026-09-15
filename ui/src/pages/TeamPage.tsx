@@ -33,7 +33,7 @@ import {
   PageHeader,
   useToast,
 } from '../design-system';
-import { canDeleteTeam, canManageTeam } from '../workspace/roles';
+import { canDeleteTeam, canManageTeam, type Role } from '../workspace/roles';
 import { useWorkspace } from '../workspace/WorkspaceContext';
 import { useTeamUserDirectory } from '../workspace/useUserDirectory';
 
@@ -104,7 +104,7 @@ export function TeamPage({ section: tab = 'projects' }: { section?: Tab }) {
     navigate('/', { replace: true });
   }
 
-  async function onAddMember(userId: string, role: string): Promise<boolean> {
+  async function onAddMember(userId: string, role: Role): Promise<boolean> {
     const result = await api(
       upsertTeamMember({
         path: { team: teamId, user: userId },

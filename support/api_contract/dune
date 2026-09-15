@@ -1,5 +1,6 @@
 (library
  (name api_contract)
+ (public_name orest-web.api_contract)
  (wrapped false)
  (modules api_contract)
  (libraries yojson))

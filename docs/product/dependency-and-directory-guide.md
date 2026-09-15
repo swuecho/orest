@@ -108,16 +108,22 @@ Do not place business validation or HTTP response decisions here.
 
 Dream-specific delivery code is divided into separately compiled libraries:
 
-- `orest_web` is the reusable framework; see its
-  [README](../../lib/web/framework/README.md). `Route`, `Parameter`, and
+- `orest_web` is the reusable framework, packaged as `orest-web`; see its
+  [README](../../lib/web/framework/README.md). `Route`, `Scalar_codec`, and
   `Request_decoder` type request inputs; `Api_codec` pairs JSON conversion with
   schemas; `Authentication` derives handler contexts and security schemes;
-  `Endpoint` compiles all of that into a Dream handler with an exception
-  boundary; `Error_policy`, `Request_id`, and `Request_body` hold the shared
-  status policy, correlation, and body limits; `Server` owns the standard
-  middleware stack, the listening socket, and drained shutdown on
-  `SIGINT`/`SIGTERM`; `Health` and `Api_docs` supply the probe and
-  documentation routes.
+  `Endpoint_response`, `Endpoint_policy`, and `Endpoint_group` hold response,
+  error-policy, and group values; `Endpoint_compiler` is the indexed
+  specification and the single `compile` pass; `Endpoint` is the public builder
+  surface; `Error_policy`, `Request_id`, and `Request_body` hold the shared
+  status policy, correlation, and body limits; `Cors`, `Server_settings`,
+  `Router`, `Server`, and `Signals` own cross-origin policy, plain settings, the
+  `404`/`405`/`HEAD` fallbacks, the middleware stack, the listening socket, and
+  drained shutdown on `SIGINT`/`SIGTERM`; `Health` and `Api_docs` supply the
+  probe and documentation routes.
+- `orest_web_env` is the optional environment-backed settings helper. It is the
+  only part of the framework that depends on `env_config`, so the core
+  `orest_web` can be embedded with programmatic `Server_settings`.
 - `orest_web_testing` owns `Http_harness`, in-process requests
   against any Dream handler for test suites; the application harness under
   `test/support` builds on it.

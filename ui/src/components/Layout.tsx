@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation, useParams } from 'react-router-dom';
 import { Badge, Button, cx } from '../design-system';
-import { canEdit, roleLabel } from '../workspace/roles';
+import { canEdit, roleLabel, type Role } from '../workspace/roles';
 import { useWorkspace } from '../workspace/WorkspaceContext';
 import { isAccessibleLocation, rememberLocation, writeSelection } from '../workspace/navigation';
 import { Breadcrumbs } from './Breadcrumbs';
@@ -29,7 +29,7 @@ function ScopeHeading({
 }: {
   label: string;
   name: string;
-  role?: string | null;
+  role?: Role | null;
 }) {
   return (
     <div className="shell-scope-head">

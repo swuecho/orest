@@ -1,0 +1,45 @@
+let settings =
+  let open Env_config.Syntax in
+  let+ interface =
+    Env_config.string "INTERFACE" ~default:Server_settings.(default.interface)
+  and+ port =
+    Env_config.variable "PORT"
+      ~default:(string_of_int Server_settings.(default.port))
+      Env_config.Parse.port
+  and+ cors_allow_origin =
+    Env_config.string "CORS_ALLOW_ORIGIN"
+      ~default:Server_settings.(default.cors_allow_origin)
+  and+ allow_methods =
+    Env_config.variable "CORS_ALLOW_METHODS"
+      ~default:(String.concat "," Cors.default_allow_methods)
+      Env_config.Parse.comma_separated
+  and+ allow_headers =
+    Env_config.variable "CORS_ALLOW_HEADERS"
+      ~default:(String.concat "," Cors.default_allow_headers)
+      Env_config.Parse.comma_separated
+  and+ expose_headers =
+    Env_config.variable "CORS_EXPOSE_HEADERS"
+      ~default:(String.concat "," Cors.default_expose_headers)
+      Env_config.Parse.comma_separated
+  and+ allow_credentials =
+    Env_config.variable "CORS_ALLOW_CREDENTIALS"
+      ~default:(string_of_bool Cors.default_allow_credentials)
+      Env_config.Parse.bool
+  and+ max_age_seconds =
+    Env_config.variable "CORS_MAX_AGE_SECONDS"
+      ~default:(string_of_int Cors.default_max_age_seconds)
+      Env_config.Parse.positive_int
+  and+ max_json_body_bytes =
+    Env_config.variable "MAX_JSON_BODY_BYTES"
+      ~default:(string_of_int Request_body.default_max_json_body_bytes)
+      Env_config.Parse.positive_int
+  and+ shutdown_timeout_seconds =
+    Env_config.variable "SHUTDOWN_TIMEOUT_SECONDS"
+      ~default:(string_of_float Server_settings.(default.shutdown_timeout_seconds))
+      Env_config.Parse.positive_float
+  in
+  Server_settings.make ~interface ~port ~cors_allow_origin
+    ~cors:
+      (Cors.make ~allow_methods ~allow_headers ~expose_headers ~allow_credentials
+         ~max_age_seconds ())
+    ~max_json_body_bytes ~shutdown_timeout_seconds ()

@@ -41,22 +41,22 @@ let unavailable_case =
 let internal_error_case =
   { case_status = `Internal_Server_Error; case_description = "Internal server error" }
 
-(* Registration lets an application name an error it defines ([App_error.application])
-   and choose the status that name produces. [classify] consults it, so it is declared
-   first. *)
-type registration = {
-  registered_status : Dream.status;
-  registered_description : string;
-}
+(* Application-defined errors are described by an immutable value rather than by
+   process-global state, so two APIs in one process cannot observe each other's
+   registrations and a test needs no separate executable to avoid leaking one. *)
+type registry = (string * Dream.status * string) list
 
-let registry : (string, registration) Hashtbl.t = Hashtbl.create 16
+let empty_registry : registry = []
 
 let unregistered_application_case =
   { case_status = `Internal_Server_Error; case_description = "Internal server error" }
 
+let find registration_name registry =
+  List.find_opt (fun (name, _, _) -> String.equal name registration_name) registry
+
 (* The exhaustive map from an error to its case. A new [App_error.t] constructor is a
    compile error here, so its response and catalogue entry cannot be forgotten. *)
-let classify : App_error.t -> error_case = function
+let classify registry : App_error.t -> error_case = function
   | App_error.Invalid_input _ -> invalid_input_case
   | App_error.Missing_token | App_error.Unauthorized | App_error.Invalid_credentials ->
       authentication_case
@@ -71,39 +71,34 @@ let classify : App_error.t -> error_case = function
       { kind = App_error.Constraint_violation _ | App_error.Unexpected; _ } ->
       internal_error_case
   | App_error.Application_error { name; _ } -> (
-      match Hashtbl.find_opt registry name with
-      | Some registration ->
-          {
-            case_status = registration.registered_status;
-            case_description = registration.registered_description;
-          }
+      match find name registry with
+      | Some (_, status, description) ->
+          { case_status = status; case_description = description }
       | None -> unregistered_application_case)
 
-let documented_error error =
-  let case = classify error in
+let documented_error registry error =
+  let case = classify registry error in
   (case.case_status, case.case_description)
 
-let status_of_error error = (classify error).case_status
+let status_of_error ?(registry = empty_registry) error =
+  (classify registry error).case_status
 
 (* Register before endpoints are built so the generated document includes the response.
    A name may be registered once; re-registering it with different metadata is a
    construction error rather than a silent override. *)
-let register ~name ~status ~description () =
-  let registration =
-    { registered_status = status; registered_description = description }
-  in
-  match Hashtbl.find_opt registry name with
-  | None -> Hashtbl.add registry name registration
-  | Some existing when existing = registration -> ()
+let register registry ~name ~status ~description =
+  match find name registry with
+  | None -> registry @ [ (name, status, description) ]
+  | Some (_, existing_status, existing_description)
+    when Dream.status_to_int existing_status = Dream.status_to_int status
+         && String.equal existing_description description ->
+      registry
   | Some _ ->
       invalid_arg
         (Printf.sprintf "error %S is already registered with a different status" name)
 
-let registered_errors () =
-  Hashtbl.to_seq registry |> List.of_seq
-  |> List.sort (fun (left, _) (right, _) -> String.compare left right)
-  |> List.map (fun (name, registration) ->
-      (name, registration.registered_status, registration.registered_description))
+let registered_errors registry =
+  List.sort (fun (left, _, _) (right, _, _) -> String.compare left right) registry
 
 let by_status entries =
   entries
@@ -128,12 +123,11 @@ let representative_errors =
 (* Every distinct status an application error can produce, with its description,
    ordered by status code. Registered errors are appended, which is why a policy is built
    after registration. *)
-let error_catalogue () =
+let error_catalogue ?(registry = empty_registry) () =
   let custom =
-    Hashtbl.to_seq registry |> List.of_seq
-    |> List.map (fun (name, _) -> App_error.application ~name ~message:"")
+    List.map (fun (name, _, _) -> App_error.application ~name ~message:"") registry
   in
-  representative_errors @ custom |> List.map documented_error |> by_status
+  representative_errors @ custom |> List.map (documented_error registry) |> by_status
 
 (* A request error's status is also a framework decision; the case holds the description
    documented for it. *)
@@ -210,7 +204,8 @@ let log_error request = function
   | App_error.Application_error _ ->
       ()
 
-let error_responder ?(status = status_of_error) ~body request error =
+let error_responder ?(registry = empty_registry) ?(status = status_of_error ~registry)
+    ~body request error =
   log_error request error;
   json ~status:(status error) (body error)
 
@@ -285,13 +280,13 @@ let error_schema =
       ("x-component-name", `String "ErrorMessage");
     ]
 
-let respond_error request error =
+let respond_error ?registry request error =
   let body = function
     | App_error.Invalid_input details as error ->
         error_body ~details (error_message error)
     | error -> error_body (error_message error)
   in
-  error_responder ~body request error
+  error_responder ?registry ~body request error
 
 let respond_request_error request error =
   request_error_responder
@@ -303,7 +298,8 @@ let respond_request_error request error =
    infrastructure failure, so Dream's default error page is never shown. [Lwt.Canceled]
    is not an application failure and propagates unchanged. Endpoints additionally wrap
    their own handlers to label failures with the operation id. *)
-let guard ?(respond = respond_error) ~component ~operation handler request =
+let guard ?(respond = fun request error -> respond_error request error) ~component
+    ~operation handler request =
   Lwt.catch
     (fun () -> handler request)
     (function

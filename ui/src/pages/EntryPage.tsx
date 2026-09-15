@@ -63,7 +63,12 @@ import {
 import { atLeast, canDeleteEntry, canEdit, canManageTags } from '../workspace/roles';
 import { useWorkspace } from '../workspace/WorkspaceContext';
 import { useProjectUserDirectory } from '../workspace/useUserDirectory';
-import { FORMATS } from './EntriesPage';
+import {
+  FORMATS,
+  type EntryFormat,
+  type EntryStatus,
+  type EntryVisibility,
+} from '../api/vocab';
 import { useUnsavedChanges } from '../hooks/useUnsavedChanges';
 
 export function EntryPage() {
@@ -93,7 +98,7 @@ export function EntryPage() {
 
   const [content, setContent] = useState('');
   const [originalContent, setOriginalContent] = useState('');
-  const [format, setFormat] = useState('text');
+  const [format, setFormat] = useState<EntryFormat>('text');
   const [latestNumber, setLatestNumber] = useState<number | null>(null);
   const [message, setMessage] = useState('');
   const [saving, setSaving] = useState(false);
@@ -105,9 +110,13 @@ export function EntryPage() {
   const [resolved, setResolved] = useState<{ tag: string; version: RegistryVersion } | null>(null);
 
   const [description, setDescription] = useState('');
-  const [visibility, setVisibility] = useState('project');
-  const [status, setStatus] = useState('active');
-  const [originalMeta, setOriginalMeta] = useState({
+  const [visibility, setVisibility] = useState<EntryVisibility>('project');
+  const [status, setStatus] = useState<EntryStatus>('active');
+  const [originalMeta, setOriginalMeta] = useState<{
+    description: string;
+    visibility: EntryVisibility;
+    status: EntryStatus;
+  }>({
     description: '',
     visibility: 'project',
     status: 'active',
@@ -501,7 +510,7 @@ export function EntryPage() {
                         label="Format"
                         className="app-field-sm"
                         value={format}
-                        onChange={(event) => setFormat(event.target.value)}
+                        onChange={(event) => setFormat(event.target.value as EntryFormat)}
                       >
                         {FORMATS.map((option) => (
                           <option key={option} value={option}>
@@ -691,7 +700,7 @@ export function EntryPage() {
                     <SelectField
                       label="Visibility"
                       value={visibility}
-                      onChange={(event) => setVisibility(event.target.value)}
+                      onChange={(event) => setVisibility(event.target.value as EntryVisibility)}
                     >
                       <option value="project">Project</option>
                       <option value="private">Private</option>
@@ -699,7 +708,7 @@ export function EntryPage() {
                     <SelectField
                       label="Status"
                       value={status}
-                      onChange={(event) => setStatus(event.target.value)}
+                      onChange={(event) => setStatus(event.target.value as EntryStatus)}
                     >
                       <option value="active">Active</option>
                       <option value="archived">Archived</option>

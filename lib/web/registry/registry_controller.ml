@@ -244,33 +244,32 @@ let endpoints ~(auth : authentication) (service : Entry_service.t) =
         ~summary:"List entries" ~operation_id:"listProjectRegistryEntries";
       Api.post
         Route.(root /: project_id / "entries")
-        p_create ~request:Endpoint.no_request ~body:Registry_dto.create_body
+        p_create ~body:Registry_dto.create_body
         ~response:(entry_detail_response ~status:`Created "Created entry")
         ~summary:"Create an entry" ~operation_id:"createProjectRegistryEntry";
       Api.get
         Route.(root /: project_id / "entries" /: entry_id)
-        p_get ~request:Endpoint.no_request
+        p_get
         ~response:(entry_detail_response "Entry")
         ~summary:"Get an entry" ~operation_id:"getProjectRegistryEntry";
       Api.patch
         Route.(root /: project_id / "entries" /: entry_id)
-        p_update ~request:Endpoint.no_request ~body:Registry_dto.update_body
+        p_update ~body:Registry_dto.update_body
         ~response:(entry_response "Updated entry")
         ~summary:"Update an entry" ~operation_id:"updateProjectRegistryEntry";
       Api.delete_no_content
         Route.(root /: project_id / "entries" /: entry_id)
-        p_delete ~request:Endpoint.no_request ~summary:"Delete an entry"
-        ~operation_id:"deleteProjectRegistryEntry";
+        p_delete ~summary:"Delete an entry" ~operation_id:"deleteProjectRegistryEntry";
       Api.get
         Route.(root /: project_id / "entries" /: entry_id / "versions")
-        p_list_versions ~request:Endpoint.no_request
+        p_list_versions
         ~response:
           (Endpoint.json_response ~description:"Versions"
              Registry_dto.version_list_codec)
         ~summary:"List versions" ~operation_id:"listProjectRegistryVersions";
       Api.post
         Route.(root /: project_id / "entries" /: entry_id / "versions")
-        p_save ~request:Endpoint.no_request ~body:Registry_dto.save_body
+        p_save ~body:Registry_dto.save_body
         ~response:
           (Endpoint.json_response ~description:"Saved version"
              Registry_dto.save_response_codec)
@@ -278,7 +277,7 @@ let endpoints ~(auth : authentication) (service : Entry_service.t) =
       Api.get
         Route.(
           root /: project_id / "entries" /: entry_id / "versions" /: version_number)
-        p_get_version ~request:Endpoint.no_request
+        p_get_version
         ~response:
           (Endpoint.json_response ~description:"Version" Registry_dto.version_codec)
         ~summary:"Get a version" ~operation_id:"getProjectRegistryVersion";
@@ -291,12 +290,12 @@ let endpoints ~(auth : authentication) (service : Entry_service.t) =
         ~summary:"Resolve an entry" ~operation_id:"resolveProjectRegistryEntry";
       Api.put
         Route.(root /: project_id / "entries" /: entry_id / "tags" /: tag_name)
-        p_assign ~request:Endpoint.no_request ~body:Registry_dto.assign_body
+        p_assign ~body:Registry_dto.assign_body
         ~response:(entry_detail_response "Assigned tag")
         ~summary:"Assign a tag" ~operation_id:"assignProjectRegistryTag";
       Api.delete
         Route.(root /: project_id / "entries" /: entry_id / "tags" /: tag_name)
-        p_unassign ~request:Endpoint.no_request
+        p_unassign
         ~response:(entry_detail_response "Unassigned tag")
         ~summary:"Unassign a tag" ~operation_id:"unassignProjectRegistryTag";
       Api.get
@@ -315,73 +314,70 @@ let endpoints ~(auth : authentication) (service : Entry_service.t) =
         ~summary:"Entry activity" ~operation_id:"listEntryActivity";
       Api.get
         Route.(root /: project_id / "entries" /: entry_id / "comments")
-        p_list_comments ~request:Endpoint.no_request
+        p_list_comments
         ~response:
           (Endpoint.json_response ~description:"Comments"
              Registry_dto.comment_list_codec)
         ~summary:"List comments" ~operation_id:"listEntryComments";
       Api.post
         Route.(root /: project_id / "entries" /: entry_id / "comments")
-        p_create_comment ~request:Endpoint.no_request
-        ~body:Registry_dto.create_comment_body
+        p_create_comment ~body:Registry_dto.create_comment_body
         ~response:
           (Endpoint.json_response ~status:`Created ~description:"Created comment"
              Registry_dto.comment_codec)
         ~summary:"Create a comment" ~operation_id:"createEntryComment";
       Api.patch
         Route.(root /: project_id / "comments" /: comment_id)
-        p_update_comment ~request:Endpoint.no_request
-        ~body:Registry_dto.update_comment_body
+        p_update_comment ~body:Registry_dto.update_comment_body
         ~response:
           (Endpoint.json_response ~description:"Updated comment"
              Registry_dto.comment_codec)
         ~summary:"Update a comment" ~operation_id:"updateEntryComment";
       Api.delete_no_content
         Route.(root /: project_id / "comments" /: comment_id)
-        p_delete_comment ~request:Endpoint.no_request ~summary:"Delete a comment"
-        ~operation_id:"deleteEntryComment";
+        p_delete_comment ~summary:"Delete a comment" ~operation_id:"deleteEntryComment";
       Api.post_result
         Route.(root /: project_id / "comments" /: comment_id / "resolve")
-        p_resolve_comment ~request:Endpoint.no_request
+        p_resolve_comment
         ~response:
           (Endpoint.json_response ~description:"Resolved comment"
              Registry_dto.comment_codec)
         ~summary:"Resolve a comment" ~operation_id:"resolveEntryComment";
       Api.post_result
         Route.(root /: project_id / "comments" /: comment_id / "unresolve")
-        p_unresolve_comment ~request:Endpoint.no_request
+        p_unresolve_comment
         ~response:
           (Endpoint.json_response ~description:"Unresolved comment"
              Registry_dto.comment_codec)
         ~summary:"Unresolve a comment" ~operation_id:"unresolveEntryComment";
       Api.post_result
         Route.(root /: project_id / "entries" /: entry_id / "owners" /: owner_id)
-        p_add_owner ~request:Endpoint.no_request
+        p_add_owner
         ~response:(entry_detail_response "Added owner")
         ~summary:"Add an owner" ~operation_id:"addEntryOwner";
       Api.delete
         Route.(root /: project_id / "entries" /: entry_id / "owners" /: owner_id)
-        p_remove_owner ~request:Endpoint.no_request
+        p_remove_owner
         ~response:(entry_detail_response "Removed owner")
         ~summary:"Remove an owner" ~operation_id:"removeEntryOwner";
       Api.post_result
         Route.(root /: project_id / "entries" /: entry_id / "watch")
-        p_watch ~request:Endpoint.no_request
+        p_watch
         ~response:(entry_detail_response "Watching")
         ~summary:"Watch an entry" ~operation_id:"watchEntry";
       Api.delete
         Route.(root /: project_id / "entries" /: entry_id / "watch")
-        p_unwatch ~request:Endpoint.no_request
+        p_unwatch
         ~response:(entry_detail_response "Not watching")
         ~summary:"Unwatch an entry" ~operation_id:"unwatchEntry";
       Api.post_result
         Route.(root /: project_id / "entries" /: entry_id / "star")
-        p_star ~request:Endpoint.no_request
+        p_star
         ~response:(entry_detail_response "Starred")
         ~summary:"Star an entry" ~operation_id:"starEntry";
       Api.delete
         Route.(root /: project_id / "entries" /: entry_id / "star")
-        p_unstar ~request:Endpoint.no_request
+        p_unstar
         ~response:(entry_detail_response "Unstarred")
         ~summary:"Unstar an entry" ~operation_id:"unstarEntry";
     ]

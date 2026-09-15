@@ -59,26 +59,32 @@ App_error.infrastructure_failure
 
 Not every failure fits the shared constructors. An application can name its
 own error with `App_error.application` and choose the HTTP status its name
-produces through the web layer's registry:
+produces through an immutable registry value:
 
 ```ocaml
-let () =
-  Error_policy.register ~name:"workspace_quota_exceeded"
-    ~status:`Payment_Required ~description:"Workspace quota exceeded" ()
+let registry =
+  Error_policy.empty_registry
+  |> Error_policy.register ~name:"workspace_quota_exceeded"
+       ~status:`Payment_Required ~description:"Workspace quota exceeded"
+
+let policy =
+  Endpoint.json_policy ~registry ~schema:My_error_dto.schema
+    ~error_body:My_http.error_body ~request_error_body:My_http.request_error_body ()
 
 let no_room =
   App_error.application ~name:"workspace_quota_exceeded"
     ~message:"the workspace has no room for another entry"
 ```
 
-Registration happens during startup, before endpoints are built, so the
-registered status appears in the generated OpenAPI document. The
-`Error_policy` status catalogues are single-case tables: the description
-documented in OpenAPI and the status `status_of_error` answers with come from
-one value, so a new `App_error` constructor cannot update one without the
-other. An unregistered name is treated as `Unexpected` (500); the framework's
-`error_message` returns the application message, and the default body renders
-it under `error`.
+The registry is built before endpoints are compiled and passed to each policy,
+so the registered status appears in the generated OpenAPI document. It is a
+value, not process-global state: two APIs in one process cannot observe each
+other's registrations. The `Error_policy` status catalogues are single-case
+tables: the description documented in OpenAPI and the status `status_of_error`
+answers with come from one value, so a new `App_error` constructor cannot
+update one without the other. An unregistered name is treated as `Unexpected`
+(500); the framework's `error_message` returns the application message, and the
+default body renders it under `error`.
 
 ## PostgreSQL classification
 

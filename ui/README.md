@@ -10,7 +10,10 @@ and talks to the API over the same endpoints the server publishes.
   under `orest.token`; the app restores the session with `GET /api/user` on
   load and clears it when the token is rejected. Protected routes redirect to
   `/login`. The client sends `Bearer <jwt>` (standard HTTP bearer, wrapped by
-  the generated client).
+  the generated client). A generated-client response interceptor clears the
+  token and drops the session whenever an authenticated request is rejected
+  with `401`, so a token that expires mid-session redirects to `/login` instead
+  of leaving a broken page.
 - **Entry management** — list and filter entries by kind, tag, and status, plus
   name search, with pagination; filters live in the URL so a view can be shared
   or bookmarked. Create entries, edit content and save new versions (with an
@@ -99,5 +102,10 @@ npm run preview    # serve the production bundle
 - The generated client exposes the `client` singleton in `client.gen.ts`, which
   is not re-exported from the generated `index.ts`. The app imports it through
   the `@api/client` alias; SDK functions and types come from `@api`.
+- Closed vocabularies (entry kinds and formats, statuses, visibilities, roles)
+  come from the API contract: [`src/api/vocab.ts`](src/api/vocab.ts) derives the
+  types from the generated client and exposes the `<select>` option arrays, so
+  filters and comparisons cannot drift from the backend `enum`s. A backend enum
+  change therefore fails `tsc` here rather than at runtime.
 - `int64` identifiers are represented as JavaScript numbers (see
   [the client docs](../docs/product/typescript-client.md)).

@@ -60,6 +60,24 @@ itself, so pass the raw JWT as the client's `auth` value:
 client.setConfig({ auth: () => tokenStore.get() });
 ```
 
+## Enums and closed sets
+
+A DTO field whose values are a closed set should document them, not just
+`type: string`, so the generated client gets a union. Add the ppx attribute:
+
+```ocaml
+type entry = {
+  kind : string; [@openapi.enum "config,template,prompt"]
+  (* ... *)
+}
+```
+
+Hey API then generates `kind: 'config' | 'template' | 'prompt'`, and the UI uses
+that union instead of a hand-maintained list (`ui/src/api/vocab.ts` derives its
+option arrays from it). On an `option` field the constraint is applied to the
+concrete branch of its `anyOf`, so `visibility?: 'project' | 'private' | null`.
+Changing a backend `enum` then fails the UI typecheck rather than drifting.
+
 ## Identifiers and JavaScript numbers
 
 Database identifiers are 64-bit and can exceed `Number.MAX_SAFE_INTEGER`, so DTO fields

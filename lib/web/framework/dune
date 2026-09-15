@@ -1,11 +1,11 @@
 (library
  (name orest_web)
+ (public_name orest-web)
  (preprocess
   (pps ppx_deriving_yojson ppx_openapi_schema))
  (libraries
   unix
   app_kernel
-  env_config
   validation_support
   api_contract
   openapi_document

@@ -56,8 +56,8 @@ let endpoint =
     (fun context ->
       (* A real handler calls a service with the validated name. *)
       App_effect.return (1, Handler_context.body context))
-    ~auth:Authentication.public ~request:Endpoint.no_request ~policy
-    ~summary:"Create an item" ~operation_id:"exampleCreateItem" ~body:request_codec
+    ~auth:Authentication.public ~policy ~summary:"Create an item"
+    ~operation_id:"exampleCreateItem" ~body:request_codec
     ~response:
       (Endpoint.json_response ~status:`Created ~description:"Created item"
          response_codec)

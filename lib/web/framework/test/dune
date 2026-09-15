@@ -18,6 +18,7 @@
   yojson
   orest_web
   orest_web_testing
+  orest_web_env
   app_kernel
   env_config
   api_contract

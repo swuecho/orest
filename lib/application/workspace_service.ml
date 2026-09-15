@@ -133,13 +133,22 @@ let create (workspace : Workspace_port.t) =
   let remove_team_member ~actor team_id user_id =
     let* _ = require_team ~actor ~team:team_id ~min_role:Team_role.Admin in
     let* members = workspace.list_team_members team_id in
-    let target = List.find_opt (fun (member : Team_member.t) -> User_id.equal member.user_id user_id) members in
-    let owner_count = List.fold_left (fun count (member : Team_member.t) ->
-      if Team_role.equal member.role Team_role.Owner then count + 1 else count) 0 members in
-    (match target with
-    | Some member when Team_role.equal member.role Team_role.Owner && owner_count <= 1 ->
+    let target =
+      List.find_opt
+        (fun (member : Team_member.t) -> User_id.equal member.user_id user_id)
+        members
+    in
+    let owner_count =
+      List.fold_left
+        (fun count (member : Team_member.t) ->
+          if Team_role.equal member.role Team_role.Owner then count + 1 else count)
+        0 members
+    in
+    match target with
+    | Some member when Team_role.equal member.role Team_role.Owner && owner_count <= 1
+      ->
         App_effect.fail (App_error.Conflict "a team must keep at least one owner")
-    | _ -> workspace.remove_team_member team_id user_id)
+    | _ -> workspace.remove_team_member team_id user_id
   in
   let create_project ~actor team_id slug name description =
     let* _ = require_team ~actor ~team:team_id ~min_role:Team_role.Admin in
@@ -181,13 +190,22 @@ let create (workspace : Workspace_port.t) =
   let remove_project_member ~actor project_id user_id =
     let* _ = require_project ~actor ~project:project_id ~min_role:Team_role.Admin in
     let* members = workspace.list_project_members project_id in
-    let target = List.find_opt (fun (member : Project_member.t) -> User_id.equal member.user_id user_id) members in
-    let owner_count = List.fold_left (fun count (member : Project_member.t) ->
-      if Team_role.equal member.role Team_role.Owner then count + 1 else count) 0 members in
-    (match target with
-    | Some member when Team_role.equal member.role Team_role.Owner && owner_count <= 1 ->
+    let target =
+      List.find_opt
+        (fun (member : Project_member.t) -> User_id.equal member.user_id user_id)
+        members
+    in
+    let owner_count =
+      List.fold_left
+        (fun count (member : Project_member.t) ->
+          if Team_role.equal member.role Team_role.Owner then count + 1 else count)
+        0 members
+    in
+    match target with
+    | Some member when Team_role.equal member.role Team_role.Owner && owner_count <= 1
+      ->
         App_effect.fail (App_error.Conflict "a project must keep at least one owner")
-    | _ -> workspace.remove_project_member project_id user_id)
+    | _ -> workspace.remove_project_member project_id user_id
   in
   let list_project_tags ~actor project_id =
     let* _ = require_project ~actor ~project:project_id ~min_role:Team_role.Viewer in

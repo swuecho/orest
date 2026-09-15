@@ -31,7 +31,7 @@ let endpoints ~(service : Item_service.t) =
     Endpoint.Json.get
       Route.(root / "items" /: id)
       (fun id _context -> service.get id)
-      ~auth:Authentication.public ~request:Endpoint.no_request
+      ~auth:Authentication.public
       ~summary:"Get an item" ~operation_id:"getItem"
       ~response:(Endpoint.json_response ~description:"Item" item_codec);
   ]
@@ -78,29 +78,39 @@ module Api = Endpoint.Controller.Make (struct
   let group = Some items
 end)
 
-Api.get Route.(root /: id) get_item ~request:Endpoint.no_request
+Api.get Route.(root /: id) get_item
   ~summary:"Get an item" ~operation_id:"getItem"
   ~response:(Endpoint.json_response ~description:"Item" item_codec)
 ```
 
-`Api` exposes `get`, `post_result`, `post`, `put`, `patch`, `delete`, and
-`delete_no_content`, matching the `Endpoint.Json` and `Endpoint.No_content`
-builders minus `~auth` and `~group`.
+`Api` exposes `get`, `post_result`, `post`, `put`, `patch`, `delete`,
+`delete_no_content`, the `_optional` body variants, and the `*_no_content`
+builders, matching the `Endpoint.Json` and `Endpoint.No_content` builders minus
+`~auth` and `~group`.
 
 ## Modules
 
 | Module | Owns |
 | --- | --- |
 | `Route` | Typed route patterns. `Route.(root / "items" /: id)` has a type that lists its path parameters as leading handler arguments; the Dream pattern, the OpenAPI parameters, and the decoder come from that one value. Rejects malformed segments and repeated parameter names. |
-| `Request_decoder` | Query and header inputs. `Request_decoder.Codec` holds `string`, `nonempty_string`, `int`, `int32`, `int64`, `id` (an integer identifier serialized as a string), `float`, `bool`, `uuid`, `date`, `date_time`, `enumeration`, `or_else`, and `refine`/`map` for opaque domain types; the same codecs drive `Route.param`, so parsing and documentation stay together. Decoders compose applicatively: independent decoders combined with `and+` are all evaluated and their errors reported together, and `default` supplies a value for an optional parameter. |
+| `Scalar_codec` | The scalar wire codecs shared by path parameters and query/header inputs: `string`, `nonempty_string`, `int`, `int32`, `int64`, `id`, `float`, `bool`, `uuid`, `date`, `date_time`, `enumeration`, `or_else`, and `refine`/`map` for opaque domain types. |
+| `Request_decoder` | Query and header inputs built from `Scalar_codec` (re-exported as `Request_decoder.Codec`). Decoders compose applicatively: independent decoders combined with `and+` are all evaluated and their errors reported together, and `default` supplies a value for an optional parameter. Every endpoint builder's `~request` is optional and defaults to no query or header inputs through the polymorphic `Request_decoder.no_input`. |
 | `Api_codec` | Request codecs (decode plus validate plus schema) and response codecs (encode plus schema), with `Response.list` and `Response.wrap` for arrays and single-key envelopes. |
 | `Authentication` | `public`, `optional`, and `required` policies for an `Authorization` scheme. A policy's type is the context the handler receives; its security is derived into the contract and the OpenAPI security scheme. `Authentication.scheme` bundles the two authenticating policies for one scheme; `Authentication.bearer` does the same for the standard HTTP bearer form, which generated clients format themselves. A policy may accept several wire schemes (`~accept`) while documenting one. |
-| `Handler_context` | The `auth`, `params`, and `body` a handler receives. |
-| `Endpoint` | Compiles method, authentication, route, request decoder, body codec, response codec, error policy, and operation metadata into one `Endpoint.t` carrying a Dream handler and an `Api_contract.operation`. `Json.get`, `Json.post`, `Json.put`, `Json.patch`, `Json.delete`, `Json.post_result`, and the `_optional` body variants are the JSON builders; `No_content` builds body-less `204` endpoints on any method. Responses may declare headers and any body-capable status, and every builder accepts `~description` and `~deprecated`. |
-| `Error_policy` | The HTTP status of every application and request error, the catalogue derived from the same cases, the registry for application-defined errors, and the default error rendering and logging. |
+| `Handler_context` | The `auth`, `params`, and `body` a handler receives. Parameters are forced on first access, which lets the compiler supply the polymorphic no-input default. |
+| `Endpoint_response` | Successful-response representation: status, description, emitted and documented headers, and the JSON response constructor. |
+| `Endpoint_policy` | The `policy` record — error and request-error catalogues plus their responders — and the `json_policy` constructor. |
+| `Endpoint_group` | A shared route prefix, tags, and error policy for a group of endpoints. |
+| `Endpoint_compiler` | The indexed specification type (GADT) whose constructors make illegal method/body/response combinations unrepresentable, and the single `compile` pass into a Dream handler plus `Api_contract.operation`. |
+| `Endpoint` | The public surface: builds method, authentication, route, request decoder, body codec, response codec, error policy, and operation metadata into an `Endpoint.t`. `Json.get`, `Json.post`, `Json.put`, `Json.patch`, `Json.delete`, `Json.post_result`, and the `_optional` body variants are the JSON builders; `No_content` builds body-less `204` endpoints on any method. Responses may declare headers and any body-capable status, and every builder accepts `~description` and `~deprecated`. |
+| `Error_policy` | The HTTP status of every application and request error, the catalogue derived from the same cases, an immutable value-based registry for application-defined errors, and the default error rendering and logging. |
 | `Request_id` | `X-Request-Id` correlation. |
 | `Request_body` | The JSON body limit middleware and bounded body decoding. |
-| `Server` | `settings` (an `Env_config` specification), `cors` (a configurable cross-origin policy), `handler` (the standard stack, including application middleware, JSON `404`/`405` fallbacks, and a top-level exception boundary), `serve`, and `run`. |
+| `Cors` | The cross-origin policy and middleware. |
+| `Server_settings` | Plain server settings with `default` and `make`; the environment-backed specification lives in the optional `orest_web_env` library. |
+| `Router` | JSON `404`, `405`, and `HEAD` fallbacks, including the `Allow` header. |
+| `Server` | `cors`, `handler` (the standard stack: correlation, logging, CORS, body limit, typed endpoints, optional docs, extra routes, and a top-level exception boundary), `serve`, and `run`. `handler`/`run` take `~policy` so the endpoint error policy also renders `404`, `405`, and middleware failures; `~routes` mounts extra Dream routes before the fallbacks, and `~docs:false` leaves `/openapi.json` and `/docs` unmounted. |
+| `Signals` | SIGINT/SIGTERM handling for drained shutdown. |
 | `Server_shutdown` | Tracks in-flight requests so shutdown can wait for them. |
 | `Health` | `GET /health/live` and `GET /health/ready` over a readiness check. |
 | `Api_docs` | `GET /openapi.json` and `GET /docs`, rendering the contract with the configured `title`, `version`, and `servers`. |
@@ -165,24 +175,32 @@ remains available for custom responders and restricted catalogues such as probes
 ### Application-defined errors
 
 `App_error` also carries an application-defined error, and the web layer maps
-its name to an HTTP status. Register the mapping during startup, before the
-endpoints are built, so the generated document includes it:
+its name to an HTTP status. The registry is an immutable value, so build it
+before the endpoints and pass it to each policy:
 
 ```ocaml
-let () =
-  Error_policy.register ~name:"workspace_quota_exceeded"
-    ~status:`Payment_Required ~description:"Workspace quota exceeded" ()
+let registry =
+  Error_policy.empty_registry
+  |> Error_policy.register ~name:"workspace_quota_exceeded"
+       ~status:`Payment_Required ~description:"Workspace quota exceeded"
+
+let policy =
+  Endpoint.json_policy ~registry ~schema:My_error_dto.schema
+    ~error_body:My_http.error_body ~request_error_body:My_http.request_error_body ()
 
 let no_room = App_error.application ~name:"workspace_quota_exceeded"
     ~message:"the workspace has no room for another entry"
 ```
 
-The default policy documents every registered status, `status_of_error`
+The policy documents every registered status, `status_of_error ~registry`
 answers it, and `guard`/`respond_error` render the message. An unregistered
 name is treated as an unexpected server error, and re-registering a name with
-different metadata raises `Invalid_argument`. The status catalogues are
-single-case tables: the description documented in OpenAPI and the status
-`status_of_error` answers with come from one value, so they cannot drift.
+different metadata raises `Invalid_argument`. Because the registry is a value
+and not process-global state, two APIs in one process cannot observe each
+other's registrations and a test needs no process isolation. The status
+catalogues are single-case tables: the description documented in OpenAPI and
+the status `status_of_error` answers with come from one value, so they cannot
+drift.
 
 ## Middleware
 
@@ -195,6 +213,21 @@ The first list entry is outermost:
 
 ```ocaml
 Server.run ~middleware:[ Metrics.middleware; Tenant.resolve ] ...
+```
+
+The server's fallback errors share the endpoint error policy. Pass the same
+`Endpoint.policy` (built with `Endpoint.json_policy ~registry ...`) as
+`~policy`; `Server.handler` uses its responder for `404`, `405`, and any
+exception escaping middleware or routing. `~error_responder` remains an
+explicit override.
+
+Non-contract routes are mounted with `~routes`, after the typed endpoints and
+before the JSON fallbacks, for static assets, redirects, or probes. Pass
+`~docs:false` to leave `/openapi.json` and `/docs` to those routes.
+
+```ocaml
+Server.run ~policy ~routes:[ Dream.get "/" (fun _ -> Dream.respond "hello") ]
+  ~docs:false ~title:"Items API" settings endpoints
 ```
 
 CORS is configurable independently of `CORS_ALLOW_ORIGIN` through
@@ -240,7 +273,9 @@ with `Endpoint.response_header` for fixed values or
 `Json.post_optional`, `Json.put_optional`, and `Json.patch_optional` pass `None`
 to the handler when the request has no body and document
 `requestBody.required` as `false`. Every builder accepts `~description` and
-`~deprecated`, recorded on the operation.
+`~deprecated`, recorded on the operation. Body builders accept `~max_body_bytes`
+to override the server's `MAX_JSON_BODY_BYTES` for one endpoint, for uploads
+that are legitimately larger or for endpoints that should stay small.
 
 ## Schema derivation
 
@@ -258,11 +293,15 @@ record argument rendered as an object. Rename a constructor with
 
 ## Settings
 
-`Server.settings` reads `INTERFACE`, `PORT`, `CORS_ALLOW_ORIGIN`,
+`Server_settings` is a plain record: build one with `Server_settings.make` or
+start from `Server_settings.default`. The core `Orest_web` library does not depend
+on `env_config`. Applications that want the documented environment variables
+depend on the optional `orest_web_env` library and call `Orest_web_env.settings`,
+an `Env_config.t` that reads `INTERFACE`, `PORT`, `CORS_ALLOW_ORIGIN`,
 `CORS_ALLOW_METHODS`, `CORS_ALLOW_HEADERS`, `CORS_EXPOSE_HEADERS`,
 `CORS_ALLOW_CREDENTIALS`, `CORS_MAX_AGE_SECONDS`, `MAX_JSON_BODY_BYTES`, and
-`SHUTDOWN_TIMEOUT_SECONDS`, with defaults. An
-application embeds it in its own `Env_config` specification.
+`SHUTDOWN_TIMEOUT_SECONDS`, with defaults. An application embeds it in its own
+`Env_config` specification.
 
 With a non-wildcard `CORS_ALLOW_ORIGIN` (a single origin or a comma-separated
 allow-list), the request's `Origin` is echoed back when it is allowed, and
@@ -293,6 +332,9 @@ the framework validates its own generated documents in `test/openapi_test.ml`.
 
 ## Dependencies
 
-`app_kernel` (`App_error`, `App_effect`), `env_config`, `validation_support`,
-`api_contract`, `openapi_document`, `openapi_schema_runtime`, `ptime`, Dream, Lwt,
-and Yojson. Nothing from any application's domain, ports, or persistence.
+`app_kernel` (`App_error`, `App_effect`), `validation_support`, `api_contract`,
+`openapi_document`, `openapi_schema_runtime`, `ptime`, Dream, Lwt, and Yojson.
+Nothing from any application's domain, ports, or persistence, and nothing from
+`env_config`: environment parsing lives in the optional `orest_web_env` library.
+The reusable libraries are packaged together as `orest-web`; run
+`dune build -p orest-web` to build only them.

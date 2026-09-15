@@ -31,13 +31,11 @@ let endpoints =
     Endpoint.Json.get
       Route.(root / "ping")
       (fun _context -> Lwt_result.return "pong")
-      ~auth:Authentication.public ~request:Endpoint.no_request ~summary:"Ping"
-      ~operation_id:"ping" ~response;
+      ~auth:Authentication.public ~summary:"Ping" ~operation_id:"ping" ~response;
     Endpoint.Json.post
       Route.(root / "names")
       (fun context -> Lwt_result.return (Handler_context.body context))
-      ~auth:Authentication.public ~request:Endpoint.no_request ~summary:"Name"
-      ~operation_id:"createName"
+      ~auth:Authentication.public ~summary:"Name" ~operation_id:"createName"
       ~body:
         (Api_codec.Request.identity
            ~schema:(`Assoc [ ("type", `String "object") ])
@@ -116,9 +114,42 @@ let test_configured_body_limit _ =
   in
   assert_equal ~printer:string_of_int 413 large.status
 
+(* An endpoint can override the server's configured limit; [max_body_bytes = 16]
+   accepts the 12-byte body and rejects the 23-byte one even though the server allows
+   32. *)
+let test_per_endpoint_body_limit _ =
+  let response =
+    Endpoint.json_response ~description:"Ok"
+      (Api_codec.Response.make ~schema:string_schema ~encode:(fun name -> `String name))
+  in
+  let strict =
+    Endpoint.Json.post
+      Route.(root / "strict")
+      (fun context -> Lwt_result.return (Handler_context.body context))
+      ~auth:Authentication.public ~summary:"Strict" ~operation_id:"strictName"
+      ~max_body_bytes:16
+      ~body:
+        (Api_codec.Request.identity
+           ~schema:(`Assoc [ ("type", `String "object") ])
+           ~decode:name_of_yojson)
+      ~response
+  in
+  let handler =
+    Server.handler ~logger:false ~title:"Test API" settings
+      ~shutdown:(Server_shutdown.create ()) (endpoints @ [ strict ])
+  in
+  let small =
+    Http_harness.send handler ~method_:`POST ~json:{|{"name":"A"}|} "/strict"
+  in
+  assert_equal ~printer:string_of_int 200 small.status;
+  let large =
+    Http_harness.send handler ~method_:`POST ~json:{|{"name":"a long name"}|} "/strict"
+  in
+  assert_equal ~printer:string_of_int 413 large.status
+
 let test_settings_from_environment _ =
   let lookup values name = List.assoc_opt name values in
-  match Env_config.load Server.settings (lookup [ ("PORT", "9090") ]) with
+  match Env_config.load Orest_web_env.settings (lookup [ ("PORT", "9090") ]) with
   | Ok settings ->
       assert_equal 9090 settings.port;
       assert_equal "0.0.0.0" settings.interface;
@@ -278,6 +309,54 @@ let test_top_level_exception_boundary _ =
     (`Assoc [ ("error", `String "internal server error") ])
     (Http_harness.json reply)
 
+(* The endpoint policy is the server's default fallback renderer, so a 404 or 405
+   shares the error body of the endpoints without a second [~error_responder]. *)
+let test_policy_renders_fallbacks _ =
+  let policy =
+    Endpoint.policy
+      ~respond_error:(fun _request error ->
+        Dream.json
+          ~status:(Error_policy.status_of_error error)
+          (Yojson.Safe.to_string
+             (`Assoc [ ("policy", `String (Error_policy.error_message error)) ])))
+      ()
+  in
+  let handler =
+    Server.handler ~logger:false ~policy ~title:"Test API" settings
+      ~shutdown:(Server_shutdown.create ()) endpoints
+  in
+  let missing = Http_harness.send handler "/nowhere" in
+  assert_equal 404 missing.status;
+  assert_equal (`Assoc [ ("policy", `String "route") ]) (Http_harness.json missing);
+  let wrong = Http_harness.send handler ~method_:`POST "/ping" in
+  assert_equal 405 wrong.status;
+  assert_equal
+    (`Assoc [ ("policy", `String "method not allowed; allowed: GET, HEAD") ])
+    (Http_harness.json wrong)
+
+let test_extra_routes_are_mounted _ =
+  let extra = Dream.get "/extra" (fun _request -> Dream.respond "extra") in
+  let handler =
+    Server.handler ~logger:false ~title:"Test API" ~routes:[ extra ] settings
+      ~shutdown:(Server_shutdown.create ()) endpoints
+  in
+  let reply = Http_harness.send handler "/extra" in
+  assert_equal 200 reply.status;
+  assert_equal "extra" reply.body;
+  let typed = Http_harness.send handler "/ping" in
+  assert_equal 200 typed.status;
+  assert_equal (`String "pong") (Http_harness.json typed);
+  assert_equal 404 (Http_harness.send handler "/nowhere").status
+
+let test_documentation_can_be_disabled _ =
+  let handler =
+    Server.handler ~logger:false ~title:"Test API" ~docs:false settings
+      ~shutdown:(Server_shutdown.create ()) endpoints
+  in
+  assert_equal 404 (Http_harness.send handler "/openapi.json").status;
+  assert_equal 404 (Http_harness.send handler "/docs").status;
+  assert_equal 200 (Http_harness.send handler "/ping").status
+
 let suite =
   "server"
   >::: [
@@ -285,6 +364,7 @@ let suite =
          "preflight" >:: test_preflight;
          "documentation routes" >:: test_documentation_routes;
          "configured body limit" >:: test_configured_body_limit;
+         "per-endpoint body limit" >:: test_per_endpoint_body_limit;
          "settings from environment" >:: test_settings_from_environment;
          "OpenAPI version and servers" >:: test_openapi_version_and_servers;
          "unknown route is JSON 404" >:: test_unknown_route_is_json_404;
@@ -299,6 +379,9 @@ let suite =
          "HEAD reuses GET without a body" >:: test_head_reuses_get_without_body;
          "fallback uses custom error responder"
          >:: test_fallback_uses_custom_error_responder;
+         "policy renders fallbacks" >:: test_policy_renders_fallbacks;
+         "extra routes are mounted" >:: test_extra_routes_are_mounted;
+         "documentation can be disabled" >:: test_documentation_can_be_disabled;
          "top-level exception boundary" >:: test_top_level_exception_boundary;
        ]
 

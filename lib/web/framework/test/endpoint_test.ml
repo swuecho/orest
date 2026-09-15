@@ -181,8 +181,8 @@ let test_typed_endpoint_derives_security _ =
     json_response ~description:"test" ~schema:(`Assoc []) (fun () -> `Null)
   in
   let endpoint =
-    Endpoint.Json.get ~auth:(token authenticate).required ~request:Endpoint.no_request
-      ~summary:"test" ~operation_id:"typedAuthTest" ~response
+    Endpoint.Json.get ~auth:(token authenticate).required ~summary:"test"
+      ~operation_id:"typedAuthTest" ~response
       Route.(root / "test")
       (fun _context -> Lwt_result.return ())
   in
@@ -190,8 +190,8 @@ let test_typed_endpoint_derives_security _ =
   | Api_contract.Required_token scheme -> assert_equal "TokenAuth" scheme.scheme_name
   | _ -> assert_failure "expected a required token");
   let public_endpoint =
-    Endpoint.Json.get ~auth:Authentication.public ~request:Endpoint.no_request
-      ~summary:"test" ~operation_id:"typedPublicTest" ~response
+    Endpoint.Json.get ~auth:Authentication.public ~summary:"test"
+      ~operation_id:"typedPublicTest" ~response
       Route.(root / "public")
       (fun _context -> Lwt_result.return ())
   in
@@ -203,8 +203,8 @@ let test_authenticated_patch_builder _ =
     json_response ~description:"test" ~schema:(`Assoc []) (fun name -> `String name)
   in
   let endpoint =
-    Endpoint.Json.patch ~auth:(token authenticate).required ~request:Endpoint.no_request
-      ~summary:"test" ~operation_id:"authenticatedPatch" ~body ~response
+    Endpoint.Json.patch ~auth:(token authenticate).required ~summary:"test"
+      ~operation_id:"authenticatedPatch" ~request:Endpoint.no_request ~body ~response
       Route.(root / "test")
       (fun context ->
         let authenticated = Handler_context.auth context in
@@ -251,8 +251,8 @@ let test_typed_authentication_precedes_body_error _ =
       "{"
   in
   let endpoint =
-    Endpoint.Json.post ~auth:(token authenticate).required ~request:Endpoint.no_request
-      ~summary:"test" ~operation_id:"authBeforeBody" ~body ~response
+    Endpoint.Json.post ~auth:(token authenticate).required ~summary:"test"
+      ~operation_id:"authBeforeBody" ~body ~response
       Route.(root / "test")
       (fun _context -> Lwt_result.return ())
   in
@@ -416,8 +416,8 @@ let test_body_validation_precedes_operation _ =
     json_response ~description:"test" ~schema:(`Assoc []) (fun () -> `Null)
   in
   let endpoint =
-    Endpoint.Json.post ~auth:Authentication.public ~request:Endpoint.no_request
-      ~summary:"test" ~operation_id:"validationBeforeOperation" ~body ~response
+    Endpoint.Json.post ~auth:Authentication.public ~summary:"test"
+      ~operation_id:"validationBeforeOperation" ~body ~response
       Route.(root / "test")
       (fun _context ->
         operation_called := true;
@@ -453,8 +453,8 @@ let test_policy_drives_errors_and_documentation _ =
     json_response ~description:"test" ~schema:(`Assoc []) (fun () -> `Null)
   in
   let endpoint =
-    Endpoint.Json.get ~policy ~auth:Authentication.public ~request:Endpoint.no_request
-      ~summary:"test" ~operation_id:"policyTest" ~response
+    Endpoint.Json.get ~policy ~auth:Authentication.public ~summary:"test"
+      ~operation_id:"policyTest" ~response
       Route.(root / "test")
       (fun _context -> Lwt_result.fail App_error.Unauthorized)
   in
@@ -466,8 +466,8 @@ let test_policy_drives_errors_and_documentation _ =
     |> List.map (fun (response : Api_contract.response) -> response.status));
   let body = json_body ~schema:(`Assoc []) name_of_yojson in
   let body_endpoint =
-    Endpoint.Json.post ~policy ~auth:Authentication.public ~request:Endpoint.no_request
-      ~summary:"test" ~operation_id:"requestPolicyTest" ~body ~response
+    Endpoint.Json.post ~policy ~auth:Authentication.public ~summary:"test"
+      ~operation_id:"requestPolicyTest" ~body ~response
       Route.(root / "test")
       (fun _context -> Lwt_result.return ())
   in
@@ -486,16 +486,16 @@ let test_handler_exception_uses_error_policy _ =
     (Dream.status rendered |> Dream.status_to_int, Dream.body rendered |> Lwt_main.run)
   in
   let raising =
-    Endpoint.Json.get ~auth:Authentication.public ~request:Endpoint.no_request
-      ~summary:"test" ~operation_id:"raisingHandler" ~response
+    Endpoint.Json.get ~auth:Authentication.public ~summary:"test"
+      ~operation_id:"raisingHandler" ~response
       Route.(root / "test")
       (fun _context -> failwith "boom")
   in
   assert_equal (500, {|{"error":"internal server error"}|}) (status raising);
   (* A rejected promise is handled the same way as a synchronous exception. *)
   let rejecting =
-    Endpoint.Json.get ~auth:Authentication.public ~request:Endpoint.no_request
-      ~summary:"test" ~operation_id:"rejectingHandler" ~response
+    Endpoint.Json.get ~auth:Authentication.public ~summary:"test"
+      ~operation_id:"rejectingHandler" ~response
       Route.(root / "test")
       (fun _context -> Lwt.fail (Failure "boom"))
   in
@@ -509,8 +509,8 @@ let test_handler_exception_uses_error_policy _ =
   let policy_endpoint =
     Endpoint.Json.get
       ~policy:(Endpoint.policy ~respond_error ())
-      ~auth:Authentication.public ~request:Endpoint.no_request ~summary:"test"
-      ~operation_id:"policyRaisingHandler" ~response
+      ~auth:Authentication.public ~summary:"test" ~operation_id:"policyRaisingHandler"
+      ~response
       Route.(root / "test")
       (fun _context -> failwith "boom")
   in
@@ -534,8 +534,7 @@ let test_typed_route_derives_pattern_and_parameters _ =
     Endpoint.Json.get
       Route.(root / "items" /: id / "notes" /: note)
       (fun id note _context -> Lwt_result.return (Printf.sprintf "%Ld:%Ld" id note))
-      ~auth:Authentication.public ~request:Endpoint.no_request ~summary:"test"
-      ~operation_id:"typedRoute" ~response
+      ~auth:Authentication.public ~summary:"test" ~operation_id:"typedRoute" ~response
   in
   let contract = Endpoint.contract endpoint in
   assert_equal "/items/:id/notes/:note" contract.path;
@@ -606,8 +605,7 @@ let test_duplicate_routes_and_operation_ids_are_rejected _ =
   let endpoint ~operation_id route =
     Endpoint.Json.get route
       (fun _context -> Lwt_result.return ())
-      ~auth:Authentication.public ~request:Endpoint.no_request ~summary:"test"
-      ~operation_id ~response
+      ~auth:Authentication.public ~summary:"test" ~operation_id ~response
   in
   let rejected fragment endpoints =
     match Endpoint.dream_routes endpoints with
@@ -687,8 +685,7 @@ let test_public_endpoints_do_not_document_authentication_errors _ =
     Endpoint.Json.get
       Route.(root / "test")
       (fun _context -> Lwt_result.return ())
-      ~auth ~request:Endpoint.no_request ~summary:"test" ~operation_id ~response
-      ~policy:(Endpoint.policy ())
+      ~auth ~summary:"test" ~operation_id ~response ~policy:(Endpoint.policy ())
   in
   assert_equal
     [ "200"; "404"; "409"; "422"; "500"; "503" ]
@@ -706,8 +703,7 @@ let test_no_content_headers _ =
     Endpoint.No_content.post
       Route.(root / "items")
       (fun _context -> Lwt_result.return ())
-      ~auth:Authentication.public ~request:Endpoint.no_request ~summary:"Clear"
-      ~operation_id:"clearItems" ~headers
+      ~auth:Authentication.public ~summary:"Clear" ~operation_id:"clearItems" ~headers
   in
   let rendered =
     Endpoint.handler endpoint (Dream.request ~method_:`POST "") |> Lwt_main.run
@@ -735,8 +731,7 @@ let test_json_response_headers _ =
     Endpoint.Json.get
       Route.(root / "cache")
       (fun _context -> Lwt_result.return ())
-      ~auth:Authentication.public ~request:Endpoint.no_request ~summary:"Cache"
-      ~operation_id:"cache" ~response
+      ~auth:Authentication.public ~summary:"Cache" ~operation_id:"cache" ~response
   in
   let rendered = Endpoint.handler endpoint (Dream.request "") |> Lwt_main.run in
   assert_equal (Some "no-store") (Dream.header rendered "Cache-Control");
@@ -765,8 +760,7 @@ let test_optional_request_body _ =
       (fun context ->
         seen := Handler_context.body context;
         Lwt_result.return ())
-      ~auth:Authentication.public ~request:Endpoint.no_request ~summary:"Note"
-      ~operation_id:"note" ~body ~response
+      ~auth:Authentication.public ~summary:"Note" ~operation_id:"note" ~body ~response
   in
   let run ?json () =
     let request =
@@ -868,8 +862,7 @@ let test_derived_response_headers _ =
     Endpoint.Json.post
       Route.(root / "items")
       (fun context -> Lwt_result.return (Handler_context.body context))
-      ~auth:Authentication.public ~request:Endpoint.no_request ~summary:"Create"
-      ~operation_id:"createItem"
+      ~auth:Authentication.public ~summary:"Create" ~operation_id:"createItem"
       ~body:(json_body ~schema:(`Assoc []) name_of_yojson)
       ~response
   in

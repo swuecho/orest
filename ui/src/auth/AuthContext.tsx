@@ -8,7 +8,7 @@ import {
   type ReactNode,
 } from 'react';
 import { getCurrentUser, loginUser, registerUser, type User } from '@api';
-import { tokenStore } from '../api/client';
+import { tokenStore, setUnauthorizedHandler } from '../api/client';
 import { unwrap } from '../api/result';
 
 type Status = 'loading' | 'authenticated' | 'anonymous';
@@ -47,6 +47,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
+  }, []);
+
+  // Drop the session when a request made with a token is rejected mid-use, so an
+  // expired token redirects to /login instead of leaving broken pages behind.
+  useEffect(() => {
+    setUnauthorizedHandler(() => {
+      setUser(null);
+      setStatus('anonymous');
+    });
+    return () => setUnauthorizedHandler(undefined);
   }, []);
 
   const login = useCallback(async (email: string, password: string) => {

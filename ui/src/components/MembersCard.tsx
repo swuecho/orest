@@ -13,13 +13,13 @@ import {
   TextField,
   useToast,
 } from '../design-system';
-import { ASSIGNABLE_ROLES, roleLabel } from '../workspace/roles';
+import { ASSIGNABLE_ROLES, roleLabel, type Role } from '../workspace/roles';
 import type { UserDirectory } from '../workspace/useUserDirectory';
 import { PlusIcon, UsersIcon } from './icons';
 import { formatDateTime } from '../lib/format';
 
 /** The shape both team and project member lists share. */
-export type MemberRow = { userId: string; role: string; createdAt: string };
+export type MemberRow = { userId: string; role: Role; createdAt: string };
 
 type MembersCardProps = {
   title?: string;
@@ -29,7 +29,7 @@ type MembersCardProps = {
   directory: UserDirectory;
   canManage: boolean;
   /** Persists the member and resolves `true` when the change was applied. */
-  addMember: (userId: string, role: string) => Promise<boolean>;
+  addMember: (userId: string, role: Role) => Promise<boolean>;
   /** Removes the member and resolves `true` when the change was applied. */
   removeMember: (userId: string) => Promise<boolean>;
   emptyTitle?: string;
@@ -56,7 +56,7 @@ export function MembersCard({
 }: MembersCardProps) {
   const toast = useToast();
   const [userId, setUserId] = useState('');
-  const [role, setRole] = useState('member');
+  const [role, setRole] = useState<Role>('member');
   const [busy, setBusy] = useState(false);
   const [pendingRemoval, setPendingRemoval] = useState<MemberRow | null>(null);
 
@@ -147,7 +147,7 @@ export function MembersCard({
               <SelectField
                 label="Role"
                 value={role}
-                onChange={(event) => setRole(event.target.value)}
+                onChange={(event) => setRole(event.target.value as Role)}
               >
                 {ASSIGNABLE_ROLES.map((value) => (
                   <option key={value} value={value}>

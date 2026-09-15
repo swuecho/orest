@@ -11,8 +11,7 @@ let empty_response =
 
 let get ?policy route =
   Endpoint.Json.get ?policy route ~operation_id:"testOperation"
-    ~summary:"Test operation" ~auth:Authentication.public ~request:Endpoint.no_request
-    ~response:empty_response
+    ~summary:"Test operation" ~auth:Authentication.public ~response:empty_response
 
 let object_schema = `Assoc [ ("type", `String "object") ]
 
@@ -27,7 +26,6 @@ let post ?policy ~operation_id route =
   Endpoint.Json.post ?policy route
     (fun context -> Lwt_result.return (Handler_context.body context))
     ~operation_id ~summary:"Test operation" ~auth:Authentication.public
-    ~request:Endpoint.no_request
     ~body:(json_body ~schema:object_schema name_of_yojson)
     ~response:
       (json_response ~status:`Created ~description:"Created"
@@ -90,9 +88,8 @@ let test_operation_description_and_deprecated _ =
     Endpoint.Json.get
       Route.(root / "items")
       (fun _context -> Lwt_result.return ())
-      ~auth:Authentication.public ~request:Endpoint.no_request ~summary:"Summary"
-      ~description:"A longer description" ~deprecated:true ~operation_id:"described"
-      ~response:empty_response
+      ~auth:Authentication.public ~summary:"Summary" ~description:"A longer description"
+      ~deprecated:true ~operation_id:"described" ~response:empty_response
   in
   let operation =
     operation "/items" "get" (Openapi_document.json [ Endpoint.contract endpoint ])
@@ -115,8 +112,7 @@ let test_response_headers _ =
     Endpoint.Json.get
       Route.(root / "items")
       (fun _context -> Lwt_result.return ())
-      ~auth:Authentication.public ~request:Endpoint.no_request ~summary:"Items"
-      ~operation_id:"items" ~response
+      ~auth:Authentication.public ~summary:"Items" ~operation_id:"items" ~response
   in
   let header =
     Openapi_document.json [ Endpoint.contract endpoint ]
@@ -131,8 +127,7 @@ let test_optional_request_body _ =
     Endpoint.Json.patch_optional
       Route.(root / "items")
       (fun _context -> Lwt_result.return ())
-      ~auth:Authentication.public ~request:Endpoint.no_request ~summary:"Patch"
-      ~operation_id:"patchItems"
+      ~auth:Authentication.public ~summary:"Patch" ~operation_id:"patchItems"
       ~body:(json_body ~schema:object_schema name_of_yojson)
       ~response:empty_response
   in
@@ -159,7 +154,7 @@ let test_typed_json_endpoint _ =
     Endpoint.Json.post
       Route.(root / "double")
       ~summary:"Double" ~operation_id:"double" ~body ~auth:Authentication.public
-      ~request:Endpoint.no_request ~response
+      ~response
       (fun context -> Lwt.return (Ok (Handler_context.body context * 2)))
   in
   let http_response =
@@ -195,8 +190,7 @@ let test_validated_json_endpoint _ =
   let endpoint =
     Endpoint.Json.post
       Route.(root / "names")
-      ~summary:"Name" ~operation_id:"name" ~body ~auth:Authentication.public
-      ~request:Endpoint.no_request ~response
+      ~summary:"Name" ~operation_id:"name" ~body ~auth:Authentication.public ~response
       (fun context -> Lwt.return (Ok (Handler_context.body context)))
   in
   let run body =
@@ -264,8 +258,7 @@ let test_security_schemes_are_derived _ =
   let secured ~auth ~operation_id route =
     Endpoint.Json.get route
       (fun _context -> Lwt_result.return ())
-      ~auth ~request:Endpoint.no_request ~summary:"Test" ~operation_id
-      ~response:empty_response
+      ~auth ~summary:"Test" ~operation_id ~response:empty_response
   in
   let document =
     [

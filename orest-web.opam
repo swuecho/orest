@@ -1,0 +1,30 @@
+opam-version: "2.0"
+synopsis: "A small typed HTTP framework over Dream"
+description: """
+orest-web is the reusable parts of the orest project: typed routes and
+parameters, request decoding, authentication policies, endpoint compilation
+with an exception boundary, a shared JSON error policy with a derived OpenAPI
+catalogue, the OpenAPI document and documentation page, the standard middleware
+stack, drained shutdown, and liveness/readiness probes.
+
+The core library does not depend on environment configuration; applications that
+want the documented environment variables depend on the optional
+`orest_web_env` library instead.
+"""
+maintainer: "orest maintainers"
+authors: "orest contributors"
+license: "MIT"
+build: [
+  ["dune" "subst"] {dev}
+  ["dune" "build" "-p" name "-j" jobs]
+]
+depends: [
+  "ocaml" {>= "5.0"}
+  "dune" {>= "3.19"}
+  "dream"
+  "lwt"
+  "yojson"
+  "ptime"
+  "ppx_deriving_yojson"
+  "ppxlib"
+]

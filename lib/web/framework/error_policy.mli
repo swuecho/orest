@@ -2,27 +2,39 @@
     derived from it, and the default way errors are logged and rendered.
 
     Statuses are a framework decision shared by every API surface; an API chooses only
-    how the error body looks, through {!Endpoint.policy}. *)
+    how the error body looks, through {!Endpoint.policy}.
 
-val unprocessable_entity : Dream.status
-val status_of_error : App_error.t -> Dream.status
-val status_of_request_error : Request_error.t -> Dream.status
+    Application-defined errors are described by an immutable {!registry} value rather
+    than process-global state. Two APIs in one process therefore cannot observe each
+    other's registrations, and a test needs no process isolation to avoid leaking one.
+*)
 
-val register : name:string -> status:Dream.status -> description:string -> unit -> unit
-(** [register ~name ~status ~description ()] maps an application error created with
-    [App_error.application ~name] to the response it produces. Call it during startup,
-    before endpoints are built, so the generated OpenAPI document includes the status.
-    The same [name] may not be registered with different metadata. An unregistered name
-    is answered as an unexpected server error. *)
+type registry
+(** The set of application-defined error statuses. Build it with {!register}; the empty
+    value {!empty_registry} maps every {!App_error.application} to a server error. *)
 
-val registered_errors : unit -> (string * Dream.status * string) list
+val empty_registry : registry
+
+val register :
+  registry -> name:string -> status:Dream.status -> description:string -> registry
+(** [register registry ~name ~status ~description] returns [registry] with [name] mapped
+    to the response it produces. Pass the result to {!error_catalogue},
+    {!status_of_error}, and {!error_responder} when the policy is built, before
+    endpoints are compiled, so the generated OpenAPI document includes the status. The
+    same [name] may not be registered with different metadata. An unregistered name is
+    answered as an unexpected server error. *)
+
+val registered_errors : registry -> (string * Dream.status * string) list
 (** Every registered application error, in name order. *)
 
-val error_catalogue : unit -> (Dream.status * string) list
+val unprocessable_entity : Dream.status
+val status_of_error : ?registry:registry -> App_error.t -> Dream.status
+val status_of_request_error : Request_error.t -> Dream.status
+
+val error_catalogue : ?registry:registry -> unit -> (Dream.status * string) list
 (** Every distinct status an application error can produce, with its documented
     description, ordered by status code. Derived from the same cases as
-    {!status_of_error} plus {!register}, so the two cannot drift. Call it after
-    registration. *)
+    {!status_of_error} plus [registry], so the two cannot drift. *)
 
 val request_error_catalogue :
   ?status:(Request_error.t -> Dream.status) -> unit -> (Dream.status * string) list
@@ -38,12 +50,14 @@ val log_error : Dream.request -> App_error.t -> unit
     application errors are not logged. *)
 
 val error_responder :
+  ?registry:registry ->
   ?status:(App_error.t -> Dream.status) ->
   body:(App_error.t -> Yojson.Safe.t) ->
   Dream.request ->
   App_error.t ->
   Dream.response Lwt.t
-(** Logs, then answers with [status] and the JSON [body]. *)
+(** Logs, then answers with [status] (default: {!status_of_error} under [registry]) and
+    the JSON [body]. *)
 
 val request_error_responder :
   ?status:(Request_error.t -> Dream.status) ->
@@ -55,7 +69,8 @@ val request_error_responder :
 val error_message : App_error.t -> string
 val request_error_message : Request_error.t -> string
 
-val respond_error : Dream.request -> App_error.t -> Dream.response Lwt.t
+val respond_error :
+  ?registry:registry -> Dream.request -> App_error.t -> Dream.response Lwt.t
 (** The default responder: [{"error": message}] at {!status_of_error}, with a [details]
     array of [{field, message}] objects for validation failures. *)
 

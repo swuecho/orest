@@ -45,8 +45,7 @@ let test_policy _ =
     Endpoint.Json.post
       Route.(root / "items")
       (fun _ -> App_effect.fail (App_error.Not_found "item"))
-      ~auth:Authentication.public ~request:Endpoint.no_request ~summary:"Test"
-      ~operation_id:"testPolicy" ~policy
+      ~auth:Authentication.public ~summary:"Test" ~operation_id:"testPolicy" ~policy
       ~body:(Api_codec.Request.of_module (module Text) ~validate:Validation.valid)
       ~response:
         (Endpoint.json_response ~description:"Text"

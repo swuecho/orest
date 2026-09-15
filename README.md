@@ -45,7 +45,8 @@ support/ppx_openapi_schema/  Compile-time JSON Schema derivation
 support/validation/          Framework- and domain-neutral validation primitives
 db/migrations/               Ordered, transactional SQL migrations
 db/seed/                     Idempotent registry demo data (make seed-demo)
-lib/web/framework/           orest_web: the reusable typed HTTP framework (see its README)
+lib/web/framework/           orest_web: the reusable typed HTTP framework (packaged as orest-web; see its README)
+lib/web/framework/env/       orest_web_env: optional environment-backed server settings
 lib/web/{account,workspace,registry}/  Feature slices: controllers and DTOs
 db/                          PostgreSQL schema and source SQL queries
 docs/product/                Application setup, architecture, and operations

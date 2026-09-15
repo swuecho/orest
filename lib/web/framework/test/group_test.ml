@@ -18,8 +18,7 @@ let id = Route.param ~name:"id" Request_decoder.Codec.int64
 let get ?tags ?policy operation_id handler =
   Endpoint.Json.get ~group ?tags ?policy
     Route.(root /: id)
-    handler ~auth:Authentication.public ~request:Endpoint.no_request ~summary:"Get"
-    ~operation_id ~response
+    handler ~auth:Authentication.public ~summary:"Get" ~operation_id ~response
 
 let test_prefix_and_overrides _ =
   let endpoint = get "get" (fun id _ -> App_effect.return (Int64.to_string id)) in
@@ -52,8 +51,7 @@ let test_body_and_no_content _ =
   let create =
     Endpoint.Json.post ~group Route.root
       (fun context -> App_effect.return (Handler_context.body context))
-      ~auth:Authentication.public ~request:Endpoint.no_request ~summary:"Create"
-      ~operation_id:"create" ~response
+      ~auth:Authentication.public ~summary:"Create" ~operation_id:"create" ~response
       ~body:
         (Api_codec.Request.identity ~schema ~decode:(function
           | `String value -> Ok value
@@ -63,8 +61,7 @@ let test_body_and_no_content _ =
     Endpoint.No_content.delete ~group
       Route.(root /: id)
       (fun _ _ -> App_effect.return ())
-      ~auth:Authentication.public ~request:Endpoint.no_request ~summary:"Delete"
-      ~operation_id:"delete"
+      ~auth:Authentication.public ~summary:"Delete" ~operation_id:"delete"
   in
   let handler = Dream.router (Endpoint.dream_routes [ create; delete ]) in
   let malformed = Http_harness.send handler ~method_:`POST ~json:"{" "/api/items" in
@@ -91,8 +88,8 @@ let test_construction _ =
     Endpoint.Json.get
       Route.(root / "api" / "items" /: id)
       (fun _ _ -> App_effect.return "ok")
-      ~auth:Authentication.public ~request:Endpoint.no_request ~summary:"Duplicate"
-      ~operation_id:"standalone" ~response
+      ~auth:Authentication.public ~summary:"Duplicate" ~operation_id:"standalone"
+      ~response
   in
   rejects (fun () -> Endpoint.contracts [ grouped; standalone ])
 

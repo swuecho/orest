@@ -80,10 +80,12 @@ val response :
     metadata; use {!response_header}/{!derived_response_header} on success responses to
     have values emitted. *)
 
-val error_responses : ?schema:Yojson.Safe.t -> unit -> response list
+val error_responses :
+  ?schema:Yojson.Safe.t -> ?registry:Error_policy.registry -> unit -> response list
 (** Every status an application error can be answered with, derived from the shared
     status policy in {!Error_policy}, each documented with [schema] (default: the
-    framework's [{"error": string}] body). *)
+    framework's [{"error": string}] body). Pass [registry] to include
+    application-defined errors registered with {!Error_policy.register}. *)
 
 val request_error_responses :
   ?schema:Yojson.Safe.t ->
@@ -111,16 +113,24 @@ val policy :
 
 val json_policy :
   ?request_error_status:(Request_error.t -> Dream.status) ->
+  ?registry:Error_policy.registry ->
   schema:Yojson.Safe.t ->
   error_body:(App_error.t -> Yojson.Safe.t) ->
   request_error_body:(Request_error.t -> Yojson.Safe.t) ->
   unit ->
   policy
 (** Preferred constructor for JSON error policies. The shared schema and optional
-    request-error status mapping drive both rendering and documentation. Application
-    statuses and infrastructure logging retain the framework defaults. Status mappings
-    must depend on the request-error constructor, not its diagnostic message. Use
-    [policy] for custom responders or explicitly restricted catalogues. *)
+    request-error status mapping drive both rendering and documentation. [registry]
+    (default {!Error_policy.empty_registry}) supplies the statuses of
+    application-defined errors. Application statuses and infrastructure logging retain
+    the framework defaults. Status mappings must depend on the request-error
+    constructor, not its diagnostic message. Use [policy] for custom responders or
+    explicitly restricted catalogues. *)
+
+val policy_respond_error : policy -> error_responder
+(** [policy_respond_error policy] is the responder [policy] uses for application errors.
+    {!Orest_web.Server.handler} uses it for its router-level fallbacks, so a request
+    that matches no endpoint is rendered by the same policy as the endpoints. *)
 
 type group
 
@@ -142,13 +152,21 @@ val json_response :
     are accepted. *)
 
 val no_request : unit Request_decoder.t
+(** An explicit decoder for endpoints with no query or header inputs. Every builder's
+    [request] argument defaults to the polymorphic {!Request_decoder.no_input}, so most
+    endpoints can omit it entirely; [no_request] remains for callers that want to name
+    the unit case. *)
 
 (** {2 JSON endpoints}
 
     Every builder accepts [?description] and [?deprecated], which are recorded in the
     contract and rendered into the OpenAPI operation. Builders with a [body] require it;
     the [_optional] variants accept a request with no body and pass [None] to the
-    handler. *)
+    handler. [request] is optional and defaults to no query or header inputs, so an
+    endpoint without inputs does not repeat [request:no_request]; pass
+    [~request:some_decoder] to decode query or header parameters. Body builders also
+    accept [?max_body_bytes], overriding the server's configured limit for that one
+    endpoint. *)
 
 module Json : sig
   val get :
@@ -158,7 +176,7 @@ module Json : sig
     ?description:string ->
     ?deprecated:bool ->
     auth:'context Authentication.policy ->
-    request:'request Request_decoder.t ->
+    ?request:'request Request_decoder.t ->
     summary:string ->
     operation_id:string ->
     response:'output json_response ->
@@ -173,7 +191,7 @@ module Json : sig
     ?description:string ->
     ?deprecated:bool ->
     auth:'context Authentication.policy ->
-    request:'request Request_decoder.t ->
+    ?request:'request Request_decoder.t ->
     summary:string ->
     operation_id:string ->
     response:'output json_response ->
@@ -188,7 +206,8 @@ module Json : sig
     ?description:string ->
     ?deprecated:bool ->
     auth:'context Authentication.policy ->
-    request:'request Request_decoder.t ->
+    ?request:'request Request_decoder.t ->
+    ?max_body_bytes:int ->
     summary:string ->
     operation_id:string ->
     body:('raw, 'input) json_body ->
@@ -204,7 +223,8 @@ module Json : sig
     ?description:string ->
     ?deprecated:bool ->
     auth:'context Authentication.policy ->
-    request:'request Request_decoder.t ->
+    ?request:'request Request_decoder.t ->
+    ?max_body_bytes:int ->
     summary:string ->
     operation_id:string ->
     body:('raw, 'input) json_body ->
@@ -220,7 +240,8 @@ module Json : sig
     ?description:string ->
     ?deprecated:bool ->
     auth:'context Authentication.policy ->
-    request:'request Request_decoder.t ->
+    ?request:'request Request_decoder.t ->
+    ?max_body_bytes:int ->
     summary:string ->
     operation_id:string ->
     body:('raw, 'input) json_body ->
@@ -236,7 +257,8 @@ module Json : sig
     ?description:string ->
     ?deprecated:bool ->
     auth:'context Authentication.policy ->
-    request:'request Request_decoder.t ->
+    ?request:'request Request_decoder.t ->
+    ?max_body_bytes:int ->
     summary:string ->
     operation_id:string ->
     body:('raw, 'input) json_body ->
@@ -252,7 +274,8 @@ module Json : sig
     ?description:string ->
     ?deprecated:bool ->
     auth:'context Authentication.policy ->
-    request:'request Request_decoder.t ->
+    ?request:'request Request_decoder.t ->
+    ?max_body_bytes:int ->
     summary:string ->
     operation_id:string ->
     body:('raw, 'input) json_body ->
@@ -268,7 +291,8 @@ module Json : sig
     ?description:string ->
     ?deprecated:bool ->
     auth:'context Authentication.policy ->
-    request:'request Request_decoder.t ->
+    ?request:'request Request_decoder.t ->
+    ?max_body_bytes:int ->
     summary:string ->
     operation_id:string ->
     body:('raw, 'input) json_body ->
@@ -284,7 +308,7 @@ module Json : sig
     ?description:string ->
     ?deprecated:bool ->
     auth:'context Authentication.policy ->
-    request:'request Request_decoder.t ->
+    ?request:'request Request_decoder.t ->
     summary:string ->
     operation_id:string ->
     response:'output json_response ->
@@ -305,7 +329,7 @@ module No_content : sig
     ?description:string ->
     ?deprecated:bool ->
     auth:'context Authentication.policy ->
-    request:'request Request_decoder.t ->
+    ?request:'request Request_decoder.t ->
     summary:string ->
     operation_id:string ->
     ('route, ('context, 'request, unit) handler) Route.t ->
@@ -320,7 +344,7 @@ module No_content : sig
     ?description:string ->
     ?deprecated:bool ->
     auth:'context Authentication.policy ->
-    request:'request Request_decoder.t ->
+    ?request:'request Request_decoder.t ->
     summary:string ->
     operation_id:string ->
     ('route, ('context, 'request, unit) handler) Route.t ->
@@ -335,7 +359,7 @@ module No_content : sig
     ?description:string ->
     ?deprecated:bool ->
     auth:'context Authentication.policy ->
-    request:'request Request_decoder.t ->
+    ?request:'request Request_decoder.t ->
     summary:string ->
     operation_id:string ->
     ('route, ('context, 'request, unit) handler) Route.t ->
@@ -350,7 +374,7 @@ module No_content : sig
     ?description:string ->
     ?deprecated:bool ->
     auth:'context Authentication.policy ->
-    request:'request Request_decoder.t ->
+    ?request:'request Request_decoder.t ->
     summary:string ->
     operation_id:string ->
     ('route, ('context, 'request, unit) handler) Route.t ->
@@ -365,7 +389,7 @@ module No_content : sig
     ?description:string ->
     ?deprecated:bool ->
     auth:'context Authentication.policy ->
-    request:'request Request_decoder.t ->
+    ?request:'request Request_decoder.t ->
     summary:string ->
     operation_id:string ->
     ('route, ('context, 'request, unit) handler) Route.t ->
@@ -392,7 +416,7 @@ module Controller : sig
       ?policy:policy ->
       ?description:string ->
       ?deprecated:bool ->
-      request:'request Request_decoder.t ->
+      ?request:'request Request_decoder.t ->
       summary:string ->
       operation_id:string ->
       response:'output json_response ->
@@ -405,7 +429,7 @@ module Controller : sig
       ?policy:policy ->
       ?description:string ->
       ?deprecated:bool ->
-      request:'request Request_decoder.t ->
+      ?request:'request Request_decoder.t ->
       summary:string ->
       operation_id:string ->
       response:'output json_response ->
@@ -418,7 +442,8 @@ module Controller : sig
       ?policy:policy ->
       ?description:string ->
       ?deprecated:bool ->
-      request:'request Request_decoder.t ->
+      ?request:'request Request_decoder.t ->
+      ?max_body_bytes:int ->
       summary:string ->
       operation_id:string ->
       body:('raw, 'input) json_body ->
@@ -432,7 +457,8 @@ module Controller : sig
       ?policy:policy ->
       ?description:string ->
       ?deprecated:bool ->
-      request:'request Request_decoder.t ->
+      ?request:'request Request_decoder.t ->
+      ?max_body_bytes:int ->
       summary:string ->
       operation_id:string ->
       body:('raw, 'input) json_body ->
@@ -446,7 +472,8 @@ module Controller : sig
       ?policy:policy ->
       ?description:string ->
       ?deprecated:bool ->
-      request:'request Request_decoder.t ->
+      ?request:'request Request_decoder.t ->
+      ?max_body_bytes:int ->
       summary:string ->
       operation_id:string ->
       body:('raw, 'input) json_body ->
@@ -460,7 +487,7 @@ module Controller : sig
       ?policy:policy ->
       ?description:string ->
       ?deprecated:bool ->
-      request:'request Request_decoder.t ->
+      ?request:'request Request_decoder.t ->
       summary:string ->
       operation_id:string ->
       response:'output json_response ->
@@ -474,7 +501,104 @@ module Controller : sig
       ?headers:unit response_header list ->
       ?description:string ->
       ?deprecated:bool ->
-      request:'request Request_decoder.t ->
+      ?request:'request Request_decoder.t ->
+      summary:string ->
+      operation_id:string ->
+      ('route, (Config.context, 'request, unit) handler) Route.t ->
+      'route ->
+      t
+
+    val post_optional :
+      ?tags:string list ->
+      ?policy:policy ->
+      ?description:string ->
+      ?deprecated:bool ->
+      ?request:'request Request_decoder.t ->
+      ?max_body_bytes:int ->
+      summary:string ->
+      operation_id:string ->
+      body:('raw, 'input) json_body ->
+      response:'output json_response ->
+      ('route, (Config.context, 'request, 'input option, 'output) body_handler) Route.t ->
+      'route ->
+      t
+
+    val put_optional :
+      ?tags:string list ->
+      ?policy:policy ->
+      ?description:string ->
+      ?deprecated:bool ->
+      ?request:'request Request_decoder.t ->
+      ?max_body_bytes:int ->
+      summary:string ->
+      operation_id:string ->
+      body:('raw, 'input) json_body ->
+      response:'output json_response ->
+      ('route, (Config.context, 'request, 'input option, 'output) body_handler) Route.t ->
+      'route ->
+      t
+
+    val patch_optional :
+      ?tags:string list ->
+      ?policy:policy ->
+      ?description:string ->
+      ?deprecated:bool ->
+      ?request:'request Request_decoder.t ->
+      ?max_body_bytes:int ->
+      summary:string ->
+      operation_id:string ->
+      body:('raw, 'input) json_body ->
+      response:'output json_response ->
+      ('route, (Config.context, 'request, 'input option, 'output) body_handler) Route.t ->
+      'route ->
+      t
+
+    val get_no_content :
+      ?tags:string list ->
+      ?policy:policy ->
+      ?headers:unit response_header list ->
+      ?description:string ->
+      ?deprecated:bool ->
+      ?request:'request Request_decoder.t ->
+      summary:string ->
+      operation_id:string ->
+      ('route, (Config.context, 'request, unit) handler) Route.t ->
+      'route ->
+      t
+
+    val post_no_content :
+      ?tags:string list ->
+      ?policy:policy ->
+      ?headers:unit response_header list ->
+      ?description:string ->
+      ?deprecated:bool ->
+      ?request:'request Request_decoder.t ->
+      summary:string ->
+      operation_id:string ->
+      ('route, (Config.context, 'request, unit) handler) Route.t ->
+      'route ->
+      t
+
+    val put_no_content :
+      ?tags:string list ->
+      ?policy:policy ->
+      ?headers:unit response_header list ->
+      ?description:string ->
+      ?deprecated:bool ->
+      ?request:'request Request_decoder.t ->
+      summary:string ->
+      operation_id:string ->
+      ('route, (Config.context, 'request, unit) handler) Route.t ->
+      'route ->
+      t
+
+    val patch_no_content :
+      ?tags:string list ->
+      ?policy:policy ->
+      ?headers:unit response_header list ->
+      ?description:string ->
+      ?deprecated:bool ->
+      ?request:'request Request_decoder.t ->
       summary:string ->
       operation_id:string ->
       ('route, (Config.context, 'request, unit) handler) Route.t ->
