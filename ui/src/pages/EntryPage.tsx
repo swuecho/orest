@@ -42,7 +42,7 @@ import {
   watchEntryMutation,
 } from '@api/query';
 import { apiErrorMessage } from '../api/errors';
-import { asCommentId, asEntryId, asProjectId, asUserId } from '@api/routes';
+import { asCommentId, asEntryId, asProjectId, asUserId } from '../api/ids';
 import { buildCommentTree, CommentThread, countDescendants } from '../components/Comments';
 import { ContentView, EntryEditor } from '../components/editors';
 import { InboxIcon, TagIcon, TrashIcon } from '../components/icons';

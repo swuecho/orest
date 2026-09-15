@@ -8,7 +8,7 @@ import {
   listProjectRegistryEntriesQueryKey,
 } from '@api/query';
 import { apiErrorMessage } from '../api/errors';
-import { asProjectId } from '@api/routes';
+import { asProjectId } from '../api/ids';
 import {
   FORMATS,
   KINDS,

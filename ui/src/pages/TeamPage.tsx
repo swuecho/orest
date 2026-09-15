@@ -14,7 +14,7 @@ import {
   upsertTeamMemberMutation,
 } from '@api/query';
 import { apiErrorMessage } from '../api/errors';
-import { asTeamId, asUserId } from '@api/routes';
+import { asTeamId, asUserId } from '../api/ids';
 import { MembersCard } from '../components/MembersCard';
 import { PlusIcon, TrashIcon } from '../components/icons';
 import { formatDateTime } from '../lib/format';

@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { asTeamId } from '@api/routes';
+import { asTeamId } from '../api/ids';
 import {
   Alert,
   Button,

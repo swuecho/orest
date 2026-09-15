@@ -17,7 +17,7 @@ import {
   upsertProjectTagMutation,
 } from '@api/query';
 import { apiErrorMessage } from '../api/errors';
-import { asProjectId, asUserId } from '@api/routes';
+import { asProjectId, asUserId } from '../api/ids';
 import { MembersCard } from '../components/MembersCard';
 import { PlusIcon, TrashIcon } from '../components/icons';
 import {

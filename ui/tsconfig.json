@@ -14,8 +14,7 @@
       "@api": ["../client/src/generated/index.ts"],
       "@api/client": ["../client/src/generated/client.gen.ts"],
       "@api/query": ["../client/src/generated/@tanstack/react-query.gen.ts"],
-      "@api/zod": ["../client/src/generated/zod.gen.ts"],
-      "@api/routes": ["../client/src/generated/routes.gen.ts"]
+      "@api/zod": ["../client/src/generated/zod.gen.ts"]
     },
     "types": ["vite/client", "node"]
   },

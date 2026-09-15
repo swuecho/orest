@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "generate:spec": "cd .. && dune exec ./scripts/export_openapi.exe -- --output openapi.json",
-    "generate:client": "openapi-ts && node ../scripts/brand_types.mjs && node ../scripts/generate_routes.mjs",
+    "generate:client": "openapi-ts && node ../scripts/brand_types.mjs",
     "generate": "npm run generate:spec && npm run generate:client",
     "typecheck": "tsc --noEmit",
     "check": "npm run generate && npm run typecheck"

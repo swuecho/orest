@@ -10,13 +10,11 @@ source, and `client/openapi-ts.config.ts` generates the layers below from it:
 | `zod` | `zod.gen.ts` | `@api/zod` | Runtime schemas for every component, for validating at the edge. |
 | `@tanstack/react-query` | `@tanstack/react-query.gen.ts` | `@api/query` | `queryOptions`, `infiniteQueryOptions`, and mutation options per operation. |
 
-Two post-processing scripts add a fourth module outside the plugin pipeline.
-`scripts/brand_types.mjs` rewrites the identifier aliases into nominal types in
-both `types.gen.ts` and `zod.gen.ts`, and `scripts/generate_routes.mjs` emits
-`routes.gen.ts`, aliased as `@api/routes`.
-That module exports the `asProjectId` / `asUserId` / … coercions for turning an
-untrusted string (a route param, a form value) into the matching branded id, plus
-one typed URL builder per operation. See
+A post-processing step (`generate:client` in `client/package.json`) runs
+`scripts/brand_types.mjs`, which rewrites the identifier aliases into nominal
+types in both `types.gen.ts` and `zod.gen.ts`. The `asProjectId` / `asUserId` / …
+coercions for turning an untrusted string (a route param, a form value) into the
+matching branded id are hand-written in `ui/src/api/ids.ts`. See
 [Generated TypeScript client](typescript-client.md) for both.
 
 Because the query keys and query functions come from the contract, a rename, a

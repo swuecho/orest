@@ -41,13 +41,11 @@ npm run typecheck
 ```
 
 `npm run generate` first exports `../openapi.json`, then runs Hey API using
-`openapi-ts.config.ts`. Two post-processing scripts run immediately after
-(see `generate:client` in `client/package.json`) and rewrite the generated
-output: `scripts/brand_types.mjs` turns each `x-brand` alias into a nominal type
-in both `types.gen.ts` and `zod.gen.ts`, and `scripts/generate_routes.mjs` writes
-`routes.gen.ts`. Output is written to
-`client/src/generated` and is ignored by Git. Treat that directory as a generated
-dependency; do not edit its files manually.
+`openapi-ts.config.ts`; a post-processing step (`generate:client` in
+`client/package.json`) then runs `scripts/brand_types.mjs`, which turns each
+`x-brand` alias into a nominal type in both `types.gen.ts` and `zod.gen.ts`.
+Output is written to `client/src/generated` and is ignored by Git. Treat that
+directory as a generated dependency; do not edit its files manually.
 
 Run the complete reproducibility check with:
 
@@ -108,29 +106,17 @@ Every identifier kind is branded, so an `EntryId` cannot be passed where a
 `ProjectId` is expected. The matching Zod alias validates a string but casts its
 output, so `zProject.parse(value).id` is a `ProjectId` and a validated payload is
 assignable to the generated model. Convert an untrusted string with the coercion
-from `@api/routes` at the boundary where it enters the typed layer:
+from `ui/src/api/ids.ts` at the boundary where it enters the typed layer:
 
 ```ts
-import { asProjectId } from '@api/routes';
+import { asProjectId } from '../api/ids';
 
 const projectId = asProjectId(params.project ?? '');
 ```
 
-## Typed route builders
-
-The UI does not assemble API URLs by hand. `scripts/generate_routes.mjs` reads
-the contract and emits `client/src/generated/routes.gen.ts`, a `routes` object
-with one builder per operation id whose parameters are the branded path types:
-
-```ts
-import { routes } from '@api/routes';
-
-routes.getProjectRegistryEntry({ project, id }); // /api/projects/42/entries/7
-```
-
-Every builder URI-encodes its parameters. The generated SDK builds the same
-URLs internally; use the builders when a caller needs the URL itself, such as a
-hand-written fetch, a redirect, or a test.
+The coercions are hand-written (one line per identifier kind) rather than
+generated; adding an identifier kind means adding a line there alongside the
+backend annotation.
 
 ## CI
 

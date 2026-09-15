@@ -33,12 +33,6 @@ export default defineConfig({
         ),
       },
       {
-        find: '@api/routes',
-        replacement: fileURLToPath(
-          new URL('../client/src/generated/routes.gen.ts', import.meta.url),
-        ),
-      },
-      {
         find: '@api',
         replacement: fileURLToPath(new URL('../client/src/generated/index.ts', import.meta.url)),
       },
