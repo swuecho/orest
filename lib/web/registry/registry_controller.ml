@@ -10,11 +10,11 @@ let user_id (authenticated : Account.t Authentication.authenticated) =
 
 let entry_id =
   Route.param ~name:"id" ~description:"Entry identifier"
-    Request_decoder.Codec.(map Entry_id.of_int64 id)
+    Request_decoder.Codec.(map Entry_id.of_int64 (brand ~component:"EntryId" id))
 
 let project_id =
   Route.param ~name:"project" ~description:"Project identifier"
-    Request_decoder.Codec.(map Project_id.of_int64 id)
+    Request_decoder.Codec.(map Project_id.of_int64 (brand ~component:"ProjectId" id))
 
 let version_number =
   Route.param ~name:"number" ~description:"Version number"
@@ -25,11 +25,12 @@ let tag_name =
     Request_decoder.Codec.(refine Tag_name.parse string)
 
 let comment_id =
-  Route.param ~name:"comment" ~description:"Comment identifier" Request_decoder.Codec.id
+  Route.param ~name:"comment" ~description:"Comment identifier"
+    Request_decoder.Codec.(brand ~component:"CommentId" id)
 
 let owner_id =
   Route.param ~name:"user" ~description:"User identifier"
-    Request_decoder.Codec.(map User_id.of_int64 id)
+    Request_decoder.Codec.(map User_id.of_int64 (brand ~component:"UserId" id))
 
 type list_params = {
   kind : Entry_kind.t option;

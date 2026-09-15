@@ -328,6 +328,14 @@ record argument rendered as an object. Rename a constructor with
 `[@openapi.maxItems ...]`, and `[@openapi.enum "a,b,c"]`. Constraints on an
 `option` field are applied to the concrete branch of its `anyOf`.
 
+`[@openapi.brand "ProjectId"]` names a field's scalar as a shared, branded
+component: `ProjectId`, `UserId`, and the other identifiers are declared this way
+in the feature DTOs. The brand follows an `option` into its concrete branch and a
+list into its items, so `parent_id : Id.t option` and `owners : Id.t list` brand
+the id rather than the container. A generated client then treats each identifier
+kind as a distinct nominal type. The endpoint-parameter helper
+`Scalar_codec.brand ~component` does the same for path and query parameters.
+
 ## Settings
 
 `Server_settings` is a plain record: build one with `Server_settings.make` or

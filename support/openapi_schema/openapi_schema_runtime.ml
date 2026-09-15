@@ -22,6 +22,27 @@ let rec constrain fields = function
 
 let with_format format schema = constrain [ ("format", `String format) ] schema
 
+(* Name a scalar as a component and mark it as a brand. A generated client then uses a
+   distinct nominal type for it, so two id kinds cannot be interchanged. The brand
+   follows an [option] into the concrete branch of its [anyOf] and a list into its
+   [items], so [Id.t option] and [Id.t list] fields brand the id rather than the
+   container. *)
+let rec brand name schema =
+  match schema with
+  | `Assoc fields when List.mem_assoc "anyOf" fields ->
+      let anyOf =
+        match List.assoc "anyOf" fields with
+        | `List (first :: rest) -> `List (brand name first :: rest)
+        | other -> other
+      in
+      `Assoc (("anyOf", anyOf) :: List.remove_assoc "anyOf" fields)
+  | `Assoc fields when List.mem_assoc "items" fields ->
+      `Assoc
+        (("items", brand name (List.assoc "items" fields))
+        :: List.remove_assoc "items" fields)
+  | schema ->
+      constrain [ ("x-component-name", `String name); ("x-brand", `Bool true) ] schema
+
 (* A payload variant is encoded by [ppx_deriving_yojson] as a JSON array whose first
    element is the constructor name and whose remaining elements are the arguments, so
    one branch of the union is an array with a [const] tag. [args] are the schemas of

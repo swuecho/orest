@@ -154,6 +154,18 @@ a `null` value. Declare database identifiers as `Id.t` (a string on the wire; se
 [generated TypeScript client](typescript-client.md)) and use `[@openapi.format "..."]`
 for other formats.
 
+An identifier field also carries `[@openapi.brand "<Kind>Id"]`, which names the
+scalar as a shared component and marks it as a brand. The generated TypeScript
+client then uses a distinct nominal type per identifier kind, so a `ProjectId`
+cannot be passed where a `UserId` is expected (including in path parameters).
+The brand descends through an `option` and a `list`, so apply it to the field:
+
+```ocaml
+{ id : Id.t [@openapi.brand "CommentId"];
+  parent_id : Id.t option [@key "parentId"] [@openapi.brand "CommentId"];
+  owners : Id.t list [@openapi.brand "UserId"] }
+```
+
 A PATCH-style field that must distinguish absent from `null` from a value is
 declared as `Json_field.String.t` (or another `'a Json_field.t`) with
 `[@default Json_field.Absent]`; a derived `option` cannot tell the first two

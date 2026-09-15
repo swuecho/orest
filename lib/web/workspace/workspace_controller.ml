@@ -9,15 +9,15 @@ let user_id (authenticated : Account.t Authentication.authenticated) =
 
 let team_id =
   Route.param ~name:"team" ~description:"Team identifier"
-    Request_decoder.Codec.(map Team_id.of_int64 id)
+    Request_decoder.Codec.(map Team_id.of_int64 (brand ~component:"TeamId" id))
 
 let project_id =
   Route.param ~name:"project" ~description:"Project identifier"
-    Request_decoder.Codec.(map Project_id.of_int64 id)
+    Request_decoder.Codec.(map Project_id.of_int64 (brand ~component:"ProjectId" id))
 
 let member_id =
   Route.param ~name:"user" ~description:"User identifier"
-    Request_decoder.Codec.(map User_id.of_int64 id)
+    Request_decoder.Codec.(map User_id.of_int64 (brand ~component:"UserId" id))
 
 let tag_name =
   Route.param ~name:"tag" ~description:"Tag name"

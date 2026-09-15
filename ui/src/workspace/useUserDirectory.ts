@@ -1,6 +1,7 @@
 import { useCallback, useMemo } from 'react';
 import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 import type { ErrorMessage, Me, UserSummary } from '@api';
+import type { ProjectId, TeamId } from '@api';
 import { listProjectUsersOptions, listTeamUsersOptions } from '@api/query';
 import { apiErrorMessage } from '../api/errors';
 import { useWorkspace } from './WorkspaceContext';
@@ -76,12 +77,12 @@ function useDirectory(
   };
 }
 
-export function useProjectUserDirectory(projectId: string): UserDirectory {
+export function useProjectUserDirectory(projectId: ProjectId): UserDirectory {
   const { me } = useWorkspace();
   return useDirectory(useQuery(listProjectUsersOptions({ path: { project: projectId } })), me);
 }
 
-export function useTeamUserDirectory(teamId: string): UserDirectory {
+export function useTeamUserDirectory(teamId: TeamId): UserDirectory {
   const { me } = useWorkspace();
   return useDirectory(useQuery(listTeamUsersOptions({ path: { team: teamId } })), me);
 }

@@ -12,6 +12,7 @@ import {
   type MeTeam,
   type Project,
   type Team,
+  type TeamId,
 } from '@api';
 import {
   createProjectMutation,
@@ -32,7 +33,7 @@ type WorkspaceContextValue = {
   project: (projectId: string) => MeProject | null;
   team: (teamId: string) => MeTeam | null;
   createProject: (
-    teamId: string,
+    teamId: TeamId,
     slug: string,
     name: string,
     description?: string,
@@ -68,7 +69,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const createTeamMutationResult = useMutation(createTeamMutation());
 
   const createProject = useCallback(
-    async (teamId: string, slug: string, name: string, description?: string) => {
+    async (teamId: TeamId, slug: string, name: string, description?: string) => {
       const data = await createProjectMutationResult.mutateAsync({
         path: { team: teamId },
         body: { slug, name, description: description || null },

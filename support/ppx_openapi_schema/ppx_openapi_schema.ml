@@ -135,6 +135,13 @@ let record_schema_expression ~loc ?component fields =
           runtime_call ~loc "constrain"
             [ constraints_expression ~loc constraints; schema ]
     in
+    (* [@openapi.brand "ProjectId"] names the field's scalar as a component and marks it
+       as a brand, so a generated client uses a nominal type for it. *)
+    let schema =
+      match string_attribute "openapi.brand" field.pld_attributes with
+      | None -> schema
+      | Some name -> runtime_call ~loc "brand" [ estring ~loc name; schema ]
+    in
     pexp_tuple ~loc [ estring ~loc name; schema ]
   in
   let required =

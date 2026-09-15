@@ -1,4 +1,4 @@
-import type { RegistryComment } from '@api';
+import type { CommentId, RegistryComment } from '@api';
 import { Avatar, Badge, Button, Cluster, Stack, Textarea, cx } from '../design-system';
 
 export type CommentNode = RegistryComment & { replies: CommentNode[] };
@@ -46,12 +46,12 @@ export type CommentActions = {
   onToggleResolve: (comment: RegistryComment) => void;
   authorName: (userId: string) => string;
   authorImage: (userId: string) => string | undefined;
-  replyParentId: string | null;
+  replyParentId: CommentId | null;
   replyBody: string;
   setReplyBody: (value: string) => void;
   onStartReply: (comment: RegistryComment) => void;
   onCancelReply: () => void;
-  onSubmitReply: (parentId: string) => void;
+  onSubmitReply: (parentId: CommentId) => void;
   submittingReply: boolean;
   formatDate: (value: string) => string;
 };

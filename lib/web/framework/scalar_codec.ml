@@ -8,6 +8,11 @@ let map f codec = { codec with parse = (fun value -> Result.map f (codec.parse v
 let refine f codec =
   { codec with parse = (fun value -> Result.bind (codec.parse value) f) }
 
+(* The wire form is unchanged; only the documented schema gains a named, branded
+   component, so a generated client uses a nominal type for it. *)
+let brand ~component codec =
+  { codec with schema = Openapi_schema_runtime.brand component codec.schema }
+
 let string_schema = `Assoc [ ("type", `String "string") ]
 let integer_schema = `Assoc [ ("type", `String "integer") ]
 let number_schema = `Assoc [ ("type", `String "number") ]

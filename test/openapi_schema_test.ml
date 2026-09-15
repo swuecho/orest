@@ -39,10 +39,19 @@ type constrained = {
 }
 [@@deriving openapi_schema] [@@openapi.component "Constrained"]
 
+type branded = {
+  id : string; [@openapi.brand "WidgetId"]
+  owner : string option; [@openapi.brand "UserId"]
+  owners : string list; [@openapi.brand "UserId"]
+}
+[@@deriving openapi_schema] [@@openapi.component "Branded"]
+
 let _ = [ Draft; Published ]
 
 let exercise_constrained value =
   (value.name, value.score, value.code, value.kind, value.note, value.optional_score)
+
+let exercise_branded value = (value.id, value.owner, value.owners)
 
 let _ =
   ignore
@@ -64,9 +73,13 @@ let exercise_fields sample =
     sample.created,
     sample.defaulted )
 
+let _ = ignore (exercise_branded { id = "1"; owner = None; owners = [ "1" ] })
+
 let assoc name = function
   | `Assoc fields -> List.assoc name fields
   | _ -> assert_failure (name ^ " is not an object")
+
+let assoc_opt name = function `Assoc fields -> List.assoc_opt name fields | _ -> None
 
 let test_nested_and_qualified_types _ =
   ignore
@@ -194,6 +207,29 @@ let test_field_constraints _ =
        ])
     (assoc "required" constrained_openapi_schema)
 
+let test_field_branding _ =
+  let properties = assoc "properties" branded_openapi_schema in
+  (* A scalar field is named and marked as a brand at the field schema. *)
+  let id = assoc "id" properties in
+  assert_equal (`String "WidgetId") (assoc "x-component-name" id);
+  assert_equal (`Bool true) (assoc "x-brand" id);
+  (* An [option] field brands the concrete branch of its [anyOf], not the union. *)
+  let owner = assoc "owner" properties in
+  assert_equal None (assoc_opt "x-component-name" owner);
+  let owner_branch =
+    match assoc "anyOf" owner with
+    | `List (first :: _) -> first
+    | _ -> assert_failure "expected an anyOf with a concrete branch"
+  in
+  assert_equal (`String "UserId") (assoc "x-component-name" owner_branch);
+  assert_equal (`Bool true) (assoc "x-brand" owner_branch);
+  (* A list field brands its items, so the array itself stays an array. *)
+  let owners = assoc "owners" properties in
+  assert_equal None (assoc_opt "x-component-name" owners);
+  let items = assoc "items" owners in
+  assert_equal (`String "UserId") (assoc "x-component-name" items);
+  assert_equal (`Bool true) (assoc "x-brand" items)
+
 let suite =
   "openapi-schema"
   >::: [
@@ -205,6 +241,7 @@ let suite =
          "payload variant honours constructor names"
          >:: test_payload_variant_honours_constructor_names;
          "field constraints" >:: test_field_constraints;
+         "field branding" >:: test_field_branding;
        ]
 
 let () = run_test_tt_main suite

@@ -14,6 +14,7 @@ import {
   upsertTeamMemberMutation,
 } from '@api/query';
 import { apiErrorMessage } from '../api/errors';
+import { asTeamId, asUserId } from '@api/routes';
 import { MembersCard } from '../components/MembersCard';
 import { PlusIcon, TrashIcon } from '../components/icons';
 import { formatDateTime } from '../lib/format';
@@ -41,7 +42,7 @@ type Tab = 'projects' | 'people' | 'settings';
 
 export function TeamPage({ section: tab = 'projects' }: { section?: Tab }) {
   const { team: teamParam } = useParams();
-  const teamId = teamParam ?? '';
+  const teamId = asTeamId(teamParam ?? '');
   const navigate = useNavigate();
   const { team: findTeam, reload } = useWorkspace();
   const role = findTeam(teamId)?.role ?? null;
@@ -105,7 +106,7 @@ export function TeamPage({ section: tab = 'projects' }: { section?: Tab }) {
 
   async function onAddMember(userId: string, role: Role): Promise<boolean> {
     try {
-      await addMember.mutateAsync({ path: { team: teamId, user: userId }, body: { role } });
+      await addMember.mutateAsync({ path: { team: teamId, user: asUserId(userId) }, body: { role } });
       await queryClient.invalidateQueries({
         queryKey: listTeamMembersQueryKey({ path: { team: teamId } }),
       });
@@ -119,7 +120,7 @@ export function TeamPage({ section: tab = 'projects' }: { section?: Tab }) {
 
   async function onRemoveMember(userId: string): Promise<boolean> {
     try {
-      await removeMember.mutateAsync({ path: { team: teamId, user: userId } });
+      await removeMember.mutateAsync({ path: { team: teamId, user: asUserId(userId) } });
       await queryClient.invalidateQueries({
         queryKey: listTeamMembersQueryKey({ path: { team: teamId } }),
       });

@@ -5,7 +5,7 @@ type authentication = Account.t Authentication.scheme
 
 let key_id =
   Route.param ~name:"id" ~description:"API key identifier"
-    Request_decoder.Codec.(map Api_key_id.of_int64 id)
+    Request_decoder.Codec.(map Api_key_id.of_int64 (brand ~component:"ApiKeyId" id))
 
 let endpoints ~(auth : authentication) (service : Api_key_service.t) =
   let actor context =

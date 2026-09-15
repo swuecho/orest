@@ -1,5 +1,5 @@
 type api_key = {
-  id : Id.t;
+  id : Id.t; [@openapi.brand "ApiKeyId"]
   name : string;
   prefix : string;
   created_at : Timestamp.t; [@key "createdAt"]

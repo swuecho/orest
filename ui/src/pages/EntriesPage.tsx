@@ -8,6 +8,7 @@ import {
   listProjectRegistryEntriesQueryKey,
 } from '@api/query';
 import { apiErrorMessage } from '../api/errors';
+import { asProjectId } from '@api/routes';
 import {
   FORMATS,
   KINDS,
@@ -45,7 +46,7 @@ const PAGE_SIZE = 25;
 
 export function EntriesPage() {
   const { project } = useParams();
-  const projectId = project ?? '';
+  const projectId = asProjectId(project ?? '');
   const navigate = useNavigate();
   const { project: findProject } = useWorkspace();
   const role = findProject(projectId)?.role ?? null;

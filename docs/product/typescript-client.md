@@ -41,8 +41,12 @@ npm run typecheck
 ```
 
 `npm run generate` first exports `../openapi.json`, then runs Hey API using
-`openapi-ts.config.ts`. Output is written to `client/src/generated` and is ignored by
-Git. Treat that directory as a generated dependency; do not edit its files manually.
+`openapi-ts.config.ts`. Two post-processing scripts run immediately after
+(see `generate:client` in `client/package.json`) and rewrite the generated
+output: `scripts/brand_types.mjs` turns each `x-brand` alias into a nominal type,
+and `scripts/generate_routes.mjs` writes `routes.gen.ts`. Output is written to
+`client/src/generated` and is ignored by Git. Treat that directory as a generated
+dependency; do not edit its files manually.
 
 Run the complete reproducibility check with:
 
@@ -90,6 +94,40 @@ of type [`Id.t`](dto-convention.md) are documented as JSON strings and the gener
 TypeScript client uses `string` for them, including path parameters. Counts and version
 numbers stay integers. A DTO that needs a large integer that is not an identifier uses
 `[@openapi.format "int64"]` and should follow the same string convention.
+
+A field carrying `[@openapi.brand "ProjectId"]` is emitted as a shared component
+with `x-brand: true`, and `scripts/brand_types.mjs` rewrites the alias into a
+nominal type:
+
+```ts
+export type ProjectId = string & { readonly __brand: 'ProjectId' };
+```
+
+Every identifier kind is branded, so an `EntryId` cannot be passed where a
+`ProjectId` is expected. Convert an untrusted string with the coercion from
+`@api/routes` at the boundary where it enters the typed layer:
+
+```ts
+import { asProjectId } from '@api/routes';
+
+const projectId = asProjectId(params.project ?? '');
+```
+
+## Typed route builders
+
+The UI does not assemble API URLs by hand. `scripts/generate_routes.mjs` reads
+the contract and emits `client/src/generated/routes.gen.ts`, a `routes` object
+with one builder per operation id whose parameters are the branded path types:
+
+```ts
+import { routes } from '@api/routes';
+
+routes.getProjectRegistryEntry({ project, id }); // /api/projects/42/entries/7
+```
+
+Every builder URI-encodes its parameters. The generated SDK builds the same
+URLs internally; use the builders when a caller needs the URL itself, such as a
+hand-written fetch, a redirect, or a test.
 
 ## CI
 

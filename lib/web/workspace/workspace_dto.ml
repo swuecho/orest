@@ -2,17 +2,17 @@
    catalogue. Validation is pure; authorization lives in the workspace service. *)
 
 type team = {
-  id : Id.t;
+  id : Id.t; [@openapi.brand "TeamId"]
   slug : string;
   name : string;
   is_personal : bool; [@key "isPersonal"]
-  created_by : Id.t; [@key "createdBy"]
+  created_by : Id.t; [@key "createdBy"] [@openapi.brand "UserId"]
   created_at : Timestamp.t; [@key "createdAt"]
 }
 [@@deriving to_yojson, openapi_schema, response_codec] [@@openapi.component "Team"]
 
 type team_member = {
-  user_id : Id.t; [@key "userId"]
+  user_id : Id.t; [@key "userId"] [@openapi.brand "UserId"]
   role : string; [@openapi.enum "owner,admin,member,viewer"]
   created_at : Timestamp.t; [@key "createdAt"]
 }
@@ -20,19 +20,19 @@ type team_member = {
 [@@openapi.component "TeamMember"]
 
 type project = {
-  id : Id.t;
-  team_id : Id.t; [@key "teamId"]
+  id : Id.t; [@openapi.brand "ProjectId"]
+  team_id : Id.t; [@key "teamId"] [@openapi.brand "TeamId"]
   slug : string;
   name : string;
   description : string option;
-  created_by : Id.t; [@key "createdBy"]
+  created_by : Id.t; [@key "createdBy"] [@openapi.brand "UserId"]
   created_at : Timestamp.t; [@key "createdAt"]
   archived_at : Timestamp.t option; [@key "archivedAt"] [@default None]
 }
 [@@deriving to_yojson, openapi_schema, response_codec] [@@openapi.component "Project"]
 
 type project_member = {
-  user_id : Id.t; [@key "userId"]
+  user_id : Id.t; [@key "userId"] [@openapi.brand "UserId"]
   role : string; [@openapi.enum "owner,admin,member,viewer"]
   created_at : Timestamp.t; [@key "createdAt"]
 }
@@ -40,7 +40,7 @@ type project_member = {
 [@@openapi.component "ProjectMember"]
 
 type user_summary = {
-  id : Id.t;
+  id : Id.t; [@openapi.brand "UserId"]
   username : string;
   image : string option; [@default None]
 }
@@ -58,7 +58,7 @@ type project_tag = {
 [@@openapi.component "ProjectTag"]
 
 type me_team = {
-  id : Id.t;
+  id : Id.t; [@openapi.brand "TeamId"]
   slug : string;
   name : string;
   role : string; [@openapi.enum "owner,admin,member,viewer"]
@@ -66,8 +66,8 @@ type me_team = {
 [@@deriving to_yojson, openapi_schema, response_codec] [@@openapi.component "MeTeam"]
 
 type me_project = {
-  id : Id.t;
-  team_id : Id.t; [@key "teamId"]
+  id : Id.t; [@openapi.brand "ProjectId"]
+  team_id : Id.t; [@key "teamId"] [@openapi.brand "TeamId"]
   slug : string;
   name : string;
   role : string option; [@openapi.enum "owner,admin,member,viewer"]
@@ -75,7 +75,7 @@ type me_project = {
 [@@deriving to_yojson, openapi_schema, response_codec] [@@openapi.component "MeProject"]
 
 type me = {
-  id : Id.t;
+  id : Id.t; [@openapi.brand "UserId"]
   username : string;
   email : string;
   teams : me_team list;

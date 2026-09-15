@@ -17,6 +17,7 @@ import {
   upsertProjectTagMutation,
 } from '@api/query';
 import { apiErrorMessage } from '../api/errors';
+import { asProjectId, asUserId } from '@api/routes';
 import { MembersCard } from '../components/MembersCard';
 import { PlusIcon, TrashIcon } from '../components/icons';
 import {
@@ -49,7 +50,7 @@ type Tab = 'general' | 'members' | 'tags';
 
 export function ProjectSettingsPage({ section: tab = 'general' }: { section?: Tab }) {
   const { project: projectParam } = useParams();
-  const projectId = projectParam ?? '';
+  const projectId = asProjectId(projectParam ?? '');
   const navigate = useNavigate();
   const { project: findProject, team: findTeam, reload: reloadWorkspace } = useWorkspace();
   const role = findProject(projectId)?.role ?? null;
@@ -127,7 +128,7 @@ export function ProjectSettingsPage({ section: tab = 'general' }: { section?: Ta
   async function onAddMember(userId: string, role: Role): Promise<boolean> {
     try {
       await addMember.mutateAsync({
-        path: { project: projectId, user: userId },
+        path: { project: projectId, user: asUserId(userId) },
         body: { role },
       });
       await queryClient.invalidateQueries({
@@ -142,7 +143,7 @@ export function ProjectSettingsPage({ section: tab = 'general' }: { section?: Ta
 
   async function onRemoveMember(userId: string): Promise<boolean> {
     try {
-      await removeMember.mutateAsync({ path: { project: projectId, user: userId } });
+      await removeMember.mutateAsync({ path: { project: projectId, user: asUserId(userId) } });
       await queryClient.invalidateQueries({
         queryKey: listProjectMembersQueryKey({ path: { project: projectId } }),
       });

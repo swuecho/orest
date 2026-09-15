@@ -1,7 +1,7 @@
 # Frontend data layer
 
 The UI does not hand-write request plumbing. The endpoint contract is the single
-source, and `client/openapi-ts.config.ts` generates three layers from it:
+source, and `client/openapi-ts.config.ts` generates the layers below from it:
 
 | Plugin | Output | Alias | What it gives the UI |
 | --- | --- | --- | --- |
@@ -9,6 +9,14 @@ source, and `client/openapi-ts.config.ts` generates three layers from it:
 | `@hey-api/client-fetch` + `@hey-api/sdk` | `sdk.gen.ts`, `client.gen.ts` | `@api` | The fetch client and one function per operation. |
 | `zod` | `zod.gen.ts` | `@api/zod` | Runtime schemas for every component, for validating at the edge. |
 | `@tanstack/react-query` | `@tanstack/react-query.gen.ts` | `@api/query` | `queryOptions`, `infiniteQueryOptions`, and mutation options per operation. |
+
+Two post-processing scripts add a fourth module outside the plugin pipeline.
+`scripts/brand_types.mjs` rewrites the identifier aliases into nominal types, and
+`scripts/generate_routes.mjs` emits `routes.gen.ts`, aliased as `@api/routes`.
+That module exports the `asProjectId` / `asUserId` / … coercions for turning an
+untrusted string (a route param, a form value) into the matching branded id, plus
+one typed URL builder per operation. See
+[Generated TypeScript client](typescript-client.md) for both.
 
 Because the query keys and query functions come from the contract, a rename, a
 new required parameter, or a changed payload shape is a TypeScript error at the

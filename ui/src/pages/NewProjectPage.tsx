@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import { asTeamId } from '@api/routes';
 import {
   Alert,
   Button,
@@ -16,7 +17,7 @@ import { useWorkspace } from '../workspace/WorkspaceContext';
 /** A dedicated project form, mirroring the team creation page. */
 export function NewProjectPage() {
   const { team: teamParam } = useParams();
-  const teamId = teamParam ?? '';
+  const teamId = asTeamId(teamParam ?? '');
   const { team: findTeam, createProject } = useWorkspace();
   const team = findTeam(teamId);
   const navigate = useNavigate();

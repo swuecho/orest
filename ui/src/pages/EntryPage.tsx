@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
+  CommentId,
   ProjectTag,
   RegistryActivity,
   RegistryComment,
@@ -41,6 +42,7 @@ import {
   watchEntryMutation,
 } from '@api/query';
 import { apiErrorMessage } from '../api/errors';
+import { asCommentId, asEntryId, asProjectId, asUserId } from '@api/routes';
 import { buildCommentTree, CommentThread, countDescendants } from '../components/Comments';
 import { ContentView, EntryEditor } from '../components/editors';
 import { InboxIcon, TagIcon, TrashIcon } from '../components/icons';
@@ -80,8 +82,8 @@ import { useUnsavedChanges } from '../hooks/useUnsavedChanges';
 
 export function EntryPage() {
   const params = useParams();
-  const projectId = params.project ?? '';
-  const id = params.id ?? '';
+  const projectId = asProjectId(params.project ?? '');
+  const id = asEntryId(params.id ?? '');
   const navigate = useNavigate();
   const { project: findProject, me } = useWorkspace();
   const currentUserId = me?.id ?? null;
@@ -174,7 +176,7 @@ export function EntryPage() {
   const [commentBody, setCommentBody] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editBody, setEditBody] = useState('');
-  const [replyParentId, setReplyParentId] = useState<string | null>(null);
+  const [replyParentId, setReplyParentId] = useState<CommentId | null>(null);
   const [replyBody, setReplyBody] = useState('');
   const [pendingDelete, setPendingDelete] = useState<RegistryComment | null>(null);
 
@@ -328,7 +330,7 @@ export function EntryPage() {
       return;
     }
     addOwner.mutate(
-      { path: { project: projectId, id, user: userId } },
+      { path: { project: projectId, id, user: asUserId(userId) } },
       {
         onSuccess: () => {
           setOwnerInput('');
@@ -342,7 +344,7 @@ export function EntryPage() {
 
   function onRemoveOwner(userId: string) {
     removeOwner.mutate(
-      { path: { project: projectId, id, user: userId } },
+      { path: { project: projectId, id, user: asUserId(userId) } },
       {
         onSuccess: () => {
           void invalidateDetail();
@@ -381,7 +383,7 @@ export function EntryPage() {
     setReplyBody('');
   }
 
-  function onSubmitReply(parentId: string) {
+  function onSubmitReply(parentId: CommentId) {
     if (!replyBody.trim()) return;
     createReply.mutate(
       {
@@ -407,7 +409,7 @@ export function EntryPage() {
   function onSaveComment(commentId: string) {
     updateComment.mutate(
       {
-        path: { project: projectId, comment: commentId },
+        path: { project: projectId, comment: asCommentId(commentId) },
         body: { body: editBody },
       },
       {
@@ -423,7 +425,7 @@ export function EntryPage() {
 
   function onDeleteComment(commentId: string) {
     deleteComment.mutate(
-      { path: { project: projectId, comment: commentId } },
+      { path: { project: projectId, comment: asCommentId(commentId) } },
       {
         onSuccess: () => {
           toast.success('Comment deleted.');

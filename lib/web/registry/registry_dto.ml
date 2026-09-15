@@ -3,15 +3,15 @@
    labels that point at a version. *)
 
 type entry = {
-  id : Id.t;
-  project_id : Id.t; [@key "projectId"]
+  id : Id.t; [@openapi.brand "EntryId"]
+  project_id : Id.t; [@key "projectId"] [@openapi.brand "ProjectId"]
   kind : string; [@openapi.enum "config,template,prompt"]
   name : string;
   description : string option;
   visibility : string; [@openapi.enum "project,private"]
   status : string; [@openapi.enum "active,archived"]
   archived_at : Timestamp.t option; [@key "archivedAt"] [@default None]
-  created_by : Id.t; [@key "createdBy"]
+  created_by : Id.t; [@key "createdBy"] [@openapi.brand "UserId"]
   created_at : Timestamp.t; [@key "createdAt"]
   updated_at : Timestamp.t; [@key "updatedAt"]
 }
@@ -23,7 +23,7 @@ type version_summary = {
   format : string; [@openapi.enum "text,json,yaml,markdown"]
   content_hash : string; [@key "contentHash"]
   message : string option;
-  author_id : Id.t; [@key "authorId"]
+  author_id : Id.t; [@key "authorId"] [@openapi.brand "UserId"]
   created_at : Timestamp.t; [@key "createdAt"]
 }
 [@@deriving to_yojson, openapi_schema, response_codec]
@@ -35,7 +35,7 @@ type version = {
   format : string; [@openapi.enum "text,json,yaml,markdown"]
   content_hash : string; [@key "contentHash"]
   message : string option;
-  author_id : Id.t; [@key "authorId"]
+  author_id : Id.t; [@key "authorId"] [@openapi.brand "UserId"]
   created_at : Timestamp.t; [@key "createdAt"]
 }
 [@@deriving to_yojson, openapi_schema, response_codec]
@@ -44,7 +44,7 @@ type version = {
 type tag_assignment = {
   tag : string;
   version : int;
-  assigned_by : Id.t; [@key "assignedBy"]
+  assigned_by : Id.t; [@key "assignedBy"] [@openapi.brand "UserId"]
   assigned_at : Timestamp.t; [@key "assignedAt"]
 }
 [@@deriving to_yojson, openapi_schema, response_codec]
@@ -54,8 +54,8 @@ type entry_detail = {
   entry : entry;
   latest : version_summary option;
   tags : tag_assignment list;
-  owners : Id.t list;
-  watchers : Id.t list;
+  owners : Id.t list; [@openapi.brand "UserId"]
+  watchers : Id.t list; [@openapi.brand "UserId"]
   starred : bool;
   comment_count : int; [@key "commentCount"]
 }
@@ -63,7 +63,7 @@ type entry_detail = {
 [@@openapi.component "RegistryEntryDetail"]
 
 type save_response = {
-  entry_id : Id.t; [@key "entryId"]
+  entry_id : Id.t; [@key "entryId"] [@openapi.brand "EntryId"]
   version : int;
   created : bool;
   content_hash : string; [@key "contentHash"]
@@ -73,25 +73,27 @@ type save_response = {
 [@@openapi.component "RegistrySaveResponse"]
 
 type comment = {
-  id : Id.t;
-  entry_id : Id.t; [@key "entryId"]
+  id : Id.t; [@openapi.brand "CommentId"]
+  entry_id : Id.t; [@key "entryId"] [@openapi.brand "EntryId"]
   version_number : int option; [@key "version"] [@default None]
-  parent_id : Id.t option; [@key "parentId"] [@default None]
-  author_id : Id.t; [@key "authorId"]
+  parent_id : Id.t option;
+      [@key "parentId"] [@default None] [@openapi.brand "CommentId"]
+  author_id : Id.t; [@key "authorId"] [@openapi.brand "UserId"]
   body : string;
   created_at : Timestamp.t; [@key "createdAt"]
   edited_at : Timestamp.t option; [@key "editedAt"] [@default None]
   resolved_at : Timestamp.t option; [@key "resolvedAt"] [@default None]
-  resolved_by : Id.t option; [@key "resolvedBy"] [@default None]
+  resolved_by : Id.t option;
+      [@key "resolvedBy"] [@default None] [@openapi.brand "UserId"]
 }
 [@@deriving to_yojson, openapi_schema, response_codec]
 [@@openapi.component "RegistryComment"]
 
 type activity = {
-  id : Id.t;
-  project_id : Id.t; [@key "projectId"]
-  entry_id : Id.t option; [@key "entryId"] [@default None]
-  actor_id : Id.t option; [@key "actorId"] [@default None]
+  id : Id.t; [@openapi.brand "ActivityId"]
+  project_id : Id.t; [@key "projectId"] [@openapi.brand "ProjectId"]
+  entry_id : Id.t option; [@key "entryId"] [@default None] [@openapi.brand "EntryId"]
+  actor_id : Id.t option; [@key "actorId"] [@default None] [@openapi.brand "UserId"]
   verb : string;
   summary : string;
   created_at : Timestamp.t; [@key "createdAt"]
@@ -122,7 +124,7 @@ type save_request = {
 type create_comment_request = {
   body : string;
   version : int option; [@default None]
-  parent_id : Id.t option; [@key "parentId"] [@default None]
+  parent_id : Id.t option; [@key "parentId"] [@default None] [@openapi.brand "CommentId"]
 }
 [@@deriving of_yojson { strict = true }, openapi_schema, request_codec]
 [@@openapi.component "CreateRegistryCommentRequest"]
