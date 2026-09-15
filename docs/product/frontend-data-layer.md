@@ -114,17 +114,22 @@ create.mutate(vars, {
 ```
 
 - `useWorkspace` reads `/api/me` with `getMeOptions`; `reload` invalidates
-  `getMeQueryKey` instead of re-running a manual loader.
+  `getMeQueryKey` instead of re-running a manual loader, and team/project creation
+  uses generated mutations.
 - `EntriesPage`, `ApiKeysPage`, `TeamPage`, and `ProjectSettingsPage` read with
   generated queries and write with generated mutations, invalidating the query
   keys they affect.
+- `EntryPage` reads the detail, versions, tag catalogue, comments, activity, a
+  selected version, and a resolved tag with queries, and its writes are generated
+  mutations that invalidate the affected keys. Its local drafts are seeded once per
+  entry, so a background refetch cannot clobber an edit in progress.
+- `AuthContext` restores the session with `getCurrentUserOptions` and logs in or
+  registers with generated mutations.
 - `useUserDirectory` reads the project/team user directory with a query.
 - `navigation.ts` validates the `localStorage` scope selection with a Zod schema.
 
-`EntryPage` still uses the hand-written `useApi` helper for its reads and writes,
-and `AuthContext` calls the login/register/current-user SDK functions directly for
-the session bootstrap. Those are the remaining call sites to migrate; `useApi`
-stays until they are.
+The hand-written `useApi` helper and `result.ts` were removed once the last page
+migrated; `ApiError` now lives in `api/errors.ts`.
 
 ## Development loop
 

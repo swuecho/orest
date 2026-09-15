@@ -28,3 +28,15 @@ export function apiErrorMessage(error: unknown): string {
   }
   return 'Unexpected request error';
 }
+
+/** A failed API call, carrying the server-provided message and machine-readable code. */
+export class ApiError extends Error {
+  /** The API's stable error code, absent for a transport failure. */
+  readonly code: ErrorMessage['code'] | undefined;
+
+  constructor(readonly payload?: unknown) {
+    super(apiErrorMessage(payload));
+    this.name = 'ApiError';
+    this.code = apiErrorCode(payload);
+  }
+}

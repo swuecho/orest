@@ -5,19 +5,21 @@ import {
   useMemo,
   type ReactNode,
 } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  createProject as apiCreateProject,
-  createTeam as apiCreateTeam,
   type Me,
   type MeProject,
   type MeTeam,
   type Project,
   type Team,
 } from '@api';
-import { getMeOptions, getMeQueryKey } from '@api/query';
+import {
+  createProjectMutation,
+  createTeamMutation,
+  getMeOptions,
+  getMeQueryKey,
+} from '@api/query';
 import { apiErrorMessage } from '../api/errors';
-import { unwrap } from '../api/result';
 import { useAuth } from '../auth/AuthContext';
 
 type WorkspaceContextValue = {
@@ -62,27 +64,28 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const projects = useMemo(() => me?.projects ?? [], [me]);
   const teams = useMemo(() => me?.teams ?? [], [me]);
 
+  const createProjectMutationResult = useMutation(createProjectMutation());
+  const createTeamMutationResult = useMutation(createTeamMutation());
+
   const createProject = useCallback(
     async (teamId: string, slug: string, name: string, description?: string) => {
-      const data = unwrap(
-        await apiCreateProject({
-          path: { team: teamId },
-          body: { slug, name, description: description || null },
-        }),
-      );
+      const data = await createProjectMutationResult.mutateAsync({
+        path: { team: teamId },
+        body: { slug, name, description: description || null },
+      });
       await reload();
       return data;
     },
-    [reload],
+    [createProjectMutationResult, reload],
   );
 
   const createTeam = useCallback(
     async (slug: string, name: string) => {
-      const data = unwrap(await apiCreateTeam({ body: { slug, name } }));
+      const data = await createTeamMutationResult.mutateAsync({ body: { slug, name } });
       await reload();
       return data;
     },
-    [reload],
+    [createTeamMutationResult, reload],
   );
 
   const value = useMemo(
