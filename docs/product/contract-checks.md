@@ -8,8 +8,10 @@ a mock server for consumers.
 
 `Api_contract_diff.diff ~old ~current` classifies every client-visible
 difference as `Breaking` or `Compatible`. Only what a client observes is
-compared; tags, summaries, descriptions, and response descriptions are ignored.
-A `Breaking` change is one where an existing client can stop working:
+compared; tags, summaries, descriptions, response descriptions, and the schema
+annotations that only shape the generated client (`x-brand`,
+`x-component-name`) are ignored. A `Breaking` change is one where an existing
+client can stop working:
 
 - an operation is removed, or its method or path changes;
 - a parameter is added and required, or an existing parameter becomes required,
@@ -25,6 +27,9 @@ adding an operation are `Compatible`.
 A baseline of the client-visible contract is committed at
 `contract/baseline.json`. It stores a digest for each schema rather than the
 schema itself, so it stays small and does not churn when only wording changes.
+The digest strips `x-brand` and `x-component-name`, so adding a brand to an
+existing field refreshes the generated client types without failing the check or
+rewriting the baseline.
 
 ```sh
 make contract-check     # fail if the current contract breaks the baseline

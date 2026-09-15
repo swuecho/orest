@@ -3,6 +3,15 @@ open OUnit2
 let string_schema = `Assoc [ ("type", `String "string") ]
 let integer_schema = `Assoc [ ("type", `String "integer") ]
 
+(* A scalar carrying the generated-client annotations the diff must ignore. *)
+let branded_schema name =
+  `Assoc
+    [
+      ("type", `String "string");
+      ("x-component-name", `String name);
+      ("x-brand", `Bool true);
+    ]
+
 let operation ?(parameters = []) ?request_body ?(responses = [])
     ?(security = Api_contract.No_security) ~meth ~path ~operation_id () :
     Api_contract.operation =
@@ -105,6 +114,47 @@ let test_changed_parameter_schema _ =
     [ "path parameter \"id\" changed schema" ]
     (breaking (diff [ base ] [ current ]))
 
+let test_brand_annotation_is_ignored _ =
+  let plain =
+    {
+      base with
+      parameters = [ parameter ~required:true ~location:`Path "id" string_schema ];
+      responses = [ response "200" string_schema ];
+    }
+  in
+  let current =
+    {
+      base with
+      parameters =
+        [ parameter ~required:true ~location:`Path "id" (branded_schema "EntryId") ];
+      responses = [ response "200" (branded_schema "EntryId") ];
+    }
+  in
+  assert_equal [] (diff [ plain ] [ current ]);
+  assert_equal [] (diff [ current ] [ plain ])
+
+let test_brand_does_not_hide_a_real_change _ =
+  let branded = `Assoc [ ("type", `String "integer"); ("x-brand", `Bool true) ] in
+  let current =
+    { base with parameters = [ parameter ~required:true ~location:`Path "id" branded ] }
+  in
+  assert_equal
+    [ "path parameter \"id\" changed schema" ]
+    (breaking (diff [ base ] [ current ]))
+
+let test_snapshot_ignores_brand_annotation _ =
+  let branded =
+    {
+      base with
+      parameters =
+        [ parameter ~required:true ~location:`Path "id" (branded_schema "EntryId") ];
+      responses = [ response "200" (branded_schema "EntryId") ];
+    }
+  in
+  assert_equal
+    (Api_contract_diff.Snapshot.to_yojson [ base ])
+    (Api_contract_diff.Snapshot.to_yojson [ branded ])
+
 let test_added_required_body _ =
   let current =
     {
@@ -173,6 +223,9 @@ let suite =
          "parameter made required" >:: test_parameter_made_required;
          "removed parameter is compatible" >:: test_removed_parameter_is_compatible;
          "changed parameter schema" >:: test_changed_parameter_schema;
+         "brand annotation is ignored" >:: test_brand_annotation_is_ignored;
+         "brand does not hide a real change" >:: test_brand_does_not_hide_a_real_change;
+         "snapshot ignores brand annotation" >:: test_snapshot_ignores_brand_annotation;
          "added required body" >:: test_added_required_body;
          "removed success response" >:: test_removed_success_response;
          "removed error response is compatible"

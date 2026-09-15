@@ -4,7 +4,8 @@
     clients. {!diff} classifies each difference between an earlier contract and the
     current one as [Breaking] (an existing client can stop working) or [Compatible], so
     a CI job can fail on the former. Only changes visible to a client are considered:
-    tags, summaries, descriptions, and response descriptions are ignored. *)
+    tags, summaries, descriptions, response descriptions, and schema annotations that
+    only affect the generated client (`x-brand`, `x-component-name`) are ignored. *)
 
 type severity = Breaking | Compatible
 type change = { severity : severity; operation_id : string; description : string }
@@ -22,8 +23,10 @@ val pp_change : Format.formatter -> change -> unit
     A JSON encoding of the client-visible parts of a contract, for storing a baseline in
     version control. Fields the diff ignores (tags, summaries, descriptions, response
     headers) are not written, and schemas are replaced by a digest, so the file stays
-    small and stable. Because schemas are digested, a live contract must be passed
-    through {!Snapshot.digest} before it is compared with a baseline. *)
+    small and stable. The digest strips the generated-client annotations (`x-brand`,
+    `x-component-name`), so adding a brand does not churn the baseline. Because schemas
+    are digested, a live contract must be passed through {!Snapshot.digest} before it is
+    compared with a baseline. *)
 
 module Snapshot : sig
   val to_yojson : Api_contract.operation list -> Yojson.Safe.t

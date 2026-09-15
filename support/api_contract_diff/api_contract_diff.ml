@@ -28,6 +28,24 @@ let status_is_success status =
   | Some status -> status >= 200 && status < 300
   | None -> false
 
+(* [x-brand] and [x-component-name] annotate a scalar for the generated client. They
+   change the generated types but not what a client sends or receives, so they are
+   stripped before a schema is compared or digested. Otherwise adding a brand would read
+   as a breaking change and churn every baseline digest. *)
+let is_annotation name =
+  String.equal name "x-brand" || String.equal name "x-component-name"
+
+let rec normalize_schema = function
+  | `Assoc fields ->
+      `Assoc
+        (fields
+        |> List.filter (fun (name, _) -> not (is_annotation name))
+        |> List.map (fun (name, value) -> (name, normalize_schema value)))
+  | `List values -> `List (List.map normalize_schema values)
+  | value -> value
+
+let schema_changed old current = normalize_schema old <> normalize_schema current
+
 (* Parameters are identified by (name, location), so moving one reads as a removal plus
    an addition; the addition is breaking when the new parameter is required. *)
 let diff_parameters ~operation_id old current =
@@ -58,7 +76,7 @@ let diff_parameters ~operation_id old current =
             add Breaking (name ^ " is now required")
           else if parameter.required && not updated.required then
             add Compatible (name ^ " is now optional")
-          else if parameter.schema <> updated.schema then
+          else if schema_changed parameter.schema updated.schema then
             add Breaking (name ^ " changed schema"))
     old;
   List.iter
@@ -91,7 +109,7 @@ let diff_body ~operation_id old current =
          change Breaking "request body is now required"
        else [])
       @
-      if old_body.schema <> new_body.schema then
+      if schema_changed old_body.schema new_body.schema then
         change Breaking "request body changed schema"
       else []
 
@@ -113,7 +131,11 @@ let diff_responses ~operation_id old current =
               description = Printf.sprintf "removed response %s" response.status;
             }
       | Some updated ->
-          if status_is_success response.status && response.schema <> updated.schema then
+          if
+            status_is_success response.status
+            && Option.map normalize_schema response.schema
+               <> Option.map normalize_schema updated.schema
+          then
             Some
               {
                 severity = Breaking;
@@ -274,7 +296,10 @@ module Snapshot = struct
     | other -> Error ("unknown security scheme kind " ^ other)
 
   let digest_schema schema =
-    `String ("md5:" ^ Digest.to_hex (Digest.string (Yojson.Safe.to_string schema)))
+    `String
+      ("md5:"
+      ^ Digest.to_hex (Digest.string (Yojson.Safe.to_string (normalize_schema schema)))
+      )
 
   let parameter_to_yojson (parameter : Api_contract.parameter) =
     `Assoc
