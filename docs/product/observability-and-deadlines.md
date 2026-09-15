@@ -46,11 +46,15 @@ let result =
 
 ```ocaml
 type span = {
-  name : string;                    (* "GET /entries/42", "db entries.list", "client getEntry" *)
+  name : string;                    (* "getEntry", "db entries.list", "client getEntry" *)
   kind : kind;                      (* Server | Client | Db *)
   attributes : (string * string) list;
   outcome : [ `Ok | `Error of string ];
+  start_time : float;               (* Unix seconds *)
   duration : float;
+  trace_id : string;                (* 32 hex characters *)
+  span_id : string;                 (* 16 hex characters *)
+  parent_span_id : string option;
 }
 ```
 
@@ -62,16 +66,23 @@ adapter implements the same one function.
 The framework records:
 
 - **Server** — one span per request, named by the matched endpoint's operation
-  id when a typed endpoint matched (a router fallback has none), with the
-  method, path, and response status. Installed before routing, it is the
-  ambient telemetry, so:
+  id when a typed endpoint matched (a router fallback has none), with
+  `http.request.method`, the route template as `http.route`, the response
+  status, `operation.id`, and `request.id`. The concrete path is reported as
+  `url.path` only when no endpoint matched, so a 404 is still debuggable while a
+  matched request's attributes stay low-cardinality. Installed before routing, it
+  is the ambient telemetry, so:
 - **Db** — `Postgres_database.execute` reports one span per statement, with the
   SQL-declared operation name and `db.system = postgresql`.
 - **Client** — `Api_client.call` reports one span per operation with the
   operation id and response status.
 
-A 4xx response is `Ok` (the server did what the contract said); a 5xx is
-`Error`. The process installs the adapter once at the composition root:
+A span carries a trace id and a parent span id, so the server, database, and
+client spans of one request form one trace. The same trace id is returned in the
+`X-Trace-Id` response header and written to the access log next to the request
+id; `Request_trace.current` exposes it to application code. A 4xx response is
+`Ok` (the server did what the contract said); a 5xx is `Error`. The process
+installs the adapter once at the composition root:
 
 ```ocaml
 Server.run ~telemetry:App_telemetry.console ~title:"Registry API" settings endpoints

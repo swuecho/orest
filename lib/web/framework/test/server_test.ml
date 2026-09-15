@@ -184,7 +184,8 @@ let test_wrong_method_is_405 _ =
 
 let test_cors_exposes_correlation _ =
   let reply = Http_harness.send (handler ()) "/ping" in
-  assert_equal (Some "X-Request-Id") (header "Access-Control-Expose-Headers" reply);
+  assert_equal (Some "X-Request-Id, X-Trace-Id")
+    (header "Access-Control-Expose-Headers" reply);
   assert_equal (Some "true") (header "Access-Control-Allow-Credentials" reply);
   let reflected =
     Http_harness.send (handler ()) ~headers:[ ("Origin", "http://app.test") ] "/ping"

@@ -7,9 +7,9 @@
 let outcome_of_status status =
   if status >= 500 then `Error (string_of_int status) else `Ok
 
-(* The path without its query string, so the span name and [url.path] stay
-   low-cardinality; the full target is not reported. *)
-let path request =
+(* The concrete path without its query string. It is only reported when no endpoint
+   matched, so a 404 is debuggable; a matched request reports the route template. *)
+let concrete_path request =
   let target = Dream.target request in
   match String.index_opt target '?' with
   | Some index -> String.sub target 0 index
@@ -18,28 +18,48 @@ let path request =
 let middleware ~telemetry inner request =
   App_telemetry.with_telemetry telemetry (fun () ->
       let method_ = Dream.method_to_string (Dream.method_ request) in
-      let path = path request in
+      let concrete = concrete_path request in
       let span =
         App_telemetry.start ~kind:App_telemetry.Server
-          ~name:(method_ ^ " " ^ path)
-          ~attributes:[ ("http.request.method", method_); ("url.path", path) ]
+          ~name:(method_ ^ " " ^ concrete)
+          ~attributes:[ ("http.request.method", method_) ]
       in
+      Request_trace.set request { trace_id = span.trace_id; span_id = span.span_id };
       App_telemetry.with_span span (fun () ->
           let open Lwt.Syntax in
           let* response = inner request in
           let status = Dream.status response |> Dream.status_to_int in
-          let operation_id = Endpoint_operation.current request in
-          let attributes =
-            [ ("http.response.status_code", string_of_int status) ]
-            @
-            match operation_id with
-            | Some operation_id -> [ ("operation.id", operation_id) ]
+          let operation = Endpoint_operation.current request in
+          (* [http.route] is the low-cardinality route template; the concrete path is
+             reported only when no endpoint matched, so a 404 is still debuggable. *)
+          let route_attributes =
+            match operation with
+            | Some operation -> [ ("http.route", operation.route) ]
+            | None -> [ ("url.path", concrete) ]
+          in
+          let operation_attributes =
+            match operation with
+            | Some operation -> [ ("operation.id", operation.operation_id) ]
             | None -> []
           in
-          (* The operation id, known only after routing, gives the span its
-             low-cardinality name; a request answered by the fallbacks keeps method and
-             path. *)
-          App_telemetry.finish ?name:operation_id
-            { span with attributes = span.attributes @ attributes }
+          let request_attributes =
+            match Request_id.current request with
+            | Some request_id -> [ ("request.id", request_id) ]
+            | None -> []
+          in
+          let name =
+            match operation with
+            | Some operation -> operation.operation_id
+            | None -> method_ ^ " " ^ concrete
+          in
+          App_telemetry.finish ~name
+            {
+              span with
+              attributes =
+                span.attributes
+                @ [ ("http.response.status_code", string_of_int status) ]
+                @ route_attributes @ operation_attributes @ request_attributes;
+            }
             (outcome_of_status status);
+          Dream.set_header response Request_trace.trace_header span.trace_id;
           Lwt.return response))

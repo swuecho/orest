@@ -12,7 +12,7 @@ let default_allow_methods =
 let default_allow_headers =
   [ "Accept"; "Authorization"; "Content-Type"; "X-Request-Id" ]
 
-let default_expose_headers = [ "X-Request-Id" ]
+let default_expose_headers = [ "X-Request-Id"; "X-Trace-Id" ]
 let default_allow_credentials = true
 let default_max_age_seconds = 86400
 

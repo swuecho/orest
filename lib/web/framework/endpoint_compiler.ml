@@ -139,7 +139,7 @@ let make ?description ?(deprecated = false) ~tags ~parameters ~request_body ~res
     contract;
     handler =
       (fun request ->
-        Endpoint_operation.set request operation_id;
+        Endpoint_operation.set request ~operation_id ~route:path;
         guarded request);
   }
 

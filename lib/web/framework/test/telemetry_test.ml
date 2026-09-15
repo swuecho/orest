@@ -13,6 +13,10 @@ let endpoints =
       (fun _context -> App_effect.return (`String "pong"))
       ~auth:Authentication.public ~summary:"Ping" ~operation_id:"ping" ~response;
     Endpoint.Json.get
+      Route.(root / "items" /: Route.param ~name:"id" Request_decoder.Codec.id)
+      (fun _id _context -> App_effect.return (`String "item"))
+      ~auth:Authentication.public ~summary:"Item" ~operation_id:"getItem" ~response;
+    Endpoint.Json.get
       Route.(root / "boom")
       (fun _context -> App_effect.fail (App_error.Conflict "already exists"))
       ~auth:Authentication.public ~summary:"Boom" ~operation_id:"boom" ~response;
@@ -50,6 +54,12 @@ let handler telemetry =
   Server.handler ~logger:false ~telemetry ~title:"Telemetry" settings
     ~shutdown:(Server_shutdown.create ()) endpoints
 
+let attribute name span = List.assoc_opt name span.App_telemetry.attributes
+
+let header name (reply : Http_harness.reply) =
+  List.assoc_opt (String.lowercase_ascii name)
+    (List.map (fun (key, value) -> (String.lowercase_ascii key, value)) reply.headers)
+
 let test_server_span _ =
   let telemetry, spans = capture () in
   let reply = Http_harness.send (handler telemetry) "/ping?verbose=1" in
@@ -59,11 +69,34 @@ let test_server_span _ =
       assert_equal App_telemetry.Server span.kind;
       assert_equal "ping" span.name;
       assert_equal `Ok span.outcome;
-      assert_equal (Some "ping") (List.assoc_opt "operation.id" span.attributes);
-      assert_equal (Some "GET") (List.assoc_opt "http.request.method" span.attributes);
-      assert_equal (Some "/ping") (List.assoc_opt "url.path" span.attributes);
-      assert_equal (Some "200")
-        (List.assoc_opt "http.response.status_code" span.attributes)
+      assert_equal (Some "ping") (attribute "operation.id" span);
+      assert_equal (Some "GET") (attribute "http.request.method" span);
+      assert_equal (Some "/ping") (attribute "http.route" span);
+      assert_equal (Some "200") (attribute "http.response.status_code" span);
+      assert_bool "the request id is on the span"
+        (Option.is_some (attribute "request.id" span))
+  | spans ->
+      assert_failure (Printf.sprintf "expected one span, got %d" (List.length spans))
+
+(* A parameterized route reports its template, not the concrete path, so the attribute
+   stays low-cardinality. *)
+let test_route_template _ =
+  let telemetry, spans = capture () in
+  assert_equal 200 (Http_harness.send (handler telemetry) "/items/42").status;
+  match !spans with
+  | [ span ] ->
+      assert_equal "getItem" span.name;
+      assert_equal (Some "/items/:id") (attribute "http.route" span);
+      assert_equal None (attribute "url.path" span)
+  | spans ->
+      assert_failure (Printf.sprintf "expected one span, got %d" (List.length spans))
+
+let test_trace_header _ =
+  let telemetry, spans = capture () in
+  let reply = Http_harness.send (handler telemetry) "/ping" in
+  match !spans with
+  | [ span ] ->
+      assert_equal (Some span.trace_id) (header Request_trace.trace_header reply)
   | spans ->
       assert_failure (Printf.sprintf "expected one span, got %d" (List.length spans))
 
@@ -75,7 +108,7 @@ let test_server_fault_span _ =
   match !spans with
   | [ span ] ->
       assert_equal (`Error "500") span.outcome;
-      assert_equal (Some "explode") (List.assoc_opt "operation.id" span.attributes)
+      assert_equal (Some "explode") (attribute "operation.id" span)
   | spans ->
       assert_failure (Printf.sprintf "expected one span, got %d" (List.length spans))
 
@@ -88,13 +121,17 @@ let test_client_error_is_not_a_span_error _ =
   | spans ->
       assert_failure (Printf.sprintf "expected one span, got %d" (List.length spans))
 
+(* An unmatched path has no route template, so the concrete path is reported to keep the
+   404 debuggable. *)
 let test_router_fallback_has_no_operation _ =
   let telemetry, spans = capture () in
   assert_equal 404 (Http_harness.send (handler telemetry) "/nowhere").status;
   match !spans with
   | [ span ] ->
       assert_equal App_telemetry.Server span.kind;
-      assert_equal None (List.assoc_opt "operation.id" span.attributes)
+      assert_equal None (attribute "operation.id" span);
+      assert_equal None (attribute "http.route" span);
+      assert_equal (Some "/nowhere") (attribute "url.path" span)
   | spans ->
       assert_failure (Printf.sprintf "expected one span, got %d" (List.length spans))
 
@@ -121,6 +158,8 @@ let suite =
   "telemetry"
   >::: [
          "server span" >:: test_server_span;
+         "route template" >:: test_route_template;
+         "trace response header" >:: test_trace_header;
          "server fault span" >:: test_server_fault_span;
          "client error is not a span error" >:: test_client_error_is_not_a_span_error;
          "router fallback has no operation" >:: test_router_fallback_has_no_operation;

@@ -1,8 +1,12 @@
-(** The operation id recorded on a request by the compiled endpoint handler.
+(** The operation id and route template recorded on a request by the compiled endpoint
+    handler.
 
     {!Server.handler} installs the request telemetry before routing, and the endpoint
-    handler records its operation id on the request, so a finished request can be
-    reported as a span named by the contract operation rather than only by its path. *)
+    handler records its operation on the request, so a finished request can be named by
+    the contract operation and reported with the route template ([http.route]) rather
+    than the concrete path. *)
 
-val set : Dream.request -> string -> unit
-val current : Dream.request -> string option
+type operation = { operation_id : string; route : string }
+
+val set : Dream.request -> operation_id:string -> route:string -> unit
+val current : Dream.request -> operation option

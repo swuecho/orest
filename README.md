@@ -74,7 +74,8 @@ The application recognizes these environment variables:
 - `CORS_ALLOW_METHODS` (comma-separated; defaults to the framework's methods)
 - `CORS_ALLOW_HEADERS` (comma-separated; defaults to `Accept, Authorization,
   Content-Type, X-Request-Id`)
-- `CORS_EXPOSE_HEADERS` (comma-separated; defaults to `X-Request-Id`)
+- `CORS_EXPOSE_HEADERS` (comma-separated; defaults to `X-Request-Id,
+  X-Trace-Id`)
 - `CORS_ALLOW_CREDENTIALS` (defaults to true; ignored for a wildcard origin)
 - `CORS_MAX_AGE_SECONDS` (defaults to 86400)
 - `JWT_SECRET` (set this to a strong secret outside local development)
@@ -218,6 +219,11 @@ The server exposes two operational endpoints:
 Every response carries an `X-Request-Id` header. A client-supplied id is
 echoed when it is a short printable token; otherwise one is generated. Logged
 infrastructure failures are prefixed with the same id.
+
+Every response also carries an `X-Trace-Id` header, the id of the request's
+server span when telemetry is enabled. The access log line carries both the
+request id and the trace id, so a log, a response, and a trace in the backend
+can be correlated.
 
 ## API documentation
 

@@ -105,6 +105,8 @@ builders, matching the `Endpoint.Json` and `Endpoint.No_content` builders minus
 | `Endpoint` | The public surface: builds method, authentication, route, request decoder, body codec, response codec, error policy, and operation metadata into an `Endpoint.t`. `Json.get`, `Json.post`, `Json.put`, `Json.patch`, `Json.delete`, `Json.post_result`, and the `_optional` body variants are the JSON builders; `No_content` builds body-less `204` endpoints on any method. Responses may declare headers and any body-capable status, and every builder accepts `~description` and `~deprecated`. |
 | `Error_policy` | The HTTP status of every application and request error, the catalogue derived from the same cases, an immutable value-based registry for application-defined errors, and the default error rendering and logging. |
 | `Request_id` | `X-Request-Id` correlation. |
+| `Request_trace` | The trace and span id of the current request, set by the telemetry middleware; `current` exposes it to code and the `X-Trace-Id` header returns it. |
+| `Request_log` | The access log, one line per request with method, target, status, duration, request id, and trace id. |
 | `Request_body` | The JSON body limit middleware and bounded body decoding. |
 | `Cors` | The cross-origin policy and middleware. |
 | `Server_settings` | Plain server settings with `default` and `make`; the environment-backed specification lives in the optional `orest_web_env` library. |
@@ -113,7 +115,7 @@ builders, matching the `Endpoint.Json` and `Endpoint.No_content` builders minus
 | `Signals` | SIGINT/SIGTERM handling for drained shutdown. |
 | `Server_shutdown` | Tracks in-flight requests so shutdown can wait for them. |
 | `Request_deadline` | The per-request deadline watchdog: runs the handler with `App_effect.run_with_deadline` and cancels and renders a timeout when the budget is spent. |
-| `App_telemetry` / `Request_telemetry` | One `Server` span per request, plus the ambient `App_telemetry.t` that database and client calls record against. |
+| `App_telemetry` / `Request_telemetry` | One `Server` span per request, named by the matched operation id and reported with `http.route` (the route template, not the concrete path), `request.id`, and the response status; the ambient `App_telemetry.t` is what database and client calls record against. |
 | `Contract_mock` | A Dream handler generated from an `Api_contract.operation` list, answering each operation with an example of its documented success response. |
 | `Health` | `GET /health/live` and `GET /health/ready` over a readiness check. |
 | `Api_docs` | `GET /openapi.json` and `GET /docs`, rendering the contract with the configured `title`, `version`, and `servers`. |
@@ -162,7 +164,11 @@ builders, matching the `Endpoint.Json` and `Endpoint.No_content` builders minus
 - **Telemetry is a value, not a global.** A `Server` span is recorded per
   request, named by the matched operation id when one matched, and installed as
   the ambient `App_telemetry.t` so database and client calls report against it.
-  The default is a no-op, so nothing is emitted until an adapter is passed to
+  Its attributes use the route template ([http.route]) rather than the concrete
+  path, so they stay low-cardinality; an unmatched request reports `url.path` so
+  a 404 is still debuggable. The span, the `X-Trace-Id` response header, and the
+  access log share one trace id, and the log also carries the request id. The
+  default is a no-op, so nothing is emitted until an adapter is passed to
   `Server.run ~telemetry`.
 
 ## Error policy
@@ -246,7 +252,8 @@ Server.run ~policy ~routes:[ Dream.get "/" (fun _ -> Dream.respond "hello") ]
 CORS is configurable independently of `CORS_ALLOW_ORIGIN` through
 `Server.cors ~allow_methods ~allow_headers ~expose_headers
 ~allow_credentials ~max_age_seconds ()`. The defaults mirror the environment:
-the framework's methods, request headers, and exposed `X-Request-Id` header.
+the framework's methods, request headers, and exposed `X-Request-Id` and
+`X-Trace-Id` headers.
 Add an application header such as `Idempotency-Key` to `allow_headers`, or an
 emitted header such as `X-Total-Count` to `expose_headers`, or browsers will
 reject the request or hide the value.
@@ -320,8 +327,8 @@ an `Env_config.t` that reads `INTERFACE`, `PORT`, `CORS_ALLOW_ORIGIN`,
 With a non-wildcard `CORS_ALLOW_ORIGIN` (a single origin or a comma-separated
 allow-list), the request's `Origin` is echoed back when it is allowed, and
 responses add `Vary: Origin`, `Access-Control-Allow-Credentials`, and
-`Access-Control-Expose-Headers: X-Request-Id` so browser clients can read the
-correlation id; preflight answers add `Access-Control-Max-Age`. The wildcard
+`Access-Control-Expose-Headers: X-Request-Id, X-Trace-Id` so browser clients can
+read the correlation ids; preflight answers add `Access-Control-Max-Age`. The wildcard
 default omits credentials and `Vary`, so configure an explicit origin for
 credentialed browser clients.
 

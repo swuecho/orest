@@ -1,10 +1,17 @@
-(* The operation id of the endpoint that answered a request. The compiled handler sets
-   it before doing any work; the request-level telemetry span reads it afterwards, so a
-   span can be named by the contract operation even though the router only knows the
-   path. A request answered by the fallbacks (404/405) has no operation id. *)
+(* The operation id and route template of the endpoint that answered a request. The
+   compiled handler sets both before doing any work; the request-level telemetry reads
+   them afterwards, so a span is named by the contract operation and reported with the
+   low-cardinality route template rather than the concrete path. A request answered by the
+   fallbacks (404/405) has no operation. *)
 
-let field : string Dream.field =
-  Dream.new_field ~name:"operation_id" ~show_value:Fun.id ()
+type operation = { operation_id : string; route : string }
 
-let set request operation_id = Dream.set_field request field operation_id
+let field : operation Dream.field =
+  Dream.new_field ~name:"operation"
+    ~show_value:(fun operation -> operation.operation_id)
+    ()
+
+let set request ~operation_id ~route =
+  Dream.set_field request field { operation_id; route }
+
 let current request = Dream.field request field

@@ -35,7 +35,7 @@ let handler ?(logger = true) ?error_responder ?(policy = Endpoint.policy ())
     | Some responder -> responder
     | None -> Endpoint.policy_respond_error policy
   in
-  let log = if logger then Dream.logger else Fun.id in
+  let log = if logger then Request_log.middleware else Fun.id in
   let documentation =
     if docs then Api_docs.routes ~title ?version ?servers endpoints else []
   in
