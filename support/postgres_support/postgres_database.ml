@@ -80,7 +80,7 @@ module type S = sig
     (connection -> ('a, Caqti_error.t) result Lwt.t) ->
     'a App_effect.t
 
-  val readiness : t -> unit App_effect.t
+  val readiness : ?timeout:float -> ?attempts:int -> t -> unit App_effect.t
 end
 
 module Make (Queries : QUERIES) = struct
@@ -147,7 +147,7 @@ module Make (Queries : QUERIES) = struct
         let module Connection = (val connection : Caqti_lwt.CONNECTION) in
         Connection.with_transaction (fun () -> execute connection))
 
-  let readiness database =
+  let readiness_once database =
     let open Lwt.Syntax in
     let* result =
       Runtime.Database.use database (fun connection ->
@@ -164,4 +164,15 @@ module Make (Queries : QUERIES) = struct
                 ~operation:"database.readiness" ~kind:App_error.Unavailable
                 ~diagnostic:"database connection validation returned false"))
     | Error _ as error -> Lwt.return error
+
+  (* A readiness probe is a read, so retrying it is safe. Bounding each attempt keeps a
+     hung connection from hanging the probe; the pool handles the cancellation of a
+     pooled connection. *)
+  let readiness ?(timeout = 2.0) ?(attempts = 2) database =
+    let attempt () = App_effect.timeout timeout (readiness_once database) in
+    App_effect.retry
+      ~schedule:
+        (App_effect.schedule ~attempts ~initial_delay:0.05 ~backoff:2.0 ~max_delay:0.5
+           ())
+      attempt
 end

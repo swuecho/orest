@@ -263,6 +263,29 @@ This distinction is important for correctness. Retrying an unavailable
 database operation may be reasonable; retrying an arbitrary defect or ignoring
 cancellation is not.
 
+## Resilience
+
+`App_effect` bounds a computation without changing the error model:
+
+- `App_effect.timeout ?sleep seconds computation` fails with an
+  `Infrastructure_failure` of kind `Timeout` when the computation does not
+  settle in time, cancelling it. That cancellation follows the normal path, so a
+  query interrupted at the deadline surfaces as `Lwt.Canceled` inside the
+  operation.
+- `App_effect.retry ?schedule ?sleep computation` reruns a thunk after a
+  `retryable` failure. Only `Unavailable` and `Timeout` are retryable;
+  `Constraint_violation`, `Unexpected`, and expected application errors return
+  unchanged, so a conflict or a validation failure is never retried.
+
+`App_effect.schedule` describes the exponential backoff and validates its
+inputs. Both combinators accept `?sleep`, so tests inject a no-op or a
+controllable clock; the default is `Lwt_unix.sleep`.
+
+Retrying a write is only safe when the operation is idempotent (for example
+keyed by an `Idempotency-Key`); a retry of a request that may already have
+committed can duplicate it. Retry reads and readiness checks by default and
+treat writes as a deliberate decision.
+
 ## Startup and readiness
 
 Database connection acquisition uses the same structured model with operation
@@ -270,7 +293,12 @@ Database connection acquisition uses the same structured model with operation
 is an operator-facing process failure rather than an HTTP response.
 
 Readiness uses operation `database.readiness`. Any readiness error returns 503
-and an opaque `down` response while logging the structured failure.
+and an opaque `down` response while logging the structured failure. The probe is a
+read, so it is retried: each attempt is bounded by a timeout (2 seconds by
+default) and a transient `Unavailable`/`Timeout` failure is retried once with a
+short backoff. A momentary database blip therefore does not flap the probe, and a
+hung connection cannot hang it. `Database.readiness ?timeout ?attempts` tunes
+both bounds.
 
 ## Testing
 

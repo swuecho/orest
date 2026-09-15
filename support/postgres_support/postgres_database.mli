@@ -100,9 +100,12 @@ module type S = sig
     (connection -> ('a, Caqti_error.t) result Lwt.t) ->
     'a App_effect.t
 
-  val readiness : t -> unit App_effect.t
+  val readiness : ?timeout:float -> ?attempts:int -> t -> unit App_effect.t
   (** Validates one pooled connection; failures are [Unavailable] infrastructure
-      failures under operation [database.readiness]. *)
+      failures under operation [database.readiness]. Each attempt is bounded by
+      [timeout] seconds (default 2.0) and a transient failure is retried up to
+      [attempts] total tries (default 2) with a short backoff, so a momentary database
+      blip does not flap the probe and a hung connection cannot hang it. *)
 end
 
 module Make (Queries : QUERIES) :
