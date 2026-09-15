@@ -155,6 +155,27 @@ let test_snapshot_ignores_brand_annotation _ =
     (Api_contract_diff.Snapshot.to_yojson [ base ])
     (Api_contract_diff.Snapshot.to_yojson [ branded ])
 
+let test_snapshot_ignores_key_order _ =
+  let ordered =
+    `Assoc
+      [
+        ("type", `String "object");
+        ("properties", `Assoc [ ("a", string_schema); ("b", integer_schema) ]);
+      ]
+  in
+  let reordered =
+    `Assoc
+      [
+        ("properties", `Assoc [ ("b", integer_schema); ("a", string_schema) ]);
+        ("type", `String "object");
+      ]
+  in
+  assert_equal
+    (Api_contract_diff.Snapshot.to_yojson
+       [ { base with responses = [ response "200" ordered ] } ])
+    (Api_contract_diff.Snapshot.to_yojson
+       [ { base with responses = [ response "200" reordered ] } ])
+
 let test_added_required_body _ =
   let current =
     {
@@ -226,6 +247,7 @@ let suite =
          "brand annotation is ignored" >:: test_brand_annotation_is_ignored;
          "brand does not hide a real change" >:: test_brand_does_not_hide_a_real_change;
          "snapshot ignores brand annotation" >:: test_snapshot_ignores_brand_annotation;
+         "snapshot ignores key order" >:: test_snapshot_ignores_key_order;
          "added required body" >:: test_added_required_body;
          "removed success response" >:: test_removed_success_response;
          "removed error response is compatible"

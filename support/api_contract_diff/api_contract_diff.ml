@@ -46,6 +46,19 @@ let rec normalize_schema = function
 
 let schema_changed old current = normalize_schema old <> normalize_schema current
 
+(* Canonical JSON for digesting: object keys are sorted, so a reordering a client cannot
+   observe — a record field emitted in a different order, for example — does not change
+   the digest. Array order is preserved, because [enum] and [required] order is part of
+   the document even where it is not part of validation. *)
+let rec canonical = function
+  | `Assoc fields ->
+      `Assoc
+        (fields
+        |> List.map (fun (name, value) -> (name, canonical value))
+        |> List.sort (fun (left, _) (right, _) -> String.compare left right))
+  | `List values -> `List (List.map canonical values)
+  | value -> value
+
 (* Parameters are identified by (name, location), so moving one reads as a removal plus
    an addition; the addition is breaking when the new parameter is required. *)
 let diff_parameters ~operation_id old current =
@@ -298,7 +311,8 @@ module Snapshot = struct
   let digest_schema schema =
     `String
       ("md5:"
-      ^ Digest.to_hex (Digest.string (Yojson.Safe.to_string (normalize_schema schema)))
+      ^ Digest.to_hex
+          (Digest.string (Yojson.Safe.to_string (canonical (normalize_schema schema))))
       )
 
   let parameter_to_yojson (parameter : Api_contract.parameter) =
