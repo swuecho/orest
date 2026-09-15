@@ -176,8 +176,28 @@ let decode_inputs route decoder handler request =
       Error (combine_input_errors route_error request_error)
   | Error error, Ok _ | Ok _, Error error -> Error error
 
+(* A default summary for an endpoint that omits one: [listTeamMembers] reads as
+   "List team members". An explicit summary always wins, so this only removes the
+   boilerplate for endpoints whose operation id already reads as a sentence. *)
+let humanize_operation_id operation_id =
+  let buffer = Buffer.create (String.length operation_id + 8) in
+  String.iteri
+    (fun index character ->
+      match character with
+      | 'A' .. 'Z' ->
+          if index > 0 then Buffer.add_char buffer ' ';
+          Buffer.add_char buffer (Char.lowercase_ascii character)
+      | character -> Buffer.add_char buffer character)
+    operation_id;
+  let text = Buffer.contents buffer in
+  if String.length text = 0 then text
+  else
+    String.make 1 (Char.uppercase_ascii text.[0])
+    ^ String.sub text 1 (String.length text - 1)
+
 let compile ?tags ?(policy = default_policy ()) ?description ?(deprecated = false)
-    ~summary ~operation_id specification =
+    ?summary ~operation_id specification =
+  let summary = Option.value summary ~default:(humanize_operation_id operation_id) in
   let { error_responses; respond_error; respond_request_error; _ } = policy in
   let compile_specification : type body context output representation.
       (body, context, output, representation) specification -> t =

@@ -57,10 +57,8 @@ let endpoint =
       (* A real handler calls a service with the validated name. *)
       App_effect.return (1, Handler_context.body context))
     ~auth:Authentication.public ~policy ~summary:"Create an item"
-    ~operation_id:"exampleCreateItem" ~body:request_codec
-    ~response:
-      (Endpoint.json_response ~status:`Created ~description:"Created item"
-         response_codec)
+    ~operation_id:"exampleCreateItem" ~body:request_codec ~output:response_codec
+    ~status:`Created ~response_description:"Created item"
 
 let () =
   let handler = Dream.router (Endpoint.dream_routes [ endpoint ]) in

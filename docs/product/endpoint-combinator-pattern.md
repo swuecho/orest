@@ -108,8 +108,8 @@ Endpoint.Json.post
       (Handler_context.body context))
   ~auth:auth.required ~request:Endpoint.no_request
   ~body:Registry_dto.create_comment_body
-  ~response:(Endpoint.json_response ~status:`Created ~description:"Created comment"
-               Registry_dto.comment_codec)
+  ~output:Registry_dto.comment_codec ~status:`Created
+  ~response_description:"Created comment"
   ~summary:"Create a comment" ~operation_id:"createEntryComment"
 ```
 

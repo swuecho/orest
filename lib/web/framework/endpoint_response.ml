@@ -61,11 +61,29 @@ let emit_headers headers output =
 
 let status_string status = string_of_int (Dream.status_to_int status)
 
-let json_response ?(status = `OK) ?(headers = []) ~description codec =
+(* The component a codec registers, if any, is a good default description for a success
+   response: a DTO documented as [Team] renders as ["Team"]. *)
+let component_name schema =
+  match schema with
+  | `Assoc fields -> (
+      match List.assoc_opt "x-component-name" fields with
+      | Some (`String name) -> Some name
+      | _ -> None)
+  | _ -> None
+
+let json_response ?(status = `OK) ?(headers = []) ?description codec =
+  let response_description =
+    match description with
+    | Some description -> description
+    | None -> (
+        match component_name (Api_codec.Response.schema codec) with
+        | Some name -> name
+        | None -> "Successful response")
+  in
   {
     codec;
     response_status = (status :> Dream.status);
-    response_description = description;
+    response_description;
     response_headers = headers;
   }
 

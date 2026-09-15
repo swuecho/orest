@@ -32,8 +32,8 @@ let endpoints ~(service : Item_service.t) =
       Route.(root / "items" /: id)
       (fun id _context -> service.get id)
       ~auth:Authentication.public
-      ~summary:"Get an item" ~operation_id:"getItem"
-      ~response:(Endpoint.json_response ~description:"Item" item_codec);
+      ~operation_id:"getItem"
+      ~output:item_codec;
   ]
 ```
 
@@ -79,8 +79,8 @@ module Api = Endpoint.Controller.Make (struct
 end)
 
 Api.get Route.(root /: id) get_item
-  ~summary:"Get an item" ~operation_id:"getItem"
-  ~response:(Endpoint.json_response ~description:"Item" item_codec)
+  ~operation_id:"getItem"
+  ~output:item_codec
 ```
 
 `Api` exposes `get`, `post_result`, `post`, `put`, `patch`, `delete`,
@@ -298,9 +298,12 @@ using `make`; they do not need adapter modules just to use these helpers.
 
 ## Responses and request bodies
 
-`Endpoint.json_response` accepts any status that may carry a body (`OK`,
-`Created`, `Accepted`, `Non_Authoritative_Information`, `Partial_Content`); a
-`204` uses `No_content` on any method. Success responses accept `~headers`, built
+A success response is `~output:<codec>`, with optional `~status` and
+`~response_description`; the description defaults to the codec's registered
+OpenAPI component name, and `~status` defaults to `OK`. A `204` uses `No_content`
+on any method. To emit response headers, or for full control, pass a built
+`~response:(Endpoint.json_response ...)` instead of `~output`; exactly one of the
+two is required. Success responses accept `~headers` inside `json_response`, built
 with `Endpoint.response_header` for fixed values or
 `Endpoint.derived_response_header` for values computed from the handler's output
 (`Location`, `ETag`, `X-Total-Count`); both are emitted and documented.

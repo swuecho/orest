@@ -35,9 +35,7 @@ let get_entry ~auth service =
         ~project_id:project (Entry_id.of_int64 id))
     ~auth:auth.required ~request:Endpoint.no_request
     ~summary:"Get an entry" ~operation_id:"getProjectRegistryEntry"
-    ~response:
-      (Endpoint.json_response ~description:"Entry"
-         Registry_dto.entry_detail_codec)
+    ~output:Registry_dto.entry_detail_codec ~response_description:"Entry"
 ```
 
 The final route is `/api/projects/:project/entries/:id`; its OpenAPI path is

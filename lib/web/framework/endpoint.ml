@@ -12,11 +12,25 @@ open Endpoint_compiler.Internal
 
 let no_request = Request_decoder.succeed ()
 
+(* The common success response is just a codec. A caller that needs a custom description
+   or emitted headers passes a fully built [?response ?output ?response_description ?status] instead; exactly one is required,
+   and construction fails fast when neither is given. *)
+let resolve_json_response ?response ?output ?response_description ?status () =
+  match (response, output) with
+  | Some response, _ -> response
+  | None, Some codec -> json_response ?status ?description:response_description codec
+  | None, None ->
+      invalid_arg
+        "Endpoint: pass ~output:<codec> (or a full ~response) for the success response"
+
 let json_without_body meth ?group ?tags ?policy ?description ?deprecated ~auth
-    ?(request = Request_decoder.no_input) ~summary ~operation_id ~response route
-    operation =
+    ?(request = Request_decoder.no_input) ?summary ~operation_id ?response ?output
+    ?response_description ?status route operation =
+  let response =
+    resolve_json_response ?response ?output ?response_description ?status ()
+  in
   let tags, policy, route = grouped group tags policy route in
-  compile ?tags ?policy ?description ?deprecated ~summary ~operation_id
+  compile ?tags ?policy ?description ?deprecated ?summary ~operation_id
     {
       meth;
       authentication = Policy auth;
@@ -25,10 +39,13 @@ let json_without_body meth ?group ?tags ?policy ?description ?deprecated ~auth
     }
 
 let json_with_body meth ?group ?tags ?policy ?description ?deprecated ~auth
-    ?(request = Request_decoder.no_input) ?max_body_bytes ~summary ~operation_id ~body
-    ~response route operation =
+    ?(request = Request_decoder.no_input) ?max_body_bytes ?summary ~operation_id ~body
+    ?response ?output ?response_description ?status route operation =
+  let response =
+    resolve_json_response ?response ?output ?response_description ?status ()
+  in
   let tags, policy, route = grouped group tags policy route in
-  compile ?tags ?policy ?description ?deprecated ~summary ~operation_id
+  compile ?tags ?policy ?description ?deprecated ?summary ~operation_id
     {
       meth;
       authentication = Policy auth;
@@ -37,10 +54,13 @@ let json_with_body meth ?group ?tags ?policy ?description ?deprecated ~auth
     }
 
 let json_with_optional_body meth ?group ?tags ?policy ?description ?deprecated ~auth
-    ?(request = Request_decoder.no_input) ?max_body_bytes ~summary ~operation_id ~body
-    ~response route operation =
+    ?(request = Request_decoder.no_input) ?max_body_bytes ?summary ~operation_id ~body
+    ?response ?output ?response_description ?status route operation =
+  let response =
+    resolve_json_response ?response ?output ?response_description ?status ()
+  in
   let tags, policy, route = grouped group tags policy route in
-  compile ?tags ?policy ?description ?deprecated ~summary ~operation_id
+  compile ?tags ?policy ?description ?deprecated ?summary ~operation_id
     {
       meth;
       authentication = Policy auth;
@@ -49,60 +69,72 @@ let json_with_optional_body meth ?group ?tags ?policy ?description ?deprecated ~
     }
 
 module Json = struct
-  let get ?group ?tags ?policy ?description ?deprecated ~auth ?request ~summary
-      ~operation_id ~response path operation =
+  let get ?group ?tags ?policy ?description ?deprecated ~auth ?request ?summary
+      ~operation_id ?response ?output ?response_description ?status path operation =
     json_without_body Get_method ?group ?tags ?policy ?description ?deprecated ~auth
-      ?request ~summary ~operation_id ~response path operation
+      ?request ?summary ~operation_id ?response ?output ?response_description ?status
+      path operation
 
-  let post_result ?group ?tags ?policy ?description ?deprecated ~auth ?request ~summary
-      ~operation_id ~response path operation =
+  let post_result ?group ?tags ?policy ?description ?deprecated ~auth ?request ?summary
+      ~operation_id ?response ?output ?response_description ?status path operation =
     json_without_body Post_method ?group ?tags ?policy ?description ?deprecated ~auth
-      ?request ~summary ~operation_id ~response path operation
+      ?request ?summary ~operation_id ?response ?output ?response_description ?status
+      path operation
 
   let post ?group ?tags ?policy ?description ?deprecated ~auth ?request ?max_body_bytes
-      ~summary ~operation_id ~body ~response path operation =
+      ?summary ~operation_id ~body ?response ?output ?response_description ?status path
+      operation =
     json_with_body Post_method ?group ?tags ?policy ?description ?deprecated ~auth
-      ?request ?max_body_bytes ~summary ~operation_id ~body ~response path operation
+      ?request ?max_body_bytes ?summary ~operation_id ~body ?response ?output
+      ?response_description ?status path operation
 
   let put ?group ?tags ?policy ?description ?deprecated ~auth ?request ?max_body_bytes
-      ~summary ~operation_id ~body ~response path operation =
+      ?summary ~operation_id ~body ?response ?output ?response_description ?status path
+      operation =
     json_with_body Put_method ?group ?tags ?policy ?description ?deprecated ~auth
-      ?request ?max_body_bytes ~summary ~operation_id ~body ~response path operation
+      ?request ?max_body_bytes ?summary ~operation_id ~body ?response ?output
+      ?response_description ?status path operation
 
   let patch ?group ?tags ?policy ?description ?deprecated ~auth ?request ?max_body_bytes
-      ~summary ~operation_id ~body ~response path operation =
+      ?summary ~operation_id ~body ?response ?output ?response_description ?status path
+      operation =
     json_with_body Patch_method ?group ?tags ?policy ?description ?deprecated ~auth
-      ?request ?max_body_bytes ~summary ~operation_id ~body ~response path operation
+      ?request ?max_body_bytes ?summary ~operation_id ~body ?response ?output
+      ?response_description ?status path operation
 
   let post_optional ?group ?tags ?policy ?description ?deprecated ~auth ?request
-      ?max_body_bytes ~summary ~operation_id ~body ~response path operation =
+      ?max_body_bytes ?summary ~operation_id ~body ?response ?output
+      ?response_description ?status path operation =
     json_with_optional_body Post_method ?group ?tags ?policy ?description ?deprecated
-      ~auth ?request ?max_body_bytes ~summary ~operation_id ~body ~response path
-      operation
+      ~auth ?request ?max_body_bytes ?summary ~operation_id ~body ?response ?output
+      ?response_description ?status path operation
 
   let put_optional ?group ?tags ?policy ?description ?deprecated ~auth ?request
-      ?max_body_bytes ~summary ~operation_id ~body ~response path operation =
+      ?max_body_bytes ?summary ~operation_id ~body ?response ?output
+      ?response_description ?status path operation =
     json_with_optional_body Put_method ?group ?tags ?policy ?description ?deprecated
-      ~auth ?request ?max_body_bytes ~summary ~operation_id ~body ~response path
-      operation
+      ~auth ?request ?max_body_bytes ?summary ~operation_id ~body ?response ?output
+      ?response_description ?status path operation
 
   let patch_optional ?group ?tags ?policy ?description ?deprecated ~auth ?request
-      ?max_body_bytes ~summary ~operation_id ~body ~response path operation =
+      ?max_body_bytes ?summary ~operation_id ~body ?response ?output
+      ?response_description ?status path operation =
     json_with_optional_body Patch_method ?group ?tags ?policy ?description ?deprecated
-      ~auth ?request ?max_body_bytes ~summary ~operation_id ~body ~response path
-      operation
+      ~auth ?request ?max_body_bytes ?summary ~operation_id ~body ?response ?output
+      ?response_description ?status path operation
 
-  let delete ?group ?tags ?policy ?description ?deprecated ~auth ?request ~summary
-      ~operation_id ~response path operation =
+  let delete ?group ?tags ?policy ?description ?deprecated ~auth ?request ?summary
+      ~operation_id ?response ?output ?response_description ?status path operation =
     json_without_body Delete_method ?group ?tags ?policy ?description ?deprecated ~auth
-      ?request ~summary ~operation_id ~response path operation
+      ?request ?summary ~operation_id ?response ?output ?response_description ?status
+      path operation
 end
 
 module No_content = struct
   let make meth ?group ?tags ?policy ?headers ?description ?deprecated ~auth
-      ?(request = Request_decoder.no_input) ~summary ~operation_id route operation =
+      ?(request = Request_decoder.no_input) ?summary ~operation_id route operation =
     let tags, policy, route = grouped group tags policy route in
-    compile ?tags ?policy ?description ?deprecated ~summary ~operation_id
+    compile ?tags ?policy ?description ?deprecated ?summary ~operation_id
       {
         meth;
         authentication = Policy auth;
@@ -110,30 +142,30 @@ module No_content = struct
         representation = Empty_output (Option.value ~default:[] headers);
       }
 
-  let get ?group ?tags ?policy ?headers ?description ?deprecated ~auth ?request ~summary
+  let get ?group ?tags ?policy ?headers ?description ?deprecated ~auth ?request ?summary
       ~operation_id route operation =
     make Get_method ?group ?tags ?policy ?headers ?description ?deprecated ~auth
-      ?request ~summary ~operation_id route operation
+      ?request ?summary ~operation_id route operation
 
   let post ?group ?tags ?policy ?headers ?description ?deprecated ~auth ?request
-      ~summary ~operation_id route operation =
+      ?summary ~operation_id route operation =
     make Post_method ?group ?tags ?policy ?headers ?description ?deprecated ~auth
-      ?request ~summary ~operation_id route operation
+      ?request ?summary ~operation_id route operation
 
-  let put ?group ?tags ?policy ?headers ?description ?deprecated ~auth ?request ~summary
+  let put ?group ?tags ?policy ?headers ?description ?deprecated ~auth ?request ?summary
       ~operation_id route operation =
     make Put_method ?group ?tags ?policy ?headers ?description ?deprecated ~auth
-      ?request ~summary ~operation_id route operation
+      ?request ?summary ~operation_id route operation
 
   let patch ?group ?tags ?policy ?headers ?description ?deprecated ~auth ?request
-      ~summary ~operation_id route operation =
+      ?summary ~operation_id route operation =
     make Patch_method ?group ?tags ?policy ?headers ?description ?deprecated ~auth
-      ?request ~summary ~operation_id route operation
+      ?request ?summary ~operation_id route operation
 
   let delete ?group ?tags ?policy ?headers ?description ?deprecated ~auth ?request
-      ~summary ~operation_id route operation =
+      ?summary ~operation_id route operation =
     make Delete_method ?group ?tags ?policy ?headers ?description ?deprecated ~auth
-      ?request ~summary ~operation_id route operation
+      ?request ?summary ~operation_id route operation
 end
 
 module Controller = struct
@@ -144,81 +176,90 @@ module Controller = struct
     val group : group option
   end) =
   struct
-    let get ?tags ?policy ?description ?deprecated ?request ~summary ~operation_id
-        ~response route handler =
+    let get ?tags ?policy ?description ?deprecated ?request ?summary ~operation_id
+        ?response ?output ?response_description ?status route handler =
       Json.get ?group:Config.group ~auth:Config.auth ?tags ?policy ?description
-        ?deprecated ?request ~summary ~operation_id ~response route handler
+        ?deprecated ?request ?summary ~operation_id ?response ?output
+        ?response_description ?status route handler
 
-    let post_result ?tags ?policy ?description ?deprecated ?request ~summary
-        ~operation_id ~response route handler =
+    let post_result ?tags ?policy ?description ?deprecated ?request ?summary
+        ~operation_id ?response ?output ?response_description ?status route handler =
       Json.post_result ?group:Config.group ~auth:Config.auth ?tags ?policy ?description
-        ?deprecated ?request ~summary ~operation_id ~response route handler
+        ?deprecated ?request ?summary ~operation_id ?response ?output
+        ?response_description ?status route handler
 
-    let post ?tags ?policy ?description ?deprecated ?request ?max_body_bytes ~summary
-        ~operation_id ~body ~response route handler =
+    let post ?tags ?policy ?description ?deprecated ?request ?max_body_bytes ?summary
+        ~operation_id ~body ?response ?output ?response_description ?status route
+        handler =
       Json.post ?group:Config.group ~auth:Config.auth ?tags ?policy ?description
-        ?deprecated ?request ?max_body_bytes ~summary ~operation_id ~body ~response
-        route handler
+        ?deprecated ?request ?max_body_bytes ?summary ~operation_id ~body ?response
+        ?output ?response_description ?status route handler
 
-    let put ?tags ?policy ?description ?deprecated ?request ?max_body_bytes ~summary
-        ~operation_id ~body ~response route handler =
+    let put ?tags ?policy ?description ?deprecated ?request ?max_body_bytes ?summary
+        ~operation_id ~body ?response ?output ?response_description ?status route
+        handler =
       Json.put ?group:Config.group ~auth:Config.auth ?tags ?policy ?description
-        ?deprecated ?request ?max_body_bytes ~summary ~operation_id ~body ~response
-        route handler
+        ?deprecated ?request ?max_body_bytes ?summary ~operation_id ~body ?response
+        ?output ?response_description ?status route handler
 
-    let patch ?tags ?policy ?description ?deprecated ?request ?max_body_bytes ~summary
-        ~operation_id ~body ~response route handler =
+    let patch ?tags ?policy ?description ?deprecated ?request ?max_body_bytes ?summary
+        ~operation_id ~body ?response ?output ?response_description ?status route
+        handler =
       Json.patch ?group:Config.group ~auth:Config.auth ?tags ?policy ?description
-        ?deprecated ?request ?max_body_bytes ~summary ~operation_id ~body ~response
-        route handler
+        ?deprecated ?request ?max_body_bytes ?summary ~operation_id ~body ?response
+        ?output ?response_description ?status route handler
 
-    let delete ?tags ?policy ?description ?deprecated ?request ~summary ~operation_id
-        ~response route handler =
+    let delete ?tags ?policy ?description ?deprecated ?request ?summary ~operation_id
+        ?response ?output ?response_description ?status route handler =
       Json.delete ?group:Config.group ~auth:Config.auth ?tags ?policy ?description
-        ?deprecated ?request ~summary ~operation_id ~response route handler
+        ?deprecated ?request ?summary ~operation_id ?response ?output
+        ?response_description ?status route handler
 
     let delete_no_content ?tags ?policy ?headers ?description ?deprecated ?request
-        ~summary ~operation_id route handler =
+        ?summary ~operation_id route handler =
       No_content.delete ?group:Config.group ~auth:Config.auth ?tags ?policy ?headers
-        ?description ?deprecated ?request ~summary ~operation_id route handler
+        ?description ?deprecated ?request ?summary ~operation_id route handler
 
     let post_optional ?tags ?policy ?description ?deprecated ?request ?max_body_bytes
-        ~summary ~operation_id ~body ~response route handler =
+        ?summary ~operation_id ~body ?response ?output ?response_description ?status
+        route handler =
       Json.post_optional ?group:Config.group ~auth:Config.auth ?tags ?policy
-        ?description ?deprecated ?request ?max_body_bytes ~summary ~operation_id ~body
-        ~response route handler
+        ?description ?deprecated ?request ?max_body_bytes ?summary ~operation_id ~body
+        ?response ?output ?response_description ?status route handler
 
     let put_optional ?tags ?policy ?description ?deprecated ?request ?max_body_bytes
-        ~summary ~operation_id ~body ~response route handler =
+        ?summary ~operation_id ~body ?response ?output ?response_description ?status
+        route handler =
       Json.put_optional ?group:Config.group ~auth:Config.auth ?tags ?policy ?description
-        ?deprecated ?request ?max_body_bytes ~summary ~operation_id ~body ~response
-        route handler
+        ?deprecated ?request ?max_body_bytes ?summary ~operation_id ~body ?response
+        ?output ?response_description ?status route handler
 
     let patch_optional ?tags ?policy ?description ?deprecated ?request ?max_body_bytes
-        ~summary ~operation_id ~body ~response route handler =
+        ?summary ~operation_id ~body ?response ?output ?response_description ?status
+        route handler =
       Json.patch_optional ?group:Config.group ~auth:Config.auth ?tags ?policy
-        ?description ?deprecated ?request ?max_body_bytes ~summary ~operation_id ~body
-        ~response route handler
+        ?description ?deprecated ?request ?max_body_bytes ?summary ~operation_id ~body
+        ?response ?output ?response_description ?status route handler
 
-    let get_no_content ?tags ?policy ?headers ?description ?deprecated ?request ~summary
+    let get_no_content ?tags ?policy ?headers ?description ?deprecated ?request ?summary
         ~operation_id route handler =
       No_content.get ?group:Config.group ~auth:Config.auth ?tags ?policy ?headers
-        ?description ?deprecated ?request ~summary ~operation_id route handler
+        ?description ?deprecated ?request ?summary ~operation_id route handler
 
     let post_no_content ?tags ?policy ?headers ?description ?deprecated ?request
-        ~summary ~operation_id route handler =
+        ?summary ~operation_id route handler =
       No_content.post ?group:Config.group ~auth:Config.auth ?tags ?policy ?headers
-        ?description ?deprecated ?request ~summary ~operation_id route handler
+        ?description ?deprecated ?request ?summary ~operation_id route handler
 
-    let put_no_content ?tags ?policy ?headers ?description ?deprecated ?request ~summary
+    let put_no_content ?tags ?policy ?headers ?description ?deprecated ?request ?summary
         ~operation_id route handler =
       No_content.put ?group:Config.group ~auth:Config.auth ?tags ?policy ?headers
-        ?description ?deprecated ?request ~summary ~operation_id route handler
+        ?description ?deprecated ?request ?summary ~operation_id route handler
 
     let patch_no_content ?tags ?policy ?headers ?description ?deprecated ?request
-        ~summary ~operation_id route handler =
+        ?summary ~operation_id route handler =
       No_content.patch ?group:Config.group ~auth:Config.auth ?tags ?policy ?headers
-        ?description ?deprecated ?request ~summary ~operation_id route handler
+        ?description ?deprecated ?request ?summary ~operation_id route handler
   end
 end
 

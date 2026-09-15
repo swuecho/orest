@@ -148,12 +148,13 @@ val group : ?prefix:string list -> ?tags:string list -> ?policy:policy -> unit -
 val json_response :
   ?status:json_status ->
   ?headers:'output response_header list ->
-  description:string ->
+  ?description:string ->
   'output Api_codec.Response.t ->
   'output json_response
 (** [headers] are emitted on every successful response and documented in OpenAPI. Both
     fixed ({!response_header}) and output-derived ({!derived_response_header}) headers
-    are accepted. *)
+    are accepted. [description] defaults to the codec's registered OpenAPI component
+    name, or ["Successful response"] when it has none. *)
 
 val no_request : unit Request_decoder.t
 (** An explicit decoder for endpoints with no query or header inputs. Every builder's
@@ -163,14 +164,21 @@ val no_request : unit Request_decoder.t
 
 (** {2 JSON endpoints}
 
-    Every builder accepts [?description] and [?deprecated], which are recorded in the
-    contract and rendered into the OpenAPI operation. Builders with a [body] require it;
-    the [_optional] variants accept a request with no body and pass [None] to the
-    handler. [request] is optional and defaults to no query or header inputs, so an
-    endpoint without inputs does not repeat [request:no_request]; pass
-    [~request:some_decoder] to decode query or header parameters. Body builders also
-    accept [?max_body_bytes], overriding the server's configured limit for that one
-    endpoint. *)
+    Every builder accepts [?summary], [?description], and [?deprecated]. [operation_id]
+    is required; when [summary] is omitted it defaults to a humanized form of the id
+    ([listTeamMembers] becomes ["List team members"]), so an endpoint whose id already
+    reads as a sentence need not repeat it. Builders with a [body] require it; the
+    [_optional] variants accept a request with no body and pass [None] to the handler.
+    [request] is optional and defaults to no query or header inputs, so an endpoint
+    without inputs does not repeat [request:no_request]; pass [~request:some_decoder] to
+    decode query or header parameters. Body builders also accept [?max_body_bytes],
+    overriding the server's configured limit for that one endpoint.
+
+    The success response is [~output:<codec>], optionally with [~status] and
+    [~response_description]. The description defaults to the codec's registered OpenAPI
+    component name, and [~status] defaults to [OK]. For emitted headers or full control,
+    pass a built [~response] instead of [~output]; exactly one of the two is required,
+    and omitting both is a construction error. *)
 
 module Json : sig
   val get :
@@ -181,9 +189,12 @@ module Json : sig
     ?deprecated:bool ->
     auth:'context Authentication.policy ->
     ?request:'request Request_decoder.t ->
-    summary:string ->
+    ?summary:string ->
     operation_id:string ->
-    response:'output json_response ->
+    ?response:'output json_response ->
+    ?output:'output Api_codec.Response.t ->
+    ?response_description:string ->
+    ?status:json_status ->
     ('route, ('context, 'request, 'output) handler) Route.t ->
     'route ->
     t
@@ -196,9 +207,12 @@ module Json : sig
     ?deprecated:bool ->
     auth:'context Authentication.policy ->
     ?request:'request Request_decoder.t ->
-    summary:string ->
+    ?summary:string ->
     operation_id:string ->
-    response:'output json_response ->
+    ?response:'output json_response ->
+    ?output:'output Api_codec.Response.t ->
+    ?response_description:string ->
+    ?status:json_status ->
     ('route, ('context, 'request, 'output) handler) Route.t ->
     'route ->
     t
@@ -212,10 +226,13 @@ module Json : sig
     auth:'context Authentication.policy ->
     ?request:'request Request_decoder.t ->
     ?max_body_bytes:int ->
-    summary:string ->
+    ?summary:string ->
     operation_id:string ->
     body:('raw, 'input) json_body ->
-    response:'output json_response ->
+    ?response:'output json_response ->
+    ?output:'output Api_codec.Response.t ->
+    ?response_description:string ->
+    ?status:json_status ->
     ('route, ('context, 'request, 'input, 'output) body_handler) Route.t ->
     'route ->
     t
@@ -229,10 +246,13 @@ module Json : sig
     auth:'context Authentication.policy ->
     ?request:'request Request_decoder.t ->
     ?max_body_bytes:int ->
-    summary:string ->
+    ?summary:string ->
     operation_id:string ->
     body:('raw, 'input) json_body ->
-    response:'output json_response ->
+    ?response:'output json_response ->
+    ?output:'output Api_codec.Response.t ->
+    ?response_description:string ->
+    ?status:json_status ->
     ('route, ('context, 'request, 'input, 'output) body_handler) Route.t ->
     'route ->
     t
@@ -246,10 +266,13 @@ module Json : sig
     auth:'context Authentication.policy ->
     ?request:'request Request_decoder.t ->
     ?max_body_bytes:int ->
-    summary:string ->
+    ?summary:string ->
     operation_id:string ->
     body:('raw, 'input) json_body ->
-    response:'output json_response ->
+    ?response:'output json_response ->
+    ?output:'output Api_codec.Response.t ->
+    ?response_description:string ->
+    ?status:json_status ->
     ('route, ('context, 'request, 'input, 'output) body_handler) Route.t ->
     'route ->
     t
@@ -263,10 +286,13 @@ module Json : sig
     auth:'context Authentication.policy ->
     ?request:'request Request_decoder.t ->
     ?max_body_bytes:int ->
-    summary:string ->
+    ?summary:string ->
     operation_id:string ->
     body:('raw, 'input) json_body ->
-    response:'output json_response ->
+    ?response:'output json_response ->
+    ?output:'output Api_codec.Response.t ->
+    ?response_description:string ->
+    ?status:json_status ->
     ('route, ('context, 'request, 'input option, 'output) body_handler) Route.t ->
     'route ->
     t
@@ -280,10 +306,13 @@ module Json : sig
     auth:'context Authentication.policy ->
     ?request:'request Request_decoder.t ->
     ?max_body_bytes:int ->
-    summary:string ->
+    ?summary:string ->
     operation_id:string ->
     body:('raw, 'input) json_body ->
-    response:'output json_response ->
+    ?response:'output json_response ->
+    ?output:'output Api_codec.Response.t ->
+    ?response_description:string ->
+    ?status:json_status ->
     ('route, ('context, 'request, 'input option, 'output) body_handler) Route.t ->
     'route ->
     t
@@ -297,10 +326,13 @@ module Json : sig
     auth:'context Authentication.policy ->
     ?request:'request Request_decoder.t ->
     ?max_body_bytes:int ->
-    summary:string ->
+    ?summary:string ->
     operation_id:string ->
     body:('raw, 'input) json_body ->
-    response:'output json_response ->
+    ?response:'output json_response ->
+    ?output:'output Api_codec.Response.t ->
+    ?response_description:string ->
+    ?status:json_status ->
     ('route, ('context, 'request, 'input option, 'output) body_handler) Route.t ->
     'route ->
     t
@@ -313,9 +345,12 @@ module Json : sig
     ?deprecated:bool ->
     auth:'context Authentication.policy ->
     ?request:'request Request_decoder.t ->
-    summary:string ->
+    ?summary:string ->
     operation_id:string ->
-    response:'output json_response ->
+    ?response:'output json_response ->
+    ?output:'output Api_codec.Response.t ->
+    ?response_description:string ->
+    ?status:json_status ->
     ('route, ('context, 'request, 'output) handler) Route.t ->
     'route ->
     t
@@ -334,7 +369,7 @@ module No_content : sig
     ?deprecated:bool ->
     auth:'context Authentication.policy ->
     ?request:'request Request_decoder.t ->
-    summary:string ->
+    ?summary:string ->
     operation_id:string ->
     ('route, ('context, 'request, unit) handler) Route.t ->
     'route ->
@@ -349,7 +384,7 @@ module No_content : sig
     ?deprecated:bool ->
     auth:'context Authentication.policy ->
     ?request:'request Request_decoder.t ->
-    summary:string ->
+    ?summary:string ->
     operation_id:string ->
     ('route, ('context, 'request, unit) handler) Route.t ->
     'route ->
@@ -364,7 +399,7 @@ module No_content : sig
     ?deprecated:bool ->
     auth:'context Authentication.policy ->
     ?request:'request Request_decoder.t ->
-    summary:string ->
+    ?summary:string ->
     operation_id:string ->
     ('route, ('context, 'request, unit) handler) Route.t ->
     'route ->
@@ -379,7 +414,7 @@ module No_content : sig
     ?deprecated:bool ->
     auth:'context Authentication.policy ->
     ?request:'request Request_decoder.t ->
-    summary:string ->
+    ?summary:string ->
     operation_id:string ->
     ('route, ('context, 'request, unit) handler) Route.t ->
     'route ->
@@ -394,7 +429,7 @@ module No_content : sig
     ?deprecated:bool ->
     auth:'context Authentication.policy ->
     ?request:'request Request_decoder.t ->
-    summary:string ->
+    ?summary:string ->
     operation_id:string ->
     ('route, ('context, 'request, unit) handler) Route.t ->
     'route ->
@@ -421,9 +456,12 @@ module Controller : sig
       ?description:string ->
       ?deprecated:bool ->
       ?request:'request Request_decoder.t ->
-      summary:string ->
+      ?summary:string ->
       operation_id:string ->
-      response:'output json_response ->
+      ?response:'output json_response ->
+      ?output:'output Api_codec.Response.t ->
+      ?response_description:string ->
+      ?status:json_status ->
       ('route, (Config.context, 'request, 'output) handler) Route.t ->
       'route ->
       t
@@ -434,9 +472,12 @@ module Controller : sig
       ?description:string ->
       ?deprecated:bool ->
       ?request:'request Request_decoder.t ->
-      summary:string ->
+      ?summary:string ->
       operation_id:string ->
-      response:'output json_response ->
+      ?response:'output json_response ->
+      ?output:'output Api_codec.Response.t ->
+      ?response_description:string ->
+      ?status:json_status ->
       ('route, (Config.context, 'request, 'output) handler) Route.t ->
       'route ->
       t
@@ -448,10 +489,13 @@ module Controller : sig
       ?deprecated:bool ->
       ?request:'request Request_decoder.t ->
       ?max_body_bytes:int ->
-      summary:string ->
+      ?summary:string ->
       operation_id:string ->
       body:('raw, 'input) json_body ->
-      response:'output json_response ->
+      ?response:'output json_response ->
+      ?output:'output Api_codec.Response.t ->
+      ?response_description:string ->
+      ?status:json_status ->
       ('route, (Config.context, 'request, 'input, 'output) body_handler) Route.t ->
       'route ->
       t
@@ -463,10 +507,13 @@ module Controller : sig
       ?deprecated:bool ->
       ?request:'request Request_decoder.t ->
       ?max_body_bytes:int ->
-      summary:string ->
+      ?summary:string ->
       operation_id:string ->
       body:('raw, 'input) json_body ->
-      response:'output json_response ->
+      ?response:'output json_response ->
+      ?output:'output Api_codec.Response.t ->
+      ?response_description:string ->
+      ?status:json_status ->
       ('route, (Config.context, 'request, 'input, 'output) body_handler) Route.t ->
       'route ->
       t
@@ -478,10 +525,13 @@ module Controller : sig
       ?deprecated:bool ->
       ?request:'request Request_decoder.t ->
       ?max_body_bytes:int ->
-      summary:string ->
+      ?summary:string ->
       operation_id:string ->
       body:('raw, 'input) json_body ->
-      response:'output json_response ->
+      ?response:'output json_response ->
+      ?output:'output Api_codec.Response.t ->
+      ?response_description:string ->
+      ?status:json_status ->
       ('route, (Config.context, 'request, 'input, 'output) body_handler) Route.t ->
       'route ->
       t
@@ -492,9 +542,12 @@ module Controller : sig
       ?description:string ->
       ?deprecated:bool ->
       ?request:'request Request_decoder.t ->
-      summary:string ->
+      ?summary:string ->
       operation_id:string ->
-      response:'output json_response ->
+      ?response:'output json_response ->
+      ?output:'output Api_codec.Response.t ->
+      ?response_description:string ->
+      ?status:json_status ->
       ('route, (Config.context, 'request, 'output) handler) Route.t ->
       'route ->
       t
@@ -506,7 +559,7 @@ module Controller : sig
       ?description:string ->
       ?deprecated:bool ->
       ?request:'request Request_decoder.t ->
-      summary:string ->
+      ?summary:string ->
       operation_id:string ->
       ('route, (Config.context, 'request, unit) handler) Route.t ->
       'route ->
@@ -519,10 +572,13 @@ module Controller : sig
       ?deprecated:bool ->
       ?request:'request Request_decoder.t ->
       ?max_body_bytes:int ->
-      summary:string ->
+      ?summary:string ->
       operation_id:string ->
       body:('raw, 'input) json_body ->
-      response:'output json_response ->
+      ?response:'output json_response ->
+      ?output:'output Api_codec.Response.t ->
+      ?response_description:string ->
+      ?status:json_status ->
       ('route, (Config.context, 'request, 'input option, 'output) body_handler) Route.t ->
       'route ->
       t
@@ -534,10 +590,13 @@ module Controller : sig
       ?deprecated:bool ->
       ?request:'request Request_decoder.t ->
       ?max_body_bytes:int ->
-      summary:string ->
+      ?summary:string ->
       operation_id:string ->
       body:('raw, 'input) json_body ->
-      response:'output json_response ->
+      ?response:'output json_response ->
+      ?output:'output Api_codec.Response.t ->
+      ?response_description:string ->
+      ?status:json_status ->
       ('route, (Config.context, 'request, 'input option, 'output) body_handler) Route.t ->
       'route ->
       t
@@ -549,10 +608,13 @@ module Controller : sig
       ?deprecated:bool ->
       ?request:'request Request_decoder.t ->
       ?max_body_bytes:int ->
-      summary:string ->
+      ?summary:string ->
       operation_id:string ->
       body:('raw, 'input) json_body ->
-      response:'output json_response ->
+      ?response:'output json_response ->
+      ?output:'output Api_codec.Response.t ->
+      ?response_description:string ->
+      ?status:json_status ->
       ('route, (Config.context, 'request, 'input option, 'output) body_handler) Route.t ->
       'route ->
       t
@@ -564,7 +626,7 @@ module Controller : sig
       ?description:string ->
       ?deprecated:bool ->
       ?request:'request Request_decoder.t ->
-      summary:string ->
+      ?summary:string ->
       operation_id:string ->
       ('route, (Config.context, 'request, unit) handler) Route.t ->
       'route ->
@@ -577,7 +639,7 @@ module Controller : sig
       ?description:string ->
       ?deprecated:bool ->
       ?request:'request Request_decoder.t ->
-      summary:string ->
+      ?summary:string ->
       operation_id:string ->
       ('route, (Config.context, 'request, unit) handler) Route.t ->
       'route ->
@@ -590,7 +652,7 @@ module Controller : sig
       ?description:string ->
       ?deprecated:bool ->
       ?request:'request Request_decoder.t ->
-      summary:string ->
+      ?summary:string ->
       operation_id:string ->
       ('route, (Config.context, 'request, unit) handler) Route.t ->
       'route ->
@@ -603,7 +665,7 @@ module Controller : sig
       ?description:string ->
       ?deprecated:bool ->
       ?request:'request Request_decoder.t ->
-      summary:string ->
+      ?summary:string ->
       operation_id:string ->
       ('route, (Config.context, 'request, unit) handler) Route.t ->
       'route ->

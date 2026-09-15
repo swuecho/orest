@@ -886,12 +886,84 @@ let test_derived_response_headers _ =
        (fun (header : Api_contract.response_header) -> header.header_name)
        success.headers)
 
+let test_default_summary_and_response_description _ =
+  let codec =
+    Api_codec.Response.make
+      ~schema:
+        (`Assoc
+           [
+             ("type", `String "object");
+             ("properties", `Assoc [ ("id", `Assoc [ ("type", `String "string") ]) ]);
+             ("x-component-name", `String "Widget");
+           ])
+      ~encode:(fun value -> `String value)
+  in
+  let endpoint =
+    Endpoint.Json.get
+      Route.(root / "widgets")
+      (fun _context -> Lwt_result.return "ok")
+      ~auth:Authentication.public ~operation_id:"listWidgets"
+      ~response:(Endpoint.json_response codec)
+  in
+  let contract = Endpoint.contract endpoint in
+  assert_equal "List widgets" contract.summary;
+  match
+    List.find_opt
+      (fun (response : Api_contract.response) -> response.status = "200")
+      contract.responses
+  with
+  | Some response -> assert_equal "Widget" response.description
+  | None -> assert_failure "expected a 200 response"
+
+let test_output_codec_shorthand _ =
+  let codec =
+    Api_codec.Response.make
+      ~schema:
+        (`Assoc [ ("type", `String "string"); ("x-component-name", `String "Widget") ])
+      ~encode:(fun value -> `String value)
+  in
+  let body =
+    Api_codec.Request.identity
+      ~schema:(`Assoc [ ("type", `String "string") ])
+      ~decode:(fun json -> Ok json)
+  in
+  let endpoint =
+    Endpoint.Json.post
+      Route.(root / "widgets")
+      (fun _context -> Lwt_result.return "created")
+      ~auth:Authentication.public ~operation_id:"createWidget" ~body ~output:codec
+      ~status:`Created
+  in
+  let contract = Endpoint.contract endpoint in
+  match
+    List.find_opt
+      (fun (response : Api_contract.response) -> response.status = "201")
+      contract.responses
+  with
+  | Some response -> assert_equal "Widget" response.description
+  | None -> assert_failure "expected a 201 response"
+
+let test_missing_response_is_rejected _ =
+  assert_raises
+    (Invalid_argument
+       "Endpoint: pass ~output:<codec> (or a full ~response) for the success response")
+    (fun () ->
+      ignore
+        (Endpoint.Json.get
+           Route.(root / "widgets")
+           (fun _context -> Lwt_result.return "ok")
+           ~auth:Authentication.public ~operation_id:"getWidget"))
+
 let suite =
   "endpoint"
   >::: [
          "public endpoints do not document authentication errors"
          >:: test_public_endpoints_do_not_document_authentication_errors;
          "duplicate parameters are rejected" >:: test_duplicate_parameters_are_rejected;
+         "default summary and response description"
+         >:: test_default_summary_and_response_description;
+         "output codec shorthand" >:: test_output_codec_shorthand;
+         "missing response is rejected" >:: test_missing_response_is_rejected;
          "duplicate routes and operation ids are rejected"
          >:: test_duplicate_routes_and_operation_ids_are_rejected;
          "typed route derives pattern and parameters"
