@@ -22,7 +22,7 @@ else
 TEST_COMMAND = runtest --build-dir "$(BUILD_DIR)" $(TEST_WATCH_FLAGS)
 endif
 
-.PHONY: help dev dev-ui doctor build test test-watch validate-test test-framework check check-client client client-watch client-ocaml contract-check contract-baseline routes routes-baseline conventions hygiene architecture architecture-check architecture-baseline architecture-rules module-map module-map-check module-map-baseline review new-dto new-endpoint verify docs observability-up observability-down format watch run openapi mock seed-demo generate-queries coverage mutation
+.PHONY: help dev dev-ui doctor build test test-watch validate-test test-framework check check-client client client-watch client-ocaml contract-check contract-baseline routes routes-baseline conventions hygiene architecture architecture-check architecture-baseline architecture-rules module-map module-map-check module-map-baseline review new-dto new-endpoint verify docs observability-up observability-down format watch run openapi mock seed-demo generate-queries mutation
 
 help:
 	@echo "dev             Start the database, migrate, and restart the API on edits"
@@ -53,8 +53,7 @@ help:
 	@echo "hygiene         Check for escape hatches, suppressed warnings, and skipped tests"
 	@echo "new-dto         Print a DTO skeleton (name=Widget)"
 	@echo "new-endpoint    Print an endpoint skeleton (name=getWidget)"
-	@echo "coverage        Run tests with bisect_ppx and write an HTML report (needs bisect_ppx)"
-	@echo "mutation        Run mutation testing on the core (needs mutaml)"
+	@echo "mutation        Run mutation testing on the framework (needs mutaml; use the devcontainer)"
 	@echo "docs            Build the odoc HTML API reference (needs odoc)"
 	@echo "observability-up  Start the collector, Tempo, Prometheus, and Grafana"
 	@echo "observability-down  Stop the observability stack"
@@ -210,21 +209,18 @@ new-dto:
 new-endpoint:
 	@$(DUNE) exec --build-dir "$(BUILD_DIR)" ./scripts/scaffold.exe endpoint "$(name)"
 
-# Optional reviewer aids. Coverage needs bisect_ppx; mutation testing needs mutaml.
-# Both make tests accountable for the behaviour they claim to pin.
-coverage:
-	@command -v bisect-ppx-report >/dev/null 2>&1 || { \
-	  echo "bisect_ppx is not installed; run: opam install bisect_ppx"; exit 2; \
-	}
-	BISECT_ENABLE=yes $(DUNE) runtest --build-dir "$(BUILD_DIR)" --instrument-with bisect_ppx
-	bisect-ppx-report html --build-dir "$(BUILD_DIR)"
-	@echo "coverage/_coverage_report/index.html"
-
+# Mutation testing: does a test actually catch a broken implementation? `mutaml`
+# instruments the framework library (see the `instrumentation` field in orest-web/dune),
+# so this only runs where mutaml is installed. It needs OCaml 5.3; run it in the
+# devcontainer. See docs/decisions/0001-reviewer-tooling-ocaml-version.md.
 mutation:
-	@command -v mutaml >/dev/null 2>&1 || { \
-	  echo "mutaml is not installed; run: opam install mutaml"; exit 2; \
+	@command -v mutaml-runner >/dev/null 2>&1 || { \
+	  echo "mutaml is not installed on this switch (it needs OCaml 5.3)."; \
+	  echo "Run 'make mutation' in the devcontainer; see docs/decisions/0001-reviewer-tooling-ocaml-version.md"; \
+	  exit 2; \
 	}
-	mutaml-run -m orest_web -m orest_domain -- dune runtest --build-dir "$(BUILD_DIR)"
+	$(DUNE) build --build-dir "$(BUILD_DIR)" orest-web/test --instrument-with mutaml
+	mutaml-runner "$(BUILD_DIR)/default/orest-web/test/property_test.exe"
 
 # Build the browsable API reference. Odoc warnings are fatal (see the root dune file),
 # so a doc comment that cannot be cross-referenced or a missing link fails here.

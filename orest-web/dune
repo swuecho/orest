@@ -1,6 +1,8 @@
 (library
  (name orest_web)
  (public_name orest-web)
+ (instrumentation
+  (backend mutaml))
  (preprocess
   (pps ppx_deriving_yojson ppx_openapi_schema))
  (libraries

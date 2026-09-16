@@ -53,6 +53,7 @@ run it. `make check` is the fast subset that needs no odoc or Node.
 | `make module-map` | One row per interface: its first doc line. |
 | `make new-dto name=Widget` | Print a DTO skeleton to fill in. |
 | `make new-endpoint name=getWidget` | Print an endpoint skeleton to fill in. |
+| `make mutation` | Mutation testing in the devcontainer (needs mutaml/OCaml 5.3). |
 | `make contract-baseline` | Rewrite the contract baseline after an intended change. |
 | `make routes-baseline` | Rewrite `contract/routes.md`. |
 | `make docs` | Build the odoc reference; broken doc links are fatal. |
@@ -93,10 +94,15 @@ against the baseline at `HEAD`, and the diffs of the route index and the archite
 module maps. Read those first. Then read the `.mli` of each changed module and the tests
 that pin the behaviour — the implementation is the least informative part. The tests are
 the specification; if a test would still pass with the code deliberately broken, it is
-not pinning anything (`make mutation` runs mutation testing when `mutaml` is installed).
+not pinning anything (`make mutation` runs mutation testing in the devcontainer).
 
 ## Environment
 
 CI pins OCaml 5.4 and Node 22; the client pins `@hey-api/openapi-ts` exactly. The
 `Dockerfile` builds the API against a pinned base image. Keep these in sync with the
 `.opam` files and `ui`/`client` lockfiles when you change a dependency.
+
+The optional reviewer aid, `make mutation`, needs `mutaml`, which only installs on
+OCaml 5.3. It is provided by the devcontainer in `.devcontainer/`; the host switch stays
+on CI's 5.4. Coverage (`bisect_ppx`) is not wired. See
+[the decision record](docs/decisions/0001-reviewer-tooling-ocaml-version.md).
