@@ -28,14 +28,14 @@ let liveness_policy = Policy.make ~error_responses:[] ()
 
 let endpoints ~readiness =
   [
-    Endpoint.Json.get
+    Endpoint.get
       Route.(root / "health" / "live")
       (fun _context -> App_effect.return ())
       ~auth:Authentication.public ~tags:[ "Health" ] ~summary:"Liveness check"
       ~operation_id:"getLiveness" ~policy:liveness_policy
       ~response:
         (Response.json ~description:"Process is running" (status_codec "up"));
-    Endpoint.Json.get
+    Endpoint.get
       Route.(root / "health" / "ready")
       (fun _context -> readiness ())
       ~auth:Authentication.public ~tags:[ "Health" ] ~summary:"Readiness check"

@@ -284,18 +284,18 @@ supported by the project.
 By contrast, `Get_method` fixes the slot to `no_body`. It cannot be used where
 `has_body endpoint_method` is required.
 
-## Understanding the four operation slots
+## Understanding the three operation slots
 
-The internal endpoint operation begins with four unnamed parameters:
+The internal endpoint operation begins with three unnamed parameters:
 
 ```ocaml
-type (_, _, _, _) operation =
+type (_, _, _) operation =
 ```
 
 Give them names while reading:
 
 ```text
-operation<body, context, output, representation>
+operation<body, context, output>
 ```
 
 Now consider the bodyless JSON constructor:
@@ -305,22 +305,21 @@ Without_body :
   'request Request_decoder.t
   * ('context -> 'request -> Dream.request ->
    ('output, App_error.t) result Lwt.t)
-  -> (no_body, 'context, 'output, json_output) operation
+  -> (no_body, 'context, 'output) operation
 ```
 
 Start from the result after the last arrow:
 
 ```ocaml
-(no_body, 'context, 'output, json_output) operation
+(no_body, 'context, 'output) operation
 ```
 
 It fills the slots like this:
 
 ```text
-body            = no_body
-context         = the handler's 'context
-output          = the handler's successful 'output
-representation  = json_output
+body    = no_body
+context = the handler's 'context
+output  = the handler's successful 'output
 ```
 
 Then read the stored handler:
@@ -346,42 +345,36 @@ With_body :
   * ('raw, 'input) json_body
   * ('context -> 'request -> 'input -> Dream.request ->
      ('output, App_error.t) result Lwt.t)
-  -> (has_body, 'context, 'output, json_output) operation
+  -> (has_body, 'context, 'output) operation
 ```
 
 Its first slot is fixed to `has_body`, and the handler must accept the same
 `'input` produced by the body descriptor.
 
-The no-content constructor fixes even more slots:
+The success representation is not an operation slot. It is a separate private GADT
+value whose constructor fixes the successful result:
 
 ```ocaml
-Without_body_no_content :
-  'request Request_decoder.t
-  * ('context -> 'request -> Dream.request ->
-   (unit, App_error.t) result Lwt.t)
-  -> (no_body, 'context, unit, empty_output) operation
+type 'output success = private
+  | Json : 'output json_response -> 'output success
+  | No_content : unit header list -> unit success
 ```
 
-It proves all of the following:
-
-```text
-there is no request body
-the successful result is unit
-the HTTP representation is empty
-```
+Matching `No_content` reveals `'output = unit`, so a bodyless 204 cannot return a
+resource; matching `Json` reveals the codec whose output type the handler must
+produce. Keeping the representation out of the operation index means one builder
+accepts either response, and the operation constructors above never mention it.
 
 ## Repeated slots enforce agreement
 
 The endpoint specification connects its fields with repeated type parameters:
 
 ```ocaml
-type ('body, 'context, 'output, 'representation) specification = {
+type ('body, 'context, 'output) specification = {
   meth : 'body endpoint_method;
   authentication : 'context authentication;
-  operation :
-    ('body, 'context, 'output, 'representation) operation;
-  representation :
-    ('output, 'representation) representation;
+  operation : ('body, 'context, 'output) operation;
+  success : 'output success;
 }
 ```
 
@@ -389,8 +382,7 @@ The repetition is the real design:
 
 - method and operation share `'body`;
 - authentication and operation share `'context`;
-- operation and representation share `'output`;
-- operation and representation also share `'representation`.
+- operation and success share `'output`.
 
 For example, this combination agrees:
 
@@ -399,13 +391,14 @@ For example, this combination agrees:
   meth = Get_method;
   authentication = Authenticated auth;
   operation = Without_body (Request_decoder.succeed (), handler);
-  representation = Json_output response;
+  success = Json response;
 }
 ```
 
-`Get_method` and `Without_body` both set the body slot to `no_body`.
-`Without_body` and `Json_output` both set the representation slot to
-`json_output`.
+`Get_method` and `Without_body` both set the body slot to `no_body`. `Without_body`
+and `Json` both fix the output slot to the handler's result, and `Json`'s codec must
+encode that same type. Replacing `Json response` with `No_content ()` refines
+`'output` to `unit`, so the same handler must return `unit`.
 
 This combination cannot compile:
 
@@ -414,7 +407,7 @@ This combination cannot compile:
   meth = Get_method;
   authentication = Authenticated auth;
   operation = With_body (Request_decoder.succeed (), body, handler);
-  representation = Json_output response;
+  success = Json response;
 }
 ```
 

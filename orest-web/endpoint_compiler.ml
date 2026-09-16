@@ -23,8 +23,6 @@ module Internal = struct
       route is assembled. *)
 
   type has_body = [ `Has_body ]
-  type json_output = [ `Json_output ]
-  type empty_output = [ `Empty_output ]
 
   type _ endpoint_method =
     | Get_method : no_body endpoint_method
@@ -39,14 +37,14 @@ module Internal = struct
   (* Each operation carries its typed route together with the handler the route's
      parameters are applied to. The route type is existential: only the compiled Dream
      handler escapes. *)
-  type (_, _, _, _) operation =
+  type (_, _, _) operation =
     | Without_body :
         'request Request_decoder.t
         * ( 'route,
             ('context, 'request, unit) Handler_context.t -> 'output App_effect.t )
           Route.t
         * 'route
-        -> (no_body, 'context, 'output, json_output) operation
+        -> (no_body, 'context, 'output) operation
     | With_body :
         'request Request_decoder.t
         * ('raw, 'input) json_body
@@ -55,7 +53,7 @@ module Internal = struct
             ('context, 'request, 'input) Handler_context.t -> 'output App_effect.t )
           Route.t
         * 'route
-        -> (has_body, 'context, 'output, json_output) operation
+        -> (has_body, 'context, 'output) operation
     | With_optional_body :
         'request Request_decoder.t
         * ('raw, 'input) json_body
@@ -65,24 +63,13 @@ module Internal = struct
             'output App_effect.t )
           Route.t
         * 'route
-        -> (has_body, 'context, 'output, json_output) operation
-    | Without_body_no_content :
-        'request Request_decoder.t
-        * ( 'route,
-            ('context, 'request, unit) Handler_context.t -> unit App_effect.t )
-          Route.t
-        * 'route
-        -> (no_body, 'context, unit, empty_output) operation
+        -> (has_body, 'context, 'output) operation
 
-  type (_, _) representation =
-    | Json_output : 'output json_response -> ('output, json_output) representation
-    | Empty_output : unit header list -> (unit, empty_output) representation
-
-  type ('body, 'context, 'output, 'representation) specification = {
+  type ('body, 'context, 'output) specification = {
     meth : 'body endpoint_method;
     authentication : 'context authentication;
-    operation : ('body, 'context, 'output, 'representation) operation;
-    representation : ('output, 'representation) representation;
+    operation : ('body, 'context, 'output) operation;
+    success : 'output Response.success;
   }
 end
 
@@ -200,8 +187,8 @@ let compile ?tags ?(policy = Policy.Internal.default ()) ?description
   let error_responses = Policy.Internal.catalogue policy in
   let respond_error = Policy.Internal.respond_error policy in
   let respond_request_error = Policy.Internal.respond_request_error policy in
-  let compile_specification : type body context output representation.
-      (body, context, output, representation) specification -> t =
+  let compile_specification : type body context output.
+      (body, context, output) specification -> t =
    fun specification ->
     let security = authentication_security specification.authentication in
     (* A public endpoint never authenticates, so it cannot answer 401, and it has no
@@ -302,46 +289,52 @@ let compile ?tags ?(policy = Policy.Internal.default ()) ?description
         (Yojson.Safe.to_string
            (Api_codec.Response.encode (Response.Internal.codec response) value))
     in
+    (* The success response is one value; a JSON body and an empty 204 are rendered and
+       documented here, so the operation match below does not branch on representation. *)
+    let respond : type a. a Response.success -> a -> Dream.response Lwt.t =
+     fun success value ->
+      match success with
+      | Response.Json response -> encode response value
+      | Response.No_content headers ->
+          Dream.empty
+            ~headers:(Response.Internal.emit_headers headers value)
+            `No_Content
+    in
+    let document : type a. a Response.success -> Response.t =
+     fun success ->
+      match success with
+      | Response.Json response -> Response.Internal.documented_json_response response
+      | Response.No_content headers ->
+          Response.documented
+            ~headers:(List.map Response.Internal.document_header headers)
+            ~status:"204" ~description:"No content" ()
+    in
+    let on_success = respond specification.success in
     let pattern, handler, parameters, request_body, success_response, request_errors =
-      match (specification.operation, specification.representation) with
-      | Without_body (decoder, route, operation), Json_output response ->
+      match specification.operation with
+      | Without_body (decoder, route, operation) ->
           ( Route.pattern route,
-            run_without_body route decoder operation ~on_success:(encode response),
+            run_without_body route decoder operation ~on_success,
             Route.parameters route @ Request_decoder.parameters decoder,
             None,
-            Response.Internal.documented_json_response response,
+            document specification.success,
             [] )
-      | With_body (decoder, body, max_bytes, route, operation), Json_output response ->
+      | With_body (decoder, body, max_bytes, route, operation) ->
           ( Route.pattern route,
-            run_with_body route decoder body max_bytes operation
-              ~on_success:(encode response),
+            run_with_body route decoder body max_bytes operation ~on_success,
             Route.parameters route @ Request_decoder.parameters decoder,
             Some
               { Api_contract.schema = Api_codec.Request.schema body; required = true },
-            Response.Internal.documented_json_response response,
+            document specification.success,
             Policy.Internal.request_catalogue policy )
-      | ( With_optional_body (decoder, body, max_bytes, route, operation),
-          Json_output response ) ->
+      | With_optional_body (decoder, body, max_bytes, route, operation) ->
           ( Route.pattern route,
-            run_with_optional_body route decoder body max_bytes operation
-              ~on_success:(encode response),
+            run_with_optional_body route decoder body max_bytes operation ~on_success,
             Route.parameters route @ Request_decoder.parameters decoder,
             Some
               { Api_contract.schema = Api_codec.Request.schema body; required = false },
-            Response.Internal.documented_json_response response,
+            document specification.success,
             Policy.Internal.request_catalogue policy )
-      | Without_body_no_content (decoder, route, operation), Empty_output headers ->
-          ( Route.pattern route,
-            run_without_body route decoder operation ~on_success:(fun () ->
-                Dream.empty
-                  ~headers:(Response.Internal.emit_headers headers ())
-                  `No_Content),
-            Route.parameters route @ Request_decoder.parameters decoder,
-            None,
-            Response.documented
-              ~headers:(List.map Response.Internal.document_header headers)
-              ~status:"204" ~description:"No content" (),
-            [] )
     in
     (* A request error may share a status with an application error, for example when
        malformed JSON is answered with 422; the catalogue documents each status once. *)

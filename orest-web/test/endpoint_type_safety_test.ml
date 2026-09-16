@@ -77,7 +77,7 @@ let test_typed_get_rejects_security_override _ =
     (prelude
    ^ {|
 let bad =
-  Endpoint.Json.get ~security:Endpoint.Required_token
+  Endpoint.get ~security:Endpoint.Required_token
     ~auth:Authentication.public ~request ~summary:"bad" ~operation_id:"bad"
     ~response Route.root (fun _context -> Lwt_result.return "bad")
 |}
@@ -89,7 +89,7 @@ let test_typed_get_rejects_manual_parameters _ =
     (prelude
    ^ {|
 let bad =
-  Endpoint.Json.get ~parameters:[] ~auth:Authentication.public ~request
+  Endpoint.get ~parameters:[] ~auth:Authentication.public ~request
     ~summary:"bad" ~operation_id:"bad" ~response Route.root
     (fun _context -> Lwt_result.return "bad")
 |}
@@ -98,7 +98,7 @@ let bad =
 
 let test_old_builder_is_not_exposed _ =
   rejects "old_builder"
-    (prelude ^ {|let bad = Endpoint.Json.get_with_auth|})
+    (prelude ^ {|let bad = Endpoint.get_with_auth|})
     "get_with_auth"
 
 let test_existential_request_must_match_handler _ =
@@ -114,7 +114,7 @@ let handler (_context : (unit, string, unit) Handler_context.t) =
   Lwt_result.return "ok"
 
 let bad =
-  Endpoint.Json.get ~auth:Authentication.public ~request:decoder ~summary:"bad"
+  Endpoint.get ~auth:Authentication.public ~request:decoder ~summary:"bad"
     ~operation_id:"bad" ~response Route.root handler
 |}
     "string"

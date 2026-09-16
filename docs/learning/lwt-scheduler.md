@@ -59,7 +59,7 @@ This provides concurrency. It does not automatically provide CPU parallelism.
 The account controller declares the route:
 
 ```ocaml
-Endpoint.Json.post Route.(root / "api" / "users") register
+Endpoint.post Route.(root / "api" / "users") register
   ~auth:Authentication.public
   ~body:Account_dto.registration_codec
   ~response:(user_response ~status:`Created "Registered user")

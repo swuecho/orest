@@ -51,7 +51,7 @@ let response_codec =
   Api_codec.Response.wrap ~key:"item" ~component:"ExampleItemResponse" item_codec
 
 let endpoint =
-  Endpoint.Json.post
+  Endpoint.post
     Route.(root / "items")
     (fun context ->
       (* A real handler calls a service with the validated name. *)

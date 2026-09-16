@@ -10,7 +10,7 @@ let empty_response =
   json_response ~description:"Test response" ~schema:(`Assoc []) (fun () -> `Null)
 
 let get ?policy route =
-  Endpoint.Json.get ?policy route ~operation_id:"testOperation"
+  Endpoint.get ?policy route ~operation_id:"testOperation"
     ~summary:"Test operation" ~auth:Authentication.public ~response:empty_response
 
 let object_schema = `Assoc [ ("type", `String "object") ]
@@ -23,7 +23,7 @@ let name_of_yojson = function
   | _ -> Error "expected an object"
 
 let post ?policy ~operation_id route =
-  Endpoint.Json.post ?policy route
+  Endpoint.post ?policy route
     (fun context -> Lwt_result.return (Handler_context.body context))
     ~operation_id ~summary:"Test operation" ~auth:Authentication.public
     ~body:(json_body ~schema:object_schema name_of_yojson)
@@ -85,7 +85,7 @@ let operation path method_ document =
 
 let test_operation_description_and_deprecated _ =
   let endpoint =
-    Endpoint.Json.get
+    Endpoint.get
       Route.(root / "items")
       (fun _context -> Lwt_result.return ())
       ~auth:Authentication.public ~summary:"Summary" ~description:"A longer description"
@@ -109,7 +109,7 @@ let test_response_headers _ =
     json_response ~headers ~description:"Items" ~schema:(`Assoc []) (fun () -> `Null)
   in
   let endpoint =
-    Endpoint.Json.get
+    Endpoint.get
       Route.(root / "items")
       (fun _context -> Lwt_result.return ())
       ~auth:Authentication.public ~summary:"Items" ~operation_id:"items" ~response
@@ -124,7 +124,7 @@ let test_response_headers _ =
 
 let test_optional_request_body _ =
   let endpoint =
-    Endpoint.Json.patch_optional
+    Endpoint.patch_optional
       Route.(root / "items")
       (fun _context -> Lwt_result.return ())
       ~auth:Authentication.public ~summary:"Patch" ~operation_id:"patchItems"
@@ -151,7 +151,7 @@ let test_typed_json_endpoint _ =
       (fun value -> `Assoc [ ("doubled", `Int value) ])
   in
   let endpoint =
-    Endpoint.Json.post
+    Endpoint.post
       Route.(root / "double")
       ~summary:"Double" ~operation_id:"double" ~body ~auth:Authentication.public
       ~response
@@ -188,7 +188,7 @@ let test_validated_json_endpoint _ =
       (fun value -> `String value)
   in
   let endpoint =
-    Endpoint.Json.post
+    Endpoint.post
       Route.(root / "names")
       ~summary:"Name" ~operation_id:"name" ~body ~auth:Authentication.public ~response
       (fun context -> Lwt.return (Ok (Handler_context.body context)))
@@ -256,7 +256,7 @@ let test_security_schemes_are_derived _ =
     Authentication.bearer ~name:"BearerAuth" ~description:"A bearer token" authenticate
   in
   let secured ~auth ~operation_id route =
-    Endpoint.Json.get route
+    Endpoint.get route
       (fun _context -> Lwt_result.return ())
       ~auth ~summary:"Test" ~operation_id ~response:empty_response
   in

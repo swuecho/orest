@@ -18,6 +18,13 @@ type 'a json_response = {
   response_headers : 'a header list;
 }
 
+(* The two success representations are one type so an endpoint builder has a single
+   [~response] argument. [No_content] is the only bodyless success; {!no_content}
+   constructs it, and the compiler matches it through {!Internal.view}. *)
+type 'output success =
+  | Json : 'output json_response -> 'output success
+  | No_content : unit header list -> unit success
+
 (* A fixed header is just a header whose value ignores the output. One constructor means
    a reader never has to choose between [response_header] and [derived_response_header]. *)
 let header ?description ?(schema = `Assoc [ ("type", `String "string") ]) ~name ~value ()
@@ -47,7 +54,7 @@ let json ?(status = `OK) ?(headers = []) ?description codec =
      fail fast rather than emit an invalid response. *)
   (match Dream.status_to_int status with
   | 204 | 205 ->
-      invalid_arg "Response.json: 204 and 205 must be built with Endpoint.No_content"
+      invalid_arg "Response.json: 204 and 205 must be built with Response.no_content"
   | _ -> ());
   let response_description =
     match description with
@@ -57,7 +64,10 @@ let json ?(status = `OK) ?(headers = []) ?description codec =
         | Some name -> name
         | None -> "Successful response")
   in
-  { codec; response_status = status; response_description; response_headers = headers }
+  Json
+    { codec; response_status = status; response_description; response_headers = headers }
+
+let no_content ?(headers = []) () = No_content headers
 
 let codec json = json.codec
 let status json = json.response_status

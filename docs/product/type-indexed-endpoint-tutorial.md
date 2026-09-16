@@ -14,14 +14,17 @@ The endpoint module uses generalized algebraic data types (GADTs) internally,
 but controllers should normally use the grouped public builders:
 
 ```ocaml
-Endpoint.Json.get
-Endpoint.Json.post
-Endpoint.Json.post_result
-Endpoint.Json.put
-Endpoint.Json.patch
-Endpoint.Json.delete
-Endpoint.No_content.delete
+Endpoint.get
+Endpoint.post
+Endpoint.post_result
+Endpoint.put
+Endpoint.patch
+Endpoint.delete
 ```
+
+There is one builder per method and request-body shape; the success representation is
+not part of the choice. Every builder takes a required `~response`, built by
+`Response.json` for a JSON body or `Response.no_content` for an empty `204`.
 
 These builders create the GADT values for you. To add an endpoint, choose a
 builder from the route's method, body, authentication, and response shape. You
@@ -61,7 +64,8 @@ let comment_response =
 The encoder and schema live in the same descriptor, so runtime JSON and the
 OpenAPI contract are selected together. JSON responses accept any body-capable
 status (`OK`, `Created`, `Accepted`, `Non_Authoritative_Information`,
-`Partial_Content`); use `Endpoint.No_content` for a 204, on any method. A response
+`Partial_Content`); pass `~response:(Response.no_content ())` for a 204, on any
+method. A response
 may declare headers with `~headers`: `Response.header` for a fixed value,
 or `Response.header` for a value computed from the handler's
 output, such as a `Location` on creation.
@@ -78,7 +82,7 @@ let create project context =
 The leading `project` argument comes from the route. Finally assemble the endpoint:
 
 ```ocaml
-Endpoint.Json.post
+Endpoint.post
   Route.(root / "api" / "projects" /: project_id / "comments")
   create
   ~auth:auth.required
@@ -102,14 +106,18 @@ OpenAPI security declaration from the same typed values used at runtime.
 
 | Route shape | Builder |
 | --- | --- |
-| GET returning JSON | `Endpoint.Json.get` |
-| POST returning JSON without a body | `Endpoint.Json.post_result` |
-| POST with JSON body | `Endpoint.Json.post` |
-| PUT with JSON body | `Endpoint.Json.put` |
-| PATCH with JSON body | `Endpoint.Json.patch` |
-| DELETE returning JSON | `Endpoint.Json.delete` |
-| POST/PUT/PATCH with an optional JSON body | `Endpoint.Json.post_optional` / `put_optional` / `patch_optional` |
-| Any method returning 204 | `Endpoint.No_content.get` / `post` / `put` / `patch` / `delete` |
+| GET | `Endpoint.get` |
+| POST without a request body | `Endpoint.post_result` |
+| POST with a JSON body | `Endpoint.post` |
+| PUT with a JSON body | `Endpoint.put` |
+| PATCH with a JSON body | `Endpoint.patch` |
+| DELETE | `Endpoint.delete` |
+| POST/PUT/PATCH with an optional JSON body | `Endpoint.post_optional` / `put_optional` / `patch_optional` |
+
+Every builder takes the success response as `~response`: `Response.json` returns a body
+at its codec's status, and `Response.no_content ()` returns an empty `204`. A `204`
+endpoint therefore uses the same builder as any other and only changes the response
+value.
 
 Every typed builder takes an authentication policy. The policy controls the precise
 handler context:
@@ -221,27 +229,30 @@ and the original Dream request, then asynchronously returns the response value o
 The shorter aliases do not wrap functions or add runtime work. They only make
 `endpoint.mli` and compiler messages easier to scan.
 
-## What the four type indices mean
+## What the three type indices mean
 
-Internally, an endpoint specification has four indices:
+Internally, an endpoint specification has three indices:
 
 ```ocaml
-type ('body, 'context, 'output, 'representation) specification
+type ('body, 'context, 'output) specification
 ```
 
 Read them from left to right:
 
 1. `'body` says whether the route has a JSON request body;
 2. `'context` is the value produced by authentication;
-3. `'output` is the successful application result;
-4. `'representation` says whether success is JSON or an empty 204 response.
+3. `'output` is the successful application result.
+
+Whether success is JSON or an empty 204 is not a specification index: it is the
+`success` value, whose two private constructors `Json` and `No_content` fix `'output`
+when the compiler matches them.
 
 The typed path/query value is deliberately not a specification index. Its type is
 existential inside the operation constructor: the decoder may choose any request type,
 provided the handler accepts that exact same type.
 
-The indices are compile-time labels. Values such as `no_body`, `has_body`,
-`json_output`, and `empty_output` do not add data to each request.
+The indices are compile-time labels. Values such as `no_body` and `has_body` do not add
+data to each request.
 
 ## Step 1: the method constrains the body
 
@@ -263,10 +274,9 @@ The result after `:` is the important part. `Get_method` produces only a
 The specification uses the same `'body` variable for its method and operation:
 
 ```ocaml
-type ('body, 'context, 'output, 'representation) specification = {
+type ('body, 'context, 'output) specification = {
   meth : 'body endpoint_method;
-  operation :
-    ('body, 'context, 'output, 'representation) operation;
+  operation : ('body, 'context, 'output) operation;
   (* ... *)
 }
 ```
@@ -300,77 +310,77 @@ on a typed route: both are extracted from the same policy.
 The operation GADT describes the legal handler shapes:
 
 ```ocaml
-type (_, _, _, _) operation =
+type (_, _, _) operation =
   | Without_body :
       'request Request_decoder.t
       * ('context -> 'request -> Dream.request ->
          ('output, App_error.t) result Lwt.t)
-      -> (no_body, 'context, 'output, json_output) operation
+      -> (no_body, 'context, 'output) operation
 
   | With_body :
       'request Request_decoder.t
       * ('raw, 'input) json_body
       * ('context -> 'request -> 'input -> Dream.request ->
          ('output, App_error.t) result Lwt.t)
-      -> (has_body, 'context, 'output, json_output) operation
-
-  | Without_body_no_content :
-      'request Request_decoder.t
-      * ('context -> 'request -> Dream.request ->
-         (unit, App_error.t) result Lwt.t)
-      -> (no_body, 'context, unit, empty_output) operation
+      -> (has_body, 'context, 'output) operation
 ```
 
 Notice how each constructor has a different handler function:
 
 - every constructor carries the decoder for typed path/query inputs;
 - `Without_body` receives context, decoded input, and the Dream request;
-- `With_body` additionally receives the validated JSON body;
-- `Without_body_no_content` must succeed with `unit`.
+- `With_body` additionally receives the validated JSON body.
 
-A no-content operation cannot accidentally return a JSON value. Its output is
-fixed to `unit` and its representation is fixed to `empty_output`.
+The operation does not fix the success representation; the `success` value in the
+specification does, so a `204` and a JSON body use the same operation constructor.
 
-## Step 4: the representation constrains the encoder
+## Step 4: the success value constrains the encoder
 
-The representation GADT connects an application output to its HTTP form:
+The success response is a private value that connects an application output to its
+HTTP form:
 
 ```ocaml
-type (_, _) representation =
-  | Json_output :
-      'output Response.json_response -> ('output, json_output) representation
-  | Empty_output : (unit, empty_output) representation
+type 'output success = private
+  | Json : 'output json_response -> 'output success
+  | No_content : unit header list -> unit success
 ```
 
-If the operation returns a registry comment, `Json_output` must contain the matching
+If the operation returns a registry comment, `Json` must contain the matching
 `Registry_dto.comment_codec` response codec. An encoder for another type will not fit.
-`Empty_output` needs neither an encoder nor a schema and always represents a
-successful 204 response.
+`No_content` fixes the output to `unit` and always represents a successful 204 result,
+so a bodyless success cannot accidentally return a JSON value. The constructors are
+private: `Response.json` and `Response.no_content` are the only ways to build one.
 
 ## How the compiler opens the GADT
 
-The private endpoint compiler pattern matches on the operation and representation:
+The private endpoint compiler pattern matches on the operation, and renders the
+success value through one shared function:
 
 ```ocaml
-match (specification.operation, specification.representation) with
-| Without_body (decoder, operation), Json_output response -> ...
-| With_body (decoder, body, operation), Json_output response -> ...
-| Without_body_no_content (decoder, operation), Empty_output -> ...
+match specification.operation with
+| Without_body (decoder, operation) -> ...
+| With_body (decoder, body, operation) -> ...
 ```
 
 There is no fallback branch. The GADT indices prove that these are all legal
 combinations. Inside each branch, OCaml learns more precise types. In the
 `With_body` branch it knows there is a request decoder and a body descriptor and may
-safely decode them in order. In the last branch it knows the successful value is
-`unit`.
+safely decode them in order. The success value is matched once by `respond` and
+`document`:
+
+```ocaml
+match success with
+| Response.Json response -> encode response value
+| Response.No_content headers -> Dream.empty ~headers `No_Content
+```
 
 The locally abstract type declaration:
 
 ```ocaml
-type body context output representation.
+type body context output.
 ```
 
-tells OCaml to keep all four indices distinct until pattern matching refines
+tells OCaml to keep all three indices distinct until pattern matching refines
 them. This syntax is commonly needed in functions that consume GADTs.
 
 ## Reading common compiler errors
@@ -378,7 +388,7 @@ them. This syntax is commonly needed in functions that consume GADTs.
 ### `has_body` is not compatible with `no_body`
 
 The chosen method and operation disagree about whether a body exists. Check
-that a GET or DELETE uses a bodyless builder and that PATCH uses `patch_json`.
+that a GET or DELETE uses a bodyless builder and that PATCH uses `patch`.
 
 ### `authenticated option` was expected
 
@@ -394,8 +404,9 @@ returning it, or use the matching DTO encoder.
 
 ### `unit` was expected for a no-content endpoint
 
-`Endpoint.No_content.delete` operations return `(unit, App_error.t) result Lwt.t`.
-Use `Endpoint.Json.delete` if the endpoint should return a resource representation.
+`Endpoint.delete` with `~response:(Response.no_content ())` returns
+`(unit, App_error.t) result Lwt.t`. Use `Response.json` if the endpoint should return a
+resource representation instead.
 
 ## When extending `Endpoint`
 

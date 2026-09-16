@@ -265,9 +265,10 @@ let endpoints ~(auth : authentication) (service : Entry_service.t) =
         p_update ~body:Registry_dto.update_body
         ~response:(entry_response "Updated entry")
         ~summary:"Update an entry" ~operation_id:"updateProjectRegistryEntry";
-      Api.delete_no_content
+      Api.delete
         (project Route.(root / "entries" /: entry_id))
-        p_delete ~summary:"Delete an entry" ~operation_id:"deleteProjectRegistryEntry";
+        p_delete ~response:(Response.no_content ())
+        ~summary:"Delete an entry" ~operation_id:"deleteProjectRegistryEntry";
       Api.get
         (project Route.(root / "entries" /: entry_id / "versions"))
         p_list_versions
@@ -341,9 +342,10 @@ let endpoints ~(auth : authentication) (service : Entry_service.t) =
           (Response.json ~description:"Updated comment"
              Registry_dto.comment_codec)
         ~summary:"Update a comment" ~operation_id:"updateEntryComment";
-      Api.delete_no_content
+      Api.delete
         (project Route.(root / "comments" /: comment_id))
-        p_delete_comment ~summary:"Delete a comment" ~operation_id:"deleteEntryComment";
+        p_delete_comment ~response:(Response.no_content ())
+        ~summary:"Delete a comment" ~operation_id:"deleteEntryComment";
       Api.post_result
         (project Route.(root / "comments" /: comment_id / "resolve"))
         p_resolve_comment

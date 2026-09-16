@@ -145,9 +145,10 @@ let endpoints ~(auth : authentication)
       update_team ~body:Workspace_dto.update_team_body
       ~response:(response "Updated team" Workspace_dto.team_codec)
       ~summary:"Update a team" ~operation_id:"updateTeam";
-    Api.delete_no_content
+    Api.delete
       (team Route.(root))
-      delete_team ~summary:"Delete a team" ~operation_id:"deleteTeam";
+      delete_team ~response:(Response.no_content ())
+      ~summary:"Delete a team" ~operation_id:"deleteTeam";
     Api.get
       (team Route.(root / "members"))
       list_team_members
@@ -162,10 +163,10 @@ let endpoints ~(auth : authentication)
       upsert_team_member ~body:Workspace_dto.member_body
       ~response:(response "Team members" Workspace_dto.team_member_list_codec)
       ~summary:"Add or update a team member" ~operation_id:"upsertTeamMember";
-    Api.delete_no_content
+    Api.delete
       (team Route.(root / "members" /: member_id))
-      remove_team_member ~summary:"Remove a team member"
-      ~operation_id:"removeTeamMember";
+      remove_team_member ~response:(Response.no_content ())
+      ~summary:"Remove a team member" ~operation_id:"removeTeamMember";
     Api.get
       (team Route.(root / "projects"))
       list_team_projects
@@ -189,9 +190,10 @@ let endpoints ~(auth : authentication)
       update_project ~body:Workspace_dto.update_project_body
       ~response:(response "Updated project" Workspace_dto.project_codec)
       ~summary:"Update a project" ~operation_id:"updateProject";
-    Api.delete_no_content
+    Api.delete
       (project Route.(root))
-      delete_project ~summary:"Delete a project" ~operation_id:"deleteProject";
+      delete_project ~response:(Response.no_content ())
+      ~summary:"Delete a project" ~operation_id:"deleteProject";
     Api.get
       (project Route.(root / "members"))
       list_project_members
@@ -207,10 +209,10 @@ let endpoints ~(auth : authentication)
       upsert_project_member ~body:Workspace_dto.member_body
       ~response:(response "Project members" Workspace_dto.project_member_list_codec)
       ~summary:"Add or update a project member" ~operation_id:"upsertProjectMember";
-    Api.delete_no_content
+    Api.delete
       (project Route.(root / "members" /: member_id))
-      remove_project_member ~summary:"Remove a project member"
-      ~operation_id:"removeProjectMember";
+      remove_project_member ~response:(Response.no_content ())
+      ~summary:"Remove a project member" ~operation_id:"removeProjectMember";
     Api.get
       (project Route.(root / "tags"))
       list_project_tags ~response:(response "Project tags" Workspace_dto.project_tag_list_codec)
@@ -220,10 +222,10 @@ let endpoints ~(auth : authentication)
       upsert_project_tag ~body:Workspace_dto.tag_body
       ~response:(response "Project tag" Workspace_dto.project_tag_codec)
       ~summary:"Add or update a project tag" ~operation_id:"upsertProjectTag";
-    Api.delete_no_content
+    Api.delete
       (project Route.(root / "tags" /: tag_name))
-      delete_project_tag ~summary:"Delete a project tag"
-      ~operation_id:"deleteProjectTag";
+      delete_project_tag ~response:(Response.no_content ())
+      ~summary:"Delete a project tag" ~operation_id:"deleteProjectTag";
   ]
 
 let routes ~auth ~find_user ~service =

@@ -16,7 +16,7 @@ let response = Response.json ~description:"Item" Api_codec.Response.string
 let id = Route.param ~name:"id" Request_decoder.Codec.int64
 
 let get ?tags ?policy operation_id handler =
-  Endpoint.Json.get ~group ?tags ?policy
+  Endpoint.get ~group ?tags ?policy
     Route.(root /: id)
     handler ~auth:Authentication.public ~summary:"Get" ~operation_id ~response
 
@@ -49,7 +49,7 @@ let test_prefix_and_overrides _ =
 
 let test_body_and_no_content _ =
   let create =
-    Endpoint.Json.post ~group Route.root
+    Endpoint.post ~group Route.root
       (fun context -> App_effect.return (Handler_context.body context))
       ~auth:Authentication.public ~summary:"Create" ~operation_id:"create" ~response
       ~body:
@@ -58,10 +58,11 @@ let test_body_and_no_content _ =
           | _ -> Error "expected string"))
   in
   let delete =
-    Endpoint.No_content.delete ~group
+    Endpoint.delete ~group
       Route.(root /: id)
       (fun _ _ -> App_effect.return ())
       ~auth:Authentication.public ~summary:"Delete" ~operation_id:"delete"
+      ~response:(Response.no_content ())
   in
   let handler = Dream.router (Endpoint.dream_routes [ create; delete ]) in
   let malformed = Http_harness.send handler ~method_:`POST ~json:"{" "/api/items" in
@@ -85,7 +86,7 @@ let test_construction _ =
     [ ""; "api/items"; ":id" ];
   let grouped = get "grouped" (fun _ _ -> App_effect.return "ok") in
   let standalone =
-    Endpoint.Json.get
+    Endpoint.get
       Route.(root / "api" / "items" /: id)
       (fun _ _ -> App_effect.return "ok")
       ~auth:Authentication.public ~summary:"Duplicate" ~operation_id:"standalone"
