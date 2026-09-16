@@ -1,0 +1,19 @@
+{
+  "name": "orest",
+  "build": {
+    "dockerfile": "Dockerfile"
+  },
+  "features": {
+    "ghcr.io/devcontainers/features/node:1": {
+      "version": "22"
+    }
+  },
+  "postCreateCommand": "git clone --depth 1 --branch v0.0.2 https://github.com/swuecho/sqlc-ocaml.git /tmp/sqlc-ocaml && opam pin add --no-action sqlc-ocaml-runtime-lwt /tmp/sqlc-ocaml/runtime && opam install . --deps-only --with-test --with-dev-setup --with-doc",
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "ocamllabs.ocaml-platform"
+      ]
+    }
+  }
+}

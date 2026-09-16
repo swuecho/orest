@@ -50,14 +50,17 @@ graph are project libraries only; external dependencies are omitted.
 | check_contract | scripts | orest_config, app_kernel, orest_web, orest_web_runtime, orest_app, orest_test_support, api_contract_diff |
 | check_conventions | scripts | orest_config, app_kernel, orest_web, orest_web_runtime, orest_app, orest_test_support, api_contract |
 | check_environment | scripts | orest_config, orest_infrastructure, app_kernel, orest_web, orest_web_runtime |
+| check_hygiene | scripts |  |
 | codec_policy_example | orest-web/examples | orest_web, orest_web_testing, app_kernel, validation_support, openapi_schema_runtime |
 | export_openapi | scripts | orest_config, app_kernel, orest_web, orest_web_runtime, orest_app, orest_test_support, openapi_document |
 | generate_client | scripts | orest_config, app_kernel, orest_web, orest_web_runtime, orest_app, orest_test_support, client_generator |
 | generate_fixture | support/client_generator/test | client_fixture, client_generator |
 | main | bin | app_kernel, orest_config, orest_domain, orest_ports, orest_application, orest_infrastructure, orest_web, orest_web_runtime, orest_app, lifecycle_support, otel_telemetry |
 | mock_server | scripts | orest_config, app_kernel, orest_web, orest_web_runtime, orest_app, orest_test_support |
+| module_map | scripts |  |
 | result_syntax_demo | scripts |  |
 | route_index | scripts | orest_config, app_kernel, orest_web, orest_web_runtime, orest_app, orest_test_support, api_contract |
+| scaffold | scripts |  |
 
 ## Dependency graph
 

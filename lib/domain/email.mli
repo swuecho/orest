@@ -1,3 +1,4 @@
+(** A validated email address. *)
 type t
 
 val parse : string -> (t, string) result

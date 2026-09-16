@@ -9,5 +9,6 @@ The documentation is organized by reader intent.
 
 Put documentation about this application's behavior, boundaries, workflows,
 or operational practices in `product/`. Put reusable OCaml teaching material
-in `learning/`. A product guide may link to a curriculum chapter when a
+in `learning/`. Put a dated record of a decision and its rejected alternatives
+in `decisions/`. A product guide may link to a curriculum chapter when a
 language concept deserves a deeper explanation.

@@ -162,6 +162,127 @@ let display_directory directory =
     String.sub directory 2 (String.length directory - 2)
   else directory
 
+(* Prescriptive layer rules. `--check` proves the committed map is current; these make
+   the direction of each edge explicit, so a silently added dependency fails with a
+   reason instead of only making the map stale. Internal libraries may depend on the
+   reusable framework and on the layer below them; they may not reach sideways into
+   delivery or persistence. *)
+type zone =
+  | Domain
+  | Ports
+  | Application
+  | Infrastructure
+  | Web
+  | Framework
+  | Support
+  | Other
+
+let strip_dot directory =
+  if String.starts_with ~prefix:"./" directory then
+    String.sub directory 2 (String.length directory - 2)
+  else directory
+
+let zone_of directory =
+  let directory = strip_dot directory in
+  let under prefix =
+    String.equal directory prefix
+    || String.starts_with ~prefix:(prefix ^ "/") directory
+  in
+  if under "lib/domain" then Domain
+  else if under "lib/ports" then Ports
+  else if under "lib/application" then Application
+  else if under "lib/infrastructure" then Infrastructure
+  else if under "lib/web" then Web
+  else if under "orest-web" then Framework
+  else if under "support" then Support
+  else Other
+
+(* The application libraries a reusable framework or support library must never
+   import. *)
+let application_libraries =
+  [
+    "orest_domain";
+    "orest_ports";
+    "orest_application";
+    "orest_infrastructure";
+    "orest_config";
+    "orest_app";
+    "orest_account_web";
+    "orest_registry_web";
+    "orest_workspace_web";
+  ]
+
+let allowed_project_deps = function
+  | Domain ->
+      Some
+        [
+          "openapi_schema_runtime";
+          "app_kernel";
+          "validation_support";
+          "json_schema";
+          "dto_support";
+        ]
+  | Ports -> Some [ "orest_domain"; "app_kernel"; "validation_support" ]
+  | Application ->
+      Some [ "app_kernel"; "orest_domain"; "orest_ports"; "validation_support" ]
+  | Infrastructure ->
+      Some
+        [
+          "app_kernel";
+          "orest_domain";
+          "orest_ports";
+          "postgres_support";
+          "jwt_support";
+          "argon2_support";
+          "validation_support";
+          "lifecycle_support";
+        ]
+  | Web ->
+      Some
+        [
+          "app_kernel";
+          "orest_web";
+          "orest_web_runtime";
+          "orest_domain";
+          "orest_application";
+          "validation_support";
+          "openapi_schema_runtime";
+          "dto_support";
+          "api_contract";
+        ]
+  | Framework | Support | Other -> None
+
+let rule_violations entries =
+  let library_names =
+    List.concat_map
+      (fun entry -> entry.names)
+      (List.filter (fun entry -> entry.kind = "library") entries)
+  in
+  let is_project name = List.mem name library_names in
+  let violations = ref [] in
+  List.iter
+    (fun entry ->
+      let deps = List.filter is_project entry.libraries in
+      let zone = zone_of entry.directory in
+      let bad =
+        match allowed_project_deps zone with
+        | Some allowed -> List.filter (fun dep -> not (List.mem dep allowed)) deps
+        | None ->
+            if zone = Framework || zone = Support then
+              List.filter (fun dep -> List.mem dep application_libraries) deps
+            else []
+      in
+      List.iter
+        (fun dep ->
+          violations :=
+            Printf.sprintf "%s (%s) must not depend on %s"
+              (String.concat ", " entry.names)
+              (display_directory entry.directory) dep
+            :: !violations)
+        bad)
+    entries;
+  List.rev !violations
+
 let render entries =
   let libraries =
     List.filter (fun entry -> entry.kind = "library") entries |> sort_entries
@@ -231,6 +352,7 @@ let render entries =
 let () =
   let check = ref None in
   let update = ref None in
+  let rules = ref false in
   let root = ref "." in
   let options =
     [
@@ -238,29 +360,41 @@ let () =
         Arg.String (fun path -> check := Some path),
         "Exit non-zero if FILE is not the current map" );
       ("--update", Arg.String (fun path -> update := Some path), "Write the current map to FILE");
+      ( "--rules",
+        Arg.Set rules,
+        "Exit non-zero if a library depends on a forbidden layer" );
       ("--root", Arg.Set_string root, "Source root (default: .)");
     ]
   in
   Arg.parse options
     (fun _ -> raise (Arg.Bad "unexpected positional argument"))
-    "architecture_map [--check FILE | --update FILE]";
+    "architecture_map [--check FILE | --update FILE | --rules]";
   let entries =
     List.concat_map
       (fun file -> entries_of_dune (Filename.dirname file) (read_file file))
       (List.sort String.compare (dune_files !root))
   in
-  let expected = render entries in
-  match (!check, !update) with
-  | Some path, _ ->
-      if Sys.file_exists path && read_file path = expected then
-        Printf.printf "architecture map matches %s (%d entries)\n" path
-          (List.length entries)
-      else begin
-        Printf.eprintf
-          "architecture map %s is stale; run `make architecture-baseline` to regenerate \
-           it\n"
-          path;
+  if !rules then
+    match rule_violations entries with
+    | [] ->
+        Printf.printf "architecture rules hold (%d entries)\n" (List.length entries)
+    | violations ->
+        List.iter (fun message -> Printf.eprintf "%s\n" message) violations;
+        Printf.eprintf "%d architecture rule(s) violated\n" (List.length violations);
         exit 1
-      end
-  | None, Some path -> write_file path expected
-  | None, None -> print_string expected
+  else
+    let expected = render entries in
+    match (!check, !update) with
+    | Some path, _ ->
+        if Sys.file_exists path && read_file path = expected then
+          Printf.printf "architecture map matches %s (%d entries)\n" path
+            (List.length entries)
+        else begin
+          Printf.eprintf
+            "architecture map %s is stale; run `make architecture-baseline` to regenerate \
+             it\n"
+            path;
+          exit 1
+        end
+    | None, Some path -> write_file path expected
+    | None, None -> print_string expected

@@ -38,8 +38,9 @@ jobs:
           git clone --quiet --depth 1 --branch "$SQLC_OCAML_VERSION" \
             https://github.com/swuecho/sqlc-ocaml.git "$RUNNER_TEMP/sqlc-ocaml"
           opam pin add --no-action sqlc-ocaml-runtime-lwt "$RUNNER_TEMP/sqlc-ocaml/runtime"
-      - run: opam install . --deps-only --with-test --with-dev-setup
+      - run: opam install . --deps-only --with-test --with-dev-setup --with-doc
       - run: make check
+      - run: make docs
       - uses: actions/setup-node@v4
         with:
           node-version: "22"

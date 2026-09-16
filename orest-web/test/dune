@@ -6,6 +6,7 @@
   http_assert_test
   group_test
   route_scope_test
+  property_test
   codec_policy_test
   endpoint_test
   endpoint_type_safety_test
@@ -30,6 +31,7 @@
   app_kernel
   env_config
   api_contract
+  api_contract_diff
   json_schema
   validation_support
   openapi_document
