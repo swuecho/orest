@@ -287,7 +287,6 @@ let list () () _request = service.list ()
 
 Endpoint.Json.get Route.(root / "api" / "tags") list
   ~auth:Authentication.public
-  ~request:Endpoint.no_request
   ...
 ```
 
@@ -339,8 +338,8 @@ For a route with a JSON body, the handler arguments are:
 context -> decoded_request -> validated_body -> Dream.request -> result
 ```
 
-Use `Endpoint.Json.post` and follow the same policy selection rules. Use
-`Endpoint.no_request` when the route has no decoded path, query, or header input.
+Use `Endpoint.Json.post` and follow the same policy selection rules. Omit
+`~request` when the route has no decoded query or header input.
 
 ## Testing the pattern
 

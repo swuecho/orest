@@ -12,7 +12,7 @@ CLIENT_BUILD_DIR ?= _build_client
 TEST_WATCH_BUILD_DIR ?= _build_test_watch
 TEST ?=
 
-TEST_SOURCES := $(wildcard test/*_test.ml lib/web/framework/test/*_test.ml)
+TEST_SOURCES := $(wildcard test/*_test.ml orest-web/test/*_test.ml)
 TEST_NAMES := $(sort $(basename $(notdir $(TEST_SOURCES))))
 SELECTED_TEST := $(filter %/$(strip $(TEST)).ml,$(TEST_SOURCES))
 
@@ -22,7 +22,7 @@ else
 TEST_COMMAND = runtest --build-dir "$(BUILD_DIR)" $(TEST_WATCH_FLAGS)
 endif
 
-.PHONY: help dev dev-ui doctor build test test-watch validate-test test-framework check check-client client client-watch client-ocaml contract-check contract-baseline observability-up observability-down format watch run openapi mock seed-demo generate-queries
+.PHONY: help dev dev-ui doctor build test test-watch validate-test test-framework check check-client client client-watch client-ocaml contract-check contract-baseline routes routes-baseline conventions architecture architecture-check architecture-baseline docs observability-up observability-down format watch run openapi mock seed-demo generate-queries
 
 help:
 	@echo "dev             Start the database, migrate, and restart the API on edits"
@@ -37,8 +37,15 @@ help:
 	@echo "client          Regenerate the OpenAPI document and TypeScript client (needs Node)"
 	@echo "client-watch    Regenerate the TypeScript client while the API contract changes"
 	@echo "client-ocaml    Regenerate the OCaml client from the endpoint contract"
-	@echo "contract-check  Fail if the contract breaks an existing client"
+	@echo "contract-check  Fail if the contract breaks an existing client or the route index is stale"
 	@echo "contract-baseline  Rewrite the contract baseline after an intended change"
+	@echo "routes          Print the endpoint index with source locations (file:line)"
+	@echo "routes-baseline  Rewrite contract/routes.md from the endpoint contract"
+	@echo "conventions     Check operation-id, tag, and summary conventions"
+	@echo "architecture    Print the generated library dependency map"
+	@echo "architecture-check  Fail if docs/product/architecture-map.md is stale"
+	@echo "architecture-baseline  Rewrite docs/product/architecture-map.md"
+	@echo "docs            Build the odoc HTML API reference (needs odoc)"
 	@echo "observability-up  Start the collector, Tempo, Prometheus, and Grafana"
 	@echo "observability-down  Stop the observability stack"
 	@echo "format          Apply the project's formatting rules"
@@ -83,11 +90,13 @@ test-watch: validate-test
 	$(DUNE) $(TEST_COMMAND)
 
 test-framework:
-	$(DUNE) runtest --build-dir "$(BUILD_DIR)" lib/web/framework/test
+	$(DUNE) runtest --build-dir "$(BUILD_DIR)" orest-web/test
 
 check:
 	$(DUNE) build --build-dir "$(BUILD_DIR)" @all @runtest @fmt
 	@$(MAKE) --no-print-directory contract-check
+	@$(MAKE) --no-print-directory conventions
+	@$(MAKE) --no-print-directory architecture-check
 
 # The generated TypeScript client and the UI compile against the exported OpenAPI
 # document. Regenerating both from the contract here means a contract change that
@@ -120,9 +129,44 @@ client-ocaml:
 # is committed; regenerate it with `make contract-baseline` after an intended change.
 contract-check:
 	$(DUNE) exec --build-dir "$(BUILD_DIR)" ./scripts/check_contract.exe
+	$(DUNE) exec --build-dir "$(BUILD_DIR)" ./scripts/route_index.exe -- --check contract/routes.md
 
 contract-baseline:
 	$(DUNE) exec --build-dir "$(BUILD_DIR)" ./scripts/check_contract.exe -- --update
+	$(DUNE) exec --build-dir "$(BUILD_DIR)" ./scripts/route_index.exe -- --update contract/routes.md
+
+# The endpoint index, with each operation linked to its declaration. Read this instead
+# of the OpenAPI document to see the server's surface; contract/routes.md is the stable,
+# source-free copy that contract-check verifies.
+routes:
+	$(DUNE) exec --build-dir "$(BUILD_DIR)" ./scripts/route_index.exe -- --source
+
+routes-baseline:
+	$(DUNE) exec --build-dir "$(BUILD_DIR)" ./scripts/route_index.exe -- --update contract/routes.md
+
+# Conventions that make the endpoint surface readable but are not type errors.
+conventions:
+	$(DUNE) exec --build-dir "$(BUILD_DIR)" ./scripts/check_conventions.exe
+
+# The library/executable dependency map, derived from the dune files.
+architecture:
+	$(DUNE) exec --build-dir "$(BUILD_DIR)" ./scripts/architecture_map.exe
+
+architecture-check:
+	$(DUNE) exec --build-dir "$(BUILD_DIR)" ./scripts/architecture_map.exe -- \
+	  --check docs/product/architecture-map.md
+
+architecture-baseline:
+	$(DUNE) exec --build-dir "$(BUILD_DIR)" ./scripts/architecture_map.exe -- \
+	  --update docs/product/architecture-map.md
+
+# Build the browsable API reference. Odoc warnings are fatal (see the root dune file),
+# so a doc comment that cannot be cross-referenced or a missing link fails here.
+docs:
+	@opam exec -- which odoc >/dev/null 2>&1 || { \
+	  echo "odoc is not installed; run: opam install odoc"; exit 2; \
+	}
+	$(DUNE) build --build-dir "$(BUILD_DIR)" @doc
 
 # The API runs on the host (see docs/product/setup.md); this starts only the observability
 # stack. Point the API at the collector with OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318.

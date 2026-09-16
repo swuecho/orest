@@ -2,7 +2,7 @@
 
 A config, template, and prompt registry built with OCaml 5, Dream, Lwt,
 PostgreSQL, sqlc-ocaml, Caqti 2.x, Argon2id, Yojson, and Dune. The HTTP layer is
-`lib/web/framework` (`orest_web`), a reusable typed-endpoint framework that
+`orest-web` (`orest_web`), a reusable typed-endpoint framework that
 derives its OpenAPI document from the same endpoint descriptors used to build
 the Dream routes.
 
@@ -22,9 +22,26 @@ OCaml curriculum:
   modules, GADTs, concurrency, runtime behavior, and engineering tools.
 - [Documentation index](docs/README.md) explains where new documents belong.
 
+Two artifacts are generated from the code and verified in `make check`, so they
+cannot drift while you read them:
+
+- [`contract/routes.md`](contract/routes.md), the endpoint index
+  (`make routes` prints it with each operation linked to its source line).
+- [`docs/product/architecture-map.md`](docs/product/architecture-map.md), the
+  library dependency map (`make architecture`).
+
+Run `make docs` for the browsable odoc API reference of the framework and
+support libraries; odoc warnings are fatal, so a broken cross-reference fails
+the build rather than the reader.
+
 ## Project layout
 
 ```text
+orest-web/                   orest_web: the reusable typed HTTP framework (packaged as
+                             orest-web; see its README)
+orest-web/runtime/           orest_web_runtime: serving, middleware, probes, shutdown
+orest-web/env/               orest_web_env: optional environment-backed server settings
+orest-web/testing/           orest_web_testing: HTTP harness, assertions, conformance
 bin/                         Application entry point: configuration, signals, PostgreSQL
 lib/app/                     Composition of ports, services, controllers, and middleware
 lib/config/                  Environment-backed configuration
@@ -45,8 +62,6 @@ support/ppx_openapi_schema/  Compile-time JSON Schema derivation
 support/validation/          Framework- and domain-neutral validation primitives
 db/migrations/               Ordered, transactional SQL migrations
 db/seed/                     Idempotent registry demo data (make seed-demo)
-lib/web/framework/           orest_web: the reusable typed HTTP framework (packaged as orest-web; see its README)
-lib/web/framework/env/       orest_web_env: optional environment-backed server settings
 lib/web/{account,workspace,registry}/  Feature slices: controllers and DTOs
 db/                          PostgreSQL schema and source SQL queries
 docs/product/                Application setup, architecture, and operations

@@ -62,7 +62,7 @@ type t = {
   database_statement_timeout_ms : int option;
   otel_exporter_otlp_endpoint : string option;
   otel_service_name : string;
-  server : Orest_web.Server.settings;
+  server : Orest_web_runtime.Server.settings;
 }
 
 let error_message = Env_config.error_message

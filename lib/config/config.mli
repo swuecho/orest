@@ -35,9 +35,9 @@ type t = private {
   otel_service_name : string;
       (** [OTEL_SERVICE_NAME], default ["orest"]. The OTLP resource attribute
           [service.name]. *)
-  server : Orest_web.Server.settings;
+  server : Orest_web_runtime.Server.settings;
       (** Listening, CORS, body limit, and shutdown settings; see
-          {!Orest_web.Server.settings}. *)
+          {!Orest_web_runtime.Server.settings}. *)
 }
 
 val load : unit -> (t, error list) result

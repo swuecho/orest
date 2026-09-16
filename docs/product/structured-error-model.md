@@ -68,7 +68,7 @@ let registry =
        ~status:`Payment_Required ~description:"Workspace quota exceeded"
 
 let policy =
-  Endpoint.json_policy ~registry ~schema:My_error_dto.schema
+  Policy.make ~registry ~schema:My_error_dto.schema
     ~error_body:My_http.error_body ~request_error_body:My_http.request_error_body ()
 
 let no_room =

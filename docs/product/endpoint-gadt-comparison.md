@@ -10,7 +10,7 @@ initial GADT conversion. To verify its provenance from a local clone, run:
 git show 022e75507aee8c54ed3e5e83bd47af9e4a31c2cf:lib/web/endpoint.ml
 ```
 
-The active implementation is [`lib/web/framework/endpoint.ml`](../../lib/web/framework/endpoint.ml). It has
+The active implementation is [`orest-web/endpoint.ml`](../../orest-web/endpoint.ml). It has
 continued to evolve since the initial GADT conversion: typed `Request_decoder`
 values, the `Route` DSL, the derived error catalogue, and the removal of the
 untyped `Raw` builder. The snapshot therefore shows APIs that no longer exist,
@@ -48,7 +48,7 @@ let post_json_with_auth ~auth ~body ~response path operation =
   post
     ~security:(Authentication.security auth)
     ~request_schema:body.body_schema
-    ~responses:[ documented_json_response response ]
+    ~responses:[ Response.Internal.documented_json_response response ]
     path handler
 ```
 

@@ -8,6 +8,7 @@
   orest_infrastructure
   app_kernel
   orest_web
+  orest_web_runtime
   lwt
   lwt.unix
   unix))
@@ -15,11 +16,20 @@
 (executable
  (name export_openapi)
  (flags
-  (:standard -open Orest_test_support -open Orest_app -open Orest_web))
+  (:standard
+   -open
+   Orest_test_support
+   -open
+   Orest_app
+   -open
+   Orest_web
+   -open
+   Orest_web_runtime))
  (libraries
   orest_config
   app_kernel
   orest_web
+  orest_web_runtime
   orest_app
   orest_test_support
   openapi_document
@@ -28,11 +38,20 @@
 (executable
  (name generate_client)
  (flags
-  (:standard -open Orest_test_support -open Orest_app -open Orest_web))
+  (:standard
+   -open
+   Orest_test_support
+   -open
+   Orest_app
+   -open
+   Orest_web
+   -open
+   Orest_web_runtime))
  (libraries
   orest_config
   app_kernel
   orest_web
+  orest_web_runtime
   orest_app
   orest_test_support
   client_generator
@@ -42,11 +61,20 @@
 (executable
  (name mock_server)
  (flags
-  (:standard -open Orest_test_support -open Orest_app -open Orest_web))
+  (:standard
+   -open
+   Orest_test_support
+   -open
+   Orest_app
+   -open
+   Orest_web
+   -open
+   Orest_web_runtime))
  (libraries
   orest_config
   app_kernel
   orest_web
+  orest_web_runtime
   orest_app
   orest_test_support
   yojson
@@ -58,13 +86,70 @@
 (executable
  (name check_contract)
  (flags
-  (:standard -open Orest_test_support -open Orest_app -open Orest_web))
+  (:standard
+   -open
+   Orest_test_support
+   -open
+   Orest_app
+   -open
+   Orest_web
+   -open
+   Orest_web_runtime))
  (libraries
   orest_config
   app_kernel
   orest_web
+  orest_web_runtime
   orest_app
   orest_test_support
   api_contract_diff
   yojson
   unix))
+
+(executable
+ (name route_index)
+ (flags
+  (:standard
+   -open
+   Orest_test_support
+   -open
+   Orest_app
+   -open
+   Orest_web
+   -open
+   Orest_web_runtime))
+ (libraries
+  orest_config
+  app_kernel
+  orest_web
+  orest_web_runtime
+  orest_app
+  orest_test_support
+  api_contract
+  unix))
+
+(executable
+ (name check_conventions)
+ (flags
+  (:standard
+   -open
+   Orest_test_support
+   -open
+   Orest_app
+   -open
+   Orest_web
+   -open
+   Orest_web_runtime))
+ (libraries
+  orest_config
+  app_kernel
+  orest_web
+  orest_web_runtime
+  orest_app
+  orest_test_support
+  api_contract
+  unix))
+
+(executable
+ (name architecture_map)
+ (libraries unix))

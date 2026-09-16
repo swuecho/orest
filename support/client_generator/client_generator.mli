@@ -8,7 +8,7 @@
 
     A JSON operation also takes [~decode], the application's own decoder for the success
     body ([My_dto.of_yojson]), so the function returns an application value rather than
-    {!Yojson.Safe.t}. An operation with a request body takes [~encode]
+    [Yojson.Safe.t]. An operation with a request body takes [~encode]
     ([My_dto.to_yojson]), and [~body] carries the application value, so one DTO types
     both directions. The contract carries JSON Schemas, not application types, so the
     generator does not invent OCaml types; pass {!Api_client.json_decoder} and

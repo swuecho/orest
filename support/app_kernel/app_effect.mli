@@ -50,7 +50,7 @@ val timeout : ?sleep:(float -> unit Lwt.t) -> float -> 'a t -> 'a t
     server sets one per request inside {!run_with_deadline}; anything created while it
     is in scope — a database query, an outbound call — reads the remaining budget with
     {!remaining} and bounds itself with {!within_deadline}, so a single request deadline
-    reaches code that never sees the request. The value is scoped like {!Lwt.with_value}
+    reaches code that never sees the request. The value is scoped like [Lwt.with_value]
     and restored when the scope returns. *)
 
 val current_deadline : unit -> float option

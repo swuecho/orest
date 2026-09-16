@@ -92,6 +92,6 @@ make test TEST=http_assert_test
 make test TEST=registry_test
 ```
 
-The [assertion regression suite](../../lib/web/framework/test/http_assert_test.ml)
+The [assertion regression suite](../../orest-web/test/http_assert_test.ml)
 checks success cases and failure messages, including nested JSON differences,
 missing fields, invalid JSON, repeated headers, and both validation formats.

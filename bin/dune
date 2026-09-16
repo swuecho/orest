@@ -7,6 +7,8 @@
    -open
    Orest_web
    -open
+   Orest_web_runtime
+   -open
    Orest_config
    -open
    Orest_domain
@@ -27,6 +29,7 @@
   orest_application
   orest_infrastructure
   orest_web
+  orest_web_runtime
   orest_app
   lifecycle_support
   otel_telemetry

@@ -12,6 +12,8 @@
    -open
    Orest_web
    -open
+   Orest_web_runtime
+   -open
    Orest_config
    -open
    Orest_domain
@@ -26,6 +28,7 @@
   orest_ports
   orest_application
   orest_web
+  orest_web_runtime
   orest_account_web
   orest_registry_web
   orest_workspace_web

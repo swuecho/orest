@@ -1,6 +1,6 @@
 # Endpoint groups
 
-An `Endpoint.group` supplies a shared route prefix, error policy, and tags to
+An `Group.make` supplies a shared route prefix, error policy, and tags to
 endpoint builders. Authentication stays explicit on every endpoint, so its
 policy still determines the type of `Handler_context.auth`.
 
@@ -8,7 +8,7 @@ policy still determines the type of `Handler_context.auth`.
 
 ```ocaml
 let registry =
-  Endpoint.group ~prefix:[ "api"; "projects" ] ~tags:[ "Registry" ] ()
+  Group.make ~prefix:[ "api"; "projects" ] ~tags:[ "Registry" ] ()
 ```
 
 Prefixes are lists of literal segments. Use `[ "api"; "projects" ]`, not
@@ -33,9 +33,10 @@ let get_entry ~auth service =
       service.get
         ~actor:(user_id (Handler_context.auth context))
         ~project_id:project (Entry_id.of_int64 id))
-    ~auth:auth.required ~request:Endpoint.no_request
+    ~auth:auth.required
     ~summary:"Get an entry" ~operation_id:"getProjectRegistryEntry"
-    ~output:Registry_dto.entry_detail_codec ~response_description:"Entry"
+    ~response:
+      (Response.json ~description:"Entry" Registry_dto.entry_detail_codec)
 ```
 
 The final route is `/api/projects/:project/entries/:id`; its OpenAPI path is
@@ -79,7 +80,7 @@ Existing endpoints without `~group` retain their behavior. Group prefixes contai
 only static segments; declare typed path parameters on the endpoint's relative
 route. `Route.prefix` is also available if only typed route prefixing is needed.
 
-Run the [focused regression suite](../../lib/web/framework/test/group_test.ml):
+Run the [focused regression suite](../../orest-web/test/group_test.ml):
 
 ```sh
 make test TEST=group_test

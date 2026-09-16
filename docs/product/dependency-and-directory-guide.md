@@ -104,29 +104,37 @@ query/runtime packages.
 
 Do not place business validation or HTTP response decisions here.
 
-### `lib/web`
+### `orest-web` (the framework)
 
-Dream-specific delivery code is divided into separately compiled libraries:
+The reusable framework is a top-level package, independent of this application:
 
-- `orest_web` is the reusable framework, packaged as `orest-web`; see its
-  [README](../../lib/web/framework/README.md). `Route`, `Scalar_codec`, and
+- `orest_web` is the typed-endpoint DSL, packaged as `orest-web`; see its
+  [README](../../orest-web/README.md). `Route`, `Scalar_codec`, and
   `Request_decoder` type request inputs; `Api_codec` pairs JSON conversion with
   schemas; `Authentication` derives handler contexts and security schemes;
-  `Endpoint_response`, `Endpoint_policy`, and `Endpoint_group` hold response,
-  error-policy, and group values; `Endpoint_compiler` is the indexed
-  specification and the single `compile` pass; `Endpoint` is the public builder
-  surface; `Error_policy`, `Request_id`, and `Request_body` hold the shared
-  status policy, correlation, and body limits; `Cors`, `Server_settings`,
-  `Router`, `Server`, and `Signals` own cross-origin policy, plain settings, the
-  `404`/`405`/`HEAD` fallbacks, the middleware stack, the listening socket, and
-  drained shutdown on `SIGINT`/`SIGTERM`; `Health` and `Api_docs` supply the
-  probe and documentation routes.
+  `Response`, `Policy`, and `Group` hold response, error-policy, and group
+  values; `Endpoint_compiler` is the indexed specification and the single
+  `compile` pass; `Endpoint` is the public builder surface; `Error_policy`,
+  `Request_id`, and `Request_body` hold the shared status policy, correlation,
+  and body limits. The core has no dependency on serving.
+- `orest_web_runtime` is the serving half, packaged as `orest-web.runtime`.
+  `Server`, `Server_settings`, `Server_shutdown`, and `Signals` own the listening
+  socket, plain settings, and drained shutdown on `SIGINT`/`SIGTERM`; `Cors`,
+  `Security_headers`, `Rate_limit`, `Request_log`, `Request_telemetry`,
+  `Request_trace`, and `Request_deadline` own the middleware; `Router` supplies
+  the `404`/`405`/`HEAD` fallbacks; `Health`, `Api_docs`, and `Contract_mock`
+  supply probes, documentation, and the mock server.
 - `orest_web_env` is the optional environment-backed settings helper. It is the
   only part of the framework that depends on `env_config`, so the core
   `orest_web` can be embedded with programmatic `Server_settings`.
 - `orest_web_testing` owns `Http_harness`, in-process requests
   against any Dream handler for test suites; the application harness under
   `test/support` builds on it.
+
+### `lib/web` (feature libraries)
+
+Dream-specific delivery code for this application:
+
 - `orest_account_web` owns account DTOs and controllers.
 - `orest_workspace_web` owns team, project, membership, and tag DTOs and
   controllers.
@@ -190,7 +198,7 @@ holds idempotent development data applied with `make seed-demo`.
 
 ### `test`
 
-The framework's own tests live in `lib/web/framework/test/` and depend on
+The framework's own tests live in `orest-web/test/` and depend on
 nothing from the application: fixtures use a local principal type and inline
 codecs. Fast application tests live directly under `test/`. PostgreSQL and external contract flows
 live under `test/integration/`. Shared fixtures should model domain inputs,

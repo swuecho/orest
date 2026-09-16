@@ -18,7 +18,9 @@
 
 (test
  (name config_test)
- (libraries orest_web orest_config env_config ounit2))
+ (flags
+  (:standard -open Orest_web_runtime))
+ (libraries orest_web orest_web_runtime orest_config env_config ounit2))
 
 (test
  (name env_config_test)
@@ -175,6 +177,8 @@
  (flags
   (:standard
    -open
+   Orest_web_runtime
+   -open
    Orest_test_support
    -open
    Orest_app
@@ -189,6 +193,7 @@
   orest_app
   orest_test_support
   orest_web
+  orest_web_runtime
   openapi_document
   api_contract
   json_schema

@@ -7,7 +7,7 @@
     be adapted to a network transport without touching the call sites.
 
     The client is deliberately JSON-level: an {!Api_contract.operation} carries JSON
-    Schemas, not application types, so bodies and JSON responses are {!Yojson.Safe.t}.
+    Schemas, not application types, so bodies and JSON responses are [Yojson.Safe.t].
     What the contract {i does} type is the shape of the call: the operation id, the
     parameter names, their location, and whether each is required. Generated clients
     (see [Client_generator]) surface those as labelled arguments, so a contract change
@@ -101,7 +101,7 @@ val call_decode :
   t ->
   ('a, error) result Lwt.t
 (** Like {!call_json} but runs [decode] on the success body, so the result carries an
-    application value instead of {!Yojson.Safe.t}. [decode] is inferred from the
+    application value instead of [Yojson.Safe.t]. [decode] is inferred from the
     application's own DTO ([My_dto.of_yojson]), so the client invents no types of its
     own; the contract's JSON Schema is not inverted into an OCaml type. A decode failure
     is an {!Invalid_response}. Generated JSON operations pass a [~decode] argument, so

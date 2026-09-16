@@ -196,7 +196,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
         <a className="shell-skip" href="#main-content">
           Skip to content
         </a>
-        <header className="app-topbar">
+        <header className={cx("app-topbar", (isAccount || current || currentTeam || isShared) && "app-topbar--context")}>
           <button
             className="shell-menu-button"
             ref={trigger}
@@ -230,6 +230,10 @@ export function Layout({ children }: { children: React.ReactNode }) {
         </header>
         <div className="shell-body">
           <aside className="shell-sidebar" aria-label="Main navigation">
+            <Link to="/" className="app-brand shell-sidebar-brand" aria-label="Registry home">
+              <span className="app-brand__mark"><LayersIcon size={20} /></span>
+              <span className="app-brand__name">Registry</span>
+            </Link>
             <div className="shell-home">
               <NavLink to="/" end className={navClass}>
                 <HomeIcon size={16} />
@@ -237,6 +241,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
               </NavLink>
             </div>
             {scopeSection()}
+            <div className="shell-sidebar-account"><UserMenu /></div>
           </aside>
           <dialog
             className="shell-drawer"

@@ -106,10 +106,11 @@ Endpoint.Json.post
     let actor = user_id (Handler_context.auth context) in
     service.create_comment ~actor ~project_id:project
       (Handler_context.body context))
-  ~auth:auth.required ~request:Endpoint.no_request
+  ~auth:auth.required
   ~body:Registry_dto.create_comment_body
-  ~output:Registry_dto.comment_codec ~status:`Created
-  ~response_description:"Created comment"
+  ~response:
+    (Response.json ~status:`Created ~description:"Created comment"
+       Registry_dto.comment_codec)
   ~summary:"Create a comment" ~operation_id:"createEntryComment"
 ```
 

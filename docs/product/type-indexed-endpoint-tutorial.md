@@ -52,7 +52,7 @@ Next describe the successful response:
 
 ```ocaml
 let comment_response =
-  Endpoint.json_response
+  Response.json
     ~status:`Created
     ~description:"Created comment"
     Registry_dto.comment_codec
@@ -62,8 +62,8 @@ The encoder and schema live in the same descriptor, so runtime JSON and the
 OpenAPI contract are selected together. JSON responses accept any body-capable
 status (`OK`, `Created`, `Accepted`, `Non_Authoritative_Information`,
 `Partial_Content`); use `Endpoint.No_content` for a 204, on any method. A response
-may declare headers with `~headers`: `Endpoint.response_header` for a fixed value,
-or `Endpoint.derived_response_header` for a value computed from the handler's
+may declare headers with `~headers`: `Response.header` for a fixed value,
+or `Response.header` for a value computed from the handler's
 output, such as a `Location` on creation.
 
 The operation receives authentication evidence and the validated body:
@@ -82,7 +82,6 @@ Endpoint.Json.post
   Route.(root / "api" / "projects" /: project_id / "comments")
   create
   ~auth:auth.required
-  ~request:Endpoint.no_request
   ~body:create_body
   ~response:comment_response
   ~summary:"Create a comment"
@@ -149,8 +148,7 @@ errors from the request decoder.
 
 Every builder also takes a request decoder for query and header inputs, supplies its
 decoded value to the handler as `Handler_context.params`, and derives its OpenAPI
-parameter metadata. Use `Endpoint.no_request` when there are no query or header
-parameters.
+parameter metadata. Omit `~request` when there are no query or header parameters.
 
 `Request_decoder` provides typed extractors for the common HTTP parameter shapes:
 
@@ -340,7 +338,7 @@ The representation GADT connects an application output to its HTTP form:
 ```ocaml
 type (_, _) representation =
   | Json_output :
-      'output json_response -> ('output, json_output) representation
+      'output Response.json_response -> ('output, json_output) representation
   | Empty_output : (unit, empty_output) representation
 ```
 
@@ -390,7 +388,7 @@ the API contract requires a user.
 
 ### The response encoder accepts the wrong type
 
-The operation's successful result and `Endpoint.json_response` encoder must
+The operation's successful result and `Response.json` encoder must
 have the same type. Convert the domain value to its response DTO before
 returning it, or use the matching DTO encoder.
 
@@ -412,7 +410,7 @@ a real HTTP invariant rather than merely restating a naming convention.
 After changing the endpoint compiler:
 
 ```sh
-ocamlformat --inplace lib/web/framework/endpoint.ml
+ocamlformat --inplace orest-web/endpoint.ml
 dune build
 dune runtest
 ```

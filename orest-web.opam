@@ -1,15 +1,17 @@
 opam-version: "2.0"
 synopsis: "A small typed HTTP framework over Dream"
 description: """
-orest-web is the reusable parts of the orest project: typed routes and
-parameters, request decoding, authentication policies, endpoint compilation
-with an exception boundary, a shared JSON error policy with a derived OpenAPI
-catalogue, the OpenAPI document and documentation page, the standard middleware
-stack, drained shutdown, and liveness/readiness probes.
+orest-web is the reusable parts of the orest project. The core library owns the
+typed-endpoint DSL: typed routes and parameters, request decoding,
+authentication policies, endpoint compilation with an exception boundary, and a
+shared JSON error policy with a derived OpenAPI catalogue. The separate
+`orest-web.runtime` library owns serving: the standard middleware stack, the
+listening socket, drained shutdown, the OpenAPI document and documentation page,
+and liveness/readiness probes.
 
-The core library does not depend on environment configuration; applications that
-want the documented environment variables depend on the optional
-`orest_web_env` library instead.
+The core library does not depend on environment configuration or on serving;
+applications that want the documented environment variables depend on the
+optional `orest_web_env` library instead.
 """
 maintainer: "orest maintainers"
 authors: "orest contributors"
@@ -28,4 +30,5 @@ depends: [
   "ptime"
   "ppx_deriving_yojson"
   "ppxlib"
+  "odoc" {with-doc}
 ]

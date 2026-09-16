@@ -1,0 +1,42 @@
+; The framework's own tests. They depend on nothing from the application, so the
+; library can be exercised and moved independently.
+
+(tests
+ (names
+  http_assert_test
+  group_test
+  route_scope_test
+  codec_policy_test
+  endpoint_test
+  endpoint_type_safety_test
+  error_registry_test
+  openapi_test
+  server_test
+  server_shutdown_test
+  telemetry_test
+  request_log_test
+  rate_limit_test
+  contract_mock_test
+  json_schema_test
+  conformance_test)
+ (flags
+  (:standard -open Orest_web -open Orest_web_runtime -open Orest_web_testing))
+ (libraries
+  yojson
+  orest_web
+  orest_web_runtime
+  orest_web_testing
+  orest_web_env
+  app_kernel
+  env_config
+  api_contract
+  json_schema
+  validation_support
+  openapi_document
+  ounit2
+  lwt
+  lwt.unix
+  dream
+  str
+  ptime
+  unix))

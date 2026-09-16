@@ -23,10 +23,15 @@ let tag_name =
   Route.param ~name:"tag" ~description:"Tag name"
     Request_decoder.Codec.(refine Tag_name.parse string)
 
+(* Name the two shared resource prefixes once, so routes under them omit the repeated
+   collection and identifier segments and their handlers take the id first. *)
+let team route = Route.scope Route.(root / "teams" /: team_id) route
+let project route = Route.scope Route.(root / "projects" /: project_id) route
+
 let endpoints ~(auth : authentication)
     ~(find_user : User_id.t -> Account.t option App_effect.t)
     (service : Workspace_service.t) =
-  let group = Endpoint.group ~prefix:[ "api" ] ~tags:[ "Workspace" ] () in
+  let group = Group.make ~prefix:[ "api" ] ~tags:[ "Workspace" ] () in
   let required = auth.required in
   let module Api = Endpoint.Controller.Make (struct
     type context = Account.t Authentication.authenticated
@@ -114,111 +119,109 @@ let endpoints ~(auth : authentication)
   let delete_project_tag id tag context =
     service.delete_project_tag ~actor:(actor context) id tag
   in
+  let response ?status description codec =
+    Response.json ?status ~description codec
+  in
   [
     Api.get
       Route.(root / "me")
-      me ~output:Workspace_dto.me_codec ~response_description:"Current user"
+      me ~response:(response "Current user" Workspace_dto.me_codec)
       ~summary:"Current user" ~operation_id:"getMe";
     Api.get
       Route.(root / "teams")
-      list_teams ~output:Workspace_dto.team_list_codec ~response_description:"Teams"
-      ~summary:"List teams" ~operation_id:"listTeams";
+      list_teams ~response:(response "Teams" Workspace_dto.team_list_codec)
+      ~operation_id:"listTeams";
     Api.post
       Route.(root / "teams")
-      create_team ~body:Workspace_dto.create_team_body ~output:Workspace_dto.team_codec
-      ~status:`Created ~response_description:"Created team" ~summary:"Create a team"
-      ~operation_id:"createTeam";
+      create_team ~body:Workspace_dto.create_team_body
+      ~response:(response ~status:`Created "Created team" Workspace_dto.team_codec)
+      ~summary:"Create a team" ~operation_id:"createTeam";
     Api.get
-      Route.(root / "teams" /: team_id)
-      get_team ~output:Workspace_dto.team_codec ~response_description:"Team"
+      (team Route.(root))
+      get_team ~response:(response "Team" Workspace_dto.team_codec)
       ~summary:"Get a team" ~operation_id:"getTeam";
     Api.patch
-      Route.(root / "teams" /: team_id)
-      update_team ~body:Workspace_dto.update_team_body ~output:Workspace_dto.team_codec
-      ~response_description:"Updated team" ~summary:"Update a team"
-      ~operation_id:"updateTeam";
+      (team Route.(root))
+      update_team ~body:Workspace_dto.update_team_body
+      ~response:(response "Updated team" Workspace_dto.team_codec)
+      ~summary:"Update a team" ~operation_id:"updateTeam";
     Api.delete_no_content
-      Route.(root / "teams" /: team_id)
+      (team Route.(root))
       delete_team ~summary:"Delete a team" ~operation_id:"deleteTeam";
     Api.get
-      Route.(root / "teams" /: team_id / "members")
-      list_team_members ~output:Workspace_dto.team_member_list_codec
-      ~response_description:"Team members" ~summary:"List team members"
+      (team Route.(root / "members"))
+      list_team_members
+      ~response:(response "Team members" Workspace_dto.team_member_list_codec)
       ~operation_id:"listTeamMembers";
     Api.get
-      Route.(root / "teams" /: team_id / "users")
-      list_team_users ~output:Workspace_dto.user_directory_codec
-      ~response_description:"Team users" ~summary:"List team users"
+      (team Route.(root / "users"))
+      list_team_users ~response:(response "Team users" Workspace_dto.user_directory_codec)
       ~operation_id:"listTeamUsers";
     Api.put
-      Route.(root / "teams" /: team_id / "members" /: member_id)
+      (team Route.(root / "members" /: member_id))
       upsert_team_member ~body:Workspace_dto.member_body
-      ~output:Workspace_dto.team_member_list_codec ~response_description:"Team members"
+      ~response:(response "Team members" Workspace_dto.team_member_list_codec)
       ~summary:"Add or update a team member" ~operation_id:"upsertTeamMember";
     Api.delete_no_content
-      Route.(root / "teams" /: team_id / "members" /: member_id)
+      (team Route.(root / "members" /: member_id))
       remove_team_member ~summary:"Remove a team member"
       ~operation_id:"removeTeamMember";
     Api.get
-      Route.(root / "teams" /: team_id / "projects")
-      list_team_projects ~output:Workspace_dto.project_list_codec
-      ~response_description:"Projects" ~summary:"List team projects"
+      (team Route.(root / "projects"))
+      list_team_projects
+      ~response:(response "Projects" Workspace_dto.project_list_codec)
       ~operation_id:"listTeamProjects";
     Api.post
-      Route.(root / "teams" /: team_id / "projects")
+      (team Route.(root / "projects"))
       create_project ~body:Workspace_dto.create_project_body
-      ~output:Workspace_dto.project_codec ~status:`Created
-      ~response_description:"Created project" ~summary:"Create a project"
-      ~operation_id:"createProject";
+      ~response:(response ~status:`Created "Created project" Workspace_dto.project_codec)
+      ~summary:"Create a project" ~operation_id:"createProject";
     Api.get
       Route.(root / "projects")
-      list_projects ~output:Workspace_dto.project_list_codec
-      ~response_description:"Projects" ~summary:"List projects"
+      list_projects ~response:(response "Projects" Workspace_dto.project_list_codec)
       ~operation_id:"listProjects";
     Api.get
-      Route.(root / "projects" /: project_id)
-      get_project ~output:Workspace_dto.project_codec ~response_description:"Project"
+      (project Route.(root))
+      get_project ~response:(response "Project" Workspace_dto.project_codec)
       ~summary:"Get a project" ~operation_id:"getProject";
     Api.patch
-      Route.(root / "projects" /: project_id)
+      (project Route.(root))
       update_project ~body:Workspace_dto.update_project_body
-      ~output:Workspace_dto.project_codec ~response_description:"Updated project"
+      ~response:(response "Updated project" Workspace_dto.project_codec)
       ~summary:"Update a project" ~operation_id:"updateProject";
     Api.delete_no_content
-      Route.(root / "projects" /: project_id)
+      (project Route.(root))
       delete_project ~summary:"Delete a project" ~operation_id:"deleteProject";
     Api.get
-      Route.(root / "projects" /: project_id / "members")
-      list_project_members ~output:Workspace_dto.project_member_list_codec
-      ~response_description:"Project members" ~summary:"List project members"
+      (project Route.(root / "members"))
+      list_project_members
+      ~response:(response "Project members" Workspace_dto.project_member_list_codec)
       ~operation_id:"listProjectMembers";
     Api.get
-      Route.(root / "projects" /: project_id / "users")
-      list_project_users ~output:Workspace_dto.user_directory_codec
-      ~response_description:"Project users" ~summary:"List project users"
+      (project Route.(root / "users"))
+      list_project_users
+      ~response:(response "Project users" Workspace_dto.user_directory_codec)
       ~operation_id:"listProjectUsers";
     Api.put
-      Route.(root / "projects" /: project_id / "members" /: member_id)
+      (project Route.(root / "members" /: member_id))
       upsert_project_member ~body:Workspace_dto.member_body
-      ~output:Workspace_dto.project_member_list_codec
-      ~response_description:"Project members" ~summary:"Add or update a project member"
-      ~operation_id:"upsertProjectMember";
+      ~response:(response "Project members" Workspace_dto.project_member_list_codec)
+      ~summary:"Add or update a project member" ~operation_id:"upsertProjectMember";
     Api.delete_no_content
-      Route.(root / "projects" /: project_id / "members" /: member_id)
+      (project Route.(root / "members" /: member_id))
       remove_project_member ~summary:"Remove a project member"
       ~operation_id:"removeProjectMember";
     Api.get
-      Route.(root / "projects" /: project_id / "tags")
-      list_project_tags ~output:Workspace_dto.project_tag_list_codec
-      ~response_description:"Project tags" ~summary:"List project tags"
+      (project Route.(root / "tags"))
+      list_project_tags ~response:(response "Project tags" Workspace_dto.project_tag_list_codec)
       ~operation_id:"listProjectTags";
     Api.put
-      Route.(root / "projects" /: project_id / "tags" /: tag_name)
+      (project Route.(root / "tags" /: tag_name))
       upsert_project_tag ~body:Workspace_dto.tag_body
-      ~output:Workspace_dto.project_tag_codec ~response_description:"Project tag"
+      ~response:(response "Project tag" Workspace_dto.project_tag_codec)
       ~summary:"Add or update a project tag" ~operation_id:"upsertProjectTag";
     Api.delete_no_content
-      Route.(root / "projects" /: project_id / "tags" /: tag_name)
+      (project Route.(root / "tags" /: tag_name))
       delete_project_tag ~summary:"Delete a project tag"
       ~operation_id:"deleteProjectTag";
   ]

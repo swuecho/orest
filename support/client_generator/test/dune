@@ -4,8 +4,11 @@
  (modules fixture)
  (preprocess
   (pps ppx_deriving_yojson ppx_openapi_schema))
+ (flags
+  (:standard -open Orest_web_runtime))
  (libraries
   orest_web
+  orest_web_runtime
   app_kernel
   api_contract
   openapi_schema_runtime

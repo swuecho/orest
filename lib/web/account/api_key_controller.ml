@@ -8,6 +8,13 @@ let key_id =
     Request_decoder.Codec.(map Api_key_id.of_int64 (brand ~component:"ApiKeyId" id))
 
 let endpoints ~(auth : authentication) (service : Api_key_service.t) =
+  let group = Group.make ~prefix:[ "api" ] ~tags:[ "Machine credentials" ] () in
+  let module Api = Endpoint.Controller.Make (struct
+    type context = Account.t Authentication.authenticated
+
+    let auth = auth.required
+    let group = Some group
+  end) in
   let actor context =
     (Authentication.principal (Handler_context.auth context)).Account.id
   in
@@ -25,27 +32,25 @@ let endpoints ~(auth : authentication) (service : Api_key_service.t) =
     | None -> App_effect.fail (App_error.Not_found "api_key")
   in
   [
-    Endpoint.Json.get
-      Route.(root / "api" / "api-keys")
-      list ~tags:[ "Machine credentials" ] ~summary:"List API keys"
-      ~operation_id:"listApiKeys" ~auth:auth.required
+    Api.get
+      Route.(root / "api-keys")
+      list ~summary:"List API keys" ~operation_id:"listApiKeys"
       ~response:
-        (Endpoint.json_response ~description:"The caller's API keys"
+        (Response.json ~description:"The caller's API keys"
            Api_key_dto.list_codec);
-    Endpoint.Json.post
-      Route.(root / "api" / "api-keys")
-      create ~tags:[ "Machine credentials" ] ~summary:"Create an API key"
-      ~operation_id:"createApiKey" ~auth:auth.required ~body:Api_key_dto.create_body
+    Api.post
+      Route.(root / "api-keys")
+      create ~summary:"Create an API key" ~operation_id:"createApiKey"
+      ~body:Api_key_dto.create_body
       ~response:
-        (Endpoint.json_response ~status:`Created
+        (Response.json ~status:`Created
            ~description:"Created API key and its one-time secret"
            Api_key_dto.create_response_codec);
-    Endpoint.Json.delete
-      Route.(root / "api" / "api-keys" /: key_id)
-      revoke ~tags:[ "Machine credentials" ] ~summary:"Revoke an API key"
-      ~operation_id:"revokeApiKey" ~auth:auth.required
+    Api.delete
+      Route.(root / "api-keys" /: key_id)
+      revoke ~summary:"Revoke an API key" ~operation_id:"revokeApiKey"
       ~response:
-        (Endpoint.json_response ~description:"Revoked API key" Api_key_dto.api_key_codec);
+        (Response.json ~description:"Revoked API key" Api_key_dto.api_key_codec);
   ]
 
 let routes ~auth ~service = endpoints ~auth service |> Endpoint.dream_routes

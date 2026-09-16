@@ -19,7 +19,7 @@ let token_auth =
 let json_schema = `Assoc [ ("type", `String "object") ]
 
 let json_response ?(status = `OK) ~description () =
-  Endpoint.json_response ~status ~description
+  Response.json ~status ~description
     (Api_codec.Response.make ~schema:json_schema ~encode:(fun json -> json))
 
 let json_body =

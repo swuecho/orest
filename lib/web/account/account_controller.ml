@@ -7,7 +7,7 @@ type authentication = Account.t Authentication.scheme
 
 let endpoints ~(auth : authentication) (service : Account_service.t) =
   let user_response ?status description =
-    Endpoint.json_response ?status ~description Account_dto.response_codec
+    Response.json ?status ~description Account_dto.response_codec
   in
   let login context = service.login (Handler_context.body context) in
   let register context = service.register (Handler_context.body context) in

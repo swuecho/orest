@@ -20,7 +20,7 @@ type state = {
 }
 ```
 
-`lib/web/framework/server_shutdown.ml` uses this shape because the state belongs to one
+`orest-web/server_shutdown.ml` uses this shape because the state belongs to one
 Lwt scheduler domain and is updated synchronously between yields. If accessed
 from multiple Domains, it would need synchronization.
 

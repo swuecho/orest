@@ -1,0 +1,22 @@
+; Serving and process plumbing: the listening socket, middleware, access log, CORS,
+; security headers, rate limiting, telemetry, probes, docs, and drained shutdown. The
+; typed-endpoint DSL lives in the core `orest-web` library; this library depends on it.
+
+(library
+ (name orest_web_runtime)
+ (public_name orest-web.runtime)
+ (preprocess
+  (pps ppx_deriving_yojson ppx_openapi_schema))
+ (flags
+  (:standard -open Orest_web))
+ (libraries
+  orest_web
+  app_kernel
+  api_contract
+  openapi_document
+  openapi_schema_runtime
+  ptime
+  dream
+  lwt
+  lwt.unix
+  yojson))

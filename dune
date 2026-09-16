@@ -1,0 +1,8 @@
+; Make odoc warnings fatal so an unresolved reference, a broken cross-reference, or a
+; malformed documentation comment fails `make docs` instead of scrolling past in the
+; output. See the `(env ...)` stanza in the dune manual.
+
+(env
+ (_
+  (odoc
+   (warnings fatal))))

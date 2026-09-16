@@ -1,17 +1,17 @@
 # JSON error policies and codec helpers
 
-Use `Endpoint.json_policy` to keep JSON error responses and their OpenAPI
+Use `Policy.make` to keep JSON error responses and their OpenAPI
 metadata together. Use `Api_codec.Request.of_module` and
 `Api_codec.Response.of_module` when a DTO module bundles its JSON functions and
 schema. Use `Response.contramap` to convert a domain value into a wire value
 before encoding it.
 
-The [complete runnable example](../../lib/web/framework/examples/codec_policy_example.ml)
+The [complete runnable example](../../orest-web/examples/codec_policy_example.ml)
 creates an endpoint and sends requests through it in-process. It needs no database
 or listening server. From the repository root, run:
 
 ```sh
-opam exec -- dune exec ./lib/web/framework/examples/codec_policy_example.exe
+opam exec -- dune exec ./orest-web/examples/codec_policy_example.exe
 ```
 
 It prints a 201 response for a valid name, 422 responses for an empty name and
@@ -99,7 +99,7 @@ module Error_body = struct
 end
 
 let policy =
-  Endpoint.json_policy ~schema:Error_body.t_openapi_schema
+  Policy.make ~schema:Error_body.t_openapi_schema
     ~error_body:(fun error -> Error_body.json (Error_policy.error_message error))
     ~request_error_body:(fun error ->
       Error_body.json (Error_policy.request_error_message error))
@@ -137,9 +137,11 @@ let endpoint =
   Endpoint.Json.post
     Route.(root / "items")
     (fun context -> App_effect.return (1, Handler_context.body context))
-    ~auth:Authentication.public ~request:Endpoint.no_request ~policy
-    ~summary:"Create an item" ~operation_id:"exampleCreateItem" ~body:request_codec
-    ~output:response_codec ~status:`Created ~response_description:"Created item"
+    ~auth:Authentication.public ~policy ~summary:"Create an item"
+    ~operation_id:"exampleCreateItem" ~body:request_codec
+    ~response:
+      (Response.json ~status:`Created ~description:"Created item"
+         response_codec)
 ```
 
 The example handler stands in for a service returning an id and name. The
@@ -165,14 +167,14 @@ validator: `create_request_codec ~validate:validate_create`. The lower-level
 `Api_codec.Response.make` and `Api_codec.Request.make` remain available when a codec
 is assembled by hand, for example when the encoder is not a derived `to_yojson`, or
 the module-based `of_module` constructors when a DTO already exposes the required
-names. The runnable example's [Dune file](../../lib/web/framework/examples/dune) shows
+names. The runnable example's [Dune file](../../orest-web/examples/dune) shows
 its required libraries and PPX configuration.
 
-Use the lower-level `Endpoint.policy` when you need a custom responder,
+Use the lower-level `Policy.make` when you need a custom responder,
 different schemas for the two error categories, or a restricted error catalogue
 such as health probes. With that API, keeping runtime behavior and documentation
 aligned is the caller's responsibility.
 
 See also the [DTO convention](dto-convention.md),
 [structured error model](structured-error-model.md), and
-[framework reference](../../lib/web/framework/README.md).
+[framework reference](../../orest-web/README.md).
