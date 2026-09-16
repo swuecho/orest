@@ -6,6 +6,10 @@ The documentation is organized by reader intent.
   extend, test, and operate this application.
 - [OCaml curriculum](learning/README.md) teaches the language and engineering
   concepts illustrated by the codebase.
+- [Decision records](decisions/README.md) capture a choice and the alternatives it
+  rejected.
+- [History](history/README.md) archives superseded plans, for context rather than
+  specification.
 
 Put documentation about this application's behavior, boundaries, workflows,
 or operational practices in `product/`. Put reusable OCaml teaching material

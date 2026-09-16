@@ -4,9 +4,14 @@ Use these guides to work on and operate the registry API.
 
 ## Start here
 
+- [Reading guide](reading-guide.md)
+- [Glossary](glossary.md)
 - [Project setup](setup.md)
 - [Generated architecture map](architecture-map.md) (`make architecture`)
 - [Generated endpoint index](../../contract/routes.md) (`make routes`)
+- [Generated schema index](../../contract/schemas.md) (`make schemas`)
+- [Generated error index](../../contract/errors.md) (`make errors`)
+- [Generated module map](module-map.md) (`make module-map`)
 - [Small test fixtures](test-fixtures.md)
 - [Registry demo data](../../db/seed/README.md)
 - [HTTP test assertions](http-test-assertions.md)
@@ -26,7 +31,6 @@ Use these guides to work on and operate the registry API.
 - [Generated TypeScript client](typescript-client.md)
 - [Frontend data layer](frontend-data-layer.md)
 - [Generated OCaml client](ocaml-client.md)
-- [Typed payloads plan](typed-payloads-plan.md)
 - [Request deadlines and telemetry](observability-and-deadlines.md)
 - [Contract checks and the mock server](contract-checks.md)
 - [The executable contract](executable-contract.md)
@@ -40,10 +44,7 @@ Use these guides to work on and operate the registry API.
 - [Scoped application resource lifecycle](scoped-resource-lifecycle.md)
 - [Database query and row-decoding combinators](database-decoding-combinators.md)
 - [Typed sqlc query cardinality](typed-query-cardinality.md)
-- [Registry plan: config, template, and prompt management](registry-plan.md)
 - [Design: teams, projects, and collaborative entries](team-and-projects-design.md)
-- [Phase 1 plan: tenancy, projects, and authorization](phase-1-tenancy-plan.md)
-- [Phase 2 plan: collaborative entries](phase-2-collaboration-plan.md)
 
 ## Design background
 

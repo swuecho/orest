@@ -17,6 +17,12 @@
 
 (rule
  (alias runtest)
+ (deps review_test.sh ../scripts/review.sh)
+ (action
+  (run sh %{dep:review_test.sh} %{dep:../scripts/review.sh})))
+
+(rule
+ (alias runtest)
  (deps
   dev_workflow_test.sh
   ../scripts/dev.sh

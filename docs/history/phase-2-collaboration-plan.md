@@ -1,11 +1,11 @@
 # Phase 2 implementation plan: collaborative entries
 
 Status: **implemented**. Phase 2 of [teams, projects, and collaborative
-entries](team-and-projects-design.md). Entry `visibility`, `status`, and
+entries](../product/team-and-projects-design.md). Entry `visibility`, `status`, and
 archival shipped with phase 1; this phase adds **owners, watching, stars,
 comments, and the activity feed**.
 
-Read alongside the [design](team-and-projects-design.md) (section 6) and the
+Read alongside the [design](../product/team-and-projects-design.md) (section 6) and the
 [phase 1 plan](phase-1-tenancy-plan.md).
 
 ## Scope

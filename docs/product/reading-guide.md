@@ -1,0 +1,60 @@
+# Reading guide
+
+Six generated indices make most questions answerable without tracing code. Start with
+the one that matches the question, then follow it to the file it names.
+
+| Question | Read |
+| --- | --- |
+| What endpoints exist, and where is each declared? | [`contract/routes.md`](../../contract/routes.md) (`make routes` adds `file:line`) |
+| What does a request or response body look like? | [`contract/schemas.md`](../../contract/schemas.md) (`make schemas`) |
+| What error code does this failure produce? | [`contract/errors.md`](../../contract/errors.md) (`make errors`) |
+| Which library may depend on which? | [Architecture map](architecture-map.md) (`make architecture`) |
+| Which file owns this module? | [Module map](module-map.md) (`make module-map`) |
+| What changed on this branch, and what should I check? | `make review` |
+
+Read the GitHub diff, then the `.mli` of each changed module, then the tests that pin the
+behaviour. The implementation is the least informative part; the interface and the tests
+are the specification.
+
+## Trace one request
+
+`getProjectRegistryEntry` (`GET /api/projects/:project/registry/entries/:id`) crosses the
+whole stack. This is the path, in order.
+
+1. **Contract.** [`contract/routes.md`](../../contract/routes.md) lists the operation with
+   its method, path, auth, parameters, and success status. `make routes` prints the same
+   row with the declaration's `file:line`.
+2. **Declaration.** `lib/web/registry/registry_controller.ml` builds the endpoint with
+   `Endpoint.Controller.Make` (the auth context and group), a typed `Route` value, and a
+   `Response.json` success. Its interface is `registry_controller.mli` — read that first.
+3. **Wire shape.** `lib/web/registry/registry_dto.ml` defines the request and response
+   types with `[@@deriving …]` codecs; [`contract/schemas.md`](../../contract/schemas.md)
+   indexes their fields.
+4. **Use case.** The handler calls `Entry_service` (`lib/application/entry_service.ml`),
+   which takes the acting user, the project, and validated input, and enforces the
+   capability matrix.
+5. **Outbound interface.** `lib/ports/entry_port.ml` is the interface the application
+   requires; it knows nothing of SQL or HTTP.
+6. **Adapter.** `lib/infrastructure/postgres_entry_repository.ml` implements the port over
+   `lib/infrastructure/queries.ml`, which is generated from `db/queries.sql`. Row
+   decoding is described in [Database decoding combinators](database-decoding-combinators.md).
+7. **Composition.** `lib/app/app.ml` concatenates the controllers into one handler;
+   `orest-web/runtime/server.ml` runs the middleware stack and the socket.
+8. **Failure.** An expected failure is an `App_error.t`; its status and code are in
+   [`contract/errors.md`](../../contract/errors.md), and the model is in
+   [Structured application error model](structured-error-model.md).
+
+The signed integer ids on the wire and the opaque domain ids are described in
+[Opaque domain types](opaque-domain-types.md) and [DTO convention](dto-convention.md).
+
+## Where to start by task
+
+- **Add or change an endpoint:** [Endpoint combinator pattern](endpoint-combinator-pattern.md),
+  then `make new-endpoint name=<operationId>`.
+- **Add a DTO field or an id kind:** [DTO convention](dto-convention.md), then
+  `make new-dto name=<Name>`.
+- **Work on the framework itself:** [`orest-web/README.md`](../../orest-web/README.md).
+- **Work on the UI:** [Generated TypeScript client](typescript-client.md) and
+  [Frontend data layer](frontend-data-layer.md).
+- **Operate the service:** [Setup](setup.md) and
+  [Request deadlines and telemetry](observability-and-deadlines.md).

@@ -27,9 +27,10 @@ run it. `make check` is the fast subset that needs no odoc or Node.
 ## Invariants
 
 1. **Derived artifacts are never edited by hand.** `contract/routes.md`,
-   `contract/baseline.json`, and `docs/product/architecture-map.md` and
-   `docs/product/module-map.md` are generated. Change the source, then regenerate with
-   the matching `*-baseline` target, and let the diff show what changed.
+   `contract/schemas.md`, `contract/errors.md`, `contract/baseline.json`,
+   `docs/product/architecture-map.md`, and `docs/product/module-map.md` are generated.
+   Change the source, then regenerate with the matching `*-baseline` target, and let the
+   diff show what changed.
 2. **Generated output is gitignored and deterministic.** `openapi.json`,
    `client/src/generated/`, and `client/ocaml/` are build products. Do not commit them.
 3. **One way per concept.** No alternative constructors that do the same thing, no
@@ -41,6 +42,12 @@ run it. `make check` is the fast subset that needs no odoc or Node.
 5. **Public interfaces are readable locally.** A module a human must read has an `.mli`
    with a leading doc comment (the module map is built from it). Controllers must have
    an `.mli`.
+6. **Documentation is a graph.** Every page under `docs/` is reachable from an index and
+   every relative link resolves (`make docs-check`, in `make check`). Current behavior
+   belongs in `docs/product/`, a decision in `docs/decisions/`, and a superseded plan in
+   `docs/history/`. Start reading at the
+   [reading guide](docs/product/reading-guide.md) and the
+   [glossary](docs/product/glossary.md).
 
 ## Commands
 
@@ -51,6 +58,7 @@ run it. `make check` is the fast subset that needs no odoc or Node.
 | `make review` | The semantic delta of the working tree, for a reviewer. |
 | `make routes` | The route index with `file:line` source links. |
 | `make module-map` | One row per interface: its first doc line. |
+| `make docs-check` | Fail on a broken documentation link or an unreachable page. |
 | `make new-dto name=Widget` | Print a DTO skeleton to fill in. |
 | `make new-endpoint name=getWidget` | Print an endpoint skeleton to fill in. |
 | `make mutation` | Mutation testing in the devcontainer (needs mutaml/OCaml 5.3). |
@@ -89,12 +97,17 @@ edit an applied one. `test/integration/migrations.sh` applies, rolls back, and r
 
 ## Reviewing
 
-`make review` prints, in one place: the changed files, the contract change classified
-against the baseline at `HEAD`, and the diffs of the route index and the architecture and
-module maps. Read those first. Then read the `.mli` of each changed module and the tests
-that pin the behaviour — the implementation is the least informative part. The tests are
-the specification; if a test would still pass with the code deliberately broken, it is
-not pinning anything (`make mutation` runs mutation testing in the devcontainer).
+`make review` is the reviewer's assistant. It prints the change budget (files, lines,
+which generated artifacts moved), **review-risk warnings** — implementation changed with
+no test, a generated index moved without its source, or the reverse — the contract change
+classified against the baseline at `HEAD`, the generated-index diffs, and (when Node is
+present) whether the UI still typechecks after regenerating the client. Warnings are
+informational. Set `SKIP_UI=1` to skip the client regeneration.
+
+Read those first. Then read the `.mli` of each changed module and the tests that pin the
+behaviour — the implementation is the least informative part. The tests are the
+specification; if a test would still pass with the code deliberately broken, it is not
+pinning anything (`make mutation` runs mutation testing in the devcontainer).
 
 ## Environment
 

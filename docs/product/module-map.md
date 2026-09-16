@@ -113,3 +113,44 @@ is derived, and the doc comment is the reading interface.
 | postgres_support | Postgres_error | Translation from Caqti/PostgreSQL errors to stable application failures. | support/postgres_support/postgres_error.mli |
 | postgres_support | Stored_value | Safe conversion of values read from persistent storage into domain types. | support/postgres_support/stored_value.mli |
 | validation_support | Validation | Reusable predicates for string validation. These inspect the value passed to them; | support/validation/validation.mli |
+
+## Tests
+
+The suites a reviewer reads; each case is named after the behavior it pins.
+
+| Directory | Test | Purpose (first comment line) |
+| --- | --- | --- |
+| orest-web/test | codec_policy_test.ml |  |
+| orest-web/test | conformance_test.ml |  |
+| orest-web/test | contract_mock_test.ml |  |
+| orest-web/test | endpoint_test.ml | A principal type local to the framework tests; nothing here depends on an |
+| orest-web/test | endpoint_type_safety_test.ml |  |
+| orest-web/test | error_registry_test.ml | The application-error registry is an immutable value, so this suite can run alongside |
+| orest-web/test | group_test.ml |  |
+| orest-web/test | http_assert_test.ml |  |
+| orest-web/test | json_schema_test.ml | A float with no fractional part is an integer in JSON Schema. |
+| orest-web/test | openapi_test.ml | The default policy documents every status the shared error policy can answer with, |
+| orest-web/test | property_test.ml | Properties the core codecs must hold for every input, not just the examples the other |
+| orest-web/test | rate_limit_test.ml |  |
+| orest-web/test | request_log_test.ml | Dream's logger pads a fixed-width level and source column, which leaves a wide gap; |
+| orest-web/test | route_scope_test.ml | [Route.scope] names a shared prefix route once. These tests pin the two properties a |
+| orest-web/test | server_shutdown_test.ml |  |
+| orest-web/test | server_test.ml | The standard stack assembled by Server.handler, driven in-process through |
+| orest-web/test | telemetry_test.ml | A parameterized route reports its template, not the concrete path, so the attribute |
+| test | account_test.ml | Account flows through the full application handler over in-memory ports. |
+| test | api_key_test.ml | Machine-credential flows through the full application handler over in-memory ports. |
+| test | app_effect_test.ml | A sleep that returns at once keeps retry tests instant; a promise that never resolves |
+| test | app_telemetry_test.ml |  |
+| test | architecture_map_test.sh |  |
+| test | config_test.ml |  |
+| test | dev_workflow_test.sh |  |
+| test | dto_support_test.ml |  |
+| test | env_config_test.ml |  |
+| test | error_model_test.ml |  |
+| test | openapi_contract_test.ml | The assembled application contract is the input to the generated TypeScript client |
+| test | openapi_schema_error_test.ml |  |
+| test | openapi_schema_test.ml | The derived schema must describe the array encoding that [to_yojson] produces. |
+| test | registry_test.ml | Registry flows through the full application handler over in-memory ports. |
+| test | review_test.sh |  |
+| test | scoped_resource_test.ml |  |
+| test | security_test.ml |  |

@@ -1,7 +1,7 @@
 # Phase 1 implementation plan: tenancy, projects, and authorization
 
 Status: **ready to implement**. Phase 1 of [teams, projects, and collaborative
-entries](team-and-projects-design.md). Read the design first; this document is
+entries](../product/team-and-projects-design.md). Read the design first; this document is
 the execution checklist.
 
 Locked decisions (from the design's open questions):

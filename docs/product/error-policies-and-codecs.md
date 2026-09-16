@@ -17,6 +17,26 @@ opam exec -- dune exec ./orest-web/examples/codec_policy_example.exe
 It prints a 201 response for a valid name, 422 responses for an empty name and
 malformed JSON, and an encoded collection.
 
+## Choosing a codec
+
+| You have | Use |
+| --- | --- |
+| A request DTO module (`of_yojson`, `openapi_schema`) that decodes and then validates | `Api_codec.Request.of_module (module Dto) ~validate` |
+| A request body whose decoded value is already the handler value | `Api_codec.Request.of_module (module Dto) ~validate:Validation.valid` |
+| A request codec from an explicit decoder rather than a module | `Api_codec.Request.make ~decode ~validate ~schema` |
+| A response DTO module (`to_yojson`, `openapi_schema`) | `Api_codec.Response.of_module (module Dto)` |
+| A domain value that must be converted to the wire value first | `Api_codec.Response.contramap f codec` |
+| An envelope body `{key: value}` | `Api_codec.Response.wrap ~key ~component codec` |
+| A collection | `Api_codec.Response.list codec` |
+| A plain string | `Api_codec.Response.string` |
+| An encoder not tied to a module | `Api_codec.Response.make ~encode ~schema` |
+
+A request codec has two type parameters, `('wire, 'domain) t`, because decoding and
+validation are distinct stages with distinct error statuses: a JSON decode failure is a
+`400` (`malformed_body`), while a validation failure is a `422` (`invalid_input`).
+`Request.decode` and `Request.validate` expose the stages separately, and the schema is
+the wire schema either way, so the document matches what a client sends.
+
 ## 1. Define a request DTO and its validation
 
 ```ocaml

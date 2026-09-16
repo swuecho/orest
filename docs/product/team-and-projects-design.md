@@ -6,7 +6,7 @@ entries belong to a **project** inside a **team**, with roles, review, and an
 audit trail. It follows the existing [dependency and directory
 guide](dependency-and-directory-guide.md); section 14 lists the layering.
 
-Read alongside the current [registry plan](registry-plan.md), which this extends
+Read alongside the current [registry plan](../history/registry-plan.md), which this extends
 rather than replaces.
 
 ## 1. Why

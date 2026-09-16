@@ -94,6 +94,33 @@ let tokens text =
       { summary = None; operation = value; position = at });
   List.sort (fun left right -> compare left.position right.position) !found
 
+(* A module's suffix says which layer it belongs to, so the tree stays greppable and the
+   module map groups predictably. The source scan already excludes test directories. *)
+let layer_of_suffix suffix =
+  match suffix with
+  | "controller" | "dto" -> Some "lib/web"
+  | "repository" -> Some "lib/infrastructure"
+  | "port" -> Some "lib/ports"
+  | _ -> None
+
+let layer_violations root =
+  let problems = ref [] in
+  List.iter
+    (fun file ->
+      let name = Filename.basename file in
+      List.iter
+        (fun suffix ->
+          if Filename.check_suffix name ("_" ^ suffix ^ ".ml") then
+            match layer_of_suffix suffix with
+            | Some expected when not (String.starts_with ~prefix:expected file) ->
+                problems :=
+                  Printf.sprintf "%s: a %s module belongs under %s/" file suffix expected
+                  :: !problems
+            | _ -> ())
+        [ "controller"; "dto"; "repository"; "port" ])
+    (source_files root);
+  List.rev !problems
+
 let redundant_summaries root =
   let problems = ref [] in
   List.iter
@@ -137,6 +164,7 @@ let () =
         add (Printf.sprintf "%s: empty summary" operation.operation_id))
     operations;
   List.iter add (redundant_summaries "lib");
+  List.iter add (layer_violations "lib");
   match List.rev !problems with
   | [] ->
       Printf.printf "endpoint conventions hold (%d operations)\n"

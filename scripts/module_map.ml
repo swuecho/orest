@@ -111,7 +111,99 @@ let rows root =
            path;
          })
 
-let render rows =
+(* A reviewer reads the tests next, so the map lists where they are. The purpose is the
+   first comment line, when the file has one. *)
+let rec test_directories directory =
+  match Sys.readdir directory with
+  | exception Sys_error _ -> []
+  | entries ->
+      Array.fold_left
+        (fun found name ->
+          if excluded name then found
+          else
+            let path = Filename.concat directory name in
+            if Sys.is_directory path then
+              if Filename.basename path = "test" then path :: test_directories path
+              else test_directories path
+            else found)
+        [] entries
+
+let find_substring haystack needle =
+  let length = String.length haystack and width = String.length needle in
+  let rec loop index =
+    if index + width > length then None
+    else if String.sub haystack index width = needle then Some index
+    else loop (index + 1)
+  in
+  loop 0
+
+let first_comment_line text =
+  match find_substring text "(*" with
+  | None -> ""
+  | Some at ->
+      let start = at + 2 in
+      let stop =
+        match String.index_from_opt text start '\n' with
+        | Some stop -> stop
+        | None -> String.length text
+      in
+      let raw = trim (String.sub text start (stop - start)) in
+      let raw =
+        if String.length raw > 0 && raw.[0] = '*' then
+          trim (String.sub raw 1 (String.length raw - 1))
+        else raw
+      in
+      let length = String.length raw in
+      if length >= 2 && String.sub raw (length - 2) 2 = "*)" then
+        trim (String.sub raw 0 (length - 2))
+      else raw
+
+let test_files directory =
+  match Sys.readdir directory with
+  | exception Sys_error _ -> []
+  | entries ->
+      Array.to_list entries
+      |> List.filter (fun name ->
+             Filename.check_suffix name ".ml" || Filename.check_suffix name ".sh")
+      |> List.sort String.compare
+      |> List.map (fun name -> Filename.concat directory name)
+
+let tests roots =
+  let directories =
+    List.concat_map
+      (fun root ->
+        let direct =
+          if String.equal (Filename.basename root) "test" then [ root ]
+          else
+            let candidate = Filename.concat root "test" in
+            if Sys.file_exists candidate then [ candidate ] else []
+        in
+        direct @ test_directories root)
+      roots
+    |> List.sort_uniq String.compare
+  in
+  List.concat_map
+    (fun directory ->
+      List.map
+        (fun path -> (directory, path, first_comment_line (read_file path)))
+        (test_files directory))
+    directories
+
+let render_tests tests =
+  let line cells = "| " ^ String.concat " | " cells ^ " |" in
+  let table =
+    line [ "Directory"; "Test"; "Purpose (first comment line)" ]
+    :: line [ "---"; "---"; "---" ]
+    :: List.map
+         (fun (directory, path, purpose) ->
+           line [ directory; Filename.basename path; purpose ])
+         tests
+  in
+  [ ""; "## Tests"; "";
+    "The suites a reviewer reads; each case is named after the behavior it pins."; "" ]
+  @ table
+
+let render rows tests =
   let sorted =
     List.sort
       (fun left right ->
@@ -138,7 +230,7 @@ let render rows =
        "comment; verified by `make module-map-check`. Do not edit by hand. Modules";
        "without an `.mli` (DTOs and derived domain records) are omitted: their surface";
        "is derived, and the doc comment is the reading interface."; "" ]
-    @ table)
+    @ table @ render_tests tests)
   ^ "\n"
 
 let () =
@@ -156,11 +248,13 @@ let () =
     (fun _ -> raise (Arg.Bad "unexpected positional argument"))
     "module_map [--check FILE | --update FILE]";
   let rows = List.concat_map rows [ "lib"; "orest-web"; "support" ] in
-  let expected = render rows in
+  let tests = tests [ "test"; "orest-web"; "support" ] in
+  let expected = render rows tests in
   match (!check, !update) with
   | Some path, _ ->
       if Sys.file_exists path && read_file path = expected then
-        Printf.printf "module map matches %s (%d modules)\n" path (List.length rows)
+        Printf.printf "module map matches %s (%d modules, %d test files)\n" path
+          (List.length rows) (List.length tests)
       else begin
         Printf.eprintf
           "module map %s is stale; run `make module-map-baseline` to regenerate it\n" path;

@@ -162,3 +162,35 @@
 
 (executable
  (name scaffold))
+
+(executable
+ (name schema_index)
+ (flags
+  (:standard
+   -open
+   Orest_test_support
+   -open
+   Orest_app
+   -open
+   Orest_web
+   -open
+   Orest_web_runtime))
+ (libraries
+  orest_config
+  app_kernel
+  orest_web
+  orest_web_runtime
+  orest_app
+  orest_test_support
+  openapi_document
+  yojson
+  unix))
+
+(executable
+ (name error_index)
+ (flags
+  (:standard -open Orest_web))
+ (libraries orest_web app_kernel dream unix))
+
+(executable
+ (name check_docs))

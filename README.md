@@ -26,11 +26,15 @@ OCaml curriculum:
 - [Decision records](docs/decisions/README.md) capture a choice and the
 alternatives it rejected.
 
-Three artifacts are generated from the code and verified in `make check`, so they
+Five artifacts are generated from the code and verified in `make check`, so they
 cannot drift while you read them:
 
 - [`contract/routes.md`](contract/routes.md), the endpoint index
   (`make routes` prints it with each operation linked to its source line).
+- [`contract/schemas.md`](contract/schemas.md), the component/field index
+  (`make schemas` prints it with each component linked to its declaration).
+- [`contract/errors.md`](contract/errors.md), every error code with its status and
+  the constructors that produce it (`make errors`).
 - [`docs/product/architecture-map.md`](docs/product/architecture-map.md), the
   library dependency map (`make architecture`).
 - [`docs/product/module-map.md`](docs/product/module-map.md), the module reading
@@ -299,7 +303,7 @@ per-project tag catalogue. A config, template, and prompt registry is available
 under `/api/projects/{project}/entries`: named entries hold immutable,
 author-stamped versions, a save only appends a version when the content changed,
 and free-form tags such as `prod` or `staging` point at a version. See the
-[registry plan](docs/product/registry-plan.md) for the data model, save rule,
+[registry plan](docs/history/registry-plan.md) for the data model, save rule,
 and endpoint list. Run `make seed-demo` to load idempotent
 [demo data](db/seed/README.md) for local use.
 

@@ -49,9 +49,11 @@ graph are project libraries only; external dependencies are omitted.
 | architecture_map | scripts |  |
 | check_contract | scripts | orest_config, app_kernel, orest_web, orest_web_runtime, orest_app, orest_test_support, api_contract_diff |
 | check_conventions | scripts | orest_config, app_kernel, orest_web, orest_web_runtime, orest_app, orest_test_support, api_contract |
+| check_docs | scripts |  |
 | check_environment | scripts | orest_config, orest_infrastructure, app_kernel, orest_web, orest_web_runtime |
 | check_hygiene | scripts |  |
 | codec_policy_example | orest-web/examples | orest_web, orest_web_testing, app_kernel, validation_support, openapi_schema_runtime |
+| error_index | scripts | orest_web, app_kernel |
 | export_openapi | scripts | orest_config, app_kernel, orest_web, orest_web_runtime, orest_app, orest_test_support, openapi_document |
 | generate_client | scripts | orest_config, app_kernel, orest_web, orest_web_runtime, orest_app, orest_test_support, client_generator |
 | generate_fixture | support/client_generator/test | client_fixture, client_generator |
@@ -61,6 +63,7 @@ graph are project libraries only; external dependencies are omitted.
 | result_syntax_demo | scripts |  |
 | route_index | scripts | orest_config, app_kernel, orest_web, orest_web_runtime, orest_app, orest_test_support, api_contract |
 | scaffold | scripts |  |
+| schema_index | scripts | orest_config, app_kernel, orest_web, orest_web_runtime, orest_app, orest_test_support, openapi_document |
 
 ## Dependency graph
 

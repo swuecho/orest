@@ -22,7 +22,7 @@ else
 TEST_COMMAND = runtest --build-dir "$(BUILD_DIR)" $(TEST_WATCH_FLAGS)
 endif
 
-.PHONY: help dev dev-ui doctor build test test-watch validate-test test-framework check check-client client client-watch client-ocaml contract-check contract-baseline routes routes-baseline conventions hygiene architecture architecture-check architecture-baseline architecture-rules module-map module-map-check module-map-baseline review new-dto new-endpoint verify docs observability-up observability-down format watch run openapi mock seed-demo generate-queries mutation
+.PHONY: help dev dev-ui doctor build test test-watch validate-test test-framework check check-client client client-watch client-ocaml contract-check contract-baseline routes routes-baseline schemas schemas-baseline errors errors-baseline conventions hygiene docs-check architecture architecture-check architecture-baseline architecture-rules module-map module-map-check module-map-baseline review new-dto new-endpoint verify docs observability-up observability-down format watch run openapi mock seed-demo generate-queries mutation
 
 help:
 	@echo "dev             Start the database, migrate, and restart the API on edits"
@@ -34,15 +34,19 @@ help:
 	@echo "test-framework  Run only the reusable HTTP framework tests"
 	@echo "check           Build, test, and check formatting (same as CI)"
 	@echo "verify          check + docs + check-client; everything CI enforces"
-	@echo "review          Print the semantic delta of the working tree, for review"
+	@echo "review          Print the change budget, review risks, and semantic delta of the working tree"
 	@echo "check-client    Regenerate the OpenAPI client and build the UI (needs Node)"
 	@echo "client          Regenerate the OpenAPI document and TypeScript client (needs Node)"
 	@echo "client-watch    Regenerate the TypeScript client while the API contract changes"
 	@echo "client-ocaml    Regenerate the OCaml client from the endpoint contract"
-	@echo "contract-check  Fail if the contract breaks an existing client or the route index is stale"
-	@echo "contract-baseline  Rewrite the contract baseline after an intended change"
+	@echo "contract-check  Fail if the contract breaks an existing client or an index is stale"
+	@echo "contract-baseline  Rewrite the contract baseline and the generated indices"
 	@echo "routes          Print the endpoint index with source locations (file:line)"
 	@echo "routes-baseline  Rewrite contract/routes.md from the endpoint contract"
+	@echo "schemas         Print the component/field index with source locations"
+	@echo "schemas-baseline  Rewrite contract/schemas.md from the contract"
+	@echo "errors          Print the error-code table"
+	@echo "errors-baseline  Rewrite contract/errors.md from the framework"
 	@echo "conventions     Check operation-id, tag, and summary conventions"
 	@echo "architecture    Print the generated library dependency map"
 	@echo "architecture-check  Fail if docs/product/architecture-map.md is stale"
@@ -51,6 +55,7 @@ help:
 	@echo "module-map      Print the generated module reading map"
 	@echo "module-map-check  Fail if docs/product/module-map.md is stale"
 	@echo "hygiene         Check for escape hatches, suppressed warnings, and skipped tests"
+	@echo "docs-check      Fail on a broken documentation link or an unreachable page"
 	@echo "new-dto         Print a DTO skeleton (name=Widget)"
 	@echo "new-endpoint    Print an endpoint skeleton (name=getWidget)"
 	@echo "mutation        Run mutation testing on the framework (needs mutaml; use the devcontainer)"
@@ -109,6 +114,7 @@ check:
 	@$(MAKE) --no-print-directory architecture-check
 	@$(MAKE) --no-print-directory architecture-rules
 	@$(MAKE) --no-print-directory module-map-check
+	@$(MAKE) --no-print-directory docs-check
 
 # Everything CI enforces, in one command, so `make check` and CI cannot diverge. Needs
 # odoc and Node for the doc build and the client build.
@@ -146,10 +152,14 @@ client-ocaml:
 contract-check:
 	$(DUNE) exec --build-dir "$(BUILD_DIR)" ./scripts/check_contract.exe
 	$(DUNE) exec --build-dir "$(BUILD_DIR)" ./scripts/route_index.exe -- --check contract/routes.md
+	$(DUNE) exec --build-dir "$(BUILD_DIR)" ./scripts/schema_index.exe -- --check contract/schemas.md
+	$(DUNE) exec --build-dir "$(BUILD_DIR)" ./scripts/error_index.exe -- --check contract/errors.md
 
 contract-baseline:
 	$(DUNE) exec --build-dir "$(BUILD_DIR)" ./scripts/check_contract.exe -- --update
 	$(DUNE) exec --build-dir "$(BUILD_DIR)" ./scripts/route_index.exe -- --update contract/routes.md
+	$(DUNE) exec --build-dir "$(BUILD_DIR)" ./scripts/schema_index.exe -- --update contract/schemas.md
+	$(DUNE) exec --build-dir "$(BUILD_DIR)" ./scripts/error_index.exe -- --update contract/errors.md
 
 # The endpoint index, with each operation linked to its declaration. Read this instead
 # of the OpenAPI document to see the server's surface; contract/routes.md is the stable,
@@ -159,6 +169,23 @@ routes:
 
 routes-baseline:
 	$(DUNE) exec --build-dir "$(BUILD_DIR)" ./scripts/route_index.exe -- --update contract/routes.md
+
+# The schema index, with each component linked to its declaration. Read this instead of
+# the generated OpenAPI document to see the data surface; contract/schemas.md is the
+# stable, source-free copy that contract-check verifies.
+schemas:
+	$(DUNE) exec --build-dir "$(BUILD_DIR)" ./scripts/schema_index.exe -- --source
+
+schemas-baseline:
+	$(DUNE) exec --build-dir "$(BUILD_DIR)" ./scripts/schema_index.exe -- --update contract/schemas.md
+
+# Every error code, with its status and the constructors that produce it, derived from
+# the same exhaustive match the server answers with.
+errors:
+	$(DUNE) exec --build-dir "$(BUILD_DIR)" ./scripts/error_index.exe
+
+errors-baseline:
+	$(DUNE) exec --build-dir "$(BUILD_DIR)" ./scripts/error_index.exe -- --update contract/errors.md
 
 # Conventions that make the endpoint surface readable but are not type errors.
 conventions:
@@ -197,6 +224,10 @@ module-map-baseline:
 # unreviewed failwith, suppressed warnings, TODO/FIXME, skipped tests.
 hygiene:
 	$(DUNE) exec --build-dir "$(BUILD_DIR)" ./scripts/check_hygiene.exe
+
+# The documentation graph: a broken relative link or a page linked from nowhere fails.
+docs-check:
+	$(DUNE) exec --build-dir "$(BUILD_DIR)" ./scripts/check_docs.exe
 
 # Print the semantic delta of the working tree against HEAD, for review.
 review:

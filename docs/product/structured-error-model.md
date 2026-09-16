@@ -180,27 +180,10 @@ supplies only a body renderer to `Error_policy.error_responder` and
 `Error_policy.request_error_responder`, which also perform the
 infrastructure-failure logging described below.
 
-```text
-Invalid_input           422 Unprocessable Content
-Missing_token           401 Unauthorized
-Unauthorized            401 Unauthorized
-Invalid_credentials     401 Unauthorized
-Forbidden               403 Forbidden
-Not_found               404 Not Found
-Method_not_allowed      405 Method Not Allowed   (server router fallback)
-```
-
-Infrastructure failure kinds map as follows:
-
-```text
-Unavailable             503 Service Unavailable
-Timeout                 503 Service Unavailable
-Constraint_violation    500 Internal Server Error when not mapped by repository
-Unexpected              500 Internal Server Error
-Conflict                409 Conflict
-```
-
-The OpenAPI standard error responses include both 500 and 503.
+The status of every constructor is in the generated
+[error index](../../contract/errors.md) (`make errors`), derived from the same
+exhaustive match the server answers with, so it cannot drift. The OpenAPI standard
+error responses include both 500 and 503.
 
 Client responses contain only a generic server message. For example:
 
@@ -228,22 +211,9 @@ summary and, for validation failures, the structured `details`:
 ```
 
 The code is derived from the error constructor, never from diagnostic text, so a
-client can branch on it without matching message strings. The framework codes are:
-
-```text
-invalid_input          422
-unauthorized           401  (Missing_token, Unauthorized, Invalid_credentials)
-forbidden              403
-conflict               409
-not_found              404
-method_not_allowed     405  (server router fallback)
-too_many_requests      429  (rate limiter)
-unavailable            503  (Unavailable, Timeout)
-internal_error         500  (Constraint_violation, Unexpected, unregistered application error)
-malformed_body         400
-payload_too_large      413
-unsupported_media_type 415
-```
+client can branch on it without matching message strings. The full code list, with
+statuses and the constructors that produce each one, is the generated
+[error index](../../contract/errors.md) (`make errors`).
 
 A registered application error uses its registered name as its code; an
 unregistered name is answered as `internal_error` to match its status. The
