@@ -1051,7 +1051,7 @@
   color-scheme: light;
   --color-bg: #fff; --color-surface: #fff; --color-surface-muted: #f5f6f8; --color-surface-sunken: #edeef2;
   --color-border: #e9eaee; --color-border-strong: #d9dbe1;
-  --color-text: #141518; --color-text-muted: #70727b; --color-text-subtle: #747680;
+  --color-text: #141518; --color-text-muted: #626570; --color-text-subtle: #626570;
   --color-accent: #4d6bfe; --color-accent-hover: #3d58db; --color-accent-active: #304bc8;
   --color-accent-soft: #edf1ff; --color-accent-soft-text: #3958db; --color-ring: rgb(77 107 254 / 25%);
   --radius-md: 12px; --radius-lg: 16px; --shadow-xs: none; --shadow-sm: none;
@@ -1071,7 +1071,7 @@
 .shell-sidebar-account { margin-top: auto; padding-top: 12px; }
 .shell-sidebar-account .user-menu__trigger { width: 100%; justify-content: flex-start; }
 .shell-sidebar-account .user-menu__panel { top: auto; bottom: calc(100% + 8px); left: 0; right: auto; width: 232px; }
-.registry-shell .app-content { max-width: 1000px; padding: 36px 32px 64px; }
+.registry-shell .app-content { max-width: 1200px; padding: 36px 40px 64px; }
 .registry-shell .ds-page-header__title { font-size: 26px; font-weight: 500; letter-spacing: -.5px; }
 .registry-shell .ds-button, .registry-shell .home-manage-link { border-radius: 999px; box-shadow: none; font-weight: 400; }
 .registry-shell .ds-button--primary { background: #141518; color: #fff; }
@@ -1083,19 +1083,27 @@
 .registry-shell .home-continue__mark { background: #e9edff; color: var(--color-accent); box-shadow: none; border-radius: 14px; }
 .registry-shell .home-continue__label, .registry-shell .home-picker__heading { text-transform: none; letter-spacing: 0; font-size: 14px; font-weight: 400; }
 .registry-shell .home-continue__name { font-size: 24px; font-weight: 500; }
-.registry-shell .home-picker { max-width: none; grid-template-columns: minmax(220px, .85fr) minmax(0, 1.65fr); gap: 24px; padding-top: 28px; border-top: 1px solid var(--color-border); }
+.registry-shell .home-picker { max-width: none; grid-template-columns: minmax(240px, 300px) minmax(0, 1fr); gap: 24px; padding-top: 28px; border-top: 1px solid var(--color-border); }
 .registry-shell .home-picker__teams { padding: 12px; }
 .registry-shell .home-team { padding: 12px 10px; }
-.registry-shell .home-team--active { background: #e9ecf5; border-color: transparent; }
+.registry-shell .home-team--active { background: var(--color-accent-soft); border-color: #bdc9ff; }
+.registry-shell .home-team--active .home-team__name { color: var(--color-accent-soft-text); font-weight: 600; }
 .registry-shell .home-team--active::before { display: none; }
-.registry-shell .home-project { padding: 20px; }
+.registry-shell .home-projects { gap: 0; }
+.registry-shell .home-projects > li + li { border-top: 1px solid var(--color-border); }
+.registry-shell .home-project { padding: 20px 12px; background: transparent; border-radius: 8px; }
+.registry-shell .home-project:focus-visible, .registry-shell .home-team:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+.registry-shell .home-team:not(.home-team--active):hover { background: #e9ebf0; }
+.registry-shell .home-continue .ds-button { max-width: 100%; height: auto; min-height: 36px; padding-block: 10px; white-space: normal; overflow-wrap: anywhere; }
+.registry-shell .home-continue__name { overflow-wrap: anywhere; }
+.shell-sidebar-account .user-menu__hint { display: none; }
 .registry-shell .home-project:hover, .registry-shell .team-directory-card:hover { background: #edeff5; border-color: transparent; transform: none; box-shadow: none; }
 .registry-shell .home-project__mark, .registry-shell .team-directory-card__mark { background: #e9edff; color: var(--color-accent-soft-text); }
 @media (min-width: 801px) {
   .registry-shell { padding-left: 260px; }
   .registry-shell .shell-sidebar { position: fixed; top: 0; left: 0; bottom: 0; width: 260px; height: 100dvh; padding: 12px; z-index: 40; }
   .registry-shell .app-topbar { display: none; }
-  .registry-shell .app-topbar--context { display: flex; padding-inline: 32px; }
+  .registry-shell .app-topbar--context { display: flex; width: 100%; max-width: 1200px; margin-inline: auto; padding-inline: 40px; }
   .registry-shell .app-topbar > .app-brand, .registry-shell .app-topbar > .app-session { display: none; }
 }
 @media (max-width: 800px) {
@@ -1103,3 +1111,23 @@
   .registry-shell .app-topbar { border-bottom: 1px solid var(--color-border); }
 }
 @media (max-width: 720px) { .registry-shell .home-picker { grid-template-columns: 1fr; gap: 20px; } }
+
+/* Finish narrow-screen layouts without squeezing labels or editor controls. */
+.registry-shell .user-menu__item { min-height: 44px; white-space: nowrap; }
+.registry-shell .user-menu__item > svg { flex-shrink: 0; }
+.registry-shell .user-menu__hint { display: none; }
+.registry-shell .user-menu__panel { max-width: calc(100vw - 32px); }
+.registry-shell .ds-page-header__title { overflow-wrap: anywhere; }
+.registry-shell .ds-page-header__actions { flex-wrap: wrap; }
+.registry-shell .entry-layout > *, .registry-shell .entry-editor { min-width: 0; }
+@media (max-width: 600px) {
+  .registry-shell .home-continue { display: grid; grid-template-columns: 40px minmax(0, 1fr); align-items: start; }
+  .registry-shell .home-continue > .ds-button { grid-column: 1 / -1; width: 100%; min-height: 44px; }
+  .registry-shell .home-continue__name { font-size: 22px; }
+  .registry-shell .home-continue-card { margin-bottom: 0; }
+  .registry-shell .home-picker { padding-top: 20px; }
+  .registry-shell .ds-button--md, .registry-shell .home-manage-link, .registry-shell .shell-menu-button, .registry-shell .user-menu__trigger { min-height: 44px; }
+  .registry-shell .ds-card__body { padding: 16px; }
+  .registry-shell .ds-card__header { flex-wrap: wrap; padding: 16px; }
+  .registry-shell .entry-grow { flex-basis: 100%; min-width: 0; }
+}

@@ -118,7 +118,7 @@ export function HomePage() {
     <Stack gap={6}>
       <PageHeader
         title="Home"
-        description="Choose a team and a project to work in. Your choice is remembered on this device."
+        description="Pick a team, then open a project."
         actions={
           <Link className="home-manage-link" to="/teams">
             <UsersIcon size={15} />
@@ -139,7 +139,7 @@ export function HomePage() {
                 <strong className="home-continue__name">{savedProject.name}</strong>
                 <span className="ds-muted ds-small">{savedTeamName}</span>
               </div>
-              <Button onClick={() => openProject(savedProject.id)}>Open project</Button>
+              <Button onClick={() => openProject(savedProject.id)}>Continue in {savedProject.name}</Button>
             </div>
           </CardBody>
         </Card>
@@ -156,7 +156,7 @@ export function HomePage() {
                 type="button"
                 className={cx('home-team', teamId === team.id && 'home-team--active')}
                 aria-pressed={teamId === team.id}
-                onClick={() => setTeamId(team.id)}
+                onClick={() => { setTeamId(team.id); setProjectQuery(''); }}
               >
                 <span className="home-team__mark" aria-hidden>
                   {team.name.slice(0, 1).toUpperCase()}
@@ -176,7 +176,7 @@ export function HomePage() {
               type="button"
               className={cx('home-team', teamId === null && 'home-team--active')}
               aria-pressed={teamId === null}
-              onClick={() => setTeamId(null)}
+              onClick={() => { setTeamId(null); setProjectQuery(''); }}
             >
               <span className="home-team__mark home-team__mark--shared" aria-hidden>
                 <LayersIcon size={15} />
@@ -237,8 +237,8 @@ export function HomePage() {
                     className="home-project"
                     onClick={() => openProject(project.id)}
                   >
-                    <span className="home-project__mark">
-                      {project.name.slice(0, 1).toUpperCase()}
+                    <span className="home-project__mark" aria-hidden>
+                      <LayersIcon size={18} />
                     </span>
                     <span className="home-project__body">
                       <strong>{project.name}</strong>

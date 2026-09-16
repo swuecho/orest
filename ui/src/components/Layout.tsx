@@ -172,10 +172,6 @@ export function Layout({ children }: { children: React.ReactNode }) {
 
     return (
       <>
-        <ScopeHeading
-          label={isShared ? 'Scope' : 'Registry'}
-          name={isShared ? 'Shared with me' : 'All teams'}
-        />
         <nav aria-label="Registry navigation" className="shell-nav">
           <NavLink to="/teams" end className={navClass}>
             <UsersIcon size={16} />
@@ -277,7 +273,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
             ) : null}
           </dialog>
           <main className="app-content" id="main-content" tabIndex={-1}>
-            <Breadcrumbs entryName={entry && entry.id === params.id ? entry.name : undefined} />
+            {location.pathname !== "/" ? <Breadcrumbs entryName={entry && entry.id === params.id ? entry.name : undefined} /> : null}
             {isAccount ? (
               <Link to="/" className="shell-return">
                 ← Back to registry
