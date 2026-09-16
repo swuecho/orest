@@ -22,11 +22,10 @@ let rec constrain fields = function
 
 let with_format format schema = constrain [ ("format", `String format) ] schema
 
-(* Name a scalar as a component and mark it as a brand. A generated client then uses a
-   distinct nominal type for it, so two id kinds cannot be interchanged. The brand
-   follows an [option] into the concrete branch of its [anyOf] and a list into its
-   [items], so [Id.t option] and [Id.t list] fields brand the id rather than the
-   container. *)
+(* Name a scalar as a component and flag it as an identifier kind, so two id kinds are
+   distinguishable in the contract. The flag follows an [option] into the concrete
+   branch of its [anyOf] and a list into its [items], so [Id.t option] and [Id.t list]
+   fields brand the id rather than the container. *)
 let rec brand name schema =
   match schema with
   | `Assoc fields when List.mem_assoc "anyOf" fields ->

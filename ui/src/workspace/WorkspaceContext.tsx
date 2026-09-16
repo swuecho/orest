@@ -12,8 +12,8 @@ import {
   type MeTeam,
   type Project,
   type Team,
-  type TeamId,
 } from '@api';
+import type { TeamId } from '../api/ids';
 import {
   createProjectMutation,
   createTeamMutation,
