@@ -1,7 +1,7 @@
 import { useCallback, useMemo } from 'react';
 import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 import type { ErrorMessage, Me, UserSummary } from '@api';
-import type { ProjectId, TeamId } from '@api';
+import type { ProjectId, TeamId } from '../api/ids';
 import { listProjectUsersOptions, listTeamUsersOptions } from '@api/query';
 import { apiErrorMessage } from '../api/errors';
 import { useWorkspace } from './WorkspaceContext';

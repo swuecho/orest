@@ -356,8 +356,8 @@ record argument rendered as an object. Rename a constructor with
 component: `ProjectId`, `UserId`, and the other identifiers are declared this way
 in the feature DTOs. The brand follows an `option` into its concrete branch and a
 list into its items, so `parent_id : Id.t option` and `owners : Id.t list` brand
-the id rather than the container. A generated client then treats each identifier
-kind as a distinct nominal type. The endpoint-parameter helper
+the id rather than the container. The component is named by kind, so a client can
+tell a `ProjectId` from a `UserId`. The endpoint-parameter helper
 `Scalar_codec.brand ~component` does the same for path and query parameters.
 
 ## Settings

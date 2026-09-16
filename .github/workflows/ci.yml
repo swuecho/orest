@@ -96,4 +96,4 @@ jobs:
       - name: Test migration apply, rollback, and reapply
         run: opam exec -- ./test/integration/migrations.sh
       - name: Verify the registry demo seed is complete and idempotent
-        run: ./test/integration/registry_seed.sh
+        run: opam exec -- ./test/integration/registry_seed.sh

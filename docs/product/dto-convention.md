@@ -155,10 +155,11 @@ a `null` value. Declare database identifiers as `Id.t` (a string on the wire; se
 for other formats.
 
 An identifier field also carries `[@openapi.brand "<Kind>Id"]`, which names the
-scalar as a shared component and marks it as a brand. The generated TypeScript
-client then uses a distinct nominal type per identifier kind, so a `ProjectId`
-cannot be passed where a `UserId` is expected (including in path parameters).
-The brand descends through an `option` and a `list`, so apply it to the field:
+scalar as a shared component and flags it as an identifier kind. The generated
+TypeScript client gets a named alias per kind; the hand-written data layer in
+`ui/src/api/ids.ts` turns those aliases into nominal types, so a `ProjectId`
+cannot be passed where a `UserId` is expected. The brand descends through an
+`option` and a `list`, so apply it to the field:
 
 ```ocaml
 { id : Id.t [@openapi.brand "CommentId"];

@@ -3,7 +3,6 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
-  CommentId,
   ProjectTag,
   RegistryActivity,
   RegistryComment,
@@ -42,7 +41,7 @@ import {
   watchEntryMutation,
 } from '@api/query';
 import { apiErrorMessage } from '../api/errors';
-import { asCommentId, asEntryId, asProjectId, asUserId } from '../api/ids';
+import { asCommentId, asEntryId, asProjectId, asUserId, type CommentId } from '../api/ids';
 import { buildCommentTree, CommentThread, countDescendants } from '../components/Comments';
 import { ContentView, EntryEditor } from '../components/editors';
 import { InboxIcon, TagIcon, TrashIcon } from '../components/icons';
@@ -374,7 +373,7 @@ export function EntryPage() {
   }
 
   function onStartReply(comment: RegistryComment) {
-    setReplyParentId(comment.id);
+    setReplyParentId(asCommentId(comment.id));
     setReplyBody('');
   }
 

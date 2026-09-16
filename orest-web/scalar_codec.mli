@@ -49,7 +49,6 @@ val refine : ('a -> ('b, string) result) -> 'a t -> 'b t
     codecs this way: [refine Tag_name.parse string] or [refine Limit.of_int32 int32]. *)
 
 val brand : component:string -> 'a t -> 'a t
-(** [brand ~component codec] documents the same wire form as a named component marked as
-    a brand, so a generated client uses a distinct nominal type for it. Ids are branded
-    this way: [brand ~component:"ProjectId" id] makes a [ProjectId] that cannot be
-    passed where a [UserId] is expected. Parsing is unchanged. *)
+(** [brand ~component codec] documents the same wire form as a named component flagged
+    as an identifier kind, so a client can distinguish a [ProjectId] from a [UserId].
+    Ids are branded this way: [brand ~component:"ProjectId" id]. Parsing is unchanged. *)

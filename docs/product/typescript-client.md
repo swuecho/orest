@@ -41,11 +41,9 @@ npm run typecheck
 ```
 
 `npm run generate` first exports `../openapi.json`, then runs Hey API using
-`openapi-ts.config.ts`; a post-processing step (`generate:client` in
-`client/package.json`) then runs `scripts/brand_types.mjs`, which turns each
-`x-brand` alias into a nominal type in both `types.gen.ts` and `zod.gen.ts`.
-Output is written to `client/src/generated` and is ignored by Git. Treat that
-directory as a generated dependency; do not edit its files manually.
+`openapi-ts.config.ts`. Output is written to `client/src/generated` and is
+ignored by Git. Treat that directory as a generated dependency; do not edit its
+files manually.
 
 Run the complete reproducibility check with:
 
@@ -94,19 +92,27 @@ TypeScript client uses `string` for them, including path parameters. Counts and 
 numbers stay integers. A DTO that needs a large integer that is not an identifier uses
 `[@openapi.format "int64"]` and should follow the same string convention.
 
-A field carrying `[@openapi.brand "ProjectId"]` is emitted as a shared component
-with `x-brand: true`, and `scripts/brand_types.mjs` rewrites the alias into a
-nominal type:
+A field carrying `[@openapi.brand "ProjectId"]` is documented as a shared
+component named `ProjectId` and flagged `x-brand: true`. The generated client
+therefore has a named alias, but it stays structural:
 
 ```ts
-export type ProjectId = string & { readonly __brand: 'ProjectId' };
+export type ProjectId = string;
 ```
 
-Every identifier kind is branded, so an `EntryId` cannot be passed where a
-`ProjectId` is expected. The matching Zod alias validates a string but casts its
-output, so `zProject.parse(value).id` is a `ProjectId` and a validated payload is
-assignable to the generated model. Convert an untrusted string with the coercion
-from `ui/src/api/ids.ts` at the boundary where it enters the typed layer:
+Nominality is a data-layer concern, not a projection concern, so it is applied
+by hand at the boundary rather than patched into the generated output.
+`ui/src/api/ids.ts` derives the branded types from those aliases and owns the
+coercions:
+
+```ts
+export type ProjectId = WireProjectId & { readonly __brand: 'ProjectId' };
+export const asProjectId = (value: string): ProjectId => value as ProjectId;
+```
+
+Every identifier kind gets one, so an `EntryId` cannot be passed where a
+`ProjectId` is expected. Because the generated models use plain `string`, an id
+read from a payload is coerced on the way into the typed layer:
 
 ```ts
 import { asProjectId } from '../api/ids';

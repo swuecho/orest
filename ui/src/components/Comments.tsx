@@ -1,4 +1,5 @@
-import type { CommentId, RegistryComment } from '@api';
+import type { RegistryComment } from '@api';
+import { asCommentId, type CommentId } from '../api/ids';
 import { Avatar, Badge, Button, Cluster, Stack, Textarea, cx } from '../design-system';
 
 export type CommentNode = RegistryComment & { replies: CommentNode[] };
@@ -129,7 +130,7 @@ function CommentNodeView({
           className="comment-reply"
           onSubmit={(event) => {
             event.preventDefault();
-            actions.onSubmitReply(node.id);
+            actions.onSubmitReply(asCommentId(node.id));
           }}
         >
           <Textarea

@@ -10,12 +10,11 @@ source, and `client/openapi-ts.config.ts` generates the layers below from it:
 | `zod` | `zod.gen.ts` | `@api/zod` | Runtime schemas for every component, for validating at the edge. |
 | `@tanstack/react-query` | `@tanstack/react-query.gen.ts` | `@api/query` | `queryOptions`, `infiniteQueryOptions`, and mutation options per operation. |
 
-A post-processing step (`generate:client` in `client/package.json`) runs
-`scripts/brand_types.mjs`, which rewrites the identifier aliases into nominal
-types in both `types.gen.ts` and `zod.gen.ts`. The `asProjectId` / `asUserId` / …
-coercions for turning an untrusted string (a route param, a form value) into the
-matching branded id are hand-written in `ui/src/api/ids.ts`. See
-[Generated TypeScript client](typescript-client.md) for both.
+Identifier nominality is a data-layer concern: the generated aliases are
+structural (`ProjectId = string`), and `ui/src/api/ids.ts` derives the branded
+types and owns the `asProjectId` / `asUserId` / … coercions for turning an
+untrusted string (a route param, a form value, an id read from a model) into the
+matching branded id. See [Generated TypeScript client](typescript-client.md).
 
 Because the query keys and query functions come from the contract, a rename, a
 new required parameter, or a changed payload shape is a TypeScript error at the
@@ -92,12 +91,12 @@ const entry = zRegistryEntry.parse(payload);
 ```
 
 Use this at trust boundaries (a hand-written fetch, a WebSocket message, data
-read from storage). The generated id schemas are branded too, so
-`zRegistryEntry.parse(payload)` yields the contract type rather than a
-structurally similar object with plain strings: its `id` is an `EntryId` and the
-result is assignable to `RegistryEntry`. Generated queries already return the
-contract type; `ui/src/workspace/navigation.ts` validates the persisted scope
-selection this way rather than casting it.
+read from storage). The generated schemas validate the wire shape, so
+`zRegistryEntry.parse(payload)` yields the contract model rather than a
+structurally similar object. Ids inside a validated payload are plain `string`;
+coerce one into a branded id with `ui/src/api/ids.ts` when it enters the typed
+layer. `ui/src/workspace/navigation.ts` validates the persisted scope selection
+this way rather than casting it.
 
 ## Provider
 
