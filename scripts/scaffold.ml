@@ -20,7 +20,8 @@ let snake_case name =
         if index > 0 && Buffer.length buffer > 0 then Buffer.add_char buffer '_';
         Buffer.add_char buffer (Char.lowercase_ascii character)
       end
-      else if (character >= 'a' && character <= 'z') || (character >= '0' && character <= '9')
+      else if
+        (character >= 'a' && character <= 'z') || (character >= '0' && character <= '9')
       then Buffer.add_char buffer character
       else if Buffer.length buffer > 0 then Buffer.add_char buffer '_')
     name;
@@ -55,27 +56,33 @@ type create_%s = { name : string }
 let endpoint operation_id =
   let snake = snake_case operation_id in
   Printf.sprintf
-    {|(* An endpoint in a feature controller. The [Api] module is
-   [Endpoint.Controller.Make (Config)], and [group] carries the shared prefix and tags. *)
+    {|(* An endpoint in a feature controller. [Api] is
+   [Endpoint.Controller.Make (Config)]; the functor fixes the auth policy, the shared
+   [group] prefix, and the tag, and [actor] projects the authenticated principal. *)
 
 let id =
   Route.param ~name:"id" Request_decoder.Codec.id
 
-let %s =
-  Api.get
-    Route.(root / "widgets" /: id)
-    (fun id context ->
-      let open App_effect.Syntax in
-      let* widget = service.get ~actor:(actor context) id in
-      App_effect.return (Widget_service.to_dto widget))
-    ~summary:"Get a widget"
-    ~operation_id:"%s"
-    ~response:(Response.json ~description:"The widget" Widget_dto.widget_codec)
+(* Defined with the controller's other handlers, before the endpoint list. *)
+let %s id context =
+  let open App_effect.Syntax in
+  let* widget = service.get ~actor:(actor context) id in
+  App_effect.return (Widget_service.to_dto widget)
+
+(* The handler is referenced from the endpoint list. The summary is derived from the
+   operation id and the response description from the codec's component, so pass
+   [~summary] or [~description] only when the defaults read wrong. *)
+Api.get
+  Route.(root / "widgets" /: id)
+  %s
+  ~operation_id:"%s"
+  ~response:(Response.json Widget_dto.widget_codec)
 
 (* Next steps
-   1. Add the operation to the controller's endpoint list and its .mli.
+   1. Add the handler with the controller's other handlers, and the element to its
+      endpoint list, then add the operation to the controller's .mli.
    2. Run `make check`; contract/routes.md and the baseline are regenerated together. *)|}
-    snake operation_id
+    snake snake operation_id
 
 let () =
   let usage = "scaffold (dto <Name> | endpoint <operationId>)" in
