@@ -1,5 +1,7 @@
 .DEFAULT_GOAL := help
 
+.PHONY: docs-examples
+
 DUNE ?= opam exec -- dune
 BUILD_DIR ?= _build
 OPENAPI_OUTPUT ?= openapi.json
@@ -62,6 +64,7 @@ help:
 	@echo "new-endpoint    Print an endpoint skeleton (name=getWidget)"
 	@echo "mutation        Run mutation testing on the framework (needs mutaml; use the devcontainer)"
 	@echo "docs            Build the odoc HTML API reference (needs odoc)"
+	@echo "docs-examples   Compile and run the executable Markdown tutorials"
 	@echo "observability-up  Start the collector, Tempo, Prometheus, and Grafana"
 	@echo "observability-down  Stop the observability stack"
 	@echo "format          Apply the project's formatting rules"
@@ -231,6 +234,9 @@ hygiene:
 # The documentation graph: a broken relative link or a page linked from nowhere fails.
 docs-check:
 	$(DUNE) exec --build-dir "$(BUILD_DIR)" ./scripts/check_docs.exe
+
+docs-examples:
+	$(DUNE) runtest --build-dir "$(BUILD_DIR)" orest-web/test/docs
 
 # The chain an operation follows: declaration -> handler -> service -> ports -> adapters
 # -> queries. `make trace operation=getProjectRegistryEntry` prints one; `trace` alone

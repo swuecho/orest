@@ -144,6 +144,7 @@ The suites a reviewer reads; each case is named after the behavior it pins.
 | test | architecture_map_test.sh |  |
 | test | config_test.ml |  |
 | test | dev_workflow_test.sh |  |
+| test | doc_examples_test.sh |  |
 | test | dto_support_test.ml |  |
 | test | env_config_test.ml |  |
 | test | error_model_test.ml |  |

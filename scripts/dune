@@ -196,6 +196,9 @@
  (name check_docs))
 
 (executable
+ (name extract_doc_examples))
+
+(executable
  (name trace)
  (flags
   (:standard

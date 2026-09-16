@@ -55,6 +55,7 @@ graph are project libraries only; external dependencies are omitted.
 | codec_policy_example | orest-web/examples | orest_web, orest_web_testing, app_kernel, validation_support, openapi_schema_runtime |
 | error_index | scripts | orest_web, app_kernel |
 | export_openapi | scripts | orest_config, app_kernel, orest_web, orest_web_runtime, orest_app, orest_test_support, openapi_document |
+| extract_doc_examples | scripts |  |
 | generate_client | scripts | orest_config, app_kernel, orest_web, orest_web_runtime, orest_app, orest_test_support, client_generator |
 | generate_fixture | support/client_generator/test | client_fixture, client_generator |
 | main | bin | app_kernel, orest_config, orest_domain, orest_ports, orest_application, orest_infrastructure, orest_web, orest_web_runtime, orest_app, lifecycle_support, otel_telemetry |

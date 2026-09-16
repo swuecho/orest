@@ -17,6 +17,10 @@ that build endpoints.
 
 ## What an API writes
 
+For a complete example with validation, authentication, and HTTP assertions, follow
+the [executable endpoint tutorial](../docs/product/type-indexed-endpoint-tutorial.md).
+Its OCaml blocks are compiled and run by `make docs-examples` and `make check`.
+
 A feature module builds a list of endpoints from typed pieces:
 
 ```ocaml

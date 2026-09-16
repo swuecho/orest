@@ -69,6 +69,8 @@ The signed integer ids on the wire and the opaque domain ids are described in
 
 - **Add or change an endpoint:** [Endpoint combinator pattern](endpoint-combinator-pattern.md),
   then `make new-endpoint name=<operationId>`.
+- **Learn with a running example:** [Executable endpoint tutorial](type-indexed-endpoint-tutorial.md),
+  checked with `make docs-examples` (also part of `make check`).
 - **Add a DTO field or an id kind:** [DTO convention](dto-convention.md), then
   `make new-dto name=<Name>`.
 - **Work on the framework itself:** [`orest-web/README.md`](../../orest-web/README.md).

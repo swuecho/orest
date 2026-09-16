@@ -4,6 +4,15 @@
 
 (rule
  (alias runtest)
+ (deps doc_examples_test.sh)
+ (action
+  (run
+   sh
+   %{dep:doc_examples_test.sh}
+   %{exe:../scripts/extract_doc_examples.exe})))
+
+(rule
+ (alias runtest)
  (deps architecture_map_test.sh)
  (action
   (run

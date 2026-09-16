@@ -1,0 +1,24 @@
+; The Markdown is the source, not a copy of a separately maintained example.
+
+(rule
+ (target endpoint_tutorial.ml)
+ (deps ../../../docs/product/type-indexed-endpoint-tutorial.md)
+ (action
+  (with-stdout-to
+   %{target}
+   (run
+    %{exe:../../../scripts/extract_doc_examples.exe}
+    %{dep:../../../docs/product/type-indexed-endpoint-tutorial.md}))))
+
+(test
+ (name endpoint_tutorial)
+ (preprocess
+  (pps ppx_deriving_yojson ppx_openapi_schema))
+ (libraries
+  orest_web
+  orest_web_testing
+  app_kernel
+  validation_support
+  openapi_schema_runtime
+  dream
+  yojson))
