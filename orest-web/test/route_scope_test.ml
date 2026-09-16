@@ -22,7 +22,7 @@ let test_pattern_and_parameters _ =
 
 let test_prefix_parameter_leads_handler _ =
   let endpoint =
-    Endpoint.Json.get
+    Endpoint.get
       (scope Route.(root / "items" /: item_id))
       (fun project id _ -> App_effect.return (Printf.sprintf "%Ld/%Ld" project id))
       ~auth:Authentication.public ~summary:"Get" ~operation_id:"getItem" ~response

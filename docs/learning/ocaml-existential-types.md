@@ -244,16 +244,16 @@ Without_body :
   'request Request_decoder.t
   * ('context -> 'request -> Dream.request ->
      ('output, App_error.t) result Lwt.t)
-  -> (no_body, 'context, 'output, json_output) operation
+  -> (no_body, 'context, 'output) operation
 ```
 
 Read the constructor result first:
 
 ```ocaml
-(no_body, 'context, 'output, json_output) operation
+(no_body, 'context, 'output) operation
 ```
 
-It exposes the body, context, output, and representation indices. It does not
+It exposes the body, context, and output indices. It does not
 mention `'request`.
 
 The same `'request` nevertheless appears twice in the constructor arguments:

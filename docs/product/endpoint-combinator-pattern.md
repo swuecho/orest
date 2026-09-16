@@ -53,7 +53,7 @@ type ('raw, 'validated) json_body =
     body_schema : Yojson.Safe.t }
 ```
 
-`Endpoint.Json.post` performs bounded body reading, decoding, validation,
+`Endpoint.post` performs bounded body reading, decoding, validation,
 service-result handling, and response encoding. The application builds one bearer
 scheme for the `Account.t` principal; each feature controller owns its path
 parameters.
@@ -100,7 +100,7 @@ Choose the builder for the route's shape and let the compiler assemble the
 stages:
 
 ```ocaml
-Endpoint.Json.post
+Endpoint.post
   Route.(root / "api" / "projects" /: project_id / "comments")
   (fun project context ->
     let actor = user_id (Handler_context.auth context) in

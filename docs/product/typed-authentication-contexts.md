@@ -30,7 +30,7 @@ let create command request =
 Its endpoint independently declared security metadata:
 
 ```ocaml
-Endpoint.Json.post "/api/projects" create
+Endpoint.post "/api/projects" create
   ~security:Endpoint.Required_token
   ...
 ```
@@ -163,8 +163,8 @@ security cannot drift apart on a typed endpoint.
 Every typed builder requires an authentication policy and request decoder:
 
 ```ocaml
-Endpoint.Json.get
-Endpoint.Json.post
+Endpoint.get
+Endpoint.post
 ```
 
 Conceptually, the GET builder accepts:
@@ -214,7 +214,7 @@ let list authenticated request =
 And its endpoint declaration provides the proof:
 
 ```ocaml
-Endpoint.Json.get Route.(root / "api" / "projects") list
+Endpoint.get Route.(root / "api" / "projects") list
   ~auth:auth.required
   ~request:pagination_request
   ...
@@ -269,7 +269,7 @@ let list viewer request =
 The route declaration determines the context type:
 
 ```ocaml
-Endpoint.Json.get Route.(root / "api" / "projects") list
+Endpoint.get Route.(root / "api" / "projects") list
   ~auth:auth.optional
   ~request:list_request
   ...
@@ -285,7 +285,7 @@ Public handlers receive `unit`:
 ```ocaml
 let list () () _request = service.list ()
 
-Endpoint.Json.get Route.(root / "api" / "tags") list
+Endpoint.get Route.(root / "api" / "tags") list
   ~auth:Authentication.public
   ...
 ```
@@ -326,7 +326,7 @@ For a route without a JSON body:
 1. add a context argument before the Dream request argument;
 2. replace manual `required_user` or `optional_user` calls with context
    accessors;
-3. use `Endpoint.Json.get` with a typed `Route.t` and the route's `Request_decoder.t`
+3. use `Endpoint.get` with a typed `Route.t` and the route's `Request_decoder.t`
    for query and header inputs;
 4. pass exactly one of `public`, `optional authenticate`, or
    `required authenticate`;
@@ -338,7 +338,7 @@ For a route with a JSON body, the handler arguments are:
 context -> decoded_request -> validated_body -> Dream.request -> result
 ```
 
-Use `Endpoint.Json.post` and follow the same policy selection rules. Omit
+Use `Endpoint.post` and follow the same policy selection rules. Omit
 `~request` when the route has no decoded query or header input.
 
 ## Testing the pattern

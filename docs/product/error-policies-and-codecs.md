@@ -154,7 +154,7 @@ validation failures; choose a richer shared DTO if clients need field details.
 
 ```ocaml
 let endpoint =
-  Endpoint.Json.post
+  Endpoint.post
     Route.(root / "items")
     (fun context -> App_effect.return (1, Handler_context.body context))
     ~auth:Authentication.public ~policy ~summary:"Create an item"

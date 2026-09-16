@@ -30,11 +30,11 @@ let endpoints =
       (Api_codec.Response.make ~schema:string_schema ~encode:(fun name -> `String name))
   in
   [
-    Endpoint.Json.get
+    Endpoint.get
       Route.(root / "ping")
       (fun _context -> Lwt_result.return "pong")
       ~auth:Authentication.public ~summary:"Ping" ~operation_id:"ping" ~response;
-    Endpoint.Json.post
+    Endpoint.post
       Route.(root / "names")
       (fun context -> Lwt_result.return (Handler_context.body context))
       ~auth:Authentication.public ~summary:"Name" ~operation_id:"createName"
@@ -125,7 +125,7 @@ let test_per_endpoint_body_limit _ =
       (Api_codec.Response.make ~schema:string_schema ~encode:(fun name -> `String name))
   in
   let strict =
-    Endpoint.Json.post
+    Endpoint.post
       Route.(root / "strict")
       (fun context -> Lwt_result.return (Handler_context.body context))
       ~auth:Authentication.public ~summary:"Strict" ~operation_id:"strictName"
@@ -378,7 +378,7 @@ let test_request_timeout _ =
       (Api_codec.Response.make ~schema:string_schema ~encode:Fun.id)
   in
   let slow =
-    Endpoint.Json.get
+    Endpoint.get
       Route.(root / "slow")
       (fun _context ->
         let open Lwt.Syntax in

@@ -23,23 +23,23 @@ let endpoints ~(auth : authentication) (service : Account_service.t) =
     service.update (Authentication.principal authenticated).Account.id command
   in
   [
-    Endpoint.Json.post
+    Endpoint.post
       Route.(root / "api" / "users" / "login")
       login ~tags:[ "Account" ] ~summary:"Log in" ~operation_id:"loginUser"
       ~auth:Authentication.public ~body:Account_dto.login_codec
       ~response:(user_response "Authenticated user");
-    Endpoint.Json.post
+    Endpoint.post
       Route.(root / "api" / "users")
       register ~tags:[ "Account" ] ~summary:"Register a user"
       ~operation_id:"registerUser" ~auth:Authentication.public
       ~body:Account_dto.registration_codec
       ~response:(user_response ~status:`Created "Registered user");
-    Endpoint.Json.get
+    Endpoint.get
       Route.(root / "api" / "user")
       current ~tags:[ "Account" ] ~summary:"Get the current user"
       ~operation_id:"getCurrentUser" ~auth:auth.required
       ~response:(user_response "Current user");
-    Endpoint.Json.put
+    Endpoint.put
       Route.(root / "api" / "user")
       update ~tags:[ "Account" ] ~summary:"Update the current user"
       ~operation_id:"updateCurrentUser" ~auth:auth.required

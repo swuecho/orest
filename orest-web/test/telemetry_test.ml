@@ -8,23 +8,23 @@ let response =
 
 let endpoints =
   [
-    Endpoint.Json.get
+    Endpoint.get
       Route.(root / "ping")
       (fun _context -> App_effect.return (`String "pong"))
       ~auth:Authentication.public ~summary:"Ping" ~operation_id:"ping" ~response;
-    Endpoint.Json.get
+    Endpoint.get
       Route.(root / "items" /: Route.param ~name:"id" Request_decoder.Codec.id)
       (fun _id _context -> App_effect.return (`String "item"))
       ~auth:Authentication.public ~summary:"Item" ~operation_id:"getItem" ~response;
-    Endpoint.Json.get
+    Endpoint.get
       Route.(root / "boom")
       (fun _context -> App_effect.fail (App_error.Conflict "already exists"))
       ~auth:Authentication.public ~summary:"Boom" ~operation_id:"boom" ~response;
-    Endpoint.Json.get
+    Endpoint.get
       Route.(root / "explode")
       (fun _context -> failwith "boom")
       ~auth:Authentication.public ~summary:"Explode" ~operation_id:"explode" ~response;
-    Endpoint.Json.get
+    Endpoint.get
       Route.(root / "child")
       (fun _context ->
         let span =

@@ -27,7 +27,7 @@ let entry_id =
   Route.param ~name:"id" ~description:"Entry identifier" Request_decoder.Codec.int64
 
 let get_entry ~auth service =
-  Endpoint.Json.get ~group:registry
+  Endpoint.get ~group:registry
     Route.(root /: project_id / "entries" /: entry_id)
     (fun project id context ->
       service.get
@@ -50,7 +50,7 @@ request bodies, and no-content responses.
 
 ## Override defaults per endpoint
 
-Every `Endpoint.Json` builder and `Endpoint.No_content.delete` accepts `~group`.
+Every `Endpoint` builder accepts `~group`.
 Their existing `~tags` and `~policy` arguments take precedence over group defaults:
 
 | Endpoint argument | Behavior |

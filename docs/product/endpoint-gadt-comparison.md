@@ -27,7 +27,7 @@ The difference is where invalid endpoint combinations are rejected.
 | --- | --- | --- |
 | Where is the pipeline assembled? | Separately in each builder/helper | Once in `compile` |
 | Can GET accidentally be paired with a body internally? | Yes; conventions and builder choice prevent it | No; the method/body indices disagree |
-| Can a 204 endpoint return a JSON value internally? | Yes; separate helpers must be used correctly | No; output and representation indices disagree |
+| Can a 204 endpoint return a JSON value internally? | Yes; separate helpers must be used correctly | No; the `No_content` success value fixes the output type to `unit` |
 | Does auth determine the handler context type? | Each auth helper wires this manually | `authentication` carries the context type |
 | Must a decoder agree with the handler argument? | Each builder signature enforces its own pairing | The existential request type ties them together in `operation` |
 | Amount of type machinery | Low | Higher |
@@ -75,31 +75,37 @@ type _ endpoint_method =
   | Patch_method : has_body endpoint_method
   | Delete_method : no_body endpoint_method
 
-type (_, _, _, _) operation =
+type (_, _, _) operation =
   | Without_body :
       'request Request_decoder.t
       * ('context -> 'request -> Dream.request -> 'output result_lwt)
-      -> (no_body, 'context, 'output, json_output) operation
+      -> (no_body, 'context, 'output) operation
   | With_body :
       'request Request_decoder.t
       * ('raw, 'input) json_body
       * ('context -> 'request -> 'input -> Dream.request -> 'output result_lwt)
-      -> (has_body, 'context, 'output, json_output) operation
-  | Without_body_no_content :
-      'request Request_decoder.t
-      * ('context -> 'request -> Dream.request -> unit result_lwt)
-      -> (no_body, 'context, unit, empty_output) operation
+      -> (has_body, 'context, 'output) operation
 ```
 
-The shared `'body` index connects the method to the operation. The `'output` and
-`'representation` indices connect the handler result to JSON or empty output.
+The shared `'body` index connects the method to the operation. The `'output` index
+connects the handler result to the success value: `compile` receives a specification
+whose `operation` produces `'output` and whose `success` is a `'output success`, so a
+JSON codec's output type and a 204's `unit` are checked against the same slot.
 `'context` connects authentication to the handler. The request decoder's type is
 existential, but the constructor requires the corresponding handler argument to be
 the same type.
 
-`compile` can therefore match only the valid operation/representation pairs and
-assemble authentication, request decoding, body decoding, validation, execution,
-response encoding, and OpenAPI metadata in one place.
+The representation itself is a private GADT value rather than a type index:
+
+```ocaml
+type 'output success = private
+  | Json : 'output json_response -> 'output success
+  | No_content : unit header list -> unit success
+```
+
+`compile` therefore matches only the valid method/body pairs and renders the success
+value once, assembling authentication, request decoding, body decoding, validation,
+execution, response encoding, and OpenAPI metadata in one place.
 
 ## Concrete failures caught by the GADT version
 
@@ -109,11 +115,14 @@ These examples cannot be represented by the active specification type:
 (* GET plus a body: [no_body] cannot equal [has_body]. *)
 { meth = Get_method; operation = With_body (...); ... }
 
-(* JSON operation plus an empty response: [json_output] cannot equal [empty_output]. *)
-{ operation = Without_body (...); representation = Empty_output; ... }
+(* A 204 response whose handler returns a resource: [No_content] fixes the
+   output slot to [unit]. *)
+Endpoint.delete route ~response:(Response.no_content ())
+  (fun _context -> App_effect.return "not unit")
 
-(* A 204 response whose handler returns a resource: [string] cannot equal [unit]. *)
-Without_body_no_content (decoder, handler_returning_string)
+(* A JSON response whose codec encodes a different type than the handler returns. *)
+Endpoint.get route ~response:(Response.json int_codec)
+  (fun _context -> App_effect.return "not an int")
 ```
 
 Compile-failure coverage for these invariants lives in

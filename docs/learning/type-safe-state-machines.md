@@ -40,7 +40,7 @@ The endpoint operation is a multi-dimensional type-state machine:
 - body state: `has_body` or `no_body`;
 - authentication context;
 - output type;
-- representation: JSON or empty.
+- success value: `Json` or `No_content`, a private variant that fixes the output type.
 
 Builder functions perform legal transitions, and `to_handler` consumes the
 completed specification. Query cardinality similarly indexes descriptors with

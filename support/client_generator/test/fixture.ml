@@ -40,7 +40,7 @@ let search_request =
   (tags, limit, offset)
 
 let get_entry =
-  Endpoint.Json.get
+  Endpoint.get
     Route.(root / "entries" /: id)
     (fun id _context ->
       App_effect.return (`Assoc [ ("id", `String (Int64.to_string id)) ]))
@@ -48,7 +48,7 @@ let get_entry =
     ~response:(json_response ~description:"Entry" ())
 
 let create_entry =
-  Endpoint.Json.post
+  Endpoint.post
     Route.(root / "entries")
     (fun context -> App_effect.return (Handler_context.body context))
     ~auth:Authentication.public ~summary:"Create entry" ~operation_id:"createEntry"
@@ -56,13 +56,14 @@ let create_entry =
     ~response:(json_response ~status:`Created ~description:"Created" ())
 
 let delete_entry =
-  Endpoint.No_content.delete
+  Endpoint.delete
     Route.(root / "entries" /: id)
     (fun _id _context -> App_effect.return ())
     ~auth:Authentication.public ~summary:"Delete entry" ~operation_id:"deleteEntry"
+    ~response:(Response.no_content ())
 
 let create_note =
-  Endpoint.Json.post
+  Endpoint.post
     Route.(root / "notes")
     (fun context -> App_effect.return (note_to_yojson (Handler_context.body context)))
     ~auth:Authentication.public ~summary:"Create note" ~operation_id:"createNote"
@@ -70,7 +71,7 @@ let create_note =
     ~response:(json_response ~status:`Created ~description:"Created" ())
 
 let patch_note =
-  Endpoint.Json.patch_optional
+  Endpoint.patch_optional
     Route.(root / "notes" /: id)
     (fun id context ->
       App_effect.return
@@ -87,7 +88,7 @@ let patch_note =
     ~response:(json_response ~description:"Patched" ())
 
 let get_secret =
-  Endpoint.Json.get
+  Endpoint.get
     Route.(root / "secret")
     (fun context ->
       let authenticated = Handler_context.auth context in
@@ -97,7 +98,7 @@ let get_secret =
     ~response:(json_response ~description:"Secret" ())
 
 let search =
-  Endpoint.Json.get
+  Endpoint.get
     Route.(root / "search")
     (fun context ->
       let tags, limit, offset = Handler_context.params context in
@@ -119,7 +120,7 @@ let get_traced =
   let request =
     Request_decoder.required_header ~name:"X-Trace-Id" Request_decoder.Codec.string
   in
-  Endpoint.Json.get
+  Endpoint.get
     Route.(root / "traced")
     (fun context ->
       let trace = Handler_context.params context in

@@ -42,7 +42,7 @@ let test_policy _ =
       ()
   in
   let endpoint =
-    Endpoint.Json.post
+    Endpoint.post
       Route.(root / "items")
       (fun _ -> App_effect.fail (App_error.Not_found "item"))
       ~auth:Authentication.public ~summary:"Test" ~operation_id:"testPolicy" ~policy

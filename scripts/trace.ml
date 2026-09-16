@@ -120,8 +120,16 @@ let binding_body text definition_line =
   Buffer.contents buffer
 
 (* The endpoint builders, written either through the [Api] alias of
-   [Endpoint.Controller.Make] or as [Endpoint.Json.*]. *)
-let builder_prefixes = [ "Api."; "Endpoint.Json."; "Endpoint.No_content." ]
+   [Endpoint.Controller.Make] or directly as [Endpoint.<method>]. *)
+let builder_prefixes =
+  [
+    "Api.";
+    "Endpoint.get";
+    "Endpoint.post";
+    "Endpoint.put";
+    "Endpoint.patch";
+    "Endpoint.delete";
+  ]
 
 let nearest_builder text limit =
   List.fold_left

@@ -31,7 +31,7 @@ let item_codec =
 
 let endpoints ~(service : Item_service.t) =
   [
-    Endpoint.Json.get
+    Endpoint.get
       Route.(root / "items" /: id)
       (fun id _context -> service.get id)
       ~auth:Authentication.public
@@ -101,10 +101,10 @@ Api.get Route.(root /: id) get_item
   ~response:(Response.json item_codec)
 ```
 
-`Api` exposes `get`, `post_result`, `post`, `put`, `patch`, `delete`,
-`delete_no_content`, the `_optional` body variants, and the `*_no_content`
-builders, matching the `Endpoint.Json` and `Endpoint.No_content` builders minus
-`~auth` and `~group`.
+`Api` exposes `get`, `post_result`, `post`, `put`, `patch`, `delete`, and the
+`_optional` body variants, matching the top-level `Endpoint` builders minus `~auth`
+and `~group`. Every builder takes a required `~response`, built by `Response.json` for a
+JSON body or `Response.no_content` for an empty `204`.
 
 ## Modules
 
@@ -122,11 +122,11 @@ The core modules are under `Orest_web`; the serving modules (`Server`,
 | `Api_codec` | Request codecs (decode plus validate plus schema) and response codecs (encode plus schema), with `Response.list` and `Response.wrap` for arrays and single-key envelopes. |
 | `Authentication` | `public`, `optional`, and `required` policies for an `Authorization` scheme. A policy's type is the context the handler receives; its security is derived into the contract and the OpenAPI security scheme. `Authentication.scheme` bundles the two authenticating policies for one scheme; `Authentication.bearer` does the same for the standard HTTP bearer form, which generated clients format themselves. A policy may accept several wire schemes (`~accept`) while documenting one. |
 | `Handler_context` | The `auth`, `params`, and `body` a handler receives. Parameters are forced on first access, which lets the compiler supply the polymorphic no-input default. |
-| `Response` | Success responses (`json`, carrying codec, status, description, and headers in one value), response `header`, and the metadata-only `documented` response used in catalogues. |
+| `Response` | Success responses (`json`, carrying codec, status, description, and headers in one value; `no_content`, an empty `204`), response `header`, and the metadata-only `documented` response used in catalogues. Every endpoint builder takes a required `~response`, so a `204` and a JSON body are chosen the same way. |
 | `Policy` | How errors are documented and rendered: the single `make` constructor, the catalogues, and the responder. |
 | `Group` | A shared route prefix, tags, and error policy for a group of endpoints. |
 | `Endpoint_compiler` | The indexed specification type (GADT) whose constructors make illegal method/body/response combinations unrepresentable, and the single `compile` pass into a Dream handler plus `Api_contract.operation`. |
-| `Endpoint` | The public surface: builds method, authentication, route, request decoder, body codec, response codec, error policy, and operation metadata into an `Endpoint.t`. `Json.get`, `Json.post`, `Json.put`, `Json.patch`, `Json.delete`, `Json.post_result`, and the `_optional` body variants are the JSON builders; `No_content` builds body-less `204` endpoints on any method. Responses may declare headers and any body-capable status, and every builder accepts `~description` and `~deprecated`. |
+| `Endpoint` | The public surface: builds method, authentication, route, request decoder, body codec, response, error policy, and operation metadata into an `Endpoint.t`. One builder per method and request-body shape (`get`, `post_result`, `post`, `put`, `patch`, `delete`, and the `_optional` variants); the success representation comes from the required `~response`, so `Response.no_content ()` makes any of them a body-less `204`. Responses may declare headers and any body-capable status, and every builder accepts `~description` and `~deprecated`. |
 | `Error_policy` | The HTTP status of every application and request error, the catalogue derived from the same cases, an immutable value-based registry for application-defined errors, and the default error rendering and logging. |
 | `Request_id` | `X-Request-Id` correlation. |
 | `Request_trace` | The trace and span id of the current request, set by the telemetry middleware; `current` exposes it to code and the `X-Trace-Id` header returns it. |
