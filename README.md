@@ -21,14 +21,24 @@ OCaml curriculum:
 - [OCaml curriculum](docs/learning/README.md) covers the language, type system,
   modules, GADTs, concurrency, runtime behavior, and engineering tools.
 - [Documentation index](docs/README.md) explains where new documents belong.
+- [AGENTS.md](AGENTS.md) is the contributor and agent contract: the invariants,
+  commands, golden path, and the review workflow. Read it first.
+- [Decision records](docs/decisions/README.md) capture a choice and the
+alternatives it rejected.
 
-Two artifacts are generated from the code and verified in `make check`, so they
+Three artifacts are generated from the code and verified in `make check`, so they
 cannot drift while you read them:
 
 - [`contract/routes.md`](contract/routes.md), the endpoint index
   (`make routes` prints it with each operation linked to its source line).
 - [`docs/product/architecture-map.md`](docs/product/architecture-map.md), the
   library dependency map (`make architecture`).
+- [`docs/product/module-map.md`](docs/product/module-map.md), the module reading
+  map: one row per interface, with its first doc line (`make module-map`).
+
+`make verify` runs everything CI enforces (`make check`, `make docs`, and the
+client build). `make review` prints the semantic delta of the working tree; see
+[AGENTS.md](AGENTS.md).
 
 Run `make docs` for the browsable odoc API reference of the framework and
 support libraries; odoc warnings are fatal, so a broken cross-reference fails
@@ -66,6 +76,8 @@ lib/web/{account,workspace,registry}/  Feature slices: controllers and DTOs
 db/                          PostgreSQL schema and source SQL queries
 docs/product/                Application setup, architecture, and operations
 docs/learning/               OCaml language and engineering curriculum
+docs/decisions/              Dated decision records and the alternatives they rejected
+AGENTS.md                    Contributor and agent contract: invariants, commands, review
 ```
 
 Dependencies point inward: the web and infrastructure layers depend on the

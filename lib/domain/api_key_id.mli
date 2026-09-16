@@ -1,3 +1,4 @@
+(** An opaque API key identifier. *)
 type t
 
 val of_int64 : int64 -> t

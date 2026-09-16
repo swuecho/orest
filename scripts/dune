@@ -153,3 +153,12 @@
 (executable
  (name architecture_map)
  (libraries unix))
+
+(executable
+ (name check_hygiene))
+
+(executable
+ (name module_map))
+
+(executable
+ (name scaffold))

@@ -142,7 +142,9 @@ let generate_operation ~runtime (operation : Api_contract.operation) =
   (* [~operation_id] stays on the function line; the remaining arguments are indented so
      a diff of two generated versions is readable. *)
   let first, rest =
-    match call_arguments with [] -> assert false | first :: rest -> (first, rest)
+    match call_arguments with
+    | first :: rest -> (first, rest)
+    | [] -> invalid_arg "client_generator: generated call has no arguments"
   in
   let call_lines =
     let prefix = "  " ^ call ^ " " in
