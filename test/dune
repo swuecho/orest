@@ -2,6 +2,15 @@
  (name app_effect_test)
  (libraries app_kernel lwt lwt.unix unix ounit2))
 
+(rule
+ (alias runtest)
+ (deps architecture_map_test.sh)
+ (action
+  (run
+   sh
+   %{dep:architecture_map_test.sh}
+   %{exe:../scripts/architecture_map.exe})))
+
 (test
  (name app_telemetry_test)
  (libraries app_kernel lwt lwt.unix unix ounit2))

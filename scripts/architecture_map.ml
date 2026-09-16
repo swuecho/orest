@@ -137,7 +137,9 @@ let rec dune_files directory =
         (fun files name ->
           if
             String.starts_with ~prefix:"_build" name
-            || name = "node_modules" || name = ".git"
+            (* A local OPAM switch contains dependency dune files and bin/dune,
+               which is an executable, not a project build definition. *)
+            || name = "_opam" || name = "node_modules" || name = ".git"
             || (String.length name > 0 && name.[0] = '.')
           then files
           else
