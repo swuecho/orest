@@ -1045,3 +1045,61 @@
   .home-picker__project-header { align-items: stretch; flex-direction: column; }
   .home-project-search { width: 100%; }
 }
+
+/* DeepSeek-inspired platform surfaces and desktop navigation rail. */
+.registry-shell {
+  color-scheme: light;
+  --color-bg: #fff; --color-surface: #fff; --color-surface-muted: #f5f6f8; --color-surface-sunken: #edeef2;
+  --color-border: #e9eaee; --color-border-strong: #d9dbe1;
+  --color-text: #141518; --color-text-muted: #70727b; --color-text-subtle: #747680;
+  --color-accent: #4d6bfe; --color-accent-hover: #3d58db; --color-accent-active: #304bc8;
+  --color-accent-soft: #edf1ff; --color-accent-soft-text: #3958db; --color-ring: rgb(77 107 254 / 25%);
+  --radius-md: 12px; --radius-lg: 16px; --shadow-xs: none; --shadow-sm: none;
+  background: var(--color-bg); color: var(--color-text); font-size: 14px;
+}
+.registry-shell .app-topbar { background: var(--color-bg); backdrop-filter: none; border: 0; }
+.registry-shell .app-brand__mark { background: transparent; color: var(--color-text); box-shadow: none; }
+.registry-shell .app-brand__name { font-size: 24px; letter-spacing: -1px; }
+.shell-sidebar-brand { padding: 10px 12px 20px; }
+.registry-shell .shell-sidebar { background: #f8f9fb; border: 0; gap: 20px; }
+.registry-shell .app-nav__link { min-height: 42px; gap: 12px; font-size: 14px; font-weight: 400; color: var(--color-text); border-radius: 16px; }
+.registry-shell .app-nav__link > svg { color: #90949f; }
+.registry-shell .app-nav__link--active { background: #edeef2; color: var(--color-text); box-shadow: none; }
+.registry-shell .app-nav__link--active > svg { color: var(--color-accent); }
+.registry-shell .shell-scope-head__label { font-weight: 400; text-transform: none; letter-spacing: 0; }
+.registry-shell .shell-scope-head__name { font-size: 14px; font-weight: 500; }
+.shell-sidebar-account { margin-top: auto; padding-top: 12px; }
+.shell-sidebar-account .user-menu__trigger { width: 100%; justify-content: flex-start; }
+.shell-sidebar-account .user-menu__panel { top: auto; bottom: calc(100% + 8px); left: 0; right: auto; width: 232px; }
+.registry-shell .app-content { max-width: 1000px; padding: 36px 32px 64px; }
+.registry-shell .ds-page-header__title { font-size: 26px; font-weight: 500; letter-spacing: -.5px; }
+.registry-shell .ds-button, .registry-shell .home-manage-link { border-radius: 999px; box-shadow: none; font-weight: 400; }
+.registry-shell .ds-button--primary { background: #141518; color: #fff; }
+.registry-shell .ds-button--primary:not(:disabled):hover { background: #303137; }
+.registry-shell .ds-card, .registry-shell .home-picker__teams, .registry-shell .home-project, .registry-shell .team-directory-card { background: var(--color-surface-muted); border-color: transparent; box-shadow: none; }
+.registry-shell .danger-zone { border-color: var(--color-danger); }
+.registry-shell .home-continue-card { border: 0; margin-bottom: 12px; }
+.registry-shell .home-continue { min-height: 80px; }
+.registry-shell .home-continue__mark { background: #e9edff; color: var(--color-accent); box-shadow: none; border-radius: 14px; }
+.registry-shell .home-continue__label, .registry-shell .home-picker__heading { text-transform: none; letter-spacing: 0; font-size: 14px; font-weight: 400; }
+.registry-shell .home-continue__name { font-size: 24px; font-weight: 500; }
+.registry-shell .home-picker { max-width: none; grid-template-columns: minmax(220px, .85fr) minmax(0, 1.65fr); gap: 24px; padding-top: 28px; border-top: 1px solid var(--color-border); }
+.registry-shell .home-picker__teams { padding: 12px; }
+.registry-shell .home-team { padding: 12px 10px; }
+.registry-shell .home-team--active { background: #e9ecf5; border-color: transparent; }
+.registry-shell .home-team--active::before { display: none; }
+.registry-shell .home-project { padding: 20px; }
+.registry-shell .home-project:hover, .registry-shell .team-directory-card:hover { background: #edeff5; border-color: transparent; transform: none; box-shadow: none; }
+.registry-shell .home-project__mark, .registry-shell .team-directory-card__mark { background: #e9edff; color: var(--color-accent-soft-text); }
+@media (min-width: 801px) {
+  .registry-shell { padding-left: 260px; }
+  .registry-shell .shell-sidebar { position: fixed; top: 0; left: 0; bottom: 0; width: 260px; height: 100dvh; padding: 12px; z-index: 40; }
+  .registry-shell .app-topbar { display: none; }
+  .registry-shell .app-topbar--context { display: flex; padding-inline: 32px; }
+  .registry-shell .app-topbar > .app-brand, .registry-shell .app-topbar > .app-session { display: none; }
+}
+@media (max-width: 800px) {
+  .registry-shell .app-content { padding: 24px 20px 48px; }
+  .registry-shell .app-topbar { border-bottom: 1px solid var(--color-border); }
+}
+@media (max-width: 720px) { .registry-shell .home-picker { grid-template-columns: 1fr; gap: 20px; } }
