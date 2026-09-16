@@ -22,7 +22,7 @@ else
 TEST_COMMAND = runtest --build-dir "$(BUILD_DIR)" $(TEST_WATCH_FLAGS)
 endif
 
-.PHONY: help dev dev-ui doctor build test test-watch validate-test test-framework check check-client client client-watch client-ocaml contract-check contract-baseline routes routes-baseline schemas schemas-baseline errors errors-baseline conventions hygiene docs-check architecture architecture-check architecture-baseline architecture-rules module-map module-map-check module-map-baseline review new-dto new-endpoint verify docs observability-up observability-down format watch run openapi mock seed-demo generate-queries mutation
+.PHONY: help dev dev-ui doctor build test test-watch validate-test test-framework check check-client client client-watch client-ocaml contract-check contract-baseline routes routes-baseline schemas schemas-baseline errors errors-baseline conventions hygiene docs-check trace trace-check architecture architecture-check architecture-baseline architecture-rules module-map module-map-check module-map-baseline review new-dto new-endpoint verify docs observability-up observability-down format watch run openapi mock seed-demo generate-queries mutation
 
 help:
 	@echo "dev             Start the database, migrate, and restart the API on edits"
@@ -56,6 +56,8 @@ help:
 	@echo "module-map-check  Fail if docs/product/module-map.md is stale"
 	@echo "hygiene         Check for escape hatches, suppressed warnings, and skipped tests"
 	@echo "docs-check      Fail on a broken documentation link or an unreachable page"
+	@echo "trace           Print the handler -> service -> port -> adapter -> query chain"
+	@echo "trace-check     Fail if the trace conventions do not hold"
 	@echo "new-dto         Print a DTO skeleton (name=Widget)"
 	@echo "new-endpoint    Print an endpoint skeleton (name=getWidget)"
 	@echo "mutation        Run mutation testing on the framework (needs mutaml; use the devcontainer)"
@@ -115,6 +117,7 @@ check:
 	@$(MAKE) --no-print-directory architecture-rules
 	@$(MAKE) --no-print-directory module-map-check
 	@$(MAKE) --no-print-directory docs-check
+	@$(MAKE) --no-print-directory trace-check
 
 # Everything CI enforces, in one command, so `make check` and CI cannot diverge. Needs
 # odoc and Node for the doc build and the client build.
@@ -228,6 +231,16 @@ hygiene:
 # The documentation graph: a broken relative link or a page linked from nowhere fails.
 docs-check:
 	$(DUNE) exec --build-dir "$(BUILD_DIR)" ./scripts/check_docs.exe
+
+# The chain an operation follows: declaration -> handler -> service -> ports -> adapters
+# -> queries. `make trace operation=getProjectRegistryEntry` prints one; `trace` alone
+# lists the operation ids. See docs/decisions/0002-handler-to-sql-trace.md.
+trace:
+	$(DUNE) exec --build-dir "$(BUILD_DIR)" ./scripts/trace.exe -- $(operation)
+
+trace-check:
+	$(DUNE) build --build-dir "$(BUILD_DIR)" ./scripts/trace.exe
+	@sh test/trace_test.sh "$(BUILD_DIR)/default/scripts/trace.exe"
 
 # Print the semantic delta of the working tree against HEAD, for review.
 review:

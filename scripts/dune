@@ -194,3 +194,25 @@
 
 (executable
  (name check_docs))
+
+(executable
+ (name trace)
+ (flags
+  (:standard
+   -open
+   Orest_test_support
+   -open
+   Orest_app
+   -open
+   Orest_web
+   -open
+   Orest_web_runtime))
+ (libraries
+  orest_config
+  app_kernel
+  orest_web
+  orest_web_runtime
+  orest_app
+  orest_test_support
+  api_contract
+  unix))

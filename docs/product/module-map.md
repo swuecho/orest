@@ -154,3 +154,4 @@ The suites a reviewer reads; each case is named after the behavior it pins.
 | test | review_test.sh |  |
 | test | scoped_resource_test.ml |  |
 | test | security_test.ml |  |
+| test | trace_test.sh |  |

@@ -58,6 +58,7 @@ run it. `make check` is the fast subset that needs no odoc or Node.
 | `make review` | The semantic delta of the working tree, for a reviewer. |
 | `make routes` | The route index with `file:line` source links. |
 | `make module-map` | One row per interface: its first doc line. |
+| `make trace operation=<id>` | The handler → service → port → adapter → query chain. |
 | `make docs-check` | Fail on a broken documentation link or an unreachable page. |
 | `make new-dto name=Widget` | Print a DTO skeleton to fill in. |
 | `make new-endpoint name=getWidget` | Print an endpoint skeleton to fill in. |

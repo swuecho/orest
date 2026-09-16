@@ -18,6 +18,24 @@ are the specification.
 
 ## Trace one request
 
+`make trace operation=getProjectRegistryEntry` reconstructs the chain from the source:
+
+```text
+getProjectRegistryEntry  GET /api/projects/:project/entries/:id
+  route      lib/web/registry/registry_controller.ml:262
+  handler    p_get (lib/web/registry/registry_controller.ml:137)
+  calls      Entry_service.get
+  service    lib/application/entry_service.ml
+  ports      Entry_port.find, Entry_port.list_versions, …
+  adapters   lib/infrastructure/postgres_entry_repository.ml, …
+  queries    GetRegistryEntry, ListRegistryEntryVersions, …
+  sql        db/queries.sql (68 names)
+```
+
+The conventions it relies on are recorded in
+[the trace decision record](../decisions/0002-handler-to-sql-trace.md). The steps below
+name what each line points at.
+
 `getProjectRegistryEntry` (`GET /api/projects/:project/registry/entries/:id`) crosses the
 whole stack. This is the path, in order.
 

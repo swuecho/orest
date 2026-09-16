@@ -64,6 +64,7 @@ graph are project libraries only; external dependencies are omitted.
 | route_index | scripts | orest_config, app_kernel, orest_web, orest_web_runtime, orest_app, orest_test_support, api_contract |
 | scaffold | scripts |  |
 | schema_index | scripts | orest_config, app_kernel, orest_web, orest_web_runtime, orest_app, orest_test_support, openapi_document |
+| trace | scripts | orest_config, app_kernel, orest_web, orest_web_runtime, orest_app, orest_test_support, api_contract |
 
 ## Dependency graph
 
