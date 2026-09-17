@@ -10,23 +10,22 @@ let key_id =
 let endpoints ~(auth : authentication) (service : Api_key_service.t) =
   let group = Group.make ~prefix:[ "api" ] ~tags:[ "Machine credentials" ] () in
   let module Api = Endpoint.Controller.Make (struct
-    type context = Account.t Authentication.authenticated
+    type context = User_id.t
 
-    let auth = auth.required
+    let auth =
+      Authentication.map
+        (fun authenticated -> (Authentication.principal authenticated : Account.t).id)
+        auth.required
+
     let group = Some group
   end) in
-  let actor context =
-    (Authentication.principal (Handler_context.auth context)).Account.id
+  let list actor _ = service.list ~actor in
+  let create actor (body : Api_key_dto.create_request) _ =
+    service.create ~actor ~name:body.name ~expires_at:body.expires_at
   in
-  let list context = service.list ~actor:(actor context) in
-  let create context =
-    let request = Handler_context.body context in
-    service.create ~actor:(actor context) ~name:request.Api_key_dto.name
-      ~expires_at:request.Api_key_dto.expires_at
-  in
-  let revoke id context =
+  let revoke id actor _ =
     let open App_effect.Syntax in
-    let* found = service.revoke ~actor:(actor context) id in
+    let* found = service.revoke ~actor id in
     match found with
     | Some key -> App_effect.return key
     | None -> App_effect.fail (App_error.Not_found "api_key")

@@ -79,7 +79,7 @@ let test_typed_get_rejects_security_override _ =
 let bad =
   Endpoint.get ~security:Endpoint.Required_token
     ~auth:Authentication.public ~request ~summary:"bad" ~operation_id:"bad"
-    ~response Route.root (fun _context -> Lwt_result.return "bad")
+    ~response Route.root (fun _ _ -> Lwt_result.return "bad")
 |}
     )
     "security"
@@ -91,7 +91,7 @@ let test_typed_get_rejects_manual_parameters _ =
 let bad =
   Endpoint.get ~parameters:[] ~auth:Authentication.public ~request
     ~summary:"bad" ~operation_id:"bad" ~response Route.root
-    (fun _context -> Lwt_result.return "bad")
+    (fun _ _ -> Lwt_result.return "bad")
 |}
     )
     "parameters"
@@ -110,7 +110,7 @@ let response =
     (Api_codec.Response.make ~schema:(`Assoc [])
       ~encode:(fun (_ : string) -> `String "test"))
 
-let handler (_context : (unit, string, unit) Handler_context.t) =
+let handler (_actor : unit) (_params : string Lazy.t) =
   Lwt_result.return "ok"
 
 let bad =

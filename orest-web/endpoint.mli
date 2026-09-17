@@ -9,9 +9,9 @@
     Builders take a {!Route.t} rather than a path string. The route's type lists its
     path parameters as leading curried arguments of the handler, so a route such as
     [Route.(root / "api" / "articles" /: slug)] requires a handler
-    [fun slug context -> ...]; the Dream pattern, the OpenAPI parameters, and the
+    [fun slug actor _params -> ...]; the Dream pattern, the OpenAPI parameters, and the
     decoder all come from that one value, so they cannot disagree. Query and header
-    inputs still arrive through the request decoder as [Handler_context.params].
+    inputs arrive as the handler's last argument, forced with [Lazy.force].
 
     Construction raises [Invalid_argument] if two parameters of one endpoint share a
     name and location, which OpenAPI forbids and which would decode ambiguously. *)
@@ -30,10 +30,15 @@ type error_responder = Dream.request -> App_error.t -> Dream.response Lwt.t
 type request_error_responder = Dream.request -> Request_error.t -> Dream.response Lwt.t
 
 type ('context, 'request, 'output) handler =
-  ('context, 'request, unit) Handler_context.t -> 'output App_effect.t
+  'context -> 'request Lazy.t -> 'output App_effect.t
+(** A handler's inputs are curried arguments, after the route's path parameters: the
+    authentication context, then the decoded query and header parameters. A handler that
+    declares no [~request] ignores the second argument ([fun actor _ -> ...]). *)
 
 type ('context, 'request, 'input, 'output) body_handler =
-  ('context, 'request, 'input) Handler_context.t -> 'output App_effect.t
+  'context -> 'input -> 'request Lazy.t -> 'output App_effect.t
+(** {!type-handler} with the validated body between the context and the parameters, so the
+    two arguments an endpoint almost always wants come first. *)
 
 (** Success responses are built with {!Response.json} or {!Response.no_content}, error
     policies with {!Policy.make}, and groups with {!Group.make}; those values are not

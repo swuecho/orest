@@ -97,6 +97,14 @@ let bearer ?name ?description ?accept authenticate =
   scheme ?name ?description ~kind:Api_contract.Http_bearer ?accept ~scheme:"Bearer"
     authenticate
 
+let map projection policy =
+  { policy with resolve = (fun request -> App_effect.map projection (policy.resolve request)) }
+
+let map_effect projection policy =
+  { policy with
+    resolve = (fun request -> App_effect.bind (policy.resolve request) projection)
+  }
+
 let security policy = policy.security
 let resolve policy = policy.resolve
 let principal authenticated = authenticated.principal

@@ -32,11 +32,11 @@ let endpoints =
   [
     Endpoint.get
       Route.(root / "ping")
-      (fun _context -> Lwt_result.return "pong")
+      (fun _ _ -> Lwt_result.return "pong")
       ~auth:Authentication.public ~summary:"Ping" ~operation_id:"ping" ~response;
     Endpoint.post
       Route.(root / "names")
-      (fun context -> Lwt_result.return (Handler_context.body context))
+      (fun _ body _ -> Lwt_result.return (body))
       ~auth:Authentication.public ~summary:"Name" ~operation_id:"createName"
       ~body:
         (Api_codec.Request.identity
@@ -127,7 +127,7 @@ let test_per_endpoint_body_limit _ =
   let strict =
     Endpoint.post
       Route.(root / "strict")
-      (fun context -> Lwt_result.return (Handler_context.body context))
+      (fun _ body _ -> Lwt_result.return (body))
       ~auth:Authentication.public ~summary:"Strict" ~operation_id:"strictName"
       ~max_body_bytes:16
       ~body:
@@ -380,7 +380,7 @@ let test_request_timeout _ =
   let slow =
     Endpoint.get
       Route.(root / "slow")
-      (fun _context ->
+      (fun _ _ ->
         let open Lwt.Syntax in
         let+ () = Lwt_unix.sleep 10.0 in
         (Ok (`String "late") : (Yojson.Safe.t, App_error.t) result))

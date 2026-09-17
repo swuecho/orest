@@ -22,6 +22,7 @@ Use these guides to work on and operate the registry API.
 
 - [Consuming the registry API](consuming-the-registry-api.md)
 - [Framework README (`orest_web`)](../../orest-web/README.md)
+- [Framework scope: ergonomics first](../decisions/0003-framework-scope-ergonomics-first.md)
 - [Endpoint groups](endpoint-groups.md)
 - [Endpoint combinator pattern](endpoint-combinator-pattern.md)
 - [Type-indexed endpoint tutorial](type-indexed-endpoint-tutorial.md)
@@ -49,4 +50,4 @@ Use these guides to work on and operate the registry API.
 ## Design background
 
 - [Endpoint implementation: without and with GADTs](endpoint-gadt-comparison.md)
-- [Why `request` seems to disappear](ocaml-hidden-request-parameter.md)
+- [Where a handler's arguments come from](curried-handler-arguments.md)
