@@ -327,6 +327,14 @@ let test_activity_feed _ =
     (fun verb -> assert_bool (verb ^ " recorded") (List.mem verb verbs))
     [ "entry.created"; "version.saved"; "tag.assigned"; "entry.archived" ];
 
+  (* The summary names the version, so the tag history is readable on its own. *)
+  let tag_summary =
+    list_at [ "activity" ] (Harness.json feed)
+    |> List.find (fun event -> String.equal "tag.assigned" (string_at [ "verb" ] event))
+    |> fun event -> string_at [ "summary" ] event
+  in
+  assert_equal "Assigned tag \"dev\" to version 2" tag_summary;
+
   let entry_feed =
     Harness.send harness ~token
       (Printf.sprintf "/api/projects/%d/entries/%s/activity" project_id entry_id)
@@ -515,6 +523,9 @@ let test_user_directory _ =
   let before_users = list_at [ "users" ] (Harness.json before) in
   assert_equal 1 (List.length before_users);
   assert_equal "helen" (string_at [ "username" ] (List.hd before_users));
+  (* The directory carries the address a member types to pick an owner. *)
+  assert_equal "helen@example.com"
+    (string_at [ "email" ] (List.hd before_users));
 
   expect_status 200
     (Harness.send harness ~token:owner ~method_:`PUT

@@ -318,7 +318,7 @@ let create (database : Database.t) : Entry_port.t =
       { entry_id = Entry_id.to_int64 entry_id }
       ~decode:(decode_assignment ~operation:Queries.ListRegistryEntryTags.operation)
   in
-  let assign entry_id tag version_id author =
+  let assign entry_id tag version author =
     let operation = Queries.AssignRegistryEntryTag.operation in
     let transaction =
       Database.with_transaction ~operation database (fun db ->
@@ -331,7 +331,7 @@ let create (database : Database.t) : Entry_port.t =
               {
                 entry_id = Entry_id.to_int64 entry_id;
                 tag = Tag_name.to_string tag;
-                version_id;
+                version_id = version.Entry_version.id;
                 assigned_by = User_id.to_int64 author;
               }
           in
@@ -343,7 +343,8 @@ let create (database : Database.t) : Entry_port.t =
                   ~project:(Project_id.of_int64 entry_row.project_id)
                   ~entry:(Some entry_id) ~actor:(Some author) ~verb:"tag.assigned"
                   ~summary:
-                    (Printf.sprintf "Assigned tag \"%s\"" (Tag_name.to_string tag))
+                    (Printf.sprintf "Assigned tag \"%s\" to version %d"
+                       (Tag_name.to_string tag) version.Entry_version.number)
                   ~metadata:"{}"
               in
               ())

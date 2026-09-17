@@ -64,6 +64,7 @@ Override any token on a subtree to theme part of the app:
 | `Table` | Wrapped, horizontally scrollable table. |
 | `CodeBlock` | Monospace, scrollable block. |
 | `PageHeader` | Title, description, breadcrumb, and actions. |
+| `Dialog` / `ConfirmDialog` | Native `<dialog>` modals; `Dialog` holds arbitrary content, `ConfirmDialog` adds confirm/cancel actions. The caller owns the `open` state. |
 | `cx` | Class-name join helper. |
 
 ## Conventions

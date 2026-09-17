@@ -1517,7 +1517,7 @@
         }
       ],
       "responses": [
-        { "status": "200", "schema": "md5:43cf71c8f84f4233bc0cbf4d1842bf0a" },
+        { "status": "200", "schema": "md5:12e1ba4e604d97f5e070a7f58ec15942" },
         { "status": "401" },
         { "status": "403" },
         { "status": "404" },
@@ -1863,7 +1863,7 @@
         }
       ],
       "responses": [
-        { "status": "200", "schema": "md5:43cf71c8f84f4233bc0cbf4d1842bf0a" },
+        { "status": "200", "schema": "md5:12e1ba4e604d97f5e070a7f58ec15942" },
         { "status": "401" },
         { "status": "403" },
         { "status": "404" },

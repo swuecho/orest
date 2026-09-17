@@ -13,7 +13,7 @@ export type UserDirectory = {
   image: (userId: string | null | undefined) => string | undefined;
   /** People visible in this scope, for searchable member selection. */
   users: UserSummary[];
-  /** Resolves an exact username or a valid numeric id to its user id. */
+  /** Resolves an exact email, username, or valid numeric id to its user id. */
   resolve: (value: string) => string | undefined;
   loading: boolean;
   error: string | null;
@@ -57,11 +57,14 @@ function useDirectory(
 
   const resolve = useCallback(
     (value: string) => {
-      const normalized = value.trim().toLocaleLowerCase();
+      const trimmed = value.trim();
+      const normalized = trimmed.toLocaleLowerCase();
       if (!normalized) return undefined;
-      if (/^[1-9][0-9]*$/.test(value.trim())) return value.trim();
+      if (/^[1-9][0-9]*$/.test(trimmed)) return trimmed;
       return [...users.values()].find(
-        (user) => user.username.toLocaleLowerCase() === normalized,
+        (user) =>
+          user.username.toLocaleLowerCase() === normalized ||
+          user.email.toLocaleLowerCase() === normalized,
       )?.id;
     },
     [users],

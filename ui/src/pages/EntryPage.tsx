@@ -1,5 +1,5 @@
 import { useEntryBreadcrumb } from '../components/Layout';
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
@@ -7,6 +7,7 @@ import type {
   RegistryActivity,
   RegistryComment,
   RegistryEntryDetail,
+  RegistryTagAssignment,
   RegistryVersion,
   RegistryVersionSummary,
 } from '@api';
@@ -29,7 +30,6 @@ import {
   listProjectTagsOptions,
   removeEntryOwnerMutation,
   resolveEntryCommentMutation,
-  resolveProjectRegistryEntryOptions,
   saveProjectRegistryVersionMutation,
   starEntryMutation,
   unassignProjectRegistryTagMutation,
@@ -44,9 +44,10 @@ import { apiErrorMessage } from '../api/errors';
 import { asCommentId, asEntryId, asProjectId, asUserId, type CommentId } from '../api/ids';
 import { buildCommentTree, CommentThread, countDescendants } from '../components/Comments';
 import { ContentView, EntryEditor } from '../components/editors';
-import { InboxIcon, TagIcon, TrashIcon } from '../components/icons';
+import { VersionDiff } from '../components/VersionDiff';
+import { ActivityIcon, InboxIcon, PlusIcon, SettingsIcon, TrashIcon } from '../components/icons';
 import { KindBadge } from '../components/KindBadge';
-import { formatDateTime as formatDate } from '../lib/format';
+import { formatDateTime as formatDate, formatRelative } from '../lib/format';
 import {
   Alert,
   Badge,
@@ -56,10 +57,13 @@ import {
   CardHeader,
   Cluster,
   ConfirmDialog,
+  Dialog,
   Divider,
   EmptyState,
   LinkButton,
   PageHeader,
+  SegmentedControl,
+  Select,
   SelectField,
   Spinner,
   Stack,
@@ -78,6 +82,40 @@ import {
   type EntryVisibility,
 } from '../api/vocab';
 import { useUnsavedChanges } from '../hooks/useUnsavedChanges';
+
+/** A failed query with the one recovery a user needs: try again. */
+function RetryAlert({ error, onRetry }: { error: unknown; onRetry: () => void }) {
+  return (
+    <Alert tone="danger">
+      {apiErrorMessage(error)}{' '}
+      <Button size="sm" variant="secondary" onClick={onRetry}>
+        Retry
+      </Button>
+    </Alert>
+  );
+}
+
+/** One resolve URL and its copy action, for a consumer to paste as-is. */
+function ResolveSnippet({ label, url }: { label: string; url: string }) {
+  const toast = useToast();
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(url);
+      toast.success(`Copied the ${label} URL.`);
+    } catch {
+      toast.error('Could not copy to the clipboard.');
+    }
+  }
+  return (
+    <div className="consume-row">
+      <Badge tone="accent">{label}</Badge>
+      <code className="consume-row__url">{url}</code>
+      <Button size="sm" variant="secondary" onClick={() => void copy()}>
+        Copy
+      </Button>
+    </div>
+  );
+}
 
 export function EntryPage() {
   const params = useParams();
@@ -117,7 +155,6 @@ export function EntryPage() {
   const comments = commentsQuery.data?.comments ?? [];
   const activity = activityQuery.data?.activity ?? [];
   const loading = detailQuery.isPending;
-  const error = detailQuery.error ? apiErrorMessage(detailQuery.error) : null;
 
   const latestVersionNumber = detail?.latest?.number ?? null;
   const contentQuery = useQuery({
@@ -134,6 +171,7 @@ export function EntryPage() {
   const [message, setMessage] = useState('');
 
   const [selectedNumber, setSelectedNumber] = useState<number | null>(null);
+  const [previewMode, setPreviewMode] = useState<'content' | 'diff'>('content');
   const selectedQuery = useQuery({
     ...getProjectRegistryVersionOptions({
       path: { project: projectId, id, number: selectedNumber ?? 0 },
@@ -141,21 +179,17 @@ export function EntryPage() {
     enabled: selectedNumber !== null,
   });
   const selected = selectedQuery.data ?? null;
+  const previousNumber =
+    selectedNumber !== null && selectedNumber > 1 ? selectedNumber - 1 : null;
+  const previousQuery = useQuery({
+    ...getProjectRegistryVersionOptions({
+      path: { project: projectId, id, number: previousNumber ?? 0 },
+    }),
+    enabled: previousNumber !== null && previewMode === 'diff',
+  });
 
   const [tagInput, setTagInput] = useState('');
-  const [versionInput, setVersionInput] = useState('');
-  const [resolveTag, setResolveTag] = useState<string | null>(null);
-  const resolvedQuery = useQuery({
-    ...resolveProjectRegistryEntryOptions({
-      path: { project: projectId, id },
-      query: { tag: resolveTag ?? '' },
-    }),
-    enabled: resolveTag !== null,
-  });
-  const resolved =
-    resolveTag !== null && resolvedQuery.data
-      ? { tag: resolveTag, version: resolvedQuery.data }
-      : null;
+  const [taggingVersion, setTaggingVersion] = useState<number | null>(null);
 
   const [description, setDescription] = useState('');
   const [visibility, setVisibility] = useState<EntryVisibility>('project');
@@ -170,6 +204,10 @@ export function EntryPage() {
     status: 'active',
   });
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const [activityOpen, setActivityOpen] = useState(false);
+  const [noteOpen, setNoteOpen] = useState(false);
+  const [consumeOpen, setConsumeOpen] = useState(false);
 
   const [ownerInput, setOwnerInput] = useState('');
   const [commentBody, setCommentBody] = useState('');
@@ -232,6 +270,17 @@ export function EntryPage() {
       }),
     ]);
 
+  // A page-level failure can come from any card; retry them together.
+  function retryAll() {
+    void Promise.all([
+      detailQuery.refetch(),
+      versionsQuery.refetch(),
+      catalogueQuery.refetch(),
+      commentsQuery.refetch(),
+      activityQuery.refetch(),
+    ]);
+  }
+
   const saveVersion = useMutation(saveProjectRegistryVersionMutation());
   const star = useMutation(starEntryMutation());
   const unstar = useMutation(unstarEntryMutation());
@@ -255,17 +304,56 @@ export function EntryPage() {
   const creatingComment = createComment.isPending;
   const submittingReply = createReply.isPending;
 
-  const metaChanged =
-    description !== originalMeta.description ||
-    visibility !== originalMeta.visibility ||
-    status !== originalMeta.status;
-  const { blocker, allow } = useUnsavedChanges(content !== originalContent || metaChanged);
+  const descriptionChanged = description !== originalMeta.description;
+  const detailsChanged =
+    visibility !== originalMeta.visibility || status !== originalMeta.status;
+  const changed = content !== originalContent;
+  // The description auto-saves, so only content and visibility/status block navigation.
+  const { blocker, allow } = useUnsavedChanges(changed || detailsChanged);
 
   const protectedTags = new Set(catalogue.filter((tag) => tag.protected).map((tag) => tag.name));
   const commentTree = useMemo(() => buildCommentTree(comments), [comments]);
 
-  function onSave(event: FormEvent) {
-    event.preventDefault();
+  // A tag points at exactly one version, so reassigning it moves it. Surface that.
+  const tagMovesFrom =
+    taggingVersion !== null && tagInput.trim() !== ''
+      ? detail?.tags.find(
+          (assignment) =>
+            assignment.tag === tagInput.trim() && assignment.version !== taggingVersion,
+        )?.version ?? null
+      : null;
+
+  // Tags point at a version, so the merged history shows each one on its version row.
+  const tagsByVersion = useMemo(() => {
+    const byVersion = new Map<number, RegistryTagAssignment[]>();
+    for (const assignment of detail?.tags ?? []) {
+      const existing = byVersion.get(assignment.version);
+      if (existing) existing.push(assignment);
+      else byVersion.set(assignment.version, [assignment]);
+    }
+    return byVersion;
+  }, [detail]);
+
+  // Cmd/Ctrl+S saves. The latest-ref pattern keeps one listener registered while it
+  // always sees the current content and dirty state.
+  const saveRef = useRef<() => void>(() => {});
+  useEffect(() => {
+    saveRef.current = () => {
+      if (editable && changed && !saving) setNoteOpen(true);
+    };
+  });
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') {
+        event.preventDefault();
+        saveRef.current();
+      }
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  function saveContent() {
     saveVersion.mutate(
       {
         path: { project: projectId, id },
@@ -273,6 +361,7 @@ export function EntryPage() {
       },
       {
         onSuccess: (data) => {
+          setNoteOpen(false);
           toast.success(
             data.created
               ? `Saved version ${data.version}.`
@@ -294,6 +383,11 @@ export function EntryPage() {
           toast.error(apiErrorMessage(mutationError), 'Could not save'),
       },
     );
+  }
+
+  function onSave(event: FormEvent) {
+    event.preventDefault();
+    if (changed && !saving) setNoteOpen(true);
   }
 
   function onToggleStar() {
@@ -323,9 +417,9 @@ export function EntryPage() {
 
   function onAddOwner(event: FormEvent) {
     event.preventDefault();
-    const userId = ownerInput.trim();
-    if (!/^[0-9]+$/.test(userId) || Number(userId) < 1) {
-      toast.error('Enter a numeric user id.');
+    const userId = directory.resolve(ownerInput);
+    if (!userId) {
+      toast.error('Enter the email of a project member.');
       return;
     }
     addOwner.mutate(
@@ -334,7 +428,7 @@ export function EntryPage() {
         onSuccess: () => {
           setOwnerInput('');
           void invalidateDetail();
-          toast.success(`Added owner #${userId}.`);
+          toast.success(`Added ${directory.name(userId)} as an owner.`);
         },
         onError: (mutationError) => toast.error(apiErrorMessage(mutationError)),
       },
@@ -453,12 +547,22 @@ export function EntryPage() {
     );
   }
 
-  function onAssign(event: FormEvent) {
+  function openTagForm(version: number) {
+    setTaggingVersion(version);
+    setTagInput('');
+  }
+
+  function cancelTagForm() {
+    setTaggingVersion(null);
+    setTagInput('');
+  }
+
+  function onAssignTag(event: FormEvent) {
     event.preventDefault();
+    if (taggingVersion === null) return;
     const tag = tagInput.trim();
-    const version = Number(versionInput);
-    if (!tag || !Number.isInteger(version) || version < 1) {
-      toast.error('Enter a tag and a version number of 1 or greater.');
+    if (!tag) {
+      toast.error('Enter a tag.');
       return;
     }
     if (protectedTags.has(tag) && !manageTags) {
@@ -468,14 +572,13 @@ export function EntryPage() {
     assignTag.mutate(
       {
         path: { project: projectId, id, tag },
-        body: { version },
+        body: { version: taggingVersion },
       },
       {
         onSuccess: () => {
-          setTagInput('');
-          setVersionInput('');
+          toast.success(`Tagged ${tag} at v${taggingVersion}.`);
+          cancelTagForm();
           void invalidateDetail();
-          toast.success(`Tagged ${tag} at v${version}.`);
         },
         onError: (mutationError) => toast.error(apiErrorMessage(mutationError)),
       },
@@ -487,7 +590,6 @@ export function EntryPage() {
       { path: { project: projectId, id, tag } },
       {
         onSuccess: () => {
-          if (resolveTag === tag) setResolveTag(null);
           toast.success(`Removed tag ${tag}.`);
           void invalidateDiscussion();
         },
@@ -496,24 +598,68 @@ export function EntryPage() {
     );
   }
 
-  function onResolve(tag: string) {
-    setResolveTag(tag);
-  }
-
   function onViewVersion(number: number) {
     setSelectedNumber(number);
+    setPreviewMode('content');
   }
 
-  function onSaveMetadata(event: FormEvent) {
+  function onLoadVersion(version: RegistryVersion) {
+    setContent(version.content);
+    setFormat(version.format);
+    setSelectedNumber(null);
+    toast.success(`Loaded v${version.number} into the editor. Save to create a new version.`);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  async function onCopyVersion(version: RegistryVersion) {
+    try {
+      await navigator.clipboard.writeText(version.content);
+      toast.success(`Copied v${version.number}.`);
+    } catch {
+      toast.error('Could not copy to the clipboard.');
+    }
+  }
+
+  const apiBase = import.meta.env.VITE_API_BASE_URL || window.location.origin;
+  function resolveUrl(tag?: string) {
+    const query = tag ? `?tag=${encodeURIComponent(tag)}` : '';
+    return `${apiBase}/api/projects/${projectId}/entries/${id}/resolve${query}`;
+  }
+
+  function saveDescription() {
+    if (!editable || !descriptionChanged || savingDescription) return;
+    saveMetadata.mutate(
+      {
+        path: { project: projectId, id },
+        // The update replaces every metadata field, so keep visibility/status as saved.
+        body: {
+          description: description || null,
+          visibility: originalMeta.visibility,
+          status: originalMeta.status,
+        },
+      },
+      {
+        onSuccess: () => {
+          setOriginalMeta((previous) => ({ ...previous, description: description || '' }));
+          void invalidateDetail();
+        },
+        onError: (mutationError) => toast.error(apiErrorMessage(mutationError)),
+      },
+    );
+  }
+
+  function onSaveDetails(event: FormEvent) {
     event.preventDefault();
     saveMetadata.mutate(
       {
         path: { project: projectId, id },
-        body: { description: description || null, visibility, status },
+        // Send the saved description, not an in-flight draft: this form only owns
+        // visibility and status, and the update replaces every field.
+        body: { description: originalMeta.description || null, visibility, status },
       },
       {
         onSuccess: () => {
-          setOriginalMeta({ description: description || '', visibility, status });
+          setOriginalMeta((previous) => ({ ...previous, visibility, status }));
           void invalidateDetail();
           toast.success('Details saved.');
         },
@@ -550,14 +696,17 @@ export function EntryPage() {
   if (!detail) {
     return (
       <Stack gap={4}>
-        <Alert tone="danger">{error ?? 'Entry not found.'}</Alert>
+        {detailQuery.error ? (
+          <RetryAlert error={detailQuery.error} onRetry={() => void detailQuery.refetch()} />
+        ) : (
+          <Alert tone="danger">Entry not found.</Alert>
+        )}
         <Link className="ds-button ds-button--secondary ds-button--md" to={`/projects/${projectId}/entries`}>Back to entries</Link>
       </Stack>
     );
   }
 
   const entry = detail.entry;
-  const changed = content !== originalContent;
   const watching = currentUserId !== null && detail.watchers.includes(currentUserId);
   const pendingDeleteReplies = pendingDelete ? countDescendants(comments, pendingDelete.id) : 0;
 
@@ -581,6 +730,22 @@ export function EntryPage() {
             <Button variant="secondary" size="sm" onClick={() => void onToggleWatch()}>
               {watching ? 'Watching' : 'Watch'}
             </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setDetailsOpen(true)}
+            >
+              <SettingsIcon size={15} />
+              Details
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setActivityOpen(true)}
+            >
+              <ActivityIcon size={15} />
+              Activity
+            </Button>
             {deletable ? (
               <Button variant="danger-ghost" size="sm" onClick={() => setConfirmDelete(true)}>
                 <TrashIcon size={15} />
@@ -591,14 +756,14 @@ export function EntryPage() {
         }
       />
 
-      {error ? <Alert tone="danger">{error}</Alert> : null}
+      {detailQuery.error ? (
+        <RetryAlert error={detailQuery.error} onRetry={retryAll} />
+      ) : null}
 
       <div className="entry-layout">
         <Stack gap={5}>
           <Card>
             <CardHeader
-              title="Content"
-              description="Saving different content appends a version; identical content does not."
               actions={
                 <Cluster gap={2}>
                   {latestNumber !== null ? <Badge tone="neutral">Latest v{latestNumber}</Badge> : null}
@@ -609,48 +774,63 @@ export function EntryPage() {
             />
             <CardBody>
               {editable ? (
-                <form onSubmit={onSave}>
-                  <Stack gap={4}>
-                    <Cluster gap={3} align="flex-end">
-                      <SelectField
-                        label="Format"
-                        className="app-field-sm"
-                        value={format}
-                        onChange={(event) => setFormat(event.target.value as EntryFormat)}
-                      >
-                        {FORMATS.map((option) => (
-                          <option key={option} value={option}>
-                            {option}
-                          </option>
-                        ))}
-                      </SelectField>
-                      <TextField
-                        label="Change note"
-                        className="entry-grow"
-                        value={message}
-                        onChange={(event) => setMessage(event.target.value)}
-                        placeholder="Why did this change?"
-                      />
-                    </Cluster>
-                    <div className="ds-field">
-                      <span className="ds-field__label">Content</span>
-                      <EntryEditor
-                        value={content}
-                        onChange={setContent}
-                        format={format}
-                        minHeight="20rem"
-                      />
-                    </div>
-                    <Cluster justify="space-between">
-                      <Button type="submit" loading={saving}>
-                        Save new version
-                      </Button>
-                      <span className="ds-muted ds-small">
-                        Uses v{latestNumber ?? 0} as the base for conflict detection.
-                      </span>
-                    </Cluster>
-                  </Stack>
-                </form>
+                <>
+                  <form
+                    className="entry-description-form"
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      saveDescription();
+                    }}
+                  >
+                    <TextField
+                      label="Description"
+                      className="entry-grow"
+                      value={description}
+                      onChange={(event) => setDescription(event.target.value)}
+                      onBlur={saveDescription}
+                      placeholder="Optional"
+                    />
+                    {savingDescription ? (
+                      <span className="ds-muted ds-small">Saving…</span>
+                    ) : null}
+                  </form>
+                  <Divider />
+                  <form onSubmit={onSave}>
+                    <Stack gap={4}>
+                      <div className="ds-field">
+                        <div className="entry-content-head">
+                          <span className="ds-field__label">Content</span>
+                          <Select
+                            aria-label="Content format"
+                            className="app-field-sm"
+                            value={format}
+                            onChange={(event) => setFormat(event.target.value as EntryFormat)}
+                          >
+                            {FORMATS.map((option) => (
+                              <option key={option} value={option}>
+                                {option}
+                              </option>
+                            ))}
+                          </Select>
+                        </div>
+                        <EntryEditor
+                          value={content}
+                          onChange={setContent}
+                          format={format}
+                          minHeight="20rem"
+                        />
+                      </div>
+                      <Cluster justify="space-between">
+                        <Button type="submit" loading={saving} disabled={!changed}>
+                          Save new version
+                        </Button>
+                        <span className="ds-muted ds-small">
+                          {changed ? 'Saving appends a new version.' : 'No unsaved changes.'}
+                        </span>
+                      </Cluster>
+                    </Stack>
+                  </form>
+                </>
               ) : (
                 <Stack gap={3}>
                   <ContentView content={content} format={format} />
@@ -664,31 +844,122 @@ export function EntryPage() {
 
           <Card>
             <CardHeader
-              title="Versions"
-              description={`${versions.length} version${versions.length === 1 ? '' : 's'}`}
+              title="Versions & tags"
+              description={`${versions.length} version${versions.length === 1 ? '' : 's'} · ${detail.tags.length} tag${detail.tags.length === 1 ? '' : 's'}`}
+              actions={
+                <Button variant="secondary" size="sm" onClick={() => setConsumeOpen(true)}>
+                  API
+                </Button>
+              }
             />
-            {versions.length === 0 ? (
+            <datalist id="tag-catalogue">
+              {catalogue
+                .filter((tag) => manageTags || !tag.protected)
+                .map((tag) => (
+                  <option key={tag.name} value={tag.name} />
+                ))}
+            </datalist>
+            {versionsQuery.isError ? (
+              <CardBody>
+                <RetryAlert
+                  error={versionsQuery.error}
+                  onRetry={() => void versionsQuery.refetch()}
+                />
+              </CardBody>
+            ) : versions.length === 0 ? (
               <EmptyState icon={<InboxIcon size={20} />} title="No versions" />
             ) : (
               <div className="version-list">
                 {versions.map((version) => (
-                  <div
-                    key={version.number}
-                    className={cx(
-                      'version-row',
-                      selected?.number === version.number && 'version-row--selected',
-                    )}
-                  >
-                    <LinkButton onClick={() => onViewVersion(version.number)}>
-                      v{version.number}
-                    </LinkButton>
-                    <span className="ds-muted ds-small">{formatDate(version.createdAt)}</span>
-                    <span className="ds-muted ds-small">{directory.name(version.authorId)}</span>
-                    <span className="ds-muted ds-mono ds-small">
-                      {version.contentHash.slice(0, 10)}
-                    </span>
-                    <span className="ds-truncate">{version.message ?? '—'}</span>
-                  </div>
+                  <Fragment key={version.number}>
+                    <div
+                      className={cx(
+                        'version-row',
+                        selected?.number === version.number && 'version-row--selected',
+                      )}
+                    >
+                      {version.number === latestNumber ? (
+                        <Badge tone="neutral">latest</Badge>
+                      ) : (
+                        <span aria-hidden />
+                      )}
+                      <LinkButton onClick={() => onViewVersion(version.number)}>
+                        v{version.number}
+                      </LinkButton>
+                      <time
+                        className="ds-muted ds-small"
+                        dateTime={version.createdAt}
+                        title={formatDate(version.createdAt)}
+                      >
+                        {formatRelative(version.createdAt)}
+                      </time>
+                      <span className="ds-muted ds-small">{directory.name(version.authorId)}</span>
+                      <span className="ds-muted ds-mono ds-small">
+                        {version.contentHash.slice(0, 10)}
+                      </span>
+                      <span className="ds-truncate">{version.message ?? '—'}</span>
+                      <div className="version-row__tags">
+                        {(tagsByVersion.get(version.number) ?? []).map((assignment) => (
+                          <span key={assignment.tag} className="version-tag">
+                            <Badge tone="accent">{assignment.tag}</Badge>
+                            {protectedTags.has(assignment.tag) ? (
+                              <Badge tone="warning">protected</Badge>
+                            ) : null}
+                            {editable && (manageTags || !protectedTags.has(assignment.tag)) ? (
+                              <button
+                                type="button"
+                                className="version-tag__remove"
+                                aria-label={`Remove tag ${assignment.tag}`}
+                                title={`Remove ${assignment.tag}`}
+                                onClick={() => void onUnassign(assignment.tag)}
+                              >
+                                ×
+                              </button>
+                            ) : null}
+                          </span>
+                        ))}
+                        {editable && taggingVersion !== version.number ? (
+                          <button
+                            type="button"
+                            className="version-tag-add"
+                            onClick={() => openTagForm(version.number)}
+                          >
+                            <PlusIcon size={12} />
+                            Tag
+                          </button>
+                        ) : null}
+                      </div>
+                    </div>
+                    {taggingVersion === version.number ? (
+                      <form className="version-tag-form" onSubmit={onAssignTag}>
+                        <TextField
+                          label={`Assign a tag to v${version.number}`}
+                          className="entry-grow"
+                          value={tagInput}
+                          onChange={(event) => setTagInput(event.target.value)}
+                          placeholder="prod"
+                          list="tag-catalogue"
+                          autoFocus
+                          hint={
+                            tagMovesFrom !== null
+                              ? `This moves “${tagInput.trim()}” from v${tagMovesFrom}.`
+                              : undefined
+                          }
+                          onKeyDown={(event) => {
+                            if (event.key === 'Escape') cancelTagForm();
+                          }}
+                        />
+                        <Cluster gap={2}>
+                          <Button type="submit" size="sm" loading={assignTag.isPending}>
+                            Assign
+                          </Button>
+                          <Button type="button" variant="ghost" size="sm" onClick={cancelTagForm}>
+                            Cancel
+                          </Button>
+                        </Cluster>
+                      </form>
+                    ) : null}
+                  </Fragment>
                 ))}
               </div>
             )}
@@ -701,11 +972,53 @@ export function EntryPage() {
                       {selected.contentHash.slice(0, 12)}
                     </span>
                   </Cluster>
-                  <Button variant="secondary" size="sm" onClick={() => setSelectedNumber(null)}>
-                    Close
-                  </Button>
+                  <Cluster gap={2}>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => void onCopyVersion(selected)}
+                    >
+                      Copy
+                    </Button>
+                    {editable && selected.number !== latestNumber ? (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => onLoadVersion(selected)}
+                      >
+                        Load into editor
+                      </Button>
+                    ) : null}
+                    <Button variant="secondary" size="sm" onClick={() => setSelectedNumber(null)}>
+                      Close
+                    </Button>
+                  </Cluster>
                 </Cluster>
-                <ContentView content={selected.content} format={selected.format} />
+                {previousNumber !== null ? (
+                  <SegmentedControl
+                    value={previewMode}
+                    onChange={setPreviewMode}
+                    options={[
+                      { value: 'content', label: 'Content' },
+                      { value: 'diff', label: `Changes from v${previousNumber}` },
+                    ]}
+                    className="version-preview__mode"
+                  />
+                ) : null}
+                {previewMode === 'diff' && previousNumber !== null ? (
+                  previousQuery.isPending ? (
+                    <Spinner />
+                  ) : previousQuery.isError ? (
+                    <RetryAlert
+                      error={previousQuery.error}
+                      onRetry={() => void previousQuery.refetch()}
+                    />
+                  ) : (
+                    <VersionDiff before={previousQuery.data?.content} after={selected.content} />
+                  )
+                ) : (
+                  <ContentView content={selected.content} format={selected.format} />
+                )}
               </div>
             ) : null}
           </Card>
@@ -716,7 +1029,12 @@ export function EntryPage() {
               description={`${detail.commentCount} comment${detail.commentCount === 1 ? '' : 's'}`}
             />
             <CardBody>
-              {comments.length === 0 ? (
+              {commentsQuery.isError ? (
+                <RetryAlert
+                  error={commentsQuery.error}
+                  onRetry={() => void commentsQuery.refetch()}
+                />
+              ) : comments.length === 0 ? (
                 <p className="ds-muted ds-small">No comments yet.</p>
               ) : (
                 <CommentThread
@@ -742,7 +1060,7 @@ export function EntryPage() {
                     onCancelReply,
                     onSubmitReply: (parentId) => void onSubmitReply(parentId),
                     submittingReply,
-                    formatDate,
+                    formatDate: formatRelative,
                   }}
                 />
               )}
@@ -763,227 +1081,225 @@ export function EntryPage() {
               ) : null}
             </CardBody>
           </Card>
-
-          <Card>
-            <CardHeader title="Activity" description="Newest first." />
-            <CardBody>
-              {activity.length === 0 ? (
-                <p className="ds-muted ds-small">No activity yet.</p>
-              ) : (
-                <ul className="activity-list">
-                  {activity.map((event) => (
-                    <li key={event.id} className="activity-item">
-                      <span className="activity-item__dot" aria-hidden />
-                      <div className="activity-item__body">
-                        <div className="activity-item__summary">{event.summary}</div>
-                        <div className="ds-muted ds-small">
-                          <span className="activity-item__verb">{event.verb}</span>
-                          {event.actorId != null ? ` · ${directory.name(event.actorId)}` : ''} ·{' '}
-                          {formatDate(event.createdAt)}
-                        </div>
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </CardBody>
-          </Card>
         </Stack>
-
-        <aside className="entry-sidebar">
-          <Card>
-            <CardHeader title="Details" />
-            <CardBody>
-              {editable ? (
-                <form onSubmit={onSaveMetadata}>
-                  <Stack gap={3}>
-                    <TextField
-                      label="Description"
-                      value={description}
-                      onChange={(event) => setDescription(event.target.value)}
-                      placeholder="Optional"
-                    />
-                    <SelectField
-                      label="Visibility"
-                      value={visibility}
-                      onChange={(event) => setVisibility(event.target.value as EntryVisibility)}
-                    >
-                      <option value="project">Project</option>
-                      <option value="private">Private</option>
-                    </SelectField>
-                    <SelectField
-                      label="Status"
-                      value={status}
-                      onChange={(event) => setStatus(event.target.value as EntryStatus)}
-                    >
-                      <option value="active">Active</option>
-                      <option value="archived">Archived</option>
-                    </SelectField>
-                    <Button type="submit" variant="secondary" size="sm" loading={savingDescription}>
-                      Save details
-                    </Button>
-                  </Stack>
-                </form>
-              ) : null}
-              <Divider />
-              <dl className="app-meta">
-                <div>
-                  <dt>Kind</dt>
-                  <dd>
-                    <KindBadge kind={entry.kind} />
-                  </dd>
-                </div>
-                <div>
-                  <dt>Visibility</dt>
-                  <dd className="ds-muted">{entry.visibility}</dd>
-                </div>
-                <div>
-                  <dt>Status</dt>
-                  <dd className="ds-muted">{entry.status}</dd>
-                </div>
-                <div>
-                  <dt>Owners</dt>
-                  <dd>
-                    {detail.owners.length === 0 ? (
-                      <span className="ds-muted ds-small">None</span>
-                    ) : (
-                      <Cluster gap={2}>
-                        {detail.owners.map((ownerId) => (
-                          <span key={ownerId} className="person-chip">
-                            {directory.name(ownerId)}
-                            {editable ? (
-                              <button
-                                type="button"
-                                className="person-chip__remove"
-                                aria-label={`Remove owner ${ownerId}`}
-                                onClick={() => void onRemoveOwner(ownerId)}
-                              >
-                                ×
-                              </button>
-                            ) : null}
-                          </span>
-                        ))}
-                      </Cluster>
-                    )}
-                  </dd>
-                </div>
-                <div>
-                  <dt>Watchers</dt>
-                  <dd>
-                    {detail.watchers.length === 0 ? (
-                      <span className="ds-muted ds-small">None</span>
-                    ) : (
-                      <Cluster gap={2}>
-                        {detail.watchers.map((watcherId) => (
-                          <span key={watcherId} className="person-chip">
-                            {directory.name(watcherId)}
-                          </span>
-                        ))}
-                      </Cluster>
-                    )}
-                  </dd>
-                </div>
-                <div>
-                  <dt>Created</dt>
-                  <dd className="ds-muted">{formatDate(entry.createdAt)}</dd>
-                </div>
-              </dl>
-              {editable ? (
-                <form onSubmit={onAddOwner} className="owner-add">
-                  <TextField
-                    label="Add owner by user id"
-                    value={ownerInput}
-                    onChange={(event) => setOwnerInput(event.target.value)}
-                    placeholder="42"
-                  />
-                  <Button type="submit" variant="secondary" size="sm">
-                    Add owner
-                  </Button>
-                </form>
-              ) : null}
-            </CardBody>
-          </Card>
-
-          <Card>
-            <CardHeader title="Tags" description="Point a free-form label at a version." />
-            <CardBody>
-              {detail.tags.length === 0 ? (
-                <p className="ds-muted ds-small">No tags yet.</p>
-              ) : (
-                <ul className="tag-list">
-                  {detail.tags.map((assignment) => (
-                    <li key={assignment.tag} className="tag-list__item">
-                      <Badge tone="accent">{assignment.tag}</Badge>
-                      {protectedTags.has(assignment.tag) ? (
-                        <Badge tone="warning">protected</Badge>
-                      ) : null}
-                      <span className="ds-muted ds-small">v{assignment.version}</span>
-                      <div className="tag-list__actions">
-                        <Button variant="ghost" size="sm" onClick={() => onResolve(assignment.tag)}>
-                          Resolve
-                        </Button>
-                        {editable && (manageTags || !protectedTags.has(assignment.tag)) ? (
-                          <Button
-                            variant="danger-ghost"
-                            size="sm"
-                            onClick={() => onUnassign(assignment.tag)}
-                          >
-                            Remove
-                          </Button>
-                        ) : null}
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              )}
-
-              {editable ? (
-                <form onSubmit={onAssign}>
-                  <Stack gap={3}>
-                    <Cluster gap={3} align="flex-end">
-                      <TextField
-                        label="Tag"
-                        className="entry-grow"
-                        value={tagInput}
-                        onChange={(event) => setTagInput(event.target.value)}
-                        placeholder="prod"
-                      />
-                      <TextField
-                        label="Version"
-                        className="app-field-xs"
-                        type="number"
-                        min={1}
-                        value={versionInput}
-                        onChange={(event) => setVersionInput(event.target.value)}
-                        placeholder="1"
-                      />
-                    </Cluster>
-                    <Button type="submit" variant="secondary" size="sm">
-                      <TagIcon size={15} />
-                      Assign tag
-                    </Button>
-                  </Stack>
-                </form>
-              ) : null}
-
-              {resolved ? (
-                <div className="tag-resolved">
-                  <Cluster gap={2}>
-                    <Badge tone="accent">{resolved.tag}</Badge>
-                    <span className="ds-muted ds-small">
-                      resolves to v{resolved.version.number}
-                    </span>
-                  </Cluster>
-                  <ContentView
-                    content={resolved.version.content}
-                    format={resolved.version.format}
-                  />
-                </div>
-              ) : null}
-            </CardBody>
-          </Card>
-        </aside>
       </div>
+
+      <Dialog
+        open={detailsOpen}
+        onClose={() => setDetailsOpen(false)}
+        title="Details"
+        description="Metadata, owners, and watchers."
+        className="ds-dialog--lg"
+      >
+        {editable ? (
+          <form onSubmit={onSaveDetails}>
+            <Stack gap={3}>
+              <SelectField
+                label="Visibility"
+                value={visibility}
+                onChange={(event) => setVisibility(event.target.value as EntryVisibility)}
+              >
+                <option value="project">Project</option>
+                <option value="private">Private</option>
+              </SelectField>
+              <SelectField
+                label="Status"
+                value={status}
+                onChange={(event) => setStatus(event.target.value as EntryStatus)}
+              >
+                <option value="active">Active</option>
+                <option value="archived">Archived</option>
+              </SelectField>
+              <Button
+                type="submit"
+                variant="secondary"
+                size="sm"
+                loading={savingDescription}
+                disabled={!detailsChanged}
+              >
+                Save details
+              </Button>
+            </Stack>
+          </form>
+        ) : null}
+        <Divider />
+        <dl className="app-meta">
+          <div>
+            <dt>Kind</dt>
+            <dd>
+              <KindBadge kind={entry.kind} />
+            </dd>
+          </div>
+          <div>
+            <dt>Visibility</dt>
+            <dd className="ds-muted">{entry.visibility}</dd>
+          </div>
+          <div>
+            <dt>Status</dt>
+            <dd className="ds-muted">{entry.status}</dd>
+          </div>
+          <div>
+            <dt>Owners</dt>
+            <dd>
+              {detail.owners.length === 0 ? (
+                <span className="ds-muted ds-small">None</span>
+              ) : (
+                <Cluster gap={2}>
+                  {detail.owners.map((ownerId) => (
+                    <span key={ownerId} className="person-chip">
+                      {directory.name(ownerId)}
+                      {editable ? (
+                        <button
+                          type="button"
+                          className="person-chip__remove"
+                          aria-label={`Remove owner ${ownerId}`}
+                          onClick={() => void onRemoveOwner(ownerId)}
+                        >
+                          ×
+                        </button>
+                      ) : null}
+                    </span>
+                  ))}
+                </Cluster>
+              )}
+            </dd>
+          </div>
+          <div>
+            <dt>Watchers</dt>
+            <dd>
+              {detail.watchers.length === 0 ? (
+                <span className="ds-muted ds-small">None</span>
+              ) : (
+                <Cluster gap={2}>
+                  {detail.watchers.map((watcherId) => (
+                    <span key={watcherId} className="person-chip">
+                      {directory.name(watcherId)}
+                    </span>
+                  ))}
+                </Cluster>
+              )}
+            </dd>
+          </div>
+          <div>
+            <dt>Created</dt>
+            <dd className="ds-muted">{formatDate(entry.createdAt)}</dd>
+          </div>
+        </dl>
+        {editable ? (
+          <form onSubmit={onAddOwner} className="owner-add">
+            <TextField
+              label="Add owner by email"
+              type="email"
+              value={ownerInput}
+              onChange={(event) => setOwnerInput(event.target.value)}
+              placeholder="teammate@example.com"
+              list="owner-directory"
+              autoComplete="off"
+            />
+            <datalist id="owner-directory">
+              {directory.users
+                .filter((user) => !detail.owners.includes(user.id))
+                .map((user) => (
+                  <option key={user.id} value={user.email} />
+                ))}
+            </datalist>
+            <Button type="submit" variant="secondary" size="sm">
+              Add owner
+            </Button>
+          </form>
+        ) : null}
+      </Dialog>
+
+      <Dialog
+        open={activityOpen}
+        onClose={() => setActivityOpen(false)}
+        title="Activity"
+        description="Newest first."
+        className="ds-dialog--lg"
+      >
+        {activityQuery.isError ? (
+          <RetryAlert
+            error={activityQuery.error}
+            onRetry={() => void activityQuery.refetch()}
+          />
+        ) : activity.length === 0 ? (
+          <p className="ds-muted ds-small">No activity yet.</p>
+        ) : (
+          <ul className="activity-list">
+            {activity.map((event) => (
+              <li key={event.id} className="activity-item">
+                <span className="activity-item__dot" aria-hidden />
+                <div className="activity-item__body">
+                  <div className="activity-item__summary">{event.summary}</div>
+                  <div className="ds-muted ds-small">
+                    <span className="activity-item__verb">{event.verb}</span>
+                    {event.actorId != null ? ` · ${directory.name(event.actorId)}` : ''} ·{' '}
+                    <time dateTime={event.createdAt} title={formatDate(event.createdAt)}>
+                      {formatRelative(event.createdAt)}
+                    </time>
+                  </div>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Dialog>
+
+      <Dialog
+        open={noteOpen}
+        onClose={() => setNoteOpen(false)}
+        title="Save new version"
+        description={`This appends v${(latestNumber ?? 0) + 1}. Add an optional note about what changed.`}
+      >
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            saveContent();
+          }}
+        >
+          <Stack gap={4}>
+            <TextField
+              label="Change note"
+              value={message}
+              onChange={(event) => setMessage(event.target.value)}
+              placeholder="Why did this change?"
+              autoFocus
+            />
+            <Cluster justify="flex-end">
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => setNoteOpen(false)}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" size="sm" loading={saving}>
+                Save version
+              </Button>
+            </Cluster>
+          </Stack>
+        </form>
+      </Dialog>
+
+      <Dialog
+        open={consumeOpen}
+        onClose={() => setConsumeOpen(false)}
+        title="Consume this entry"
+        description="Resolve the newest version or a tag over HTTP with a bearer token."
+        className="ds-dialog--lg"
+      >
+        <Stack gap={3}>
+          <ResolveSnippet label="newest" url={resolveUrl()} />
+          {detail.tags.map((assignment) => (
+            <ResolveSnippet
+              key={assignment.tag}
+              label={assignment.tag}
+              url={resolveUrl(assignment.tag)}
+            />
+          ))}
+        </Stack>
+      </Dialog>
 
       <ConfirmDialog
         open={confirmDelete}

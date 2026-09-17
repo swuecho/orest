@@ -160,7 +160,12 @@ let user_summary_of store user_id : User_summary.t option =
   find_account store user_id
   |> Option.map (fun (account : Account.t) ->
       User_summary.
-        { id = account.id; username = account.username; image = account.image })
+        {
+          id = account.id;
+          username = account.username;
+          email = account.email;
+          image = account.image;
+        })
 
 let accounts store : Account_port.t =
   {
@@ -481,7 +486,7 @@ let entries store : Entry_port.t =
     | None -> ok []
     | Some record -> List.filter_map (assignment_of record) record.assignments |> ok
   in
-  let assign id tag version_id author =
+  let assign id tag version author =
     match find_record id with
     | None -> ok ()
     | Some record ->
@@ -490,10 +495,12 @@ let entries store : Entry_port.t =
             (fun (name, _, _, _) -> not (Tag_name.equal name tag))
             record.assignments
         in
-        record.assignments <- (tag, version_id, author, now store) :: without;
+        record.assignments <- (tag, version.Entry_version.id, author, now store) :: without;
         emit ~project:record.entry.project_id ~entry:(Some id) ~actor:(Some author)
           ~verb:"tag.assigned"
-          ~summary:(Printf.sprintf "Assigned tag \"%s\"" (Tag_name.to_string tag))
+          ~summary:
+            (Printf.sprintf "Assigned tag \"%s\" to version %d"
+               (Tag_name.to_string tag) version.Entry_version.number)
           ~metadata:"{}";
         ok ()
   in

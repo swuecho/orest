@@ -238,6 +238,7 @@ type project_row = {
 type list_team_users_row = {
   id : int64;
   username : string;
+  email : string;
   image : string option;
 }
 
@@ -1772,7 +1773,7 @@ module ListTeamUsers = struct
   type row = list_team_users_row
 
   let sql =
-    {sql|SELECT u.id, u.username, u.image
+    {sql|SELECT u.id, u.username, u.email, u.image
 FROM app_users u
 JOIN team_members tm ON tm.user_id = u.id
 WHERE tm.team_id = ?
@@ -1782,13 +1783,17 @@ ORDER BY u.username|sql}
     Caqti_type.int64
 
   let row_type =
-    Caqti_type.t2 (Caqti_type.t2 (Caqti_type.int64) (Caqti_type.string)) (Caqti_type.option (Caqti_type.string))
+    Caqti_type.t2
+      (Caqti_type.t2
+         (Caqti_type.t2 (Caqti_type.int64) (Caqti_type.string))
+         (Caqti_type.string))
+      (Caqti_type.option (Caqti_type.string))
 
   let encode_params (params : params) =
     params.team_id
 
-  let decode_row ((v_id, v_username), v_image) =
-    { id = v_id; username = v_username; image = v_image }
+  let decode_row (((v_id, v_username), v_email), v_image) =
+    { id = v_id; username = v_username; email = v_email; image = v_image }
 
   let request =
     let open Caqti_request.Infix in
@@ -1813,7 +1818,7 @@ module ListProjectUsers = struct
   type row = list_team_users_row
 
   let sql =
-    {sql|SELECT DISTINCT u.id, u.username, u.image
+    {sql|SELECT DISTINCT u.id, u.username, u.email, u.image
 FROM app_users u
 WHERE u.id IN (
   SELECT pm.user_id FROM project_members pm WHERE pm.project_id = ?
@@ -1843,13 +1848,17 @@ ORDER BY u.username|sql}
     Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.t2 (Caqti_type.int64) (Caqti_type.int64)) (Caqti_type.int64)) (Caqti_type.int64)) (Caqti_type.int64)) (Caqti_type.int64)) (Caqti_type.int64)
 
   let row_type =
-    Caqti_type.t2 (Caqti_type.t2 (Caqti_type.int64) (Caqti_type.string)) (Caqti_type.option (Caqti_type.string))
+    Caqti_type.t2
+      (Caqti_type.t2
+         (Caqti_type.t2 (Caqti_type.int64) (Caqti_type.string))
+         (Caqti_type.string))
+      (Caqti_type.option (Caqti_type.string))
 
   let encode_params (params : params) =
     ((((((params.project_id, params.project_id), params.project_id), params.project_id), params.project_id), params.project_id), params.project_id)
 
-  let decode_row ((v_id, v_username), v_image) =
-    { id = v_id; username = v_username; image = v_image }
+  let decode_row (((v_id, v_username), v_email), v_image) =
+    { id = v_id; username = v_username; email = v_email; image = v_image }
 
   let request =
     let open Caqti_request.Infix in

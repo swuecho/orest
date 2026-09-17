@@ -277,7 +277,7 @@ let create ~(workspace : Workspace_port.t) (repository : Entry_port.t) =
       Application_result.required ~resource:"version"
         (repository.find_version entry_id version_number)
     in
-    repository.assign entry_id tag version.Entry_version.id actor
+    repository.assign entry_id tag version actor
   in
   let unassign ~actor ~project_id entry_id tag =
     let* entry, _ = with_entry ~actor ~project_id ~entry_id Capability.View in

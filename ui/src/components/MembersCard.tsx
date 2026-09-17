@@ -135,7 +135,7 @@ export function MembersCard({
                 label="Person"
                 value={userId}
                 onChange={(event) => setUserId(event.target.value)}
-                placeholder="Username or user ID…"
+                placeholder="Username, email, or user ID…"
                 list="member-directory"
                 autoComplete="off"
               />

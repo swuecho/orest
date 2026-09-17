@@ -12,3 +12,11 @@ let parse value =
   else Ok value
 
 let to_string value = value
+
+(* Wire codec: a plain string on the wire. *)
+include Wire.String_value (struct
+  type nonrec t = t
+
+  let to_string = to_string
+  let parse = parse
+end)

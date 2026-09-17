@@ -213,6 +213,16 @@ export function CodeEditor({
     }
   }, [value]);
 
+  // The editor can be mounted inside a hidden tab, so remeasure whenever the host
+  // regains a size; otherwise CodeMirror keeps the zero-size viewport it measured.
+  useEffect(() => {
+    const element = host.current;
+    if (!element) return;
+    const observer = new ResizeObserver(() => view.current?.requestMeasure());
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+
   useEffect(() => {
     view.current?.dispatch({
       effects: compartments.language.reconfigure(languageExtension(format)),
