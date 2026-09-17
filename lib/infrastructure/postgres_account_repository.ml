@@ -1,33 +1,24 @@
 let decode_account_row ~operation (row : Queries.app_user_row) =
-  let open Result.Syntax in
-  let parse field = Stored_value.parse ~operation ~field in
-  let* email = parse "email" Email.parse row.email in
-  let* username = parse "username" Username.parse row.username in
-  Ok
-    Account.
+  [%stored_row
+    operation
       {
-        id = User_id.of_int64 row.id;
-        email;
-        username;
+        Account.id = User_id.of_int64 row.id;
+        email = row.email [@stored.parse Email.parse];
+        username = row.username [@stored.parse Username.parse];
         bio = row.bio;
         image = row.image;
-      }
+      }]
 
 let decode_updated_account_row (row : Queries.UpdateAppUser.row) =
-  let open Result.Syntax in
-  let parse field =
-    Stored_value.parse ~operation:Queries.UpdateAppUser.operation ~field
-  in
-  let+ email = parse "email" Email.parse row.user_email
-  and+ username = parse "username" Username.parse row.user_username in
-  Account.
-    {
-      id = User_id.of_int64 row.user_id;
-      email;
-      username;
-      bio = row.user_bio;
-      image = row.user_image;
-    }
+  [%stored_row
+    Queries.UpdateAppUser.operation
+      {
+        Account.id = User_id.of_int64 row.user_id;
+        email = row.user_email [@stored.parse Email.parse];
+        username = row.user_username [@stored.parse Username.parse];
+        bio = row.user_bio;
+        image = row.user_image;
+      }]
 
 let decode_login_row (row : Queries.app_user_row) =
   let open Result.Syntax in

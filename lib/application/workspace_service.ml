@@ -63,7 +63,8 @@ let rec traverse f = function
       let* values = traverse f tail in
       App_effect.return (value :: values)
 
-let create (workspace : Workspace_port.t) =
+let create ~(transaction : Transaction_port.t) ~(repositories : Repository_set.t) =
+  let workspace = repositories.workspace in
   let require_team ~actor ~team ~min_role =
     let* role = workspace.team_role actor team in
     match role with
@@ -103,7 +104,14 @@ let create (workspace : Workspace_port.t) =
     { teams; projects }
   in
   let create_team ~actor slug name =
-    workspace.create_team { slug; name; created_by = actor }
+    transaction.run ~operation:"CreateTeam" repositories (fun repositories ->
+        let* team =
+          repositories.workspace.create_team { slug; name; created_by = actor }
+        in
+        let* () =
+          repositories.workspace.upsert_team_member team.id actor Team_role.Owner
+        in
+        App_effect.return team)
   in
   let list_teams ~actor = workspace.list_teams_for_user actor in
   let get_team ~actor team_id =
@@ -152,7 +160,16 @@ let create (workspace : Workspace_port.t) =
   in
   let create_project ~actor team_id slug name description =
     let* _ = require_team ~actor ~team:team_id ~min_role:Team_role.Admin in
-    workspace.create_project { team_id; slug; name; description; created_by = actor }
+    transaction.run ~operation:"CreateProject" repositories (fun repositories ->
+        let* project =
+          repositories.workspace.create_project
+            { team_id; slug; name; description; created_by = actor }
+        in
+        let* () =
+          repositories.workspace.upsert_project_member project.id actor
+            Team_role.Owner
+        in
+        App_effect.return project)
   in
   let list_projects ~actor = workspace.list_projects_for_user actor in
   let list_team_projects ~actor team_id =

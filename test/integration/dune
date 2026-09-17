@@ -1,0 +1,10 @@
+(executable
+ (name transaction_test)
+ (libraries
+  orest_infrastructure
+  app_kernel
+  caqti
+  caqti-lwt
+  lwt
+  lwt.unix
+  ounit2))

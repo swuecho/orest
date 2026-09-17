@@ -195,31 +195,15 @@ let create (database : Database.t) : Workspace_port.t =
     let conflict =
       Postgres_error.known_conflict ~constraints:[ ("teams_slug_key", "team") ]
     in
-    let transaction =
-      Database.with_transaction ~operation database (fun db ->
-          let open Lwt_result.Syntax in
-          let* team =
-            Queries.CreateTeam.execute db
-              {
-                slug = Team_slug.to_string request.slug;
-                name = request.name;
-                is_personal = false;
-                created_by = User_id.to_int64 request.created_by;
-              }
-          in
-          let+ () =
-            Queries.AddTeamMember.execute db
-              {
-                team_id = team.id;
-                user_id = User_id.to_int64 request.created_by;
-                role = "owner";
-              }
-          in
-          team)
-      |> App_effect.map_error conflict
-    in
-    let* row = transaction in
-    App_effect.of_result (decode_team ~operation row)
+    Database.execute_one database Queries.CreateTeam.query
+      {
+        slug = Team_slug.to_string request.slug;
+        name = request.name;
+        is_personal = false;
+        created_by = User_id.to_int64 request.created_by;
+      }
+      ~decode:(decode_team ~operation)
+    |> App_effect.map_error conflict
   in
   let find_team team_id =
     Database.execute_first database Queries.GetTeamById.query
@@ -282,32 +266,16 @@ let create (database : Database.t) : Workspace_port.t =
     let conflict =
       Postgres_error.known_conflict ~constraints:[ ("projects_slug_key", "project") ]
     in
-    let transaction =
-      Database.with_transaction ~operation database (fun db ->
-          let open Lwt_result.Syntax in
-          let* project =
-            Queries.CreateProject.execute db
-              {
-                team_id = Team_id.to_int64 request.team_id;
-                slug = Project_slug.to_string request.slug;
-                name = request.name;
-                description = request.description;
-                created_by = User_id.to_int64 request.created_by;
-              }
-          in
-          let+ () =
-            Queries.AddProjectMember.execute db
-              {
-                project_id = project.id;
-                user_id = User_id.to_int64 request.created_by;
-                role = "owner";
-              }
-          in
-          project)
-      |> App_effect.map_error conflict
-    in
-    let* row = transaction in
-    App_effect.of_result (decode_project ~operation row)
+    Database.execute_one database Queries.CreateProject.query
+      {
+        team_id = Team_id.to_int64 request.team_id;
+        slug = Project_slug.to_string request.slug;
+        name = request.name;
+        description = request.description;
+        created_by = User_id.to_int64 request.created_by;
+      }
+      ~decode:(decode_project ~operation)
+    |> App_effect.map_error conflict
   in
   let find_project project_id =
     Database.execute_first database Queries.GetProjectById.query

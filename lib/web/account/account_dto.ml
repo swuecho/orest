@@ -30,26 +30,28 @@ let validate_registration (request : registration_request) =
   in
   ({ email; username; password } : Account_input.registration)
 
-(* [bio] and [image] have three API states: missing (unchanged), null or empty
-   (cleared), and a value. [Json_field] keeps the first two apart where a derived
-   option cannot. *)
-type update = {
-  email : string option; [@default None]
-  username : string option; [@default None]
-  password : string option; [@default None]
-  bio : Json_field.String.t; [@default Json_field.Absent]
-  image : Json_field.String.t; [@default Json_field.Absent]
+(* Nullable wire fields preserve the existing update contract. The generated patch
+   keeps omission and null distinct; validation below decides whether null means
+   unchanged (credentials) or cleared (profile fields). *)
+type update_fields = {
+  email : string option;
+  username : string option;
+  password : string option;
+  bio : string option;
+  image : string option;
 }
-[@@deriving of_yojson { strict = true }, openapi_schema]
-[@@openapi.component "UpdateUser"]
+[@@deriving patch] [@@patch.component "UpdateUser"]
 
-type update_request = { user : update }
+type update_request = { user : update_fields_patch }
 [@@deriving of_yojson { strict = true }, openapi_schema, request_codec]
 [@@openapi.component "UpdateUserRequest"]
 
-let validate_update (request : update_request) =
+let validate_update_fields (update : update_fields_patch) =
   let open Result.Syntax in
-  let update = request.user in
+  let unchanged_if_null value = Option.join (Json_field.to_option value) in
+  let email = unchanged_if_null update.email in
+  let username = unchanged_if_null update.username in
+  let password = unchanged_if_null update.password in
   let nullable = function
     | Json_field.Absent -> None
     | Json_field.Null | Json_field.Value "" -> Some None
@@ -58,18 +60,18 @@ let validate_update (request : update_request) =
   let* () =
     Validation.require_any ~field:"user"
       [
-        Option.is_some update.email;
-        Option.is_some update.username;
-        Option.is_some update.password;
+        Option.is_some email;
+        Option.is_some username;
+        Option.is_some password;
         update.bio <> Json_field.Absent;
         update.image <> Json_field.Absent;
       ]
   in
-  let+ email = Validation.optional_parsed ~field:"email" Email.parse update.email
+  let+ email = Validation.optional_parsed ~field:"email" Email.parse email
   and+ username =
-    Validation.optional_parsed ~field:"username" Username.parse update.username
+    Validation.optional_parsed ~field:"username" Username.parse username
   and+ password =
-    Validation.optional_parsed ~field:"password" New_password.parse update.password
+    Validation.optional_parsed ~field:"password" New_password.parse password
   in
   ({
      email;
@@ -79,6 +81,11 @@ let validate_update (request : update_request) =
      image = nullable update.image;
    }
     : Account_input.update)
+
+let update_fields_codec = update_fields_patch_codec ~validate:validate_update_fields
+
+let validate_update (request : update_request) =
+  Api_codec.Request.validate update_fields_codec request.user
 
 let login_codec = login_request_codec ~validate:validate_login
 let registration_codec = registration_request_codec ~validate:validate_registration

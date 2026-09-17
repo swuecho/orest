@@ -9,8 +9,11 @@ type ports = {
   entries : Entry_port.t;
   workspace : Workspace_port.t;
   api_keys : Api_key_port.t;
+  transaction : Transaction_port.t;
 }
-(** One implementation of every outbound port. *)
+(** One implementation of every outbound port, plus the transaction boundary that spans
+    them. The four repository ports serve single operations and reads; [transaction]
+    supplies scoped replacements for writes that must commit or roll back together. *)
 
 type runtime = {
   tokens : Token_service.t;

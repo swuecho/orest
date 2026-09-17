@@ -11,6 +11,7 @@ let serve (config : Config.t) database =
       entries = Postgres_entry_repository.create database;
       workspace = Postgres_workspace_repository.create database;
       api_keys = Postgres_api_key_repository.create database;
+      transaction = Postgres_transaction.create database;
     }
   in
   let runtime : App.runtime =

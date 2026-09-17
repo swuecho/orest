@@ -106,6 +106,12 @@ module type S = sig
     (connection -> ('a, Caqti_error.t) result Lwt.t) ->
     'a App_effect.t
 
+  val transaction : operation:string -> t -> (t -> 'a App_effect.t) -> 'a App_effect.t
+  (** Supplies a scoped database to repository constructors. All their queries use one
+      connection and commit only when the callback succeeds. Nested scopes are rejected.
+      Escaped handles fail after the scope closes. Do not close the scoped database or
+      start detached work; its lifetime is the callback. *)
+
   val readiness : ?timeout:float -> ?attempts:int -> t -> unit App_effect.t
   (** Validates one pooled connection; failures are [Unavailable] infrastructure
       failures under operation [database.readiness]. Each attempt is bounded by

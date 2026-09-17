@@ -16,7 +16,7 @@ graph are project libraries only; external dependencies are omitted.
 | argon2_support |  | support/argon2_support |  |
 | client_fixture |  | support/client_generator/test | orest_web, orest_web_runtime, app_kernel, api_contract, openapi_schema_runtime |
 | client_generator | orest-web.client_generator | support/client_generator | api_contract |
-| dto_support |  | support/dto_support | openapi_schema_runtime |
+| dto_support | orest-web.dto_support | support/dto_support | openapi_schema_runtime |
 | env_config | orest-web.env_config | support/env_config |  |
 | json_schema | orest-web.json_schema | support/json_schema |  |
 | jwt_support |  | support/jwt_support |  |
@@ -32,13 +32,13 @@ graph are project libraries only; external dependencies are omitted.
 | orest_ports |  | lib/ports | orest_domain, app_kernel, validation_support |
 | orest_registry_web |  | lib/web/registry | app_kernel, orest_web, orest_domain, orest_application, validation_support, openapi_schema_runtime |
 | orest_test_support |  | test/support | app_kernel, orest_config, orest_domain, orest_ports, orest_application, orest_infrastructure, orest_web, orest_web_runtime, orest_web_testing, orest_app, api_contract |
-| orest_web | orest-web | orest-web | app_kernel, validation_support, api_contract, openapi_document, openapi_schema_runtime |
+| orest_web | orest-web | orest-web | app_kernel, validation_support, json_schema, api_contract, openapi_document, openapi_schema_runtime |
 | orest_web_env | orest-web.env | orest-web/env | orest_web, orest_web_runtime, env_config |
 | orest_web_runtime | orest-web.runtime | orest-web/runtime | orest_web, app_kernel, api_contract, openapi_document, openapi_schema_runtime |
 | orest_web_testing | orest-web.testing | orest-web/testing | api_contract, json_schema |
 | orest_workspace_web |  | lib/web/workspace | app_kernel, orest_web, orest_domain, orest_application, validation_support, openapi_schema_runtime |
 | otel_telemetry | orest-web-otel | support/otel_telemetry | app_kernel, api_client, api_client_unix |
-| postgres_support |  | support/postgres_support | app_kernel, validation_support |
+| postgres_support |  | support/postgres_support | app_kernel, lifecycle_support, validation_support |
 | ppx_openapi_schema | orest-web.ppx_openapi_schema | support/ppx_openapi_schema |  |
 | validation_support | orest-web.validation_support | support/validation |  |
 
@@ -66,6 +66,7 @@ graph are project libraries only; external dependencies are omitted.
 | scaffold | scripts |  |
 | schema_index | scripts | orest_config, app_kernel, orest_web, orest_web_runtime, orest_app, orest_test_support, openapi_document |
 | trace | scripts | orest_config, app_kernel, orest_web, orest_web_runtime, orest_app, orest_test_support, api_contract |
+| transaction_test | test/integration | orest_infrastructure, app_kernel |
 
 ## Dependency graph
 
@@ -101,8 +102,10 @@ graph LR
   dto_support --> orest_account_web
   env_config --> orest_config
   env_config --> orest_web_env
+  json_schema --> orest_web
   json_schema --> orest_web_testing
   jwt_support --> orest_infrastructure
+  lifecycle_support --> postgres_support
   openapi_document --> orest_web
   openapi_document --> orest_web_runtime
   openapi_schema_runtime --> client_fixture

@@ -22,3 +22,7 @@ module String = struct
 
   let t_openapi_schema = openapi_schema (`Assoc [ ("type", `String "string") ])
 end
+
+let present_of_yojson decode = function
+  | `Null -> Error "field cannot be null"
+  | json -> Result.map Option.some (decode json)

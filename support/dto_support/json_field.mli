@@ -24,6 +24,11 @@ val map : ('a -> 'b) -> 'a t -> 'b t
 val to_option : 'a t -> 'a option option
 (** [Absent] is [None]; [Null] is [Some None]; [Value v] is [Some (Some v)]. *)
 
+val present_of_yojson :
+  (Yojson.Safe.t -> ('a, string) result) -> Yojson.Safe.t -> ('a option, string) result
+(** Decoder for a generated non-nullable patch field. Omission is supplied by the record
+    default [None]; explicit null is rejected and a value becomes [Some]. *)
+
 (** [string t], ready for the derivers: [Json_field.String.t] in a record field. *)
 module String : sig
   type nonrec t = string t

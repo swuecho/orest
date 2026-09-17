@@ -28,6 +28,10 @@ type t = {
       (** Effective role: the greater of the team role and any project override. *)
   project_tag_protected : Project_id.t -> Tag_name.t -> bool App_effect.t;
   create_team : new_team -> Team.t App_effect.t;
+      (** Inserts one team, failing with {!App_error.Conflict} on a duplicate slug. It
+          does not add the creator to the team: call {!upsert_team_member} with the
+          returned team inside one {!Transaction_port.run} so both writes commit or both
+          roll back. *)
   find_team : Team_id.t -> Team.t option App_effect.t;
   find_team_by_slug : Team_slug.t -> Team.t option App_effect.t;
   list_teams_for_user : User_id.t -> Team.t list App_effect.t;
@@ -39,6 +43,9 @@ type t = {
   upsert_team_member : Team_id.t -> User_id.t -> Team_role.t -> unit App_effect.t;
   remove_team_member : Team_id.t -> User_id.t -> unit App_effect.t;
   create_project : new_project -> Project.t App_effect.t;
+      (** Inserts one project, failing with {!App_error.Conflict} on a duplicate slug. It
+          does not add the creator as a member: call {!upsert_project_member} with the
+          returned project inside one {!Transaction_port.run}. *)
   find_project : Project_id.t -> Project.t option App_effect.t;
   find_project_by_slug : Project_slug.t -> Project.t option App_effect.t;
   list_projects_for_user : User_id.t -> Project.t list App_effect.t;

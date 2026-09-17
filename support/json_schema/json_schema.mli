@@ -7,9 +7,10 @@
     Annotations such as [format], [description], [x-component-name], and [x-brand] are
     ignored: they document the value, they do not constrain it.
 
-    This is a test- and tooling-time validator for the framework's own schemas, not a
-    general-purpose JSON Schema engine. Unknown keywords are ignored rather than
-    rejected, so a schema can carry documentation the validator does not know. *)
+    Used for contract tests and tooling, and for the supported field constraints in
+    derived request codecs. It is not a general-purpose JSON Schema engine. Unknown
+    keywords are ignored rather than rejected; request derivation separately rejects
+    unsupported validation constraints. String lengths count Unicode code points. *)
 
 type error = { path : string; message : string }
 (** A violation at [path], a JSONPath-like location rooted at ["$"], e.g.

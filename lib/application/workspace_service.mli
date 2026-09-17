@@ -1,6 +1,6 @@
 (** Workspace use cases: teams, projects, membership, roles, and the tag catalogue.
     Every use case takes the acting user and enforces the role thresholds. Construct
-    from the workspace port. *)
+    from the workspace port and the transaction port. *)
 
 type tag_input = {
   display_name : string option;
@@ -58,4 +58,4 @@ type t = {
     actor:User_id.t -> Project_id.t -> Tag_name.t -> unit App_effect.t;
 }
 
-val create : Workspace_port.t -> t
+val create : transaction:Transaction_port.t -> repositories:Repository_set.t -> t
