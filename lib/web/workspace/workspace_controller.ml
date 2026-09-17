@@ -24,7 +24,8 @@ let tag_name =
     Request_decoder.Codec.(refine Tag_name.parse string)
 
 (* Name the two shared resource prefixes once, so routes under them omit the repeated
-   collection and identifier segments and their handlers take the id first. *)
+   collection and identifier segments and their handlers take the id first. A prefix is
+   a function, not a value; {!Route.scope} documents why. *)
 let team route = Route.scope Route.(root / "teams" /: team_id) route
 let project route = Route.scope Route.(root / "projects" /: project_id) route
 

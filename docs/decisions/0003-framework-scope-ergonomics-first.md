@@ -68,12 +68,34 @@ in order:
    eager parameter argument would have to be produced for endpoints that declare no
    inputs, and `no_input` has no value to produce. The cost is one ignored argument on
    the handlers that take no parameters.
-3. **A first-class parameterized prefix**, so a project-scoped controller declares its
-   scope the way a literal-prefix one declares a `Group`, without the polymorphism
-   caveat.
+3. **A parameterized prefix stays a function**, and the framework owns the reason.
+   This item was specified as "make the scope first class, like a `Group.t` value" and
+   that turned out to be the wrong change; it is recorded here rather than built.
+
+   The caveat is real — `let project = Route.scope Route.(root /: project_id)` compiles,
+   and then the *second* endpoint using it fails, because the partial application is a
+   value and the value restriction leaves its route type weakly polymorphic. A record
+   with a universally quantified field does fix it
+   (`{ under : 'm 'r. ('m, 'r) t -> ('a -> 'm, 'r) t }`, confirmed to compile), and a
+   `Route.scoped` constructor could build one from a `param`.
+
+   It was rejected on where the cost lands. The two controllers declare 3 prefixes and
+   use them at 43 call sites, which would all become `project.under Route.(...)`. That
+   trades 43 worse call sites for 3 better declarations. Folding the scope into
+   `Endpoint.Controller.Make` instead does not fit either: the workspace controller
+   mixes team-scoped, project-scoped, and unscoped endpoints in one controller, so a
+   single per-controller scope cannot express it, and `?group` cannot carry a parameter
+   because an optional argument cannot change another argument's type.
+
+   What was missing was not a value, but the explanation: each controller had
+   rediscovered the eta-expansion and commented it locally. `Route.scope` now documents
+   the idiom and why the value form fails, and the controllers point at it.
 
 Anything on the gap list above is deferred until the registry needs it. A deferred
 item is not a backlog entry; it is revived by a concrete requirement.
+
+Items 1 and 2 are built. Item 3 is answered by documentation, for the reason recorded
+under it.
 
 ## Alternatives
 

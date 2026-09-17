@@ -92,11 +92,10 @@ let activity_request =
   in
   Pagination.make ~limit ~offset
 
-(* Every registry route is project-scoped. Naming the prefix route once keeps the
+(* Every registry route is project-scoped. Naming the prefix once keeps the
    [/api/projects/:project] segment out of every endpoint and turns its parameter into
-   each handler's leading argument. *)
-(* [project] is a function, not a shared route value, so its result type stays
-   polymorphic across endpoints with different handlers. *)
+   each handler's leading argument. A prefix is a function, not a value; {!Route.scope}
+   documents why. *)
 let project route = Route.scope Route.(root /: project_id) route
 
 let starred_by_of params actor =
@@ -256,8 +255,7 @@ let endpoints ~(auth : authentication) (service : Entry_service.t) =
              Registry_dto.save_response_codec)
         ~summary:"Save a version" ~operation_id:"saveProjectRegistryVersion";
       Api.get
-        Route.(
-          root /: project_id / "entries" /: entry_id / "versions" /: version_number)
+        (project Route.(root / "entries" /: entry_id / "versions" /: version_number))
         p_get_version
         ~response:
           (Response.json ~description:"Version" Registry_dto.version_codec)
