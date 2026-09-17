@@ -187,4 +187,5 @@ with no fields is a branded identifier scalar.
 | UserResponse | user | User | yes |
 | UserSummary | id | UserId | yes |
 | UserSummary | username | string | yes |
+| UserSummary | email | string | yes |
 | UserSummary | image | string or null |  |

@@ -238,6 +238,7 @@ type project_row = {
 type list_team_users_row = {
   id : int64;
   username : string;
+  email : string;
   image : string option;
 }
 

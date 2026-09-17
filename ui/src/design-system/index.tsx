@@ -640,6 +640,73 @@ export function PageHeader({ title, description, breadcrumb, actions, className 
 
 /* --------------------------------------------------------------- dialogs */
 
+/** Shows or hides a native `<dialog>` as `open` changes. */
+function useModalDialog(open: boolean) {
+  const ref = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    const dialog = ref.current;
+    if (!dialog) return;
+    if (open && !dialog.open) dialog.showModal();
+    if (!open && dialog.open) dialog.close();
+  }, [open]);
+
+  return ref;
+}
+
+type DialogProps = {
+  open: boolean;
+  title: ReactNode;
+  description?: ReactNode;
+  onClose: () => void;
+  className?: string;
+  children: ReactNode;
+};
+
+/**
+ * A dismissable modal with a title and arbitrary content.
+ *
+ * Uses the native `<dialog>` element so the browser owns focus trapping, Escape, and
+ * the top layer. The backdrop and the close button both call `onClose`; the caller
+ * owns the `open` state, like `ConfirmDialog`.
+ */
+export function Dialog({
+  open,
+  title,
+  description,
+  onClose,
+  className,
+  children,
+}: DialogProps) {
+  const ref = useModalDialog(open);
+
+  return (
+    <dialog
+      ref={ref}
+      className={cx('ds-dialog', className)}
+      aria-label={typeof title === 'string' ? title : undefined}
+      onCancel={(event) => {
+        event.preventDefault();
+        onClose();
+      }}
+      onClick={(event) => {
+        if (event.target === ref.current) onClose();
+      }}
+    >
+      <div className="ds-dialog__header">
+        <div>
+          <h2 className="ds-dialog__title">{title}</h2>
+          {description ? <p className="ds-dialog__description">{description}</p> : null}
+        </div>
+        <button type="button" className="ds-dialog__close" aria-label="Close" onClick={onClose}>
+          ×
+        </button>
+      </div>
+      <div className="ds-dialog__content">{children}</div>
+    </dialog>
+  );
+}
+
 type ConfirmDialogProps = {
   open: boolean;
   title: ReactNode;
@@ -661,14 +728,7 @@ export function ConfirmDialog({
   onConfirm,
   onCancel,
 }: ConfirmDialogProps) {
-  const ref = useRef<HTMLDialogElement>(null);
-
-  useEffect(() => {
-    const dialog = ref.current;
-    if (!dialog) return;
-    if (open && !dialog.open) dialog.showModal();
-    if (!open && dialog.open) dialog.close();
-  }, [open]);
+  const ref = useModalDialog(open);
 
   return (
     <dialog

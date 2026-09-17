@@ -65,8 +65,9 @@ let decode_user_summary ~operation (row : Queries.list_team_users_row) :
   let open Result.Syntax in
   let+ username =
     Stored_value.parse ~operation ~field:"username" Username.parse row.username
-  in
-  ({ id = User_id.of_int64 row.id; username; image = row.image } : User_summary.t)
+  and+ email = Stored_value.parse ~operation ~field:"email" Email.parse row.email in
+  ({ id = User_id.of_int64 row.id; username; email; image = row.image }
+    : User_summary.t)
 
 let decode_project_tag ~operation (row : Queries.ListProjectTags.row) :
     (Project_tag.t, App_error.t) result =
