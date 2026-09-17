@@ -186,6 +186,39 @@ let calls_of text receiver =
 
 let service_methods text = calls_of text "service"
 
+(* [<bundle>.<field>.<method>] calls in a unit of work, where the bundle is a
+   [Repository_set]. The trace expands the set into its domain ports so the chain still
+   ends at the adapter that runs the query. *)
+let repository_set_fields =
+  [
+    ("accounts", "Account_port");
+    ("entries", "Entry_port");
+    ("workspace", "Workspace_port");
+    ("api_keys", "Api_key_port");
+  ]
+
+let bundle_calls text bundle =
+  let calls = ref [] in
+  List.iter
+    (fun (field, port) ->
+      let needle = bundle ^ "." ^ field ^ "." in
+      let rec scan from =
+        match find_substring_from text needle from with
+        | None -> ()
+        | Some at ->
+            let start = at + String.length needle in
+            let stop = ref start in
+            while !stop < String.length text && is_ident_char text.[!stop] do
+              incr stop
+            done;
+            if !stop > start then
+              calls := (port, String.sub text start (!stop - start)) :: !calls;
+            scan (start + 1)
+      in
+      scan 0)
+    repository_set_fields;
+  !calls
+
 (* The parameters and the port module each names in the service's [create] signature. *)
 let create_signature text =
   match find_substring_from text "let create" 0 with
@@ -254,9 +287,15 @@ let service_closure text seeds =
             bindings;
           List.iter
             (fun (parameter, module_name) ->
-              List.iter
-                (fun method_ -> port_methods := (module_name, method_) :: !port_methods)
-                (calls_of body parameter))
+              if String.equal module_name "Repository_set" then
+                List.iter
+                  (fun (port, method_) ->
+                    port_methods := (port, method_) :: !port_methods)
+                  (bundle_calls body parameter)
+              else
+                List.iter
+                  (fun method_ -> port_methods := (module_name, method_) :: !port_methods)
+                  (calls_of body parameter))
             ports
     end
   done;

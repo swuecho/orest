@@ -3,6 +3,8 @@
  (wrapped true)
  (flags
   (:standard -open Orest_domain -open Orest_ports))
+ (preprocess
+  (pps ppx_openapi_schema))
  (libraries
   app_kernel
   orest_domain

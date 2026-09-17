@@ -31,6 +31,11 @@ module Request : sig
   val decode : ('wire, 'domain) t -> Yojson.Safe.t -> ('wire, string) result
   val validate : ('wire, 'domain) t -> 'wire -> 'domain Validation.t
   val schema : ('wire, 'domain) t -> Yojson.Safe.t
+
+  val check_fields : (string * Yojson.Safe.t * Yojson.Safe.t) list -> unit Validation.t
+  (** Used by derived request codecs to check declared field constraints before domain
+      validation. Each entry is a wire field name, constraint schema, and value.
+      Independent field errors accumulate. Values are not normalized. *)
 end
 
 module Response : sig

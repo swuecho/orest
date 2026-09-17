@@ -33,6 +33,7 @@ help:
 	@echo "build           Compile all targets"
 	@echo "test            Run all tests, or one suite with TEST=registry_test"
 	@echo "test-watch      Rerun tests on edits; optionally set TEST=registry_test"
+	@echo "test-transactions Run PostgreSQL transaction tests (needs DATABASE_URL)"
 	@echo "test-framework  Run only the reusable HTTP framework tests"
 	@echo "check           Build, test, and check formatting (same as CI)"
 	@echo "verify          check + docs + check-client; everything CI enforces"
@@ -319,3 +320,7 @@ generate-queries:
 
 seed-demo:
 	@sh scripts/seed_demo.sh
+
+.PHONY: test-transactions
+test-transactions:
+	$(DUNE) exec --build-dir "$(BUILD_DIR)" ./test/integration/transaction_test.exe

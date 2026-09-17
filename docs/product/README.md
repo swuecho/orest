@@ -51,3 +51,5 @@ Use these guides to work on and operate the registry API.
 
 - [Endpoint implementation: without and with GADTs](endpoint-gadt-comparison.md)
 - [Where a handler's arguments come from](curried-handler-arguments.md)
+
+- [Derived request and persistence boundaries](derived-boundaries.md): shared constraints, generated patches, row mappings, and transaction scopes.

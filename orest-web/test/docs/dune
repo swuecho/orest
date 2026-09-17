@@ -12,6 +12,7 @@
 
 (test
  (name endpoint_tutorial)
+ (modules endpoint_tutorial)
  (preprocess
   (pps ppx_deriving_yojson ppx_openapi_schema))
  (libraries
@@ -19,6 +20,31 @@
   orest_web_testing
   app_kernel
   validation_support
+  openapi_schema_runtime
+  dream
+  yojson))
+
+(rule
+ (target derived_boundaries.ml)
+ (deps ../../../docs/product/derived-boundaries.md)
+ (action
+  (with-stdout-to
+   %{target}
+   (run
+    %{exe:../../../scripts/extract_doc_examples.exe}
+    %{dep:../../../docs/product/derived-boundaries.md}))))
+
+(test
+ (name derived_boundaries)
+ (modules derived_boundaries)
+ (preprocess
+  (pps ppx_deriving_yojson ppx_openapi_schema))
+ (libraries
+  orest_web
+  orest_web_testing
+  app_kernel
+  validation_support
+  dto_support
   openapi_schema_runtime
   dream
   yojson))

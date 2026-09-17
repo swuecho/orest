@@ -190,8 +190,12 @@ Database.with_connection ~operation database (fun connection ->
 ```
 
 Use `Database.with_transaction` when writes must commit or roll back together.
-Each query-decoding helper owns one pooled connection for one query; none can
-extend a transaction started elsewhere.
+Use `Database.transaction` to pass a scoped database to several repositories;
+application services reach it through the `Transaction_port` domain port and the
+`Repository_set` it scopes, not by naming the adapter. Query-decoding helpers
+called with a scoped handle share its connection and transaction; helpers called
+with the pool still acquire a connection per query. See
+[Derived boundaries](derived-boundaries.md) for lifecycle guarantees and row derivation.
 
 Do not use `execute_first` for a query whose generated result is one row rather
 than a list. Use `execute_one` when decoding can fail, or `Database.execute`

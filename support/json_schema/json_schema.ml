@@ -3,7 +3,9 @@
    tests validate the examples the mock produces, and the HTTP harness validates the
    responses handlers actually send, so a codec that drifts from its schema fails a test
    instead of a client. Only the keywords the derivation produces are interpreted;
-   unknown keywords (including [x-component-name] and [x-brand]) are ignored. *)
+   unknown keywords (including [x-component-name] and [x-brand]) are ignored. Derived
+   request codecs also use this validator for their supported field constraints;
+   the deriver rejects constraints this runtime cannot enforce. *)
 
 type error = { path : string; message : string }
 (** A violation at [path], a JSONPath-like location rooted at ["$"]. *)
@@ -188,7 +190,13 @@ and check_array path fields value =
 and check_string path fields value =
   match value with
   | `String text ->
-      let length = String.length text in
+      let rec count offset length =
+        if offset >= String.length text then length
+        else
+          let decoded = String.get_utf_8_uchar text offset in
+          count (offset + Uchar.utf_decode_length decoded) (length + 1)
+      in
+      let length = count 0 0 in
       let bound name comparison message =
         match int_of_json (member name fields) with
         | Some limit when comparison length limit ->

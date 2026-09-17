@@ -80,6 +80,12 @@ module type S = sig
     (connection -> ('a, Caqti_error.t) result Lwt.t) ->
     'a App_effect.t
 
+  val transaction : operation:string -> t -> (t -> 'a App_effect.t) -> 'a App_effect.t
+  (** Supplies a scoped database to repository constructors. All their queries use one
+      connection and commit only when the callback succeeds. Nested scopes are rejected.
+      Escaped handles fail after the scope closes. Do not close the scoped database or
+      start detached work; its lifetime is the callback. *)
+
   val readiness : ?timeout:float -> ?attempts:int -> t -> unit App_effect.t
 end
 
@@ -90,7 +96,9 @@ module Make (Queries : QUERIES) = struct
   type one = Queries.one
   type many = Queries.many
   type connection = (module Caqti_lwt.CONNECTION)
-  type t = ((module Caqti_lwt.CONNECTION), Caqti_error.t) Caqti_lwt_unix.Pool.t
+  type pool = ((module Caqti_lwt.CONNECTION), Caqti_error.t) Caqti_lwt_unix.Pool.t
+  type session = { connection : connection; mutable active : bool; lock : Lwt_mutex.t }
+  type t = Pool of pool | Scoped of session
 
   let map_result ~operation result =
     Result.map_error
@@ -121,16 +129,31 @@ module Make (Queries : QUERIES) = struct
             ~post_connect:(post_connect_set_statement_timeout milliseconds)
             uri
     in
-    result
+    Result.map (fun pool -> Pool pool) result
     |> Result.map_error (fun error ->
         Postgres_error.to_app_error ~operation:"database.connect"
           (error :> Caqti_error.t))
 
-  let close = Caqti_lwt_unix.Pool.drain
-  let pool_size = Caqti_lwt_unix.Pool.size
+  let close = function
+    | Pool pool -> Caqti_lwt_unix.Pool.drain pool
+    | Scoped _ -> invalid_arg "Database.close: a transaction does not own the pool"
+
+  let pool_size = function
+    | Pool pool -> Caqti_lwt_unix.Pool.size pool
+    | Scoped session -> if session.active then 1 else 0
+
+  let scope_error operation diagnostic =
+    App_error.infrastructure_failure ~component:"postgresql" ~operation
+      ~kind:App_error.Unexpected ~diagnostic
 
   let with_connection ~operation database execute =
-    Runtime.Database.use database execute |> Lwt.map (map_result ~operation)
+    match database with
+    | Pool pool -> Runtime.Database.use pool execute |> Lwt.map (map_result ~operation)
+    | Scoped session ->
+        Lwt_mutex.with_lock session.lock (fun () ->
+            if session.active then
+              execute session.connection |> Lwt.map (map_result ~operation)
+            else App_effect.fail (scope_error operation "transaction scope is closed"))
 
   (* Every statement runs under the request's remaining deadline: a query started after
      the budget is spent fails at once, and one that outlives it is cancelled, which the
@@ -198,21 +221,62 @@ module Make (Queries : QUERIES) = struct
     let* rows = execute database query params in
     Stored_value.map_list decode rows |> Lwt.return
 
+  let transaction ~operation database execute =
+    match database with
+    | Scoped _ ->
+        App_effect.fail
+          (scope_error operation "nested transaction scopes are not supported")
+    | Pool pool ->
+        let computation =
+          Runtime.Database.use pool (fun connection ->
+              let module Connection = (val connection : Caqti_lwt.CONNECTION) in
+              let session = { connection; active = true; lock = Lwt_mutex.create () } in
+              let action f () = f () |> Lwt.map (map_result ~operation) in
+              let rollback () =
+                let open Lwt.Syntax in
+                Lwt.catch
+                  (fun () ->
+                    let* result = action Connection.rollback () in
+                    match result with
+                    | Ok () -> Lwt.return result
+                    | Error _ ->
+                        let+ () = Connection.disconnect () in
+                        result)
+                  (fun exn ->
+                    let* () = Connection.disconnect () in
+                    Lwt.fail exn)
+              in
+              Lwt.map
+                (fun result -> Ok result)
+                (Transaction_scope.run ~start:(action Connection.start)
+                   ~commit:(action Connection.commit) ~rollback (fun () ->
+                     Lwt.finalize
+                       (fun () -> execute (Scoped session))
+                       (fun () ->
+                         session.active <- false;
+                         Lwt_mutex.with_lock session.lock (fun () -> Lwt.return_unit)))))
+        in
+        App_effect.within_deadline
+          (Lwt.map
+             (fun result ->
+               match map_result ~operation result with
+               | Error error -> Error error
+               | Ok result -> result)
+             computation)
+
   let with_transaction ~operation database execute =
-    App_effect.within_deadline
-      (with_connection ~operation database (fun connection ->
-           let module Connection = (val connection : Caqti_lwt.CONNECTION) in
-           Connection.with_transaction (fun () -> execute connection)))
+    transaction ~operation database (fun scoped ->
+        with_connection ~operation scoped execute)
 
   let readiness_once database =
     let open Lwt.Syntax in
     let* result =
-      Runtime.Database.use database (fun connection ->
+      with_connection ~operation:"database.readiness" database (fun connection ->
           let module Connection = (val connection : Caqti_lwt.CONNECTION) in
           let+ valid = Connection.validate () in
           Ok valid)
     in
-    match map_result ~operation:"database.readiness" result with
+    match result with
     | Ok true -> Lwt.return (Ok ())
     | Ok false ->
         Lwt.return

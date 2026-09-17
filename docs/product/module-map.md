@@ -20,6 +20,7 @@ is derived, and the doc comment is the reading interface.
 | json_schema | Json_schema | Validate a JSON value against the subset of JSON Schema that | support/json_schema/json_schema.mli |
 | jwt_support | Jwt_hs256 | Minimal HS256 JSON Web Tokens carrying a subject and an expiry. | support/jwt_support/jwt_hs256.mli |
 | lifecycle_support | Scoped_resource | A resource whose successful acquisition is paired with guaranteed release. | support/lifecycle/scoped_resource.mli |
+| lifecycle_support | Transaction_scope | A transaction lifecycle with explicit commit and rollback. | support/lifecycle/transaction_scope.mli |
 | orest_account_web | Account_controller | Account HTTP delivery: registration, login, and self-update. | lib/web/account/account_controller.mli |
 | orest_account_web | Account_dto | Wire types for the account request bodies. | lib/web/account/account_dto.mli |
 | orest_account_web | Api_key_controller | HTTP delivery for machine credentials. A key is owned by the authenticated user and | lib/web/account/api_key_controller.mli |
@@ -64,6 +65,7 @@ is derived, and the doc comment is the reading interface.
 | orest_infrastructure | Postgres_account_repository | The PostgreSQL adapter for {!Account_port}. | lib/infrastructure/postgres_account_repository.mli |
 | orest_infrastructure | Postgres_api_key_repository | PostgreSQL adapter for machine credentials. | lib/infrastructure/postgres_api_key_repository.mli |
 | orest_infrastructure | Postgres_entry_repository | PostgreSQL adapter for the registry aggregate. | lib/infrastructure/postgres_entry_repository.mli |
+| orest_infrastructure | Postgres_transaction | The PostgreSQL adapter for {!Transaction_port}: the scoped-database transaction | lib/infrastructure/postgres_transaction.mli |
 | orest_infrastructure | Postgres_workspace_repository | PostgreSQL adapter for the workspace port. | lib/infrastructure/postgres_workspace_repository.mli |
 | orest_infrastructure | Queries | Query [CreateAppUser] (returns exactly one row). | lib/infrastructure/queries.mli |
 | orest_infrastructure | Random_api_key_secret | The production machine-credential generator. | lib/infrastructure/random_api_key_secret.mli |
@@ -73,7 +75,9 @@ is derived, and the doc comment is the reading interface.
 | orest_ports | Api_key_secret | Minting and hashing machine credentials. | lib/ports/api_key_secret.mli |
 | orest_ports | Entry_port | Outbound capability for the registry aggregate: entries, their immutable versions, | lib/ports/entry_port.mli |
 | orest_ports | Password_hasher | Hashing and verification of passwords. | lib/ports/password_hasher.mli |
+| orest_ports | Repository_set | The outbound ports a unit of work can span. | lib/ports/repository_set.mli |
 | orest_ports | Token_service | Issuing and verifying bearer tokens. | lib/ports/token_service.mli |
+| orest_ports | Transaction_port | The application-level transaction boundary. | lib/ports/transaction_port.mli |
 | orest_ports | Workspace_port | Outbound capability for teams and projects: membership, roles, project settings, and | lib/ports/workspace_port.mli |
 | orest_registry_web | Registry_controller | HTTP delivery for the registry feature. | lib/web/registry/registry_controller.mli |
 | orest_web | Api_codec | JSON conversion, domain validation, and OpenAPI schema kept in one typed value. | orest-web/api_codec.mli |
@@ -142,6 +146,7 @@ The suites a reviewer reads; each case is named after the behavior it pins.
 | test | app_telemetry_test.ml |  |
 | test | architecture_map_test.sh |  |
 | test | config_test.ml |  |
+| test | derived_request_test.ml |  |
 | test | dev_workflow_test.sh |  |
 | test | doc_examples_test.sh |  |
 | test | dto_support_test.ml |  |
@@ -155,3 +160,5 @@ The suites a reviewer reads; each case is named after the behavior it pins.
 | test | scoped_resource_test.ml |  |
 | test | security_test.ml |  |
 | test | trace_test.sh |  |
+| test | transaction_scope_test.ml |  |
+| test | workspace_transaction_test.ml | The workspace unit of work composes two repository writes through the domain |

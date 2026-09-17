@@ -70,6 +70,69 @@ let now store =
 (** The current time without advancing the clock, for read-only checks. *)
 let clock store = Option.get (Ptime.of_float_s (float_of_int store.ticks))
 
+(* The transaction double snapshots the whole in-memory store and restores it in place
+   when the callback fails, is cancelled, or raises. Mutable records are copied so an
+   in-place update cannot leak across the scope. *)
+let copy_workspace (workspace : registry_workspace) : registry_workspace =
+  {
+    teams =
+      List.map
+        (fun (team : registry_team) ->
+          { team with name = team.name; team_members = team.team_members })
+        workspace.teams;
+    projects =
+      List.map
+        (fun (project : registry_project) ->
+          {
+            project with
+            name = project.name;
+            description = project.description;
+            project_members = project.project_members;
+            project_tags = project.project_tags;
+          })
+        workspace.projects;
+  }
+
+let copy_store (store : store) : store =
+  {
+    accounts = Hashtbl.copy store.accounts;
+    api_keys = Hashtbl.copy store.api_keys;
+    registry_entries =
+      Hashtbl.fold
+        (fun id (record : registry_entry_record) copied ->
+          Hashtbl.replace copied id
+            { record with versions = record.versions; assignments = record.assignments };
+          copied)
+        store.registry_entries
+        (Hashtbl.create (Hashtbl.length store.registry_entries));
+    registry_activity = store.registry_activity;
+    registry_comments = store.registry_comments;
+    registry_owners = store.registry_owners;
+    registry_watchers = store.registry_watchers;
+    registry_stars = store.registry_stars;
+    workspace = copy_workspace store.workspace;
+    next_id = store.next_id;
+    ticks = store.ticks;
+  }
+
+let restore_store (store : store) (snapshot : store) =
+  let replace table values =
+    Hashtbl.reset table;
+    Hashtbl.iter (fun key value -> Hashtbl.replace table key value) values
+  in
+  replace store.accounts snapshot.accounts;
+  replace store.api_keys snapshot.api_keys;
+  replace store.registry_entries snapshot.registry_entries;
+  store.registry_activity <- snapshot.registry_activity;
+  store.registry_comments <- snapshot.registry_comments;
+  store.registry_owners <- snapshot.registry_owners;
+  store.registry_watchers <- snapshot.registry_watchers;
+  store.registry_stars <- snapshot.registry_stars;
+  store.workspace.teams <- snapshot.workspace.teams;
+  store.workspace.projects <- snapshot.workspace.projects;
+  store.next_id <- snapshot.next_id;
+  store.ticks <- snapshot.ticks
+
 let page pagination records =
   let offset = Int32.to_int (Pagination.offset pagination) in
   let limit = Int32.to_int (Pagination.limit pagination) in
@@ -771,7 +834,7 @@ let workspace store : Workspace_port.t =
         is_personal = false;
         created_by = User_id.to_int64 request.created_by;
         created_at;
-        team_members = [ (User_id.to_int64 request.created_by, Team_role.Owner) ];
+        team_members = [];
       }
     in
     store.workspace.teams <- team :: store.workspace.teams;
@@ -875,7 +938,7 @@ let workspace store : Workspace_port.t =
         description = request.description;
         created_by = User_id.to_int64 request.created_by;
         created_at;
-        project_members = [ (User_id.to_int64 request.created_by, Team_role.Owner) ];
+        project_members = [];
         project_tags = [];
       }
     in
@@ -1134,6 +1197,42 @@ let api_keys store : Api_key_port.t =
   in
   { create; list_for_user; find_active_by_hash; revoke; touch_last_used }
 
+(* The in-memory transaction double: run the callback with the caller's ports and
+   restore the store when it fails. It proves the service composes one unit of work;
+   the PostgreSQL integration test proves the real adapter's commit and rollback. *)
+let transaction (store : store) : Transaction_port.t =
+  let active = ref false in
+  let run :
+      'a.
+      operation:string ->
+      Repository_set.t ->
+      (Repository_set.t -> 'a App_effect.t) ->
+      'a App_effect.t =
+   fun ~operation repositories f ->
+    if !active then
+      App_effect.fail
+        (App_error.infrastructure_failure ~component:"fake" ~operation
+           ~kind:App_error.Unexpected
+           ~diagnostic:"nested transaction scopes are not supported")
+    else begin
+      active := true;
+      let snapshot = copy_store store in
+      let committed = ref false in
+      Lwt.finalize
+        (fun () ->
+          Lwt.map
+            (fun result ->
+              if Result.is_ok result then committed := true;
+              result)
+            (f repositories))
+        (fun () ->
+          if not !committed then restore_store store snapshot;
+          active := false;
+          Lwt.return_unit)
+    end
+  in
+  { Transaction_port.run }
+
 let create () : App.ports =
   let store =
     {
@@ -1155,6 +1254,7 @@ let create () : App.ports =
     entries = entries store;
     workspace = workspace store;
     api_keys = api_keys store;
+    transaction = transaction store;
   }
 
 let with_accounts update (ports : App.ports) =

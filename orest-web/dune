@@ -9,6 +9,7 @@
   unix
   app_kernel
   validation_support
+  json_schema
   api_contract
   openapi_document
   openapi_schema_runtime

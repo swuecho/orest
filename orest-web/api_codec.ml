@@ -21,6 +21,21 @@ module Request = struct
   let decode codec = codec.decode
   let validate codec = codec.validate
   let schema codec = codec.schema
+
+  let check_fields fields =
+    let errors =
+      List.concat_map
+        (fun (field, schema, value) ->
+          match Json_schema.validate ~schema value with
+          | Ok () -> []
+          | Error errors ->
+              List.map
+                (fun (error : Json_schema.error) ->
+                  ({ field; message = error.message } : Validation.error))
+                errors)
+        fields
+    in
+    match errors with [] -> Ok () | _ -> Error errors
 end
 
 module Response = struct

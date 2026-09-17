@@ -1,5 +1,6 @@
 (library
  (name dto_support)
+ (public_name orest-web.dto_support)
  (wrapped false)
  (modules json_field)
  (libraries yojson openapi_schema_runtime))

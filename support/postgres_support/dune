@@ -3,6 +3,7 @@
  (wrapped false)
  (libraries
   app_kernel
+  lifecycle_support
   validation_support
   lwt
   lwt.unix

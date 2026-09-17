@@ -3,6 +3,7 @@ type ports = {
   entries : Entry_port.t;
   workspace : Workspace_port.t;
   api_keys : Api_key_port.t;
+  transaction : Transaction_port.t;
 }
 
 type runtime = {
@@ -13,12 +14,22 @@ type runtime = {
 }
 
 let endpoints ~runtime ports =
+  let repositories : Repository_set.t =
+    {
+      accounts = ports.accounts;
+      entries = ports.entries;
+      workspace = ports.workspace;
+      api_keys = ports.api_keys;
+    }
+  in
   let accounts =
     Account_service.create ~tokens:runtime.tokens
       ~password_hasher:runtime.password_hasher ~accounts:ports.accounts
   in
   let entries = Entry_service.create ~workspace:ports.workspace ports.entries in
-  let workspace = Workspace_service.create ports.workspace in
+  let workspace =
+    Workspace_service.create ~transaction:ports.transaction ~repositories
+  in
   let api_keys =
     Api_key_service.create ~keys:ports.api_keys ~secrets:runtime.api_key_secret
   in

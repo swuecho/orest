@@ -1,0 +1,5 @@
+(test
+ (name derivation_test)
+ (preprocess
+  (pps ppx_openapi_schema))
+ (libraries postgres_support app_kernel ounit2))

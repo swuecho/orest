@@ -94,6 +94,8 @@ jobs:
       - run: opam install . --deps-only --with-test
       - run: opam install migra
       - run: opam exec -- dune build ./bin/main.exe
+      - name: Test repository transaction scopes
+        run: make test-transactions
       - name: Test migration apply, rollback, and reapply
         run: opam exec -- ./test/integration/migrations.sh
       - name: Verify the registry demo seed is complete and idempotent
