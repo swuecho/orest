@@ -30,14 +30,14 @@ let endpoints ~readiness =
   [
     Endpoint.get
       Route.(root / "health" / "live")
-      (fun _context -> App_effect.return ())
+      (fun _ _ -> App_effect.return ())
       ~auth:Authentication.public ~tags:[ "Health" ] ~summary:"Liveness check"
       ~operation_id:"getLiveness" ~policy:liveness_policy
       ~response:
         (Response.json ~description:"Process is running" (status_codec "up"));
     Endpoint.get
       Route.(root / "health" / "ready")
-      (fun _context -> readiness ())
+      (fun _ _ -> readiness ())
       ~auth:Authentication.public ~tags:[ "Health" ] ~summary:"Readiness check"
       ~operation_id:"getReadiness" ~policy:readiness_policy
       ~response:

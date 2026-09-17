@@ -2,7 +2,7 @@
 
 An `Group.make` supplies a shared route prefix, error policy, and tags to
 endpoint builders. Authentication stays explicit on every endpoint, so its
-policy still determines the type of `Handler_context.auth`.
+policy still determines the type of the handler's context argument.
 
 ## Declare defaults once
 
@@ -29,10 +29,8 @@ let entry_id =
 let get_entry ~auth service =
   Endpoint.get ~group:registry
     Route.(root /: project_id / "entries" /: entry_id)
-    (fun project id context ->
-      service.get
-        ~actor:(user_id (Handler_context.auth context))
-        ~project_id:project (Entry_id.of_int64 id))
+    (fun project id actor _ ->
+      service.get ~actor ~project_id:project (Entry_id.of_int64 id))
     ~auth:auth.required
     ~summary:"Get an entry" ~operation_id:"getProjectRegistryEntry"
     ~response:

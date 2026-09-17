@@ -62,6 +62,19 @@ val bearer :
 (** The standard [Authorization: Bearer <token>] form, documented as an OpenAPI HTTP
     bearer scheme. Equivalent to [scheme ~kind:Http_bearer ~scheme:"Bearer"]. *)
 
+val map : ('context -> 'projected) -> 'context policy -> 'projected policy
+(** [map projection policy] delivers [projection context] to the handler instead of the
+    policy's own context, leaving the documented security unchanged. A controller whose
+    handlers only need the acting user projects once — [map user_id scheme.required] has
+    type [User_id.t policy] — rather than unwrapping the principal in every handler. *)
+
+val map_effect :
+  ('context -> 'projected App_effect.t) -> 'context policy -> 'projected policy
+(** {!map} for a projection that can fail or read a port: the effect runs after
+    authentication and before the handler, so its error is rendered by the endpoint's
+    error policy like any other. Use it when the context is loaded from the principal
+    rather than computed from it. *)
+
 val security : 'context policy -> Api_contract.security
 val resolve : 'context policy -> Dream.request -> 'context App_effect.t
 val principal : 'principal authenticated -> 'principal

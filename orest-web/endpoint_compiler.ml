@@ -40,28 +40,21 @@ module Internal = struct
   type (_, _, _) operation =
     | Without_body :
         'request Request_decoder.t
-        * ( 'route,
-            ('context, 'request, unit) Handler_context.t -> 'output App_effect.t )
-          Route.t
+        * ('route, ('context, 'request, 'output) handler) Route.t
         * 'route
         -> (no_body, 'context, 'output) operation
     | With_body :
         'request Request_decoder.t
         * ('raw, 'input) json_body
         * int option
-        * ( 'route,
-            ('context, 'request, 'input) Handler_context.t -> 'output App_effect.t )
-          Route.t
+        * ('route, ('context, 'request, 'input, 'output) body_handler) Route.t
         * 'route
         -> (has_body, 'context, 'output) operation
     | With_optional_body :
         'request Request_decoder.t
         * ('raw, 'input) json_body
         * int option
-        * ( 'route,
-            ('context, 'request, 'input option) Handler_context.t ->
-            'output App_effect.t )
-          Route.t
+        * ('route, ('context, 'request, 'input option, 'output) body_handler) Route.t
         * 'route
         -> (has_body, 'context, 'output) operation
 
@@ -226,10 +219,7 @@ let compile ?tags ?(policy = Policy.Internal.default ()) ?description
       match prepared with
       | Error error -> respond_error request error
       | Ok (context, operation, decoded) ->
-          let handler_context =
-            Handler_context.create_lazy ~auth:context ~params:decoded ~body:()
-          in
-          execute (operation handler_context) ~on_success request
+          execute (operation context decoded) ~on_success request
     in
     let run_with_body route decoder body max_bytes handler ~on_success request =
       let open Lwt.Syntax in
@@ -246,11 +236,7 @@ let compile ?tags ?(policy = Policy.Internal.default ()) ?description
               match Api_codec.Request.validate body raw with
               | Error errors -> respond_error request (App_error.Invalid_input errors)
               | Ok input ->
-                  let handler_context =
-                    Handler_context.create_lazy ~auth:context ~params:decoded_request
-                      ~body:input
-                  in
-                  execute (operation handler_context) ~on_success request))
+                  execute (operation context input decoded_request) ~on_success request))
     in
     let run_with_optional_body route decoder body max_bytes handler ~on_success request
         =
@@ -267,20 +253,14 @@ let compile ?tags ?(policy = Policy.Internal.default ()) ?description
           match decoded_body with
           | Error error -> respond_request_error request error
           | Ok None ->
-              let handler_context =
-                Handler_context.create_lazy ~auth:context ~params:decoded_request
-                  ~body:None
-              in
-              execute (operation handler_context) ~on_success request
+              execute (operation context None decoded_request) ~on_success request
           | Ok (Some raw) -> (
               match Api_codec.Request.validate body raw with
               | Error errors -> respond_error request (App_error.Invalid_input errors)
               | Ok input ->
-                  let handler_context =
-                    Handler_context.create_lazy ~auth:context ~params:decoded_request
-                      ~body:(Some input)
-                  in
-                  execute (operation handler_context) ~on_success request))
+                  execute
+                    (operation context (Some input) decoded_request)
+                    ~on_success request))
     in
     let encode : type a. a json_response -> a -> Dream.response Lwt.t =
      fun response value ->

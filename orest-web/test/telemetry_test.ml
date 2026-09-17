@@ -10,23 +10,23 @@ let endpoints =
   [
     Endpoint.get
       Route.(root / "ping")
-      (fun _context -> App_effect.return (`String "pong"))
+      (fun _ _ -> App_effect.return (`String "pong"))
       ~auth:Authentication.public ~summary:"Ping" ~operation_id:"ping" ~response;
     Endpoint.get
       Route.(root / "items" /: Route.param ~name:"id" Request_decoder.Codec.id)
-      (fun _id _context -> App_effect.return (`String "item"))
+      (fun _id _ _ -> App_effect.return (`String "item"))
       ~auth:Authentication.public ~summary:"Item" ~operation_id:"getItem" ~response;
     Endpoint.get
       Route.(root / "boom")
-      (fun _context -> App_effect.fail (App_error.Conflict "already exists"))
+      (fun _ _ -> App_effect.fail (App_error.Conflict "already exists"))
       ~auth:Authentication.public ~summary:"Boom" ~operation_id:"boom" ~response;
     Endpoint.get
       Route.(root / "explode")
-      (fun _context -> failwith "boom")
+      (fun _ _ -> failwith "boom")
       ~auth:Authentication.public ~summary:"Explode" ~operation_id:"explode" ~response;
     Endpoint.get
       Route.(root / "child")
-      (fun _context ->
+      (fun _ _ ->
         let span =
           App_telemetry.start ~kind:App_telemetry.Db ~name:"db child" ~attributes:[]
         in

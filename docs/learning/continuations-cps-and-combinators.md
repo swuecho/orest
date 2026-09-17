@@ -38,17 +38,12 @@ control does not need to be captured explicitly.
 
 ## Repository endpoint pipeline
 
-The endpoint helpers pass continuations such as:
-
-```ocaml
-fun credentials request ->
-  Endpoint.respond request encode (service.login credentials)
-```
-
-The decoder supplies decoded data to the continuation; validation supplies a
-validated command; each stage continues to carry `Dream.request`. Currying and
-partial application make the pipeline concise. See
-`ocaml-hidden-request-parameter.md` for its full expansion.
+The endpoint compiler uses currying rather than continuations: a route applies
+its path parameters to a handler and returns the function that is left, which the
+compiler then applies to the authentication context, the body, and the decoded
+parameters. Partial application, not a callback protocol, is what threads the
+stages together. See `../product/curried-handler-arguments.md` for the full
+expansion.
 
 ## Lwt composition
 

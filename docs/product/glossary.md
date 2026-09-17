@@ -37,8 +37,9 @@ module, it is named.
   arguments (`Route.(root / "items" /: id)`). `Route.scope` prepends a shared prefix.
 - **Group** — a shared prefix and default tags for a set of endpoints, such as the
   registry routes under a project.
-- **Handler context** — the authenticated principal, decoded query/header parameters, and
-  the decoded body that a handler receives (`Handler_context.t`).
+- **Handler inputs** — the authentication context, the decoded body, and the decoded
+  query/header parameters, delivered to a handler as curried arguments after the route's
+  path parameters.
 - **Policy** — how a surface documents and renders errors (`Policy.t`), including an
   optional application-error `registry`.
 - **Codec** — a typed value that pairs JSON conversion with an OpenAPI schema.

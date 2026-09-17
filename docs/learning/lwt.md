@@ -249,7 +249,7 @@ failures into an `App_error.Invalid_input` and proceeds only with an
 The handler passes the validated input to the service:
 
 ```ocaml
-let register context = service.register (Handler_context.body context)
+let register _actor registration _params = service.register registration
 ```
 
 `Account_service.register` hashes the password with Argon2, then calls the

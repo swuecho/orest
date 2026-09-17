@@ -102,10 +102,8 @@ stages:
 ```ocaml
 Endpoint.post
   Route.(root / "api" / "projects" /: project_id / "comments")
-  (fun project context ->
-    let actor = user_id (Handler_context.auth context) in
-    service.create_comment ~actor ~project_id:project
-      (Handler_context.body context))
+  (fun project actor body _ ->
+    service.create_comment ~actor ~project_id:project body)
   ~auth:auth.required
   ~body:Registry_dto.create_comment_body
   ~response:

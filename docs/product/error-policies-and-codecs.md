@@ -62,7 +62,7 @@ PPX generates `t_openapi_schema`, so add the alias shown above. The JSON PPX
 already generates `of_yojson` for `type t`.
 
 Decoding yields a wire record. Validation then yields a trimmed string, so the
-handler receives a string through `Handler_context.body`. An invalid value
+handler receives a string as its body argument. An invalid value
 never reaches the handler. Strict decoding rejects unknown JSON fields.
 
 When the wire value needs no further validation or conversion, pass
@@ -156,7 +156,7 @@ validation failures; choose a richer shared DTO if clients need field details.
 let endpoint =
   Endpoint.post
     Route.(root / "items")
-    (fun context -> App_effect.return (1, Handler_context.body context))
+    (fun _actor name _params -> App_effect.return (1, name))
     ~auth:Authentication.public ~policy ~summary:"Create an item"
     ~operation_id:"exampleCreateItem" ~body:request_codec
     ~response:
