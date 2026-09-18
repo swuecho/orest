@@ -58,7 +58,14 @@ jobs:
         with:
           node-version: "22"
           cache: npm
-          cache-dependency-path: ui/package-lock.json
+          cache-dependency-path: |
+            client/package-lock.json
+            ui/package-lock.json
+
+      # The TypeScript client and openapi.json are generated from the backend
+      # contract and are not committed, so the UI cannot compile without them.
+      - name: Generate the TypeScript client
+        run: opam exec -- sh scripts/generate_client.sh
 
       - name: Build the web UI
         working-directory: ui
