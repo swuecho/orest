@@ -87,6 +87,14 @@ jobs:
           done | sort -u \
             | grep -vE '/(libc|libm|libpthread|libdl|librt|libresolv|ld-linux)[.-]' \
             | xargs -r -I{} cp -L {} bundle/lib/
+          # migra loads its Caqti driver through findlib at run time, so the
+          # host needs that package subtree and a findlib.conf pointing at it.
+          mkdir -p bundle/ocaml/lib
+          opam exec -- ocamlfind query -recursive -predicates native \
+            caqti caqti-lwt caqti-driver-postgresql \
+            | sort -u | while read -r dir; do
+                [ -d "$dir" ] && cp -R "$dir" bundle/ocaml/lib/
+              done
           cp -R db/migrations bundle/db/
           cp -R ui/dist/. bundle/ui/
           tar -czf orest-bundle.tar.gz -C bundle .
