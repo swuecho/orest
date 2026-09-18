@@ -1,0 +1,93 @@
+name: Release binary
+
+# Builds the deployable bundle: the server binary, the migration tool, the
+# shared libraries the deploy host does not carry, the migrations, and the
+# built web UI.
+#
+# The runner is pinned to ubuntu-22.04 to match the deploy host (Ubuntu 22.04,
+# glibc 2.35). `ubuntu-latest` is 24.04, whose binaries will not run there.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [deploy-build]
+
+concurrency:
+  group: release-binary-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions: read-all
+
+env:
+  OCAML_COMPILER: "5.4"
+  SQLC_OCAML_VERSION: v0.0.2
+
+jobs:
+  bundle:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes libpq-dev libev-dev pkg-config
+
+      - uses: ocaml/setup-ocaml@v3
+        with:
+          ocaml-compiler: ${{ env.OCAML_COMPILER }}
+          dune-cache: true
+
+      - name: Restore opam dependencies
+        uses: actions/cache@v4
+        with:
+          path: _opam
+          key: opam-${{ runner.os }}-${{ runner.arch }}-${{ env.OCAML_COMPILER }}-release-${{ hashFiles('orest.opam') }}-${{ env.SQLC_OCAML_VERSION }}
+
+      - name: Pin the sqlc OCaml runtime
+        run: |
+          git clone --quiet --depth 1 --branch "$SQLC_OCAML_VERSION" \
+            https://github.com/swuecho/sqlc-ocaml.git "$RUNNER_TEMP/sqlc-ocaml"
+          opam pin add --no-action sqlc-ocaml-runtime-lwt "$RUNNER_TEMP/sqlc-ocaml/runtime"
+
+      - run: opam install . --deps-only
+      - run: opam install migra
+      - run: opam exec -- dune build --profile release ./bin/main.exe
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+
+      - name: Build the web UI
+        working-directory: ui
+        run: |
+          npm ci
+          npm run build
+
+      - name: Assemble the deploy bundle
+        run: |
+          set -euo pipefail
+          mkdir -p bundle/bin bundle/lib bundle/db bundle/ui
+          cp _build/default/bin/main.exe bundle/bin/orest
+          cp "$(opam exec -- which migra)" bundle/bin/migra
+          chmod +x bundle/bin/orest bundle/bin/migra
+          # Carry every non-glibc shared library, so the host needs no build
+          # dependencies installed as root (it has libpq but not libev).
+          for binary in bundle/bin/orest bundle/bin/migra; do
+            ldd "$binary" | awk '/=> \//{print $3}'
+          done | sort -u \
+            | grep -vE '/(libc|libm|libpthread|libdl|librt|libresolv|ld-linux)[.-]' \
+            | xargs -r -I{} cp -L {} bundle/lib/
+          cp -R db/migrations bundle/db/
+          cp -R ui/dist/. bundle/ui/
+          tar -czf orest-bundle.tar.gz -C bundle .
+          echo "--- bundle contents ---"
+          tar -tzf orest-bundle.tar.gz
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: orest-bundle
+          path: orest-bundle.tar.gz
+          retention-days: 7
