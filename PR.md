@@ -41,6 +41,14 @@ The bundle carries the server binary, migra, the non-glibc shared libraries the
 host lacks (it has `libpq` but not `libev`), the migrations, and the built UI, so
 nothing has to be installed as root.
 
+**The deployment itself is scripted, not written down as prose.** The steps that
+produced the running host are parameterised in [`deploy/`](deploy/README.md):
+one `deploy.env` names the domain, account, directory, port, and database, and
+the systemd unit and Caddy site are rendered from templates. `install.sh` is
+unprivileged and generates the secrets on first run; `bootstrap.sh` does the
+three things that need root; `ship.sh` downloads a bundle and installs it.
+Applying this to another machine is a config file and two commands.
+
 [`docs/product/deployment.md`](docs/product/deployment.md) records the host
 constraints that drove these choices, the layout on the host, why the Caddy site
 block uses `handle` blocks (the SPA fallback `try_files` runs in the rewrite

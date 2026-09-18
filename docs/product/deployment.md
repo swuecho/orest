@@ -1,9 +1,11 @@
 # Deploying to a single host
 
-This describes how the registry is deployed to `vultr.meihao.us`, and why the
-shape is what it is. It is a record of a working deployment, not a general
-recipe: another host with Docker available would be served better by
-[`compose.yaml`](../../compose.yaml).
+This explains why the deployment has the shape it does. The scripts that carry
+it out, and the runbook for applying them to a host, are in
+[`deploy/`](../../deploy/README.md).
+
+The arrangement suits a host that has no Docker. One that does would be served
+better by [`compose.yaml`](../../compose.yaml).
 
 ## What the host provides
 
@@ -96,20 +98,16 @@ keeps its own paths.
 
 ## Deploying a new version
 
-1. Push to the `deploy-build` branch, or dispatch the workflow, and wait for it.
-2. Download and unpack the bundle:
+Build a bundle by pushing to `deploy-build` or dispatching the workflow, then:
 
-   ```sh
-   gh run download <run-id> -n orest-bundle -D /tmp/orest
-   scp /tmp/orest/orest-bundle.tar.gz <host>:/tmp/
-   ssh <host> 'tar -xzf /tmp/orest-bundle.tar.gz -C ~/apps/orest'
-   ```
+```sh
+deploy/ship.sh user@host
+ssh user@host 'sudo systemctl restart orest'
+```
 
-3. Restart the service: `sudo systemctl restart orest`. The unit runs the
-   pending migrations before the server starts.
-
-Only the first deployment needs the privileged steps in `deploy/`: creating the
-role and database, installing the unit, and publishing the Caddy route.
+The unit runs the pending migrations before the server starts. Only the first
+deployment to a host needs `deploy/bootstrap.sh`, which creates the role and
+database, installs the unit, and publishes the Caddy site.
 
 ## A trap worth remembering
 
