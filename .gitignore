@@ -9,3 +9,5 @@ client/node_modules/
 ui/node_modules/
 ui/dist/
 runtime/_build/
+# Names a specific machine; each deployment differs.
+deploy/deploy.env

@@ -1,97 +1,78 @@
 <!-- Pull request description. Follows .github/pull_request_template.md. The
      update-pr-body job copies this file into the pull request body on every push. -->
 
-# Improve the registry entry page and add owner-by-email
+# Build a deployable bundle in CI, and document the deployment
 
 ## What changed
 
-The registry entry page is reworked around the tasks people actually do there, and the
-project user directory now carries an email address so an owner can be added by address
-instead of a numeric id.
+A workflow that builds everything needed to run the registry on a host with no
+Docker and no OCaml toolchain, and a guide explaining the deployment it feeds.
+This is what was used to put the application on `vultr.meihao.us`.
 
-**Adding an owner by email.** `UserSummary` gains `email`, and `Email` gains the same
-`Wire.String_value` codec `Username` already has, so the derived record can carry it. The
-team and project `users` queries select `u.email`. On the page, the owner form resolves a
-typed email (also username or id) against the project directory and autocompletes it.
+**The build runs in CI because it cannot run anywhere else.** The binary has to
+match the host's glibc, OCaml does not cross-compile conveniently, the host has
+1 vCPU and under 1 GB of RAM, and emulating linux/amd64 on an arm64 developer
+machine is slow enough to discourage deploying. A native x86-64 runner has none
+of those problems.
 
-**Versions and tags are one section.** Tags render as badges on the version they point to,
-each with a `×` to remove. Assignment is contextual: a `+ Tag` action on a version row
-opens an inline tag field (project-catalogue autocomplete) whose target is the row, so the
-version dropdown is gone. The form warns when the tag already points elsewhere
-("This moves “prod” from v3."), and protected tags are hidden from the catalogue for users
-who cannot move them.
+**The runner is pinned to `ubuntu-22.04`.** The host is Ubuntu 22.04
+(glibc 2.35) and `ubuntu-latest` is 24.04 (glibc 2.39); a binary built on the
+latter does not start on the host. This is the one line in the workflow most
+likely to be "tidied" into `ubuntu-latest` later, so it carries a comment
+saying why it is not.
 
-**Version preview.** The preview has a Content/Changes toggle. `Changes` is a plain-text
-line diff against the previous version (`ui/src/lib/diff.ts`, LCS, guarded for large
-inputs), so it works for every format. Copy copies a version's content; Load into editor
-drops an older version into the content editor.
+**migra is relinked so it is self-contained.** The published binary depends on
+`caqti-dynload` and lists the drivers under `depopts`, so it resolves
+`caqti-driver-postgresql` through findlib at run time and aborts on a host with
+no opam tree, looking for the build machine's `_opam` path. The workflow builds
+it from source with the driver in the executable's `libraries`, so it registers
+at link time, and `-linkall`, so the linker cannot drop a module reached only by
+that registration side effect. The alternative — shipping a findlib package
+subtree and pointing `OCAMLFIND_CONF` at it — meant reconstructing part of an
+opam switch on the server, and was dropped once this worked.
 
-**Saving.** The change note moved out of the form into a dialog opened by **Save new
-version** (and `Cmd/Ctrl+S`). Save is disabled until the content differs. The metadata
-description moved out of the Details dialog into the Content card and **auto-saves on
-blur**; Details owns only visibility and status, and no longer commits a description draft.
+**The generated client is rebuilt before the UI.** The TypeScript client and
+`openapi.json` are gitignored, so a clean checkout has no `@api` modules and the
+UI typecheck fails. The workflow runs the same `scripts/generate_client.sh` that
+`make check-client` does, after Node is set up and under the opam environment it
+needs to build the OpenAPI exporter.
 
-**Entry page shell.** The Details panel is a dialog and the activity feed is a dialog
-behind a header icon, so the page is one column. Added relative timestamps, retry buttons
-on failed queries, a `latest` badge column, the content format inline with the Content
-label, and an **API** dialog with copyable `…/resolve` URLs.
+The bundle carries the server binary, migra, the non-glibc shared libraries the
+host lacks (it has `libpq` but not `libev`), the migrations, and the built UI, so
+nothing has to be installed as root.
 
-**Design system.** Added a generic `Dialog` (native `<dialog>`), shared with
-`ConfirmDialog` through a `useModalDialog` hook, plus an `ActivityIcon`.
+**The deployment itself is scripted, not written down as prose.** The steps that
+produced the running host are parameterised in [`deploy/`](deploy/README.md):
+one `deploy.env` names the domain, account, directory, port, and database, and
+the systemd unit and Caddy site are rendered from templates. `install.sh` is
+unprivileged and generates the secrets on first run; `bootstrap.sh` does the
+three things that need root; `ship.sh` downloads a bundle and installs it.
+Applying this to another machine is a config file and two commands.
 
-The tag-assignment activity summary now names the version. `Entry_port.assign` takes the
-resolved `Entry_version.t` instead of a bare version id, so the adapter writes
-`Assigned tag "prod" to version 3`; the tag history is readable without a lookup.
-
-## Why
-
-The owner field asked for a numeric user id, which nobody knows. The version and tag
-cards were two lists that had to be cross-referenced, and tagging required picking a
-version number from a dropdown disconnected from the row. Description and change-note
-edits were buried in dialogs or a permanent field. The page also mixed a sticky sidebar
-with a long central column.
-
-Each change is scoped to one task: add an owner, tag a version, compare a version, save
-content, read history.
-
-## Contract and architecture
-
-`make review` reports two breaking contract changes, both intended and additive:
-
-```
-breaking listProjectUsers: response 200 changed schema
-breaking listTeamUsers: response 200 changed schema
-2 breaking contract change(s)
-```
-
-The only contract change is a required `email: string` on the `UserSummary` component
-(`contract/schemas.md`), reached through both directory endpoints. The diff tool flags any
-success-response schema change as breaking; the field is additive, no operation was added,
-removed, or re-pathed (still 57 operations), and the regenerated TypeScript client and UI
-build against it. This is the deliberate way to make owner-by-email possible without a new
-endpoint. `make contract-baseline` was run; the diff is two response digests plus one
-schema-index line.
-
-Nothing under `lib/application` gained a dependency; the change is a domain field, two
-queries, and a port argument. The module map is unchanged (no new modules; two new UI
-files are outside the OCaml map).
+[`docs/product/deployment.md`](docs/product/deployment.md) records the host
+constraints that drove these choices, the layout on the host, why the Caddy site
+block uses `handle` blocks (the SPA fallback `try_files` runs in the rewrite
+phase, before `reverse_proxy`, and would otherwise capture paths belonging to
+other services on the domain), and how to ship a new version.
 
 ## Verification
 
-- `make verify` (check + docs + check-client) passes.
-- `make check` passes contract baseline, route/schema/error indices, endpoint
-  conventions, hygiene, architecture rules and map, module map, docs graph, and trace.
-- Tests extended:
-  - `test/registry_test.ml` "user directory" asserts the directory exposes the email.
-  - `test/registry_test.ml` "activity feed" asserts the tag summary names the version
-    (`Assigned tag "dev" to version 2`).
-- `make review` reports no review-risk warnings.
+The bundle from this workflow is running on `vultr.meihao.us`: all six
+migrations applied, `/health/ready` returns `{"status":"up"}`, and
+`POST /api/users` returned `201` with a signed token, exercising Argon2 hashing,
+the database write, and JWT signing. migra was confirmed self-contained by
+running it on the host with `OCAMLFIND_CONF` unset and no findlib tree present.
 
-## Also in this branch
+## Notes for the reviewer
 
-- `ui/src/lib/format.ts` adds `formatRelative` (absolute fallback beyond a week), used for
-  versions and activity.
-- `ui/src/components/CodeEditor.tsx` remeasures on resize, so an editor mounted in a
-  hidden container lays out correctly when shown.
-- `ui/src/components/MembersCard.tsx` accepts an email in its person field, since the
-  shared directory resolver now matches email too.
+The workflow triggers on pushes to `deploy-build` and on `workflow_dispatch`;
+the latter only appears in the Actions UI once this is on the default branch.
+
+The `ocaml` lower bound in the four `.opam` files is corrected here as well. It
+declared `>= "5.0"`, but the code uses `Result.Syntax`, which reached the stdlib
+in 5.4: compiling on 5.1, 5.2, and 5.3 all fail on it, which is how the first
+build attempt for this deployment was lost. `orest-web` uses it too
+(`request_decoder.ml`, and `validation_support`), so the bound applies to the
+framework and not only to the application. CI has always pinned 5.4, so the bad
+bound was never exercised there; the two workflows now carry a comment tying
+that pin to the opam bound.

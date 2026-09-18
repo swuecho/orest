@@ -7,6 +7,7 @@ Use these guides to work on and operate the registry API.
 - [Reading guide](reading-guide.md)
 - [Glossary](glossary.md)
 - [Project setup](setup.md)
+- [Deploying to a single host](deployment.md)
 - [Generated architecture map](architecture-map.md) (`make architecture`)
 - [Generated endpoint index](../../contract/routes.md) (`make routes`)
 - [Generated schema index](../../contract/schemas.md) (`make schemas`)
