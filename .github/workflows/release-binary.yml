@@ -58,6 +58,11 @@ jobs:
       # which a host without an opam tree cannot satisfy. Build it from source
       # with the PostgreSQL driver linked in, so the executable is complete.
       - name: Build migra with the PostgreSQL driver linked in
+        # setup-ocaml creates a local switch in the workspace, which is only
+        # selected while the working directory is inside it; this step builds
+        # from a source tree unpacked elsewhere.
+        env:
+          OPAMSWITCH: ${{ github.workspace }}
         run: |
           set -euo pipefail
           opam install caqti-driver-postgresql
