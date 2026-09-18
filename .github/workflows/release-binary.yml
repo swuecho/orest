@@ -51,8 +51,27 @@ jobs:
           opam pin add --no-action sqlc-ocaml-runtime-lwt "$RUNNER_TEMP/sqlc-ocaml/runtime"
 
       - run: opam install . --deps-only
-      - run: opam install migra
       - run: opam exec -- dune build --profile release ./bin/main.exe
+
+      # The published migra binary resolves its Caqti driver through findlib at
+      # run time (it depends on caqti-dynload and treats drivers as optional),
+      # which a host without an opam tree cannot satisfy. Build it from source
+      # with the PostgreSQL driver linked in, so the executable is complete.
+      - name: Build migra with the PostgreSQL driver linked in
+        run: |
+          set -euo pipefail
+          opam install caqti-driver-postgresql
+          opam source migra --dir="$RUNNER_TEMP/migra"
+          cd "$RUNNER_TEMP/migra"
+          # Link the driver so it registers itself at link time, and -linkall so
+          # the linker cannot drop a module reached only by that registration
+          # side effect.
+          sed -i 's/^  caqti-dynload$/  caqti-dynload\n  caqti-driver-postgresql/' bin/dune
+          sed -i '1s/^(executable$/(executable\n (link_flags (-linkall))/' bin/dune
+          cat bin/dune
+          opam install . --deps-only
+          opam exec -- dune build --profile release ./bin/main.exe
+          cp _build/default/bin/main.exe "$GITHUB_WORKSPACE/migra.exe"
 
       - uses: actions/setup-node@v4
         with:
@@ -78,7 +97,7 @@ jobs:
           set -euo pipefail
           mkdir -p bundle/bin bundle/lib bundle/db bundle/ui
           cp _build/default/bin/main.exe bundle/bin/orest
-          cp "$(opam exec -- which migra)" bundle/bin/migra
+          cp migra.exe bundle/bin/migra
           chmod +x bundle/bin/orest bundle/bin/migra
           # Carry every non-glibc shared library, so the host needs no build
           # dependencies installed as root (it has libpq but not libev).
@@ -87,14 +106,6 @@ jobs:
           done | sort -u \
             | grep -vE '/(libc|libm|libpthread|libdl|librt|libresolv|ld-linux)[.-]' \
             | xargs -r -I{} cp -L {} bundle/lib/
-          # migra loads its Caqti driver through findlib at run time, so the
-          # host needs that package subtree and a findlib.conf pointing at it.
-          mkdir -p bundle/ocaml/lib
-          opam exec -- ocamlfind query -recursive -predicates native \
-            caqti caqti-lwt caqti-driver-postgresql \
-            | sort -u | while read -r dir; do
-                [ -d "$dir" ] && cp -R "$dir" bundle/ocaml/lib/
-              done
           cp -R db/migrations bundle/db/
           cp -R ui/dist/. bundle/ui/
           tar -czf orest-bundle.tar.gz -C bundle .
