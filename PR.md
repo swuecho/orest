@@ -68,7 +68,11 @@ running it on the host with `OCAMLFIND_CONF` unset and no findlib tree present.
 The workflow triggers on pushes to `deploy-build` and on `workflow_dispatch`;
 the latter only appears in the Actions UI once this is on the default branch.
 
-Unrelated to this change, and left alone: all four `.opam` files declare
-`"ocaml" {>= "5.0"}`, but the code uses `Result.Syntax`, which is not in the 5.2
-stdlib. CI pins 5.4, so the bound is never exercised; an install on 5.0–5.2
-fails to compile.
+The `ocaml` lower bound in the four `.opam` files is corrected here as well. It
+declared `>= "5.0"`, but the code uses `Result.Syntax`, which reached the stdlib
+in 5.4: compiling on 5.1, 5.2, and 5.3 all fail on it, which is how the first
+build attempt for this deployment was lost. `orest-web` uses it too
+(`request_decoder.ml`, and `validation_support`), so the bound applies to the
+framework and not only to the application. CI has always pinned 5.4, so the bad
+bound was never exercised there; the two workflows now carry a comment tying
+that pin to the opam bound.

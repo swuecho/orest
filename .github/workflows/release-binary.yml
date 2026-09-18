@@ -19,6 +19,9 @@ concurrency:
 permissions: read-all
 
 env:
+  # Keep in step with the `ocaml` lower bound in the opam files: the
+  # code uses Result.Syntax, which reached the stdlib in 5.4, and this
+  # is the only version the project is built against.
   OCAML_COMPILER: "5.4"
   SQLC_OCAML_VERSION: v0.0.2
 

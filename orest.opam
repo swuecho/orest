@@ -9,7 +9,7 @@ build: [
 ]
 run-test: [["dune" "runtest" "-p" name "-j" jobs]]
 depends: [
-  "ocaml" {>= "5.0"}
+  "ocaml" {>= "5.4"}
   "dune" {>= "3.19"}
   "ocamlformat" {= "0.29.0" & with-dev-setup}
   "odoc" {with-doc}
