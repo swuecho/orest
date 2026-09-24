@@ -20,6 +20,9 @@ a layer that must not depend on the framework opens directly (`-open App_kernel`
 
 ## What an API writes
 
+Every OCaml block on this page is compiled by `make check`, as one module that builds
+from the first block to the last, so the examples cannot drift from the API.
+
 To start a new API, copy the [starter](examples/starter/README.md): a small notes
 service with a library, a server entry point, and an in-process test, built and tested
 by `make check`. For a complete example with validation, authentication, and HTTP
@@ -31,29 +34,43 @@ A feature module builds a list of endpoints from typed pieces:
 
 ```ocaml
 open Orest_web
+open Orest_web_runtime
 
+(* The domain value and the service that owns it, which a real application defines in
+   its own layers. *)
+module Item = struct
+  type t = { id : int64; name : string }
+end
+
+type item_service = { get : int64 -> Item.t App_effect.t }
+
+(* The wire type. [response_codec] emits [item_response], its typed codec. *)
+type item = { id : string; name : string }
+[@@deriving to_yojson, openapi_schema, response_codec]
+
+let item_of_item (item : Item.t) = { id = Int64.to_string item.id; name = item.name }
+let item_codec = Api_codec.Response.contramap item_of_item item_response
 let id = Route.param ~name:"id" Request_decoder.Codec.id
 
-(* Item_dto declares [type item = { ... }] with
-   [@@deriving to_yojson, openapi_schema, response_codec], which emits [item_response]. *)
-let item_codec =
-  Api_codec.Response.contramap Item_dto.item_of_item Item_dto.item_response
-
-let endpoints ~(service : Item_service.t) =
+let endpoints ~(service : item_service) =
   [
     Endpoint.get
       Route.(root / "items" /: id)
-      (fun id _context -> service.get id)
-      ~auth:Authentication.public
-      ~operation_id:"getItem"
+      (fun id () _params -> service.get id)
+      ~auth:Authentication.public ~operation_id:"getItem"
       ~response:(Response.json item_codec);
   ]
 ```
 
+A handler receives the route's path parameters, then the authentication context
+(`()` for a public endpoint), then the body for `post`/`put`/`patch`, then the lazily
+decoded query and header parameters.
+
 The composition root hands the endpoints to `Server`:
 
 ```ocaml
-Server.run ~title:"Items API" settings endpoints
+let serve ~service =
+  Server.run ~title:"Items API" Server_settings.default (endpoints ~service)
 ```
 
 `Server.run` builds the standard stack, listens on the configured interface
@@ -84,10 +101,18 @@ parameter, compose the routes with `Route.scope` instead, so the parameter is
 declared once and becomes each handler's leading argument:
 
 ```ocaml
+let project_id = Route.param ~name:"project" Request_decoder.Codec.id
+let entry_id = Route.param ~name:"entry" Request_decoder.Codec.id
 let project route = Route.scope Route.(root /: project_id) route
 
-project Route.(root / "entries" /: entry_id)
-(* pattern /:project/entries/:id; handler (fun project entry context -> ...) *)
+(* Pattern /:project/entries/:entry: the prefix's parameter comes first. *)
+let get_entry =
+  Endpoint.get
+    (project Route.(root / "entries" /: entry_id))
+    (fun project entry () _params ->
+      App_effect.return (Printf.sprintf "entry %Ld of project %Ld" entry project))
+    ~auth:Authentication.public ~operation_id:"getEntry"
+    ~response:(Response.json Api_codec.Response.string)
 ```
 
 `Route.scope` rejects a parameter declared on both sides, and the
@@ -100,15 +125,25 @@ A controller fixes its authentication policy and optional group once, so each
 endpoint does not repeat `~auth` and `~group`:
 
 ```ocaml
-module Api = Endpoint.Controller.Make (struct
-  type context = Account.t Authentication.authenticated
-  let auth = required
-  let group = Some items
-end)
+(* A real service verifies the token and loads the user in this function. *)
+let scheme =
+  Authentication.bearer (fun token ->
+      if String.equal token "secret" then App_effect.return "ada"
+      else App_effect.fail App_error.Invalid_credentials)
 
-Api.get Route.(root /: id) get_item
-  ~operation_id:"getItem"
-  ~response:(Response.json item_codec)
+let item_endpoints ~(service : item_service) =
+  let module Api = Endpoint.Controller.Make (struct
+    type context = string Authentication.authenticated
+
+    let auth = scheme.required
+    let group = Some items
+  end) in
+  [
+    Api.get
+      Route.(root /: id)
+      (fun id _user _params -> service.get id)
+      ~operation_id:"getItem" ~response:(Response.json item_codec);
+  ]
 ```
 
 `Api` exposes `get`, `post`, `put`, `patch`, and `delete`, matching the top-level
@@ -226,10 +261,20 @@ as a closed union. An API with its own error format supplies a policy once and
 passes it to every builder:
 
 ```ocaml
-let policy =
-  Policy.make ~schema:My_error_dto.schema
-    ~error_body:My_http.error_body
-    ~request_error_body:My_http.request_error_body ()
+(* An API whose error body is { "message": ... }. *)
+let error_schema =
+  `Assoc
+    [
+      ("type", `String "object");
+      ("properties", `Assoc [ ("message", `Assoc [ ("type", `String "string") ]) ]);
+    ]
+
+let error_body error = `Assoc [ ("message", `String (Error_policy.error_message error)) ]
+
+let request_error_body error =
+  `Assoc [ ("message", `String (Error_policy.request_error_message error)) ]
+
+let policy = Policy.make ~schema:error_schema ~error_body ~request_error_body ()
 ```
 
 Pass `~request_error_status` once when changing request-error statuses. The
@@ -251,11 +296,11 @@ let registry =
   |> Error_policy.register ~name:"workspace_quota_exceeded"
        ~status:`Payment_Required ~description:"Workspace quota exceeded"
 
-let policy =
-  Policy.make ~registry ~schema:My_error_dto.schema
-    ~error_body:My_http.error_body ~request_error_body:My_http.request_error_body ()
+let quota_policy =
+  Policy.make ~registry ~schema:error_schema ~error_body ~request_error_body ()
 
-let no_room = App_error.application ~name:"workspace_quota_exceeded"
+let no_room =
+  App_error.application ~name:"workspace_quota_exceeded"
     ~message:"the workspace has no room for another entry"
 ```
 
@@ -279,7 +324,13 @@ status, and has its exceptions rendered through the server's error responder.
 The first list entry is outermost:
 
 ```ocaml
-Server.run ~middleware:[ Metrics.middleware; Tenant.resolve ] ...
+(* Two pass-through middlewares standing in for real ones. *)
+let metrics : Dream.middleware = fun next request -> next request
+let resolve_tenant : Dream.middleware = fun next request -> next request
+
+let serve_with_middleware ~service =
+  Server.run ~middleware:[ metrics; resolve_tenant ] ~title:"Items API"
+    Server_settings.default (endpoints ~service)
 ```
 
 The server's fallback errors share the endpoint error policy. Pass the same
@@ -293,8 +344,10 @@ before the JSON fallbacks, for static assets, redirects, or probes. Pass
 `~docs:false` to leave `/openapi.json` and `/docs` to those routes.
 
 ```ocaml
-Server.run ~policy ~routes:[ Dream.get "/" (fun _ -> Dream.respond "hello") ]
-  ~docs:false ~title:"Items API" settings endpoints
+let serve_with_home ~service =
+  Server.run ~policy
+    ~routes:[ Dream.get "/" (fun _ -> Dream.respond "hello") ]
+    ~docs:false ~title:"Items API" Server_settings.default (endpoints ~service)
 ```
 
 CORS is configurable independently of `CORS_ALLOW_ORIGIN` through
@@ -316,12 +369,30 @@ construct codecs without repeating the generated function names. For a derived
 `type t`, expose `let openapi_schema = t_openapi_schema`:
 
 ```ocaml
+module Create_item = struct
+  type t = { name : string } [@@deriving of_yojson { strict = true }, openapi_schema]
+
+  let openapi_schema = t_openapi_schema
+end
+
+module Item_json = struct
+  type t = { id : string; name : string } [@@deriving to_yojson, openapi_schema]
+
+  let openapi_schema = t_openapi_schema
+  let of_domain (item : Item.t) = { id = Int64.to_string item.id; name = item.name }
+end
+
+let validate_item (wire : Create_item.t) =
+  Validation.string ~trim:true ~field:"name"
+    [ (Validation.nonempty, "must not be empty") ]
+    wire.name
+
 let request =
   Api_codec.Request.of_module (module Create_item) ~validate:validate_item
 
 let response =
-  Api_codec.Response.of_module (module Item)
-  |> Api_codec.Response.contramap Item.of_domain
+  Api_codec.Response.of_module (module Item_json)
+  |> Api_codec.Response.contramap Item_json.of_domain
 ```
 
 Validation stays explicit; use `~validate:Validation.valid` for a wire value that

@@ -18,6 +18,7 @@ graph are project libraries only; external dependencies are omitted.
 | client_generator | orest-web.client_generator | support/client_generator | api_contract |
 | dto_support | orest-web.dto_support | support/dto_support | openapi_schema_runtime |
 | env_config | orest-web.env_config | support/env_config |  |
+| framework_readme |  | orest-web/test/docs | orest_web, orest_web_runtime, app_kernel, validation_support, openapi_schema_runtime |
 | json_schema | orest-web.json_schema | support/json_schema |  |
 | jwt_support |  | support/jwt_support |  |
 | lifecycle_support |  | support/lifecycle |  |
@@ -88,6 +89,7 @@ graph LR
   api_contract --> orest_web_testing
   app_kernel --> api_client
   app_kernel --> client_fixture
+  app_kernel --> framework_readme
   app_kernel --> orest_account_web
   app_kernel --> orest_app
   app_kernel --> orest_application
@@ -113,6 +115,7 @@ graph LR
   openapi_document --> orest_web_runtime
   openapi_schema_runtime --> client_fixture
   openapi_schema_runtime --> dto_support
+  openapi_schema_runtime --> framework_readme
   openapi_schema_runtime --> orest_account_web
   openapi_schema_runtime --> orest_domain
   openapi_schema_runtime --> orest_registry_web
@@ -144,6 +147,7 @@ graph LR
   orest_ports --> orest_test_support
   orest_registry_web --> orest_app
   orest_web --> client_fixture
+  orest_web --> framework_readme
   orest_web --> orest_account_web
   orest_web --> orest_app
   orest_web --> orest_config
@@ -155,6 +159,7 @@ graph LR
   orest_web --> starter
   orest_web_env --> orest_config
   orest_web_runtime --> client_fixture
+  orest_web_runtime --> framework_readme
   orest_web_runtime --> orest_app
   orest_web_runtime --> orest_config
   orest_web_runtime --> orest_test_support
@@ -163,6 +168,7 @@ graph LR
   orest_workspace_web --> orest_app
   postgres_support --> orest_infrastructure
   validation_support --> app_kernel
+  validation_support --> framework_readme
   validation_support --> orest_account_web
   validation_support --> orest_infrastructure
   validation_support --> orest_ports
