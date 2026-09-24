@@ -1,5 +1,7 @@
 (library
  (name postgres_support)
+ (flags
+  (:standard -open App_kernel -open Validation_support))
  (wrapped false)
  (libraries
   app_kernel

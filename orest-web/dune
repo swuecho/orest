@@ -1,5 +1,7 @@
 (library
  (name orest_web)
+ (flags
+  (:standard -open App_kernel -open Validation_support))
  (public_name orest-web)
  (instrumentation
   (backend mutaml))

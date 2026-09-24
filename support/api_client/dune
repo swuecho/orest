@@ -1,5 +1,7 @@
 (library
  (name api_client)
+ (flags
+  (:standard -open App_kernel))
  (public_name orest-web.api_client)
  (wrapped false)
  (modules api_client)

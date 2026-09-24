@@ -81,6 +81,8 @@ is derived, and the doc comment is the reading interface.
 | orest_ports | Workspace_port | Outbound capability for teams and projects: membership, roles, project settings, and | lib/ports/workspace_port.mli |
 | orest_registry_web | Registry_controller | HTTP delivery for the registry feature. | lib/web/registry/registry_controller.mli |
 | orest_web | Api_codec | JSON conversion, domain validation, and OpenAPI schema kept in one typed value. | orest-web/api_codec.mli |
+| orest_web | App_effect | The effect every handler returns, re-exported so [open Orest_web] is enough. | orest-web/app_effect.mli |
+| orest_web | App_error | The application error model, re-exported so [open Orest_web] is enough. | orest-web/app_error.mli |
 | orest_web | Authentication | Typed authentication policies for HTTP endpoints. | orest-web/authentication.mli |
 | orest_web | Endpoint | Type-safe HTTP endpoint construction. | orest-web/endpoint.mli |
 | orest_web | Endpoint_operation | The operation id and route template recorded on a request by the compiled endpoint | orest-web/endpoint_operation.mli |
@@ -93,6 +95,7 @@ is derived, and the doc comment is the reading interface.
 | orest_web | Response | Successful and documented responses. | orest-web/response.mli |
 | orest_web | Route | Typed route patterns. | orest-web/route.mli |
 | orest_web | Scalar_codec | Scalar wire codecs: one string in, one typed value and an OpenAPI schema out. | orest-web/scalar_codec.mli |
+| orest_web | Validation | Accumulating validation, re-exported so [open Orest_web] is enough. | orest-web/validation.mli |
 | orest_web_env | Orest_web_env | Environment-backed server settings, split out of the framework core so [Orest_web] | orest-web/env/orest_web_env.mli |
 | orest_web_runtime | Contract_mock | A mock server generated from the contract. | orest-web/runtime/contract_mock.mli |
 | orest_web_runtime | Cors | Cross-origin policy and middleware. | orest-web/runtime/cors.mli |
@@ -111,7 +114,7 @@ is derived, and the doc comment is the reading interface.
 | orest_web_testing | Http_harness | In-process requests against any [Dream.handler], without a socket. | orest-web/testing/http_harness.mli |
 | orest_web_testing | Openapi_assert | Structural validation of a generated OpenAPI 3.1 document. | orest-web/testing/openapi_assert.mli |
 | orest_workspace_web | Workspace_controller | HTTP delivery for the workspace feature: teams, projects, membership, and the tag | lib/web/workspace/workspace_controller.mli |
-| otel_telemetry | Otel_telemetry | Export {!App_telemetry} spans over OTLP/HTTP. | support/otel_telemetry/otel_telemetry.mli |
+| otel_telemetry | Otel_telemetry | Export {!App_kernel.App_telemetry} spans over OTLP/HTTP. | support/otel_telemetry/otel_telemetry.mli |
 | postgres_support | Postgres_database | PostgreSQL connection pooling, typed query execution, transactions, and readiness, | support/postgres_support/postgres_database.mli |
 | postgres_support | Postgres_error | Translation from Caqti/PostgreSQL errors to stable application failures. | support/postgres_support/postgres_error.mli |
 | postgres_support | Stored_value | Safe conversion of values read from persistent storage into domain types. | support/postgres_support/stored_value.mli |

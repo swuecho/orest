@@ -1,5 +1,7 @@
 (test
  (name app_effect_test)
+ (flags
+  (:standard -open App_kernel))
  (libraries app_kernel lwt lwt.unix unix ounit2))
 
 (rule
@@ -22,6 +24,8 @@
 
 (test
  (name app_telemetry_test)
+ (flags
+  (:standard -open App_kernel))
  (libraries app_kernel lwt lwt.unix unix ounit2))
 
 (rule
@@ -59,7 +63,15 @@
 (test
  (name security_test)
  (flags
-  (:standard -open Orest_domain -open Orest_ports -open Orest_infrastructure))
+  (:standard
+   -open
+   App_kernel
+   -open
+   Orest_domain
+   -open
+   Orest_ports
+   -open
+   Orest_infrastructure))
  (libraries orest_domain orest_ports app_kernel orest_infrastructure ounit2))
 
 (test
@@ -70,6 +82,8 @@
  (name error_model_test)
  (flags
   (:standard
+   -open
+   App_kernel
    -open
    Orest_web
    -open
@@ -109,6 +123,8 @@
  (flags
   (:standard
    -open
+   App_kernel
+   -open
    Orest_test_support
    -open
    Orest_app
@@ -140,6 +156,8 @@
  (flags
   (:standard
    -open
+   App_kernel
+   -open
    Orest_test_support
    -open
    Orest_app
@@ -170,6 +188,8 @@
  (name registry_test)
  (flags
   (:standard
+   -open
+   App_kernel
    -open
    Orest_test_support
    -open
@@ -227,6 +247,8 @@
 
 (test
  (name derived_request_test)
+ (flags
+  (:standard -open Validation_support))
  (modules derived_request_test)
  (preprocess
   (pps ppx_deriving_yojson ppx_openapi_schema))
@@ -247,6 +269,8 @@
  (name workspace_transaction_test)
  (flags
   (:standard
+   -open
+   App_kernel
    -open
    Orest_test_support
    -open

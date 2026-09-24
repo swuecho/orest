@@ -1,5 +1,5 @@
 (library
  (name validation_support)
  (public_name orest-web.validation_support)
- (wrapped false)
+ (wrapped true)
  (modules validation))

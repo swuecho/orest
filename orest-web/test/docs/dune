@@ -12,6 +12,8 @@
 
 (test
  (name endpoint_tutorial)
+ (flags
+  (:standard -open App_kernel -open Validation_support))
  (modules endpoint_tutorial)
  (preprocess
   (pps ppx_deriving_yojson ppx_openapi_schema))
@@ -36,6 +38,8 @@
 
 (test
  (name derived_boundaries)
+ (flags
+  (:standard -open App_kernel -open Validation_support))
  (modules derived_boundaries)
  (preprocess
   (pps ppx_deriving_yojson ppx_openapi_schema))

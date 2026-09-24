@@ -1,3 +1,5 @@
 (test
  (name otel_telemetry_test)
+ (flags
+  (:standard -open App_kernel))
  (libraries otel_telemetry app_kernel api_client yojson ounit2 lwt lwt.unix))

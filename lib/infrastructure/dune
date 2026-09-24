@@ -2,7 +2,15 @@
  (name orest_infrastructure)
  (wrapped true)
  (flags
-  (:standard -open Orest_domain -open Orest_ports))
+  (:standard
+   -open
+   App_kernel
+   -open
+   Validation_support
+   -open
+   Orest_domain
+   -open
+   Orest_ports))
  (preprocess
   (pps ppx_openapi_schema))
  (libraries

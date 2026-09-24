@@ -55,10 +55,10 @@ val handler :
     contract. [docs] (default [true]) mounts [/openapi.json] and [/docs]; pass
     [docs:false] to leave those paths to [routes] or the fallbacks.
 
-    [telemetry] (default {!App_telemetry.noop}) receives one [Server] span per request,
-    named by the matched endpoint's operation id when one matched, with the method,
-    path, response status, and duration. It is installed before routing, so a database
-    or client call made inside the handler records against it too.
+    [telemetry] (default {!App_kernel.App_telemetry.noop}) receives one [Server] span
+    per request, named by the matched endpoint's operation id when one matched, with
+    the method, path, response status, and duration. It is installed before routing,
+    so a database or client call made inside the handler records against it too.
 
     A path that matches no endpoint answers [404], and a path requested with an
     unsupported method answers [405] with an [Allow] header, both rendered by the

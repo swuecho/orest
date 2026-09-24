@@ -3,6 +3,8 @@
 
 (executable
  (name check_environment)
+ (flags
+  (:standard -open App_kernel))
  (libraries
   orest_config
   orest_infrastructure
@@ -17,6 +19,8 @@
  (name export_openapi)
  (flags
   (:standard
+   -open
+   App_kernel
    -open
    Orest_test_support
    -open
@@ -40,6 +44,8 @@
  (flags
   (:standard
    -open
+   App_kernel
+   -open
    Orest_test_support
    -open
    Orest_app
@@ -62,6 +68,8 @@
  (name mock_server)
  (flags
   (:standard
+   -open
+   App_kernel
    -open
    Orest_test_support
    -open
@@ -88,6 +96,8 @@
  (flags
   (:standard
    -open
+   App_kernel
+   -open
    Orest_test_support
    -open
    Orest_app
@@ -111,6 +121,8 @@
  (flags
   (:standard
    -open
+   App_kernel
+   -open
    Orest_test_support
    -open
    Orest_app
@@ -132,6 +144,8 @@
  (name check_conventions)
  (flags
   (:standard
+   -open
+   App_kernel
    -open
    Orest_test_support
    -open
@@ -168,6 +182,8 @@
  (flags
   (:standard
    -open
+   App_kernel
+   -open
    Orest_test_support
    -open
    Orest_app
@@ -189,7 +205,7 @@
 (executable
  (name error_index)
  (flags
-  (:standard -open Orest_web))
+  (:standard -open App_kernel -open Orest_web))
  (libraries orest_web app_kernel dream unix))
 
 (executable
@@ -202,6 +218,8 @@
  (name trace)
  (flags
   (:standard
+   -open
+   App_kernel
    -open
    Orest_test_support
    -open

@@ -209,11 +209,13 @@ dependent library to write `Email` rather than the fully qualified name. The
 module still belongs to the wrapper; `-open` only changes name resolution in
 that compilation unit.
 
-Support libraries such as `validation_support` use `(wrapped false)`. Their
-listed modules become directly visible, for example `Validation`. This can be
-convenient for a deliberately small utility library, but it places names into
-the consumer's top-level module namespace and therefore increases collision
-risk.
+Some support libraries use `(wrapped false)`, so their listed modules become
+directly visible, for example `Json_schema`. This can be convenient for a
+deliberately small utility library, but it places names into the consumer's
+top-level module namespace and therefore increases collision risk. That is why
+`app_kernel` and `validation_support` are wrapped: `App_effect`, `App_error`, and
+`Validation` are names an application is likely to use itself. A stanza that lists
+one of them opens it (`-open App_kernel`), and `Orest_web` re-exports the three.
 
 Use wrapped libraries by default. Choose unwrapped libraries only when their
 small, intentional public namespace is part of the design.

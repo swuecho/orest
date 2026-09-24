@@ -3,5 +3,5 @@
  (wrapped true)
  (private_modules application_result)
  (flags
-  (:standard -open Orest_domain -open Orest_ports))
+  (:standard -open App_kernel -open Orest_domain -open Orest_ports))
  (libraries app_kernel orest_domain orest_ports hex lwt ptime))
