@@ -105,10 +105,10 @@ Api.get Route.(root /: id) get_item
   ~response:(Response.json item_codec)
 ```
 
-`Api` exposes `get`, `post_result`, `post`, `put`, `patch`, `delete`, and the
-`_optional` body variants, matching the top-level `Endpoint` builders minus `~auth`
-and `~group`. Every builder takes a required `~response`, built by `Response.json` for a
-JSON body or `Response.no_content` for an empty `204`.
+`Api` exposes `get`, `post`, `put`, `patch`, and `delete`, matching the top-level
+`Endpoint` builders minus `~auth` and `~group`. Every builder takes a required
+`~response`, built by `Response.json` for a JSON body or `Response.no_content` for an
+empty `204`.
 
 ## Modules
 
@@ -129,7 +129,7 @@ The core modules are under `Orest_web`; the serving modules (`Server`,
 | `Policy` | How errors are documented and rendered: the single `make` constructor, the catalogues, and the responder. |
 | `Group` | A shared route prefix, tags, and error policy for a group of endpoints. |
 | `Endpoint_compiler` | The indexed specification type (GADT) whose constructors make illegal method/body/response combinations unrepresentable, and the single `compile` pass into a Dream handler plus `Api_contract.operation`. |
-| `Endpoint` | The public surface: builds method, authentication, route, request decoder, body codec, response, error policy, and operation metadata into an `Endpoint.t`. One builder per method and request-body shape (`get`, `post_result`, `post`, `put`, `patch`, `delete`, and the `_optional` variants); the success representation comes from the required `~response`, so `Response.no_content ()` makes any of them a body-less `204`. Responses may declare headers and any body-capable status, and every builder accepts `~description` and `~deprecated`. |
+| `Endpoint` | The public surface: builds method, authentication, route, request decoder, body codec, response, error policy, and operation metadata into an `Endpoint.t`. One builder per method (`get`, `post`, `put`, `patch`, `delete`); the `~body` codec of `post`/`put`/`patch` decides whether the request must carry a body; the success representation comes from the required `~response`, so `Response.no_content ()` makes any of them a body-less `204`. Responses may declare headers and any body-capable status, and every builder accepts `~description` and `~deprecated`. |
 | `Error_policy` | The HTTP status of every application and request error, the catalogue derived from the same cases, an immutable value-based registry for application-defined errors, and the default error rendering and logging. |
 | `Request_id` | `X-Request-Id` correlation. |
 | `Request_trace` | The trace and span id of the current request, set by the telemetry middleware; `current` exposes it to code and the `X-Trace-Id` header returns it. |
@@ -334,9 +334,10 @@ the status defaults to `OK`. A `204` uses `No_content` on any method. Headers go
 inside `Response.json`, built with `Response.header ~name ~value:('output -> string)`
 for a fixed value or one computed from the handler's output (`Location`, `ETag`,
 `X-Total-Count`); a fixed header is just `~value:(fun _ -> "...")`.
-`Json.post_optional`, `Json.put_optional`, and `Json.patch_optional` pass `None`
-to the handler when the request has no body and document
-`requestBody.required` as `false`. Every builder accepts `~description` and
+A body codec wrapped in `Api_codec.Request.optional` passes `None` to the handler
+when the request has no body and documents `requestBody.required` as `false`;
+`Api_codec.Request.no_body` never reads the body, passes `()`, and documents none,
+for a `POST` that only triggers an action. Every builder accepts `~description` and
 `~deprecated`, recorded on the operation. Body builders accept `~max_body_bytes`
 to override the server's `MAX_JSON_BODY_BYTES` for one endpoint, for uploads
 that are legitimately larger or for endpoints that should stay small.

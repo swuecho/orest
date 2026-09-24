@@ -124,11 +124,12 @@ let test_response_headers _ =
 
 let test_optional_request_body _ =
   let endpoint =
-    Endpoint.patch_optional
+    Endpoint.patch
       Route.(root / "items")
       (fun _ _ _ -> Lwt_result.return ())
       ~auth:Authentication.public ~summary:"Patch" ~operation_id:"patchItems"
-      ~body:(json_body ~schema:object_schema name_of_yojson)
+      ~body:
+        (Api_codec.Request.optional (json_body ~schema:object_schema name_of_yojson))
       ~response:empty_response
   in
   let body =

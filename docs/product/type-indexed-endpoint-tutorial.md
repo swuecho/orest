@@ -188,12 +188,12 @@ assertion also demonstrates that authentication runs before body decoding.
 | Route shape | Builder |
 | --- | --- |
 | GET | `Endpoint.get` |
-| POST without a request body | `Endpoint.post_result` |
+| POST without a request body | `Endpoint.post ~body:Api_codec.Request.no_body` |
 | POST with a JSON body | `Endpoint.post` |
 | PUT with a JSON body | `Endpoint.put` |
 | PATCH with a JSON body | `Endpoint.patch` |
 | DELETE | `Endpoint.delete` |
-| POST/PUT/PATCH with an optional JSON body | `Endpoint.post_optional` / `put_optional` / `patch_optional` |
+| POST/PUT/PATCH with an optional JSON body | `~body:(Api_codec.Request.optional codec)` |
 
 Every builder takes `~response`. Body builders take a request codec through
 `~body`; optional-body builders pass `None` when the request has no body. Omit

@@ -1,11 +1,14 @@
 module Request = struct
+  type 'domain presence = Required | Optional of 'domain | Ignored of 'domain
+
   type ('wire, 'domain) t = {
     decode : Yojson.Safe.t -> ('wire, string) result;
     validate : 'wire -> 'domain Validation.t;
     schema : Yojson.Safe.t;
+    presence : 'domain presence;
   }
 
-  let make ~decode ~validate ~schema = { decode; validate; schema }
+  let make ~decode ~validate ~schema = { decode; validate; schema; presence = Required }
   let identity ~decode ~schema = make ~decode ~validate:Validation.valid ~schema
 
   module type Json = sig
@@ -18,9 +21,32 @@ module Request = struct
   let of_module (type wire) (module Json : Json with type t = wire) ~validate =
     make ~decode:Json.of_yojson ~schema:Json.openapi_schema ~validate
 
+  let optional codec =
+    match codec.presence with
+    | Ignored _ -> invalid_arg "Api_codec.Request.optional: no_body has no body to omit"
+    | Required | Optional _ ->
+        {
+          decode = (fun json -> Result.map Option.some (codec.decode json));
+          validate =
+            (function
+            | None -> Ok None
+            | Some wire -> Result.map Option.some (codec.validate wire));
+          schema = codec.schema;
+          presence = Optional None;
+        }
+
+  let no_body =
+    {
+      decode = (fun _ -> Ok ());
+      validate = Validation.valid;
+      schema = `Null;
+      presence = Ignored ();
+    }
+
   let decode codec = codec.decode
   let validate codec = codec.validate
   let schema codec = codec.schema
+  let presence codec = codec.presence
 
   let check_fields fields =
     let errors =

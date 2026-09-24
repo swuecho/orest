@@ -182,25 +182,25 @@ let endpoints ~(auth : authentication) (service : Entry_service.t) =
   let p_delete_comment project comment actor _ =
     service.delete_comment ~actor ~project_id:project ~comment_id:comment
   in
-  let set_comment_resolved resolved project comment actor _ =
+  let set_comment_resolved resolved project comment actor () _ =
     service.set_comment_resolved ~actor ~project_id:project ~comment_id:comment
       ~resolved
   in
   let p_resolve_comment = set_comment_resolved true in
   let p_unresolve_comment = set_comment_resolved false in
-  let p_add_owner project id user actor _ =
+  let p_add_owner project id user actor () _ =
     and_get project id actor (service.add_owner ~actor ~project_id:project id user)
   in
   let p_remove_owner project id user actor _ =
     and_get project id actor (service.remove_owner ~actor ~project_id:project id user)
   in
-  let p_watch project id actor _ =
+  let p_watch project id actor () _ =
     and_get project id actor (service.watch ~actor ~project_id:project id)
   in
   let p_unwatch project id actor _ =
     and_get project id actor (service.unwatch ~actor ~project_id:project id)
   in
-  let p_star project id actor _ =
+  let p_star project id actor () _ =
     and_get project id actor (service.star ~actor ~project_id:project id)
   in
   let p_unstar project id actor _ =
@@ -316,23 +316,23 @@ let endpoints ~(auth : authentication) (service : Entry_service.t) =
         (project Route.(root / "comments" /: comment_id))
         p_delete_comment ~response:(Response.no_content ())
         ~summary:"Delete a comment" ~operation_id:"deleteEntryComment";
-      Api.post_result
+      Api.post
         (project Route.(root / "comments" /: comment_id / "resolve"))
-        p_resolve_comment
+        p_resolve_comment ~body:Api_codec.Request.no_body
         ~response:
           (Response.json ~description:"Resolved comment"
              Registry_dto.comment_codec)
         ~summary:"Resolve a comment" ~operation_id:"resolveEntryComment";
-      Api.post_result
+      Api.post
         (project Route.(root / "comments" /: comment_id / "unresolve"))
-        p_unresolve_comment
+        p_unresolve_comment ~body:Api_codec.Request.no_body
         ~response:
           (Response.json ~description:"Unresolved comment"
              Registry_dto.comment_codec)
         ~summary:"Unresolve a comment" ~operation_id:"unresolveEntryComment";
-      Api.post_result
+      Api.post
         (project Route.(root / "entries" /: entry_id / "owners" /: owner_id))
-        p_add_owner
+        p_add_owner ~body:Api_codec.Request.no_body
         ~response:(entry_detail_response "Added owner")
         ~summary:"Add an owner" ~operation_id:"addEntryOwner";
       Api.delete
@@ -340,9 +340,9 @@ let endpoints ~(auth : authentication) (service : Entry_service.t) =
         p_remove_owner
         ~response:(entry_detail_response "Removed owner")
         ~summary:"Remove an owner" ~operation_id:"removeEntryOwner";
-      Api.post_result
+      Api.post
         (project Route.(root / "entries" /: entry_id / "watch"))
-        p_watch
+        p_watch ~body:Api_codec.Request.no_body
         ~response:(entry_detail_response "Watching")
         ~summary:"Watch an entry" ~operation_id:"watchEntry";
       Api.delete
@@ -350,9 +350,9 @@ let endpoints ~(auth : authentication) (service : Entry_service.t) =
         p_unwatch
         ~response:(entry_detail_response "Not watching")
         ~summary:"Unwatch an entry" ~operation_id:"unwatchEntry";
-      Api.post_result
+      Api.post
         (project Route.(root / "entries" /: entry_id / "star"))
-        p_star
+        p_star ~body:Api_codec.Request.no_body
         ~response:(entry_detail_response "Starred")
         ~summary:"Star an entry" ~operation_id:"starEntry";
       Api.delete

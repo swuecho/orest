@@ -741,10 +741,11 @@ let test_public_endpoints_do_not_document_authentication_errors _ =
 let test_no_content_headers _ =
   let headers = [ Response.header ~name:"X-Resource" ~value:(fun _ -> "cleared") () ] in
   let endpoint =
-    Endpoint.post_result
+    Endpoint.post
       Route.(root / "items")
-      (fun _ _ -> Lwt_result.return ())
+      (fun _ () _ -> Lwt_result.return ())
       ~auth:Authentication.public ~summary:"Clear" ~operation_id:"clearItems"
+      ~body:Api_codec.Request.no_body
       ~response:(Response.no_content ~headers ())
   in
   let rendered =
@@ -797,12 +798,13 @@ let test_optional_request_body _ =
   in
   let seen = ref None in
   let endpoint =
-    Endpoint.post_optional
+    Endpoint.post
       Route.(root / "notes")
       (fun _ body _ ->
         seen := body;
         Lwt_result.return ())
-      ~auth:Authentication.public ~summary:"Note" ~operation_id:"note" ~body ~response
+      ~auth:Authentication.public ~summary:"Note" ~operation_id:"note"
+      ~body:(Api_codec.Request.optional body) ~response
   in
   let run ?json () =
     let request =
@@ -826,6 +828,36 @@ let test_optional_request_body _ =
   match (Endpoint.contract endpoint).request_body with
   | Some { Api_contract.required = false; _ } -> ()
   | _ -> assert_failure "optional request body must be documented as not required"
+
+(* A [no_body] endpoint never reads the request, so even malformed JSON reaches the
+   handler, and the operation documents neither a body nor the request-error statuses
+   that reading one could produce. *)
+let test_no_body _ =
+  let endpoint =
+    Endpoint.post
+      Route.(root / "items" / "clear")
+      (fun _ () _ -> Lwt_result.return ())
+      ~auth:Authentication.public ~summary:"Clear" ~operation_id:"clearItems"
+      ~body:Api_codec.Request.no_body ~response:(Response.no_content ())
+  in
+  let rendered =
+    Endpoint.handler endpoint
+      (Dream.request ~method_:`POST
+         ~headers:[ ("Content-Type", "application/json") ]
+         "{")
+    |> Lwt_main.run
+  in
+  assert_equal `No_Content (Dream.status rendered);
+  let contract = Endpoint.contract endpoint in
+  assert_equal None contract.request_body;
+  assert_bool "no request-error statuses"
+    (not
+       (List.exists
+          (fun (response : Api_contract.response) -> response.status = "400")
+          contract.responses));
+  assert_raises
+    (Invalid_argument "Api_codec.Request.optional: no_body has no body to omit")
+    (fun () -> Api_codec.Request.optional Api_codec.Request.no_body)
 
 let test_codec_primitives _ =
   let parse codec value = Request_decoder.Codec.parse codec value in
@@ -1034,6 +1066,7 @@ let suite =
          "json response headers" >:: test_json_response_headers;
          "derived response headers" >:: test_derived_response_headers;
          "optional request body" >:: test_optional_request_body;
+         "no body" >:: test_no_body;
          "codec primitives" >:: test_codec_primitives;
          "codec or_else" >:: test_codec_or_else;
          "request decoder default" >:: test_request_decoder_default;

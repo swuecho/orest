@@ -46,7 +46,7 @@ type ('context, 'request, 'input, 'output) body_handler =
 
 (** {2 Builders}
 
-    One builder per method and request-body shape. Every builder takes the success
+    One builder per method. Every builder takes the success
     response as a required [~response], built by {!Response.json} for a JSON body or
     {!Response.no_content} for an empty [204]; the response value decides the status,
     the schema, and how the handler's output is rendered. There is no separate
@@ -55,30 +55,17 @@ type ('context, 'request, 'input, 'output) body_handler =
     Every builder accepts [?summary], [?description], and [?deprecated]. [operation_id]
     is required; when [summary] is omitted it defaults to a humanized form of the id
     ([listTeamMembers] becomes ["List team members"]), so an endpoint whose id already
-    reads as a sentence need not repeat it. Builders with a [body] require it; the
-    [_optional] variants accept a request with no body and pass [None] to the handler.
-    {!post_result} is a [POST] that carries no request body and still returns a response.
+    reads as a sentence need not repeat it. [post], [put], and [patch] require a
+    [~body] codec, and the codec decides whether the request must carry one:
+    {!Api_codec.Request.optional} accepts a missing body and passes [None], and
+    {!Api_codec.Request.no_body} never reads it and passes [()], for a [POST] that only
+    triggers an action.
     [request] is optional and defaults to no query or header inputs, so an endpoint
     without inputs omits it; pass [~request:some_decoder] to decode query or header
     parameters. Body builders also accept [?max_body_bytes], overriding the server's
     configured limit for that one endpoint. *)
 
 val get :
-  ?group:Group.t ->
-  ?tags:string list ->
-  ?policy:Policy.t ->
-  ?description:string ->
-  ?deprecated:bool ->
-  auth:'context Authentication.policy ->
-  ?request:'request Request_decoder.t ->
-  ?summary:string ->
-  operation_id:string ->
-  response:'output Response.success ->
-  ('route, ('context, 'request, 'output) handler) Route.t ->
-  'route ->
-  t
-
-val post_result :
   ?group:Group.t ->
   ?tags:string list ->
   ?policy:Policy.t ->
@@ -144,57 +131,6 @@ val patch :
   'route ->
   t
 
-val post_optional :
-  ?group:Group.t ->
-  ?tags:string list ->
-  ?policy:Policy.t ->
-  ?description:string ->
-  ?deprecated:bool ->
-  auth:'context Authentication.policy ->
-  ?request:'request Request_decoder.t ->
-  ?max_body_bytes:int ->
-  ?summary:string ->
-  operation_id:string ->
-  body:('raw, 'input) json_body ->
-  response:'output Response.success ->
-  ('route, ('context, 'request, 'input option, 'output) body_handler) Route.t ->
-  'route ->
-  t
-
-val put_optional :
-  ?group:Group.t ->
-  ?tags:string list ->
-  ?policy:Policy.t ->
-  ?description:string ->
-  ?deprecated:bool ->
-  auth:'context Authentication.policy ->
-  ?request:'request Request_decoder.t ->
-  ?max_body_bytes:int ->
-  ?summary:string ->
-  operation_id:string ->
-  body:('raw, 'input) json_body ->
-  response:'output Response.success ->
-  ('route, ('context, 'request, 'input option, 'output) body_handler) Route.t ->
-  'route ->
-  t
-
-val patch_optional :
-  ?group:Group.t ->
-  ?tags:string list ->
-  ?policy:Policy.t ->
-  ?description:string ->
-  ?deprecated:bool ->
-  auth:'context Authentication.policy ->
-  ?request:'request Request_decoder.t ->
-  ?max_body_bytes:int ->
-  ?summary:string ->
-  operation_id:string ->
-  body:('raw, 'input) json_body ->
-  response:'output Response.success ->
-  ('route, ('context, 'request, 'input option, 'output) body_handler) Route.t ->
-  'route ->
-  t
-
 val delete :
   ?group:Group.t ->
   ?tags:string list ->
@@ -225,19 +161,6 @@ module Controller : sig
     val group : Group.t option
   end) : sig
     val get :
-      ?tags:string list ->
-      ?policy:Policy.t ->
-      ?description:string ->
-      ?deprecated:bool ->
-      ?request:'request Request_decoder.t ->
-      ?summary:string ->
-      operation_id:string ->
-      response:'output Response.success ->
-      ('route, (Config.context, 'request, 'output) handler) Route.t ->
-      'route ->
-      t
-
-    val post_result :
       ?tags:string list ->
       ?policy:Policy.t ->
       ?description:string ->
@@ -308,50 +231,6 @@ module Controller : sig
       'route ->
       t
 
-    val post_optional :
-      ?tags:string list ->
-      ?policy:Policy.t ->
-      ?description:string ->
-      ?deprecated:bool ->
-      ?request:'request Request_decoder.t ->
-      ?max_body_bytes:int ->
-      ?summary:string ->
-      operation_id:string ->
-      body:('raw, 'input) json_body ->
-      response:'output Response.success ->
-      ('route, (Config.context, 'request, 'input option, 'output) body_handler) Route.t ->
-      'route ->
-      t
-
-    val put_optional :
-      ?tags:string list ->
-      ?policy:Policy.t ->
-      ?description:string ->
-      ?deprecated:bool ->
-      ?request:'request Request_decoder.t ->
-      ?max_body_bytes:int ->
-      ?summary:string ->
-      operation_id:string ->
-      body:('raw, 'input) json_body ->
-      response:'output Response.success ->
-      ('route, (Config.context, 'request, 'input option, 'output) body_handler) Route.t ->
-      'route ->
-      t
-
-    val patch_optional :
-      ?tags:string list ->
-      ?policy:Policy.t ->
-      ?description:string ->
-      ?deprecated:bool ->
-      ?request:'request Request_decoder.t ->
-      ?max_body_bytes:int ->
-      ?summary:string ->
-      operation_id:string ->
-      body:('raw, 'input) json_body ->
-      response:'output Response.success ->
-      ('route, (Config.context, 'request, 'input option, 'output) body_handler) Route.t ->
-      'route ->
-      t
   end
 end
 
