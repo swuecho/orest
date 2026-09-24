@@ -32,7 +32,8 @@ val api_title : string
 val auth_rate_limit : Rate_limit.t -> Dream.middleware
 (** [auth_rate_limit t] limits the credential endpoints ([POST /api/users] and
     [POST /api/users/login]) by client address, so repeated password hashing cannot be
-    used to exhaust the process. Pass it to {!Orest_web_runtime.Server.run} [~middleware]. *)
+    used to exhaust the process. Pass it to {!Orest_web_runtime.Server.run}
+    [~middleware]. *)
 
 val handler :
   ?logger:bool ->

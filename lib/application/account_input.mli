@@ -1,4 +1,5 @@
 (** Validated inputs the account service accepts. *)
+
 type registration = {
   email : Email.t;
   username : Username.t;

@@ -48,8 +48,7 @@ let test_policy _ =
       ~auth:Authentication.public ~summary:"Test" ~operation_id:"testPolicy" ~policy
       ~body:(Api_codec.Request.of_module (module Text) ~validate:Validation.valid)
       ~response:
-        (Response.json ~description:"Text"
-           (Api_codec.Response.of_module (module Text)))
+        (Response.json ~description:"Text" (Api_codec.Response.of_module (module Text)))
   in
   let handler = Dream.router (Endpoint.dream_routes [ endpoint ]) in
   let check json status body =

@@ -3,8 +3,7 @@ open OUnit2
 let json_body ~schema decode = Api_codec.Request.identity ~schema ~decode
 
 let json_response ?status ?headers ~description ~schema encode =
-  Response.json ?status ?headers ~description
-    (Api_codec.Response.make ~schema ~encode)
+  Response.json ?status ?headers ~description (Api_codec.Response.make ~schema ~encode)
 
 let assoc name = function
   | `Assoc fields -> List.assoc name fields
@@ -246,7 +245,8 @@ let test_authenticated_patch_builder _ =
   let endpoint =
     Endpoint.patch ~auth:(token authenticate).required ~summary:"test"
       ~operation_id:"authenticatedPatch" ~request:(Request_decoder.succeed ()) ~body
-      ~response Route.(root / "test")
+      ~response
+      Route.(root / "test")
       (fun authenticated name params ->
         assert_equal authenticated_user (Authentication.principal authenticated);
         assert_equal () (Lazy.force params);
@@ -410,8 +410,8 @@ let test_authentication_precedes_request_decoder _ =
     json_response ~description:"test" ~schema:(`Assoc []) (fun () -> `Null)
   in
   let endpoint =
-    Endpoint.get ~auth:(token authenticate).required ~request:decoder
-      ~summary:"test" ~operation_id:"authBeforeRequest" ~response
+    Endpoint.get ~auth:(token authenticate).required ~request:decoder ~summary:"test"
+      ~operation_id:"authBeforeRequest" ~response
       Route.(root / "test")
       (fun _ _ -> Lwt_result.return ())
   in
@@ -432,8 +432,8 @@ let test_request_decoder_precedes_body _ =
     json_response ~description:"test" ~schema:(`Assoc []) (fun () -> `Null)
   in
   let endpoint =
-    Endpoint.post ~auth:Authentication.public ~request:request_decoder
-      ~summary:"test" ~operation_id:"requestBeforeBody" ~body ~response
+    Endpoint.post ~auth:Authentication.public ~request:request_decoder ~summary:"test"
+      ~operation_id:"requestBeforeBody" ~body ~response
       Route.(root / "test")
       (fun _ _ _ ->
         operation_called := true;
@@ -804,7 +804,8 @@ let test_optional_request_body _ =
         seen := body;
         Lwt_result.return ())
       ~auth:Authentication.public ~summary:"Note" ~operation_id:"note"
-      ~body:(Api_codec.Request.optional body) ~response
+      ~body:(Api_codec.Request.optional body)
+      ~response
   in
   let run ?json () =
     let request =
@@ -922,9 +923,7 @@ let test_derived_response_headers _ =
       Response.header ~name:"Location" ~description:"Created item"
         ~value:(fun value -> "/items/" ^ value)
         ();
-      Response.header ~name:"ETag"
-        ~value:(fun value -> "\"" ^ value ^ "\"")
-        ();
+      Response.header ~name:"ETag" ~value:(fun value -> "\"" ^ value ^ "\"") ();
     ]
   in
   let response =
@@ -935,7 +934,7 @@ let test_derived_response_headers _ =
   let endpoint =
     Endpoint.post
       Route.(root / "items")
-      (fun _ body _ -> Lwt_result.return (body))
+      (fun _ body _ -> Lwt_result.return body)
       ~auth:Authentication.public ~summary:"Create" ~operation_id:"createItem"
       ~body:(json_body ~schema:(`Assoc []) name_of_yojson)
       ~response

@@ -1,4 +1,5 @@
 (** Validated string values built from a shared rule set. *)
+
 module type Rules = sig
   val trim : bool
   val minimum_length : int

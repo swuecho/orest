@@ -97,9 +97,7 @@ let bad =
     "parameters"
 
 let test_old_builder_is_not_exposed _ =
-  rejects "old_builder"
-    (prelude ^ {|let bad = Endpoint.get_with_auth|})
-    "get_with_auth"
+  rejects "old_builder" (prelude ^ {|let bad = Endpoint.get_with_auth|}) "get_with_auth"
 
 let test_existential_request_must_match_handler _ =
   rejects "existential_request_mismatch"

@@ -1,4 +1,5 @@
 (** Wire types for the account request bodies. *)
+
 type login_request
 type registration_request
 type update_request

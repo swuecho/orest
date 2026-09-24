@@ -57,8 +57,8 @@ let patch ?group ?tags ?policy ?description ?deprecated ~auth ?request ?max_body
 
 let delete ?group ?tags ?policy ?description ?deprecated ~auth ?request ?summary
     ~operation_id ~response route operation =
-  without_body Delete_method ?group ?tags ?policy ?description ?deprecated ~auth ?request
-    ?summary ~operation_id ~response route operation
+  without_body Delete_method ?group ?tags ?policy ?description ?deprecated ~auth
+    ?request ?summary ~operation_id ~response route operation
 
 module Controller = struct
   module Make (Config : sig
@@ -95,7 +95,6 @@ module Controller = struct
         ~response route handler =
       without_body Delete_method ?group:Config.group ~auth:Config.auth ?tags ?policy
         ?description ?deprecated ?request ?summary ~operation_id ~response route handler
-
   end
 end
 

@@ -104,34 +104,52 @@ let test_update_compatibility _ =
   in
   let profile () = Harness.send harness ~token "/api/user" |> Harness.json in
   let seed () =
-    expect_status 200 (update [ "bio", `String "bio"; "image", `String "image" ])
+    expect_status 200 (update [ ("bio", `String "bio"); ("image", `String "image") ])
   in
   seed ();
-  expect_status 200 (update [ "username", `String "alice2" ]);
-  assert_equal (`String "bio") (at ["user";"bio"] (profile ()));
-  assert_equal (`String "image") (at ["user";"image"] (profile ()));
-  List.iter (fun value ->
-    seed ();
-    expect_status 200 (update ["bio",value;"image",value]);
-    assert_equal `Null (at ["user";"bio"] (profile ()));
-    assert_equal `Null (at ["user";"image"] (profile ()))) [`Null; `String ""];
+  expect_status 200 (update [ ("username", `String "alice2") ]);
+  assert_equal (`String "bio") (at [ "user"; "bio" ] (profile ()));
+  assert_equal (`String "image") (at [ "user"; "image" ] (profile ()));
+  List.iter
+    (fun value ->
+      seed ();
+      expect_status 200 (update [ ("bio", value); ("image", value) ]);
+      assert_equal `Null (at [ "user"; "bio" ] (profile ()));
+      assert_equal `Null (at [ "user"; "image" ] (profile ())))
+    [ `Null; `String "" ];
   (* Legacy identity/password nulls mean unchanged, not clear or malformed. *)
-  expect_status 200 (update ["email",`Null;"username",`Null;"password",`Null;"bio",`String "kept"]);
-  assert_equal (`String "alice@example.com") (at ["user";"email"] (profile ()));
-  assert_equal (`String "alice2") (at ["user";"username"] (profile ()));
-  expect_status 200 (Harness.send harness ~method_:`POST "/api/users/login"
-    ~json:(login_body ~email:"alice@example.com" ~password:"password123"));
-  List.iter (fun fields ->
-    let before = profile () in
-    expect_status 422 (update fields);
-    let after = profile () in
-    List.iter (fun field -> assert_equal (at ["user";field] before) (at ["user";field] after))
-      ["email";"username";"bio";"image"])
-    [ []; ["email",`Null;"username",`Null;"password",`Null];
-      ["email",`String ""]; ["username",`String ""]; ["password",`String ""];
-      ["email",`String "invalid";"bio",`String "must not persist"] ];
-  expect_status 400 (update ["unknown",`String "x"]);
-  expect_status 400 (update ["bio",`Int 42]);
+  expect_status 200
+    (update
+       [
+         ("email", `Null);
+         ("username", `Null);
+         ("password", `Null);
+         ("bio", `String "kept");
+       ]);
+  assert_equal (`String "alice@example.com") (at [ "user"; "email" ] (profile ()));
+  assert_equal (`String "alice2") (at [ "user"; "username" ] (profile ()));
+  expect_status 200
+    (Harness.send harness ~method_:`POST "/api/users/login"
+       ~json:(login_body ~email:"alice@example.com" ~password:"password123"));
+  List.iter
+    (fun fields ->
+      let before = profile () in
+      expect_status 422 (update fields);
+      let after = profile () in
+      List.iter
+        (fun field ->
+          assert_equal (at [ "user"; field ] before) (at [ "user"; field ] after))
+        [ "email"; "username"; "bio"; "image" ])
+    [
+      [];
+      [ ("email", `Null); ("username", `Null); ("password", `Null) ];
+      [ ("email", `String "") ];
+      [ ("username", `String "") ];
+      [ ("password", `String "") ];
+      [ ("email", `String "invalid"); ("bio", `String "must not persist") ];
+    ];
+  expect_status 400 (update [ ("unknown", `String "x") ]);
+  expect_status 400 (update [ ("bio", `Int 42) ]);
   expect_status 401 (Harness.send harness ~method_:`PUT "/api/user" ~json:"{")
 
 let suite =

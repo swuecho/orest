@@ -58,7 +58,8 @@ let rec source_files directory =
               if Filename.basename path = "test" then files
               else if Filename.basename path = "testing" then files
               else source_files path @ files
-            else if Filename.check_suffix name ".ml" || Filename.check_suffix name ".mli"
+            else if
+              Filename.check_suffix name ".ml" || Filename.check_suffix name ".mli"
             then path :: files
             else files)
         [] entries
@@ -73,8 +74,8 @@ let rec test_files directory =
           else
             let path = Filename.concat directory name in
             if Sys.is_directory path then test_files path @ files
-            else if Filename.check_suffix name ".ml" && contains_substring name "test" then
-              path :: files
+            else if Filename.check_suffix name ".ml" && contains_substring name "test"
+            then path :: files
             else files)
         [] entries
 
@@ -90,40 +91,39 @@ let scan_source path =
   let problems = ref [] in
   String.split_on_char '\n' (read_file path)
   |> List.iteri (fun index line ->
-         let line_number = index + 1 in
-         if contains_substring line "Obj.magic" then
-           problems :=
-             add_problem !problems line_number
-               "Obj.magic erases the type; use an explicit conversion";
-         if contains_substring line "assert false" then
-           problems :=
-             add_problem !problems line_number
-               "assert false is a reachable failure; return an error or match";
-         if contains_substring line "failwith" && not (is_allowed !recent line) then
-           problems :=
-             add_problem !problems line_number
-               "failwith on a reachable path; return an error (or add `hygiene: allow`)";
-         if contains_substring line "[@warning \"-" then
-           problems :=
-             add_problem !problems line_number "a warning is suppressed; fix it instead";
-         List.iter
-           (fun token ->
-             if contains_token line token then
-               problems :=
-                 add_problem !problems line_number
-                   (Printf.sprintf "unresolved %s" token))
-           [ "TODO"; "FIXME"; "XXX" ];
-         recent := (line :: !recent) |> List.filteri (fun i _ -> i < 3));
+      let line_number = index + 1 in
+      if contains_substring line "Obj.magic" then
+        problems :=
+          add_problem !problems line_number
+            "Obj.magic erases the type; use an explicit conversion";
+      if contains_substring line "assert false" then
+        problems :=
+          add_problem !problems line_number
+            "assert false is a reachable failure; return an error or match";
+      if contains_substring line "failwith" && not (is_allowed !recent line) then
+        problems :=
+          add_problem !problems line_number
+            "failwith on a reachable path; return an error (or add `hygiene: allow`)";
+      if contains_substring line "[@warning \"-" then
+        problems :=
+          add_problem !problems line_number "a warning is suppressed; fix it instead";
+      List.iter
+        (fun token ->
+          if contains_token line token then
+            problems :=
+              add_problem !problems line_number (Printf.sprintf "unresolved %s" token))
+        [ "TODO"; "FIXME"; "XXX" ];
+      recent := line :: !recent |> List.filteri (fun i _ -> i < 3));
   List.rev !problems
 
 let scan_tests path =
   let problems = ref [] in
   String.split_on_char '\n' (read_file path)
   |> List.iteri (fun index line ->
-         if contains_substring line "~skip" then
-           problems :=
-             Printf.sprintf "%s:%d: a skipped test is a silent gap" path (index + 1)
-             :: !problems);
+      if contains_substring line "~skip" then
+        problems :=
+          Printf.sprintf "%s:%d: a skipped test is a silent gap" path (index + 1)
+          :: !problems);
   List.rev !problems
 
 let has_mli path =

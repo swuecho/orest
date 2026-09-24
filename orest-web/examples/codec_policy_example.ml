@@ -59,8 +59,7 @@ let endpoint =
     ~auth:Authentication.public ~policy ~summary:"Create an item"
     ~operation_id:"exampleCreateItem" ~body:request_codec
     ~response:
-      (Response.json ~status:`Created ~description:"Created item"
-         response_codec)
+      (Response.json ~status:`Created ~description:"Created item" response_codec)
 
 let () =
   let handler = Dream.router (Endpoint.dream_routes [ endpoint ]) in

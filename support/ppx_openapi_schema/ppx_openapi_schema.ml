@@ -617,8 +617,10 @@ let patch_structure ~ctxt (_recursive, declarations) =
         let name =
           match string_attribute "patch.component" declaration.ptype_attributes with
           | Some name -> Some name
-          | None -> Option.map (fun name -> name ^ "Patch")
-              (string_attribute "openapi.component" declaration.ptype_attributes)
+          | None ->
+              Option.map
+                (fun name -> name ^ "Patch")
+                (string_attribute "openapi.component" declaration.ptype_attributes)
         in
         match name with
         | None -> []
@@ -626,30 +628,56 @@ let patch_structure ~ctxt (_recursive, declarations) =
       in
       let name = declaration.ptype_name.txt in
       let patch_type = name ^ "_patch" in
-      let typed name type_name = ppat_constraint ~loc (pvar ~loc name)
-        (ptyp_constr ~loc {txt=Lident type_name;loc} []) in
-      let values = List.map (fun field ->
-        let label = {txt=Lident field.pld_name.txt;loc} in
-        let original = pexp_field ~loc (evar ~loc "current") label in
-        let change = pexp_field ~loc (evar ~loc "patch") label in
-        let nullable = match field.pld_type.ptyp_desc with
-          | Ptyp_constr ({txt=Ldot (Lident "Json_field", "t");_}, _) -> true
-          | _ -> false in
-        let changed = if nullable then
-          pexp_apply ~loc (pexp_ident ~loc {txt=Longident.parse "Json_field.to_option";loc}) [Nolabel,change]
-          else change in
-        label, pexp_apply ~loc (pexp_ident ~loc {txt=Longident.parse "Option.value";loc})
-          [Labelled "default",original;Nolabel,changed]) fields in
-      let apply = pexp_fun ~loc Nolabel None (typed "current" name)
-        (pexp_fun ~loc Nolabel None (typed "patch" patch_type)
-          (pexp_constraint ~loc (pexp_record ~loc values None)
-            (ptyp_constr ~loc {txt=Lident name;loc} []))) in
-      [ pstr_type ~loc Recursive
-          [{declaration with ptype_name={txt=patch_type;loc};
-            ptype_kind=Ptype_record fields;ptype_manifest=None;
-            ptype_attributes=deriving @ component}];
+      let typed name type_name =
+        ppat_constraint ~loc (pvar ~loc name)
+          (ptyp_constr ~loc { txt = Lident type_name; loc } [])
+      in
+      let values =
+        List.map
+          (fun field ->
+            let label = { txt = Lident field.pld_name.txt; loc } in
+            let original = pexp_field ~loc (evar ~loc "current") label in
+            let change = pexp_field ~loc (evar ~loc "patch") label in
+            let nullable =
+              match field.pld_type.ptyp_desc with
+              | Ptyp_constr ({ txt = Ldot (Lident "Json_field", "t"); _ }, _) -> true
+              | _ -> false
+            in
+            let changed =
+              if nullable then
+                pexp_apply ~loc
+                  (pexp_ident ~loc
+                     { txt = Longident.parse "Json_field.to_option"; loc })
+                  [ (Nolabel, change) ]
+              else change
+            in
+            ( label,
+              pexp_apply ~loc
+                (pexp_ident ~loc { txt = Longident.parse "Option.value"; loc })
+                [ (Labelled "default", original); (Nolabel, changed) ] ))
+          fields
+      in
+      let apply =
+        pexp_fun ~loc Nolabel None (typed "current" name)
+          (pexp_fun ~loc Nolabel None (typed "patch" patch_type)
+             (pexp_constraint ~loc
+                (pexp_record ~loc values None)
+                (ptyp_constr ~loc { txt = Lident name; loc } [])))
+      in
+      [
+        pstr_type ~loc Recursive
+          [
+            {
+              declaration with
+              ptype_name = { txt = patch_type; loc };
+              ptype_kind = Ptype_record fields;
+              ptype_manifest = None;
+              ptype_attributes = deriving @ component;
+            };
+          ];
         pstr_value ~loc Nonrecursive
-          [value_binding ~loc ~pat:(pvar ~loc (name ^ "_apply_patch")) ~expr:apply] ])
+          [ value_binding ~loc ~pat:(pvar ~loc (name ^ "_apply_patch")) ~expr:apply ];
+      ])
     declarations
 
 let () =

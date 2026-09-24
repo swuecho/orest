@@ -43,9 +43,9 @@ type t = {
   upsert_team_member : Team_id.t -> User_id.t -> Team_role.t -> unit App_effect.t;
   remove_team_member : Team_id.t -> User_id.t -> unit App_effect.t;
   create_project : new_project -> Project.t App_effect.t;
-      (** Inserts one project, failing with {!App_error.Conflict} on a duplicate slug. It
-          does not add the creator as a member: call {!upsert_project_member} with the
-          returned project inside one {!Transaction_port.run}. *)
+      (** Inserts one project, failing with {!App_error.Conflict} on a duplicate slug.
+          It does not add the creator as a member: call {!upsert_project_member} with
+          the returned project inside one {!Transaction_port.run}. *)
   find_project : Project_id.t -> Project.t option App_effect.t;
   find_project_by_slug : Project_slug.t -> Project.t option App_effect.t;
   list_projects_for_user : User_id.t -> Project.t list App_effect.t;

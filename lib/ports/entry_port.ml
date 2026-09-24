@@ -50,7 +50,8 @@ type t = {
   save : save -> save_outcome App_effect.t;
   resolve : Entry_id.t -> Tag_name.t option -> Entry_version.t option App_effect.t;
   list_assignments : Entry_id.t -> Tag_assignment.t list App_effect.t;
-  assign : Entry_id.t -> Tag_name.t -> Entry_version.t -> User_id.t -> unit App_effect.t;
+  assign :
+    Entry_id.t -> Tag_name.t -> Entry_version.t -> User_id.t -> unit App_effect.t;
   unassign : Entry_id.t -> Tag_name.t -> User_id.t -> unit App_effect.t;
   list_activity :
     Project_id.t -> Entry_id.t option -> Pagination.t -> Activity.t list App_effect.t;

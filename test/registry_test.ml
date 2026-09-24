@@ -524,8 +524,7 @@ let test_user_directory _ =
   assert_equal 1 (List.length before_users);
   assert_equal "helen" (string_at [ "username" ] (List.hd before_users));
   (* The directory carries the address a member types to pick an owner. *)
-  assert_equal "helen@example.com"
-    (string_at [ "email" ] (List.hd before_users));
+  assert_equal "helen@example.com" (string_at [ "email" ] (List.hd before_users));
 
   expect_status 200
     (Harness.send harness ~token:owner ~method_:`PUT

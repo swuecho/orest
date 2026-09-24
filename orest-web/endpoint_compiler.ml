@@ -252,8 +252,10 @@ let compile ?tags ?(policy = Policy.Internal.default ()) ?description
     in
     let encode : type a. a json_response -> a -> Dream.response Lwt.t =
      fun response value ->
-      Dream.json ~status:(Response.Internal.status response)
-        ~headers:(Response.Internal.emit_headers (Response.Internal.headers response) value)
+      Dream.json
+        ~status:(Response.Internal.status response)
+        ~headers:
+          (Response.Internal.emit_headers (Response.Internal.headers response) value)
         (Yojson.Safe.to_string
            (Api_codec.Response.encode (Response.Internal.codec response) value))
     in

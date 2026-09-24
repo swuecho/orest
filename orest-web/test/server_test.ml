@@ -36,7 +36,7 @@ let endpoints =
       ~auth:Authentication.public ~summary:"Ping" ~operation_id:"ping" ~response;
     Endpoint.post
       Route.(root / "names")
-      (fun _ body _ -> Lwt_result.return (body))
+      (fun _ body _ -> Lwt_result.return body)
       ~auth:Authentication.public ~summary:"Name" ~operation_id:"createName"
       ~body:
         (Api_codec.Request.identity
@@ -127,7 +127,7 @@ let test_per_endpoint_body_limit _ =
   let strict =
     Endpoint.post
       Route.(root / "strict")
-      (fun _ body _ -> Lwt_result.return (body))
+      (fun _ body _ -> Lwt_result.return body)
       ~auth:Authentication.public ~summary:"Strict" ~operation_id:"strictName"
       ~max_body_bytes:16
       ~body:

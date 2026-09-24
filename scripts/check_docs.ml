@@ -53,7 +53,7 @@ let links text =
   let rec collect acc from =
     match find from with
     | None -> List.rev acc
-    | Some start -> (
+    | Some start ->
         let stop =
           let rec scan index =
             if index >= length then length
@@ -73,7 +73,7 @@ let links text =
           | Some at -> String.sub target 0 at
           | None -> target
         in
-        collect (target :: acc) (stop + 1))
+        collect (target :: acc) (stop + 1)
   in
   collect [] 0
 
@@ -117,11 +117,10 @@ let () =
   match (broken, orphans) with
   | [], [] ->
       Printf.printf "documentation graph holds (%d pages, %d links)\n"
-        (List.length documents)
-        (Hashtbl.length linked)
+        (List.length documents) (Hashtbl.length linked)
   | _ ->
       List.iter (fun link -> Printf.eprintf "broken link: %s\n" link) broken;
       List.iter (fun page -> Printf.eprintf "unreachable page: %s\n" page) orphans;
-      Printf.eprintf "%d broken link(s), %d unreachable page(s)\n"
-        (List.length broken) (List.length orphans);
+      Printf.eprintf "%d broken link(s), %d unreachable page(s)\n" (List.length broken)
+        (List.length orphans);
       exit 1

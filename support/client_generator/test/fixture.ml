@@ -42,8 +42,7 @@ let search_request =
 let get_entry =
   Endpoint.get
     Route.(root / "entries" /: id)
-    (fun id _ _ ->
-      App_effect.return (`Assoc [ ("id", `String (Int64.to_string id)) ]))
+    (fun id _ _ -> App_effect.return (`Assoc [ ("id", `String (Int64.to_string id)) ]))
     ~auth:Authentication.public ~summary:"Get entry" ~operation_id:"getEntry"
     ~response:(json_response ~description:"Entry" ())
 

@@ -1,4 +1,5 @@
 (** A plaintext password supplied for authentication. *)
+
 type t
 
 val parse : string -> (t, string) result

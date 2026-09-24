@@ -37,8 +37,8 @@ type ('context, 'request, 'output) handler =
 
 type ('context, 'request, 'input, 'output) body_handler =
   'context -> 'input -> 'request Lazy.t -> 'output App_effect.t
-(** {!type-handler} with the validated body between the context and the parameters, so the
-    two arguments an endpoint almost always wants come first. *)
+(** {!type-handler} with the validated body between the context and the parameters, so
+    the two arguments an endpoint almost always wants come first. *)
 
 (** Success responses are built with {!Response.json} or {!Response.no_content}, error
     policies with {!Policy.make}, and groups with {!Group.make}; those values are not
@@ -46,24 +46,23 @@ type ('context, 'request, 'input, 'output) body_handler =
 
 (** {2 Builders}
 
-    One builder per method. Every builder takes the success
-    response as a required [~response], built by {!Response.json} for a JSON body or
-    {!Response.no_content} for an empty [204]; the response value decides the status,
-    the schema, and how the handler's output is rendered. There is no separate
-    bodyless builder: a [204] endpoint reads like any other.
+    One builder per method. Every builder takes the success response as a required
+    [~response], built by {!Response.json} for a JSON body or {!Response.no_content} for
+    an empty [204]; the response value decides the status, the schema, and how the
+    handler's output is rendered. There is no separate bodyless builder: a [204]
+    endpoint reads like any other.
 
     Every builder accepts [?summary], [?description], and [?deprecated]. [operation_id]
     is required; when [summary] is omitted it defaults to a humanized form of the id
     ([listTeamMembers] becomes ["List team members"]), so an endpoint whose id already
-    reads as a sentence need not repeat it. [post], [put], and [patch] require a
-    [~body] codec, and the codec decides whether the request must carry one:
+    reads as a sentence need not repeat it. [post], [put], and [patch] require a [~body]
+    codec, and the codec decides whether the request must carry one:
     {!Api_codec.Request.optional} accepts a missing body and passes [None], and
     {!Api_codec.Request.no_body} never reads it and passes [()], for a [POST] that only
-    triggers an action.
-    [request] is optional and defaults to no query or header inputs, so an endpoint
-    without inputs omits it; pass [~request:some_decoder] to decode query or header
-    parameters. Body builders also accept [?max_body_bytes], overriding the server's
-    configured limit for that one endpoint. *)
+    triggers an action. [request] is optional and defaults to no query or header inputs,
+    so an endpoint without inputs omits it; pass [~request:some_decoder] to decode query
+    or header parameters. Body builders also accept [?max_body_bytes], overriding the
+    server's configured limit for that one endpoint. *)
 
 val get :
   ?group:Group.t ->
@@ -230,7 +229,6 @@ module Controller : sig
       ('route, (Config.context, 'request, 'output) handler) Route.t ->
       'route ->
       t
-
   end
 end
 

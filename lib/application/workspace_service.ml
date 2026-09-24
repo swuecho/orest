@@ -166,8 +166,7 @@ let create ~(transaction : Transaction_port.t) ~(repositories : Repository_set.t
             { team_id; slug; name; description; created_by = actor }
         in
         let* () =
-          repositories.workspace.upsert_project_member project.id actor
-            Team_role.Owner
+          repositories.workspace.upsert_project_member project.id actor Team_role.Owner
         in
         App_effect.return project)
   in

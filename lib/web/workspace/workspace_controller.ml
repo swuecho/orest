@@ -91,17 +91,17 @@ let endpoints ~(auth : authentication)
     service.upsert_project_tag ~actor id tag body
   in
   let delete_project_tag id tag actor _ = service.delete_project_tag ~actor id tag in
-  let response ?status description codec =
-    Response.json ?status ~description codec
-  in
+  let response ?status description codec = Response.json ?status ~description codec in
   [
     Api.get
       Route.(root / "me")
-      me ~response:(response "Current user" Workspace_dto.me_codec)
+      me
+      ~response:(response "Current user" Workspace_dto.me_codec)
       ~summary:"Current user" ~operation_id:"getMe";
     Api.get
       Route.(root / "teams")
-      list_teams ~response:(response "Teams" Workspace_dto.team_list_codec)
+      list_teams
+      ~response:(response "Teams" Workspace_dto.team_list_codec)
       ~operation_id:"listTeams";
     Api.post
       Route.(root / "teams")
@@ -110,7 +110,8 @@ let endpoints ~(auth : authentication)
       ~summary:"Create a team" ~operation_id:"createTeam";
     Api.get
       (team Route.(root))
-      get_team ~response:(response "Team" Workspace_dto.team_codec)
+      get_team
+      ~response:(response "Team" Workspace_dto.team_codec)
       ~summary:"Get a team" ~operation_id:"getTeam";
     Api.patch
       (team Route.(root))
@@ -119,8 +120,8 @@ let endpoints ~(auth : authentication)
       ~summary:"Update a team" ~operation_id:"updateTeam";
     Api.delete
       (team Route.(root))
-      delete_team ~response:(Response.no_content ())
-      ~summary:"Delete a team" ~operation_id:"deleteTeam";
+      delete_team ~response:(Response.no_content ()) ~summary:"Delete a team"
+      ~operation_id:"deleteTeam";
     Api.get
       (team Route.(root / "members"))
       list_team_members
@@ -128,7 +129,8 @@ let endpoints ~(auth : authentication)
       ~operation_id:"listTeamMembers";
     Api.get
       (team Route.(root / "users"))
-      list_team_users ~response:(response "Team users" Workspace_dto.user_directory_codec)
+      list_team_users
+      ~response:(response "Team users" Workspace_dto.user_directory_codec)
       ~operation_id:"listTeamUsers";
     Api.put
       (team Route.(root / "members" /: member_id))
@@ -147,15 +149,18 @@ let endpoints ~(auth : authentication)
     Api.post
       (team Route.(root / "projects"))
       create_project ~body:Workspace_dto.create_project_body
-      ~response:(response ~status:`Created "Created project" Workspace_dto.project_codec)
+      ~response:
+        (response ~status:`Created "Created project" Workspace_dto.project_codec)
       ~summary:"Create a project" ~operation_id:"createProject";
     Api.get
       Route.(root / "projects")
-      list_projects ~response:(response "Projects" Workspace_dto.project_list_codec)
+      list_projects
+      ~response:(response "Projects" Workspace_dto.project_list_codec)
       ~operation_id:"listProjects";
     Api.get
       (project Route.(root))
-      get_project ~response:(response "Project" Workspace_dto.project_codec)
+      get_project
+      ~response:(response "Project" Workspace_dto.project_codec)
       ~summary:"Get a project" ~operation_id:"getProject";
     Api.patch
       (project Route.(root))
@@ -164,8 +169,8 @@ let endpoints ~(auth : authentication)
       ~summary:"Update a project" ~operation_id:"updateProject";
     Api.delete
       (project Route.(root))
-      delete_project ~response:(Response.no_content ())
-      ~summary:"Delete a project" ~operation_id:"deleteProject";
+      delete_project ~response:(Response.no_content ()) ~summary:"Delete a project"
+      ~operation_id:"deleteProject";
     Api.get
       (project Route.(root / "members"))
       list_project_members
@@ -187,7 +192,8 @@ let endpoints ~(auth : authentication)
       ~summary:"Remove a project member" ~operation_id:"removeProjectMember";
     Api.get
       (project Route.(root / "tags"))
-      list_project_tags ~response:(response "Project tags" Workspace_dto.project_tag_list_codec)
+      list_project_tags
+      ~response:(response "Project tags" Workspace_dto.project_tag_list_codec)
       ~operation_id:"listProjectTags";
     Api.put
       (project Route.(root / "tags" /: tag_name))

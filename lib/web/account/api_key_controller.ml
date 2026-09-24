@@ -13,7 +13,6 @@ let endpoints ~(auth : authentication) (service : Api_key_service.t) =
     type context = User_id.t
 
     let auth = auth
-
     let group = Some group
   end) in
   let list actor _ = service.list ~actor in
@@ -32,8 +31,7 @@ let endpoints ~(auth : authentication) (service : Api_key_service.t) =
       Route.(root / "api-keys")
       list ~summary:"List API keys" ~operation_id:"listApiKeys"
       ~response:
-        (Response.json ~description:"The caller's API keys"
-           Api_key_dto.list_codec);
+        (Response.json ~description:"The caller's API keys" Api_key_dto.list_codec);
     Api.post
       Route.(root / "api-keys")
       create ~summary:"Create an API key" ~operation_id:"createApiKey"
@@ -45,8 +43,7 @@ let endpoints ~(auth : authentication) (service : Api_key_service.t) =
     Api.delete
       Route.(root / "api-keys" /: key_id)
       revoke ~summary:"Revoke an API key" ~operation_id:"revokeApiKey"
-      ~response:
-        (Response.json ~description:"Revoked API key" Api_key_dto.api_key_codec);
+      ~response:(Response.json ~description:"Revoked API key" Api_key_dto.api_key_codec);
   ]
 
 let routes ~auth ~service = endpoints ~auth service |> Endpoint.dream_routes
