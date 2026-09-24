@@ -1,0 +1,3 @@
+(test
+ (name notes_test)
+ (libraries starter orest-web.runtime orest-web.testing dream yojson))

@@ -2,7 +2,19 @@
  (name orest_account_web)
  (wrapped true)
  (flags
-  (:standard -open Orest_web -open Orest_domain -open Orest_application))
+  (:standard
+   -open
+   Dto_support
+   -open
+   App_kernel
+   -open
+   Validation_support
+   -open
+   Orest_web
+   -open
+   Orest_domain
+   -open
+   Orest_application))
  (preprocess
   (pps ppx_deriving_yojson ppx_openapi_schema))
  (libraries

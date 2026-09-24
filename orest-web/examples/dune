@@ -1,5 +1,7 @@
 (executable
  (name codec_policy_example)
+ (flags
+  (:standard -open App_kernel -open Validation_support))
  (preprocess
   (pps ppx_deriving_yojson ppx_openapi_schema))
  (libraries

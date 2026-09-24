@@ -1,4 +1,3 @@
-_build/**
 vendor/**
 lib/infrastructure/queries.ml
 lib/infrastructure/queries.mli

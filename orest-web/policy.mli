@@ -38,8 +38,8 @@ val request_error_responses :
 (** The request-error catalogue. *)
 
 val respond_error : t -> Endpoint_types.error_responder
-(** The responder [t] uses for application errors. {!Orest_web_runtime.Server.handler} uses it
-    for its router-level fallbacks. *)
+(** The responder [t] uses for application errors. {!Orest_web_runtime.Server.handler}
+    uses it for its router-level fallbacks. *)
 
 module Internal : sig
   val default : unit -> t

@@ -50,13 +50,6 @@ module Internal = struct
         * ('route, ('context, 'request, 'input, 'output) body_handler) Route.t
         * 'route
         -> (has_body, 'context, 'output) operation
-    | With_optional_body :
-        'request Request_decoder.t
-        * ('raw, 'input) json_body
-        * int option
-        * ('route, ('context, 'request, 'input option, 'output) body_handler) Route.t
-        * 'route
-        -> (has_body, 'context, 'output) operation
 
   type ('body, 'context, 'output) specification = {
     meth : 'body endpoint_method;
@@ -221,51 +214,48 @@ let compile ?tags ?(policy = Policy.Internal.default ()) ?description
       | Ok (context, operation, decoded) ->
           execute (operation context decoded) ~on_success request
     in
+    (* The codec's presence decides whether the body is read at all and what an absent
+       body means, so one path serves required, optional, and ignored bodies. *)
+    let read_body body max_bytes request =
+      let open Lwt.Syntax in
+      let decode = Api_codec.Request.decode body in
+      let validate raw =
+        Api_codec.Request.validate body raw
+        |> Result.map_error (fun errors -> `App (App_error.Invalid_input errors))
+      in
+      match Api_codec.Request.presence body with
+      | Api_codec.Request.Ignored value -> Lwt.return (Ok value)
+      | Api_codec.Request.Required -> (
+          let+ decoded = Request_body.decode_body ?max_bytes decode request in
+          match decoded with
+          | Error error -> Error (`Request error)
+          | Ok raw -> validate raw)
+      | Api_codec.Request.Optional absent -> (
+          let+ decoded = Request_body.decode_optional_body ?max_bytes decode request in
+          match decoded with
+          | Error error -> Error (`Request error)
+          | Ok None -> Ok absent
+          | Ok (Some raw) -> validate raw)
+    in
     let run_with_body route decoder body max_bytes handler ~on_success request =
       let open Lwt.Syntax in
       let* prepared = authenticate_and_decode route decoder handler request in
       match prepared with
       | Error error -> respond_error request error
       | Ok (context, operation, decoded_request) -> (
-          let* decoded_body =
-            Request_body.decode_body ?max_bytes (Api_codec.Request.decode body) request
-          in
-          match decoded_body with
-          | Error error -> respond_request_error request error
-          | Ok raw -> (
-              match Api_codec.Request.validate body raw with
-              | Error errors -> respond_error request (App_error.Invalid_input errors)
-              | Ok input ->
-                  execute (operation context input decoded_request) ~on_success request))
-    in
-    let run_with_optional_body route decoder body max_bytes handler ~on_success request
-        =
-      let open Lwt.Syntax in
-      let* prepared = authenticate_and_decode route decoder handler request in
-      match prepared with
-      | Error error -> respond_error request error
-      | Ok (context, operation, decoded_request) -> (
-          let* decoded_body =
-            Request_body.decode_optional_body ?max_bytes
-              (Api_codec.Request.decode body)
-              request
-          in
-          match decoded_body with
-          | Error error -> respond_request_error request error
-          | Ok None ->
-              execute (operation context None decoded_request) ~on_success request
-          | Ok (Some raw) -> (
-              match Api_codec.Request.validate body raw with
-              | Error errors -> respond_error request (App_error.Invalid_input errors)
-              | Ok input ->
-                  execute
-                    (operation context (Some input) decoded_request)
-                    ~on_success request))
+          let* input = read_body body max_bytes request in
+          match input with
+          | Error (`Request error) -> respond_request_error request error
+          | Error (`App error) -> respond_error request error
+          | Ok input ->
+              execute (operation context input decoded_request) ~on_success request)
     in
     let encode : type a. a json_response -> a -> Dream.response Lwt.t =
      fun response value ->
-      Dream.json ~status:(Response.Internal.status response)
-        ~headers:(Response.Internal.emit_headers (Response.Internal.headers response) value)
+      Dream.json
+        ~status:(Response.Internal.status response)
+        ~headers:
+          (Response.Internal.emit_headers (Response.Internal.headers response) value)
         (Yojson.Safe.to_string
            (Api_codec.Response.encode (Response.Internal.codec response) value))
     in
@@ -300,21 +290,22 @@ let compile ?tags ?(policy = Policy.Internal.default ()) ?description
             document specification.success,
             [] )
       | With_body (decoder, body, max_bytes, route, operation) ->
+          let documented required =
+            ( Some { Api_contract.schema = Api_codec.Request.schema body; required },
+              Policy.Internal.request_catalogue policy )
+          in
+          let request_body, request_errors =
+            match Api_codec.Request.presence body with
+            | Api_codec.Request.Required -> documented true
+            | Api_codec.Request.Optional _ -> documented false
+            | Api_codec.Request.Ignored _ -> (None, [])
+          in
           ( Route.pattern route,
             run_with_body route decoder body max_bytes operation ~on_success,
             Route.parameters route @ Request_decoder.parameters decoder,
-            Some
-              { Api_contract.schema = Api_codec.Request.schema body; required = true },
+            request_body,
             document specification.success,
-            Policy.Internal.request_catalogue policy )
-      | With_optional_body (decoder, body, max_bytes, route, operation) ->
-          ( Route.pattern route,
-            run_with_optional_body route decoder body max_bytes operation ~on_success,
-            Route.parameters route @ Request_decoder.parameters decoder,
-            Some
-              { Api_contract.schema = Api_codec.Request.schema body; required = false },
-            document specification.success,
-            Policy.Internal.request_catalogue policy )
+            request_errors )
     in
     (* A request error may share a status with an application error, for example when
        malformed JSON is answered with 422; the catalogue documents each status once. *)

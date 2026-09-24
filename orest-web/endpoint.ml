@@ -35,26 +35,9 @@ let with_body meth ?group ?tags ?policy ?description ?deprecated ~auth
       success = response;
     }
 
-let with_optional_body meth ?group ?tags ?policy ?description ?deprecated ~auth
-    ?(request = Request_decoder.no_input) ?max_body_bytes ?summary ~operation_id ~body
-    ~response route operation =
-  let tags, policy, route = Group.Internal.merge group tags policy route in
-  compile ?tags ?policy ?description ?deprecated ?summary ~operation_id
-    {
-      meth;
-      authentication = Policy auth;
-      operation = With_optional_body (request, body, max_body_bytes, route, operation);
-      success = response;
-    }
-
 let get ?group ?tags ?policy ?description ?deprecated ~auth ?request ?summary
     ~operation_id ~response route operation =
   without_body Get_method ?group ?tags ?policy ?description ?deprecated ~auth ?request
-    ?summary ~operation_id ~response route operation
-
-let post_result ?group ?tags ?policy ?description ?deprecated ~auth ?request ?summary
-    ~operation_id ~response route operation =
-  without_body Post_method ?group ?tags ?policy ?description ?deprecated ~auth ?request
     ?summary ~operation_id ~response route operation
 
 let post ?group ?tags ?policy ?description ?deprecated ~auth ?request ?max_body_bytes
@@ -72,25 +55,10 @@ let patch ?group ?tags ?policy ?description ?deprecated ~auth ?request ?max_body
   with_body Patch_method ?group ?tags ?policy ?description ?deprecated ~auth ?request
     ?max_body_bytes ?summary ~operation_id ~body ~response route operation
 
-let post_optional ?group ?tags ?policy ?description ?deprecated ~auth ?request
-    ?max_body_bytes ?summary ~operation_id ~body ~response route operation =
-  with_optional_body Post_method ?group ?tags ?policy ?description ?deprecated ~auth
-    ?request ?max_body_bytes ?summary ~operation_id ~body ~response route operation
-
-let put_optional ?group ?tags ?policy ?description ?deprecated ~auth ?request
-    ?max_body_bytes ?summary ~operation_id ~body ~response route operation =
-  with_optional_body Put_method ?group ?tags ?policy ?description ?deprecated ~auth
-    ?request ?max_body_bytes ?summary ~operation_id ~body ~response route operation
-
-let patch_optional ?group ?tags ?policy ?description ?deprecated ~auth ?request
-    ?max_body_bytes ?summary ~operation_id ~body ~response route operation =
-  with_optional_body Patch_method ?group ?tags ?policy ?description ?deprecated ~auth
-    ?request ?max_body_bytes ?summary ~operation_id ~body ~response route operation
-
 let delete ?group ?tags ?policy ?description ?deprecated ~auth ?request ?summary
     ~operation_id ~response route operation =
-  without_body Delete_method ?group ?tags ?policy ?description ?deprecated ~auth ?request
-    ?summary ~operation_id ~response route operation
+  without_body Delete_method ?group ?tags ?policy ?description ?deprecated ~auth
+    ?request ?summary ~operation_id ~response route operation
 
 module Controller = struct
   module Make (Config : sig
@@ -103,11 +71,6 @@ module Controller = struct
     let get ?tags ?policy ?description ?deprecated ?request ?summary ~operation_id
         ~response route handler =
       without_body Get_method ?group:Config.group ~auth:Config.auth ?tags ?policy
-        ?description ?deprecated ?request ?summary ~operation_id ~response route handler
-
-    let post_result ?tags ?policy ?description ?deprecated ?request ?summary
-        ~operation_id ~response route handler =
-      without_body Post_method ?group:Config.group ~auth:Config.auth ?tags ?policy
         ?description ?deprecated ?request ?summary ~operation_id ~response route handler
 
     let post ?tags ?policy ?description ?deprecated ?request ?max_body_bytes ?summary
@@ -132,24 +95,6 @@ module Controller = struct
         ~response route handler =
       without_body Delete_method ?group:Config.group ~auth:Config.auth ?tags ?policy
         ?description ?deprecated ?request ?summary ~operation_id ~response route handler
-
-    let post_optional ?tags ?policy ?description ?deprecated ?request ?max_body_bytes
-        ?summary ~operation_id ~body ~response route handler =
-      with_optional_body Post_method ?group:Config.group ~auth:Config.auth ?tags ?policy
-        ?description ?deprecated ?request ?max_body_bytes ?summary ~operation_id ~body
-        ~response route handler
-
-    let put_optional ?tags ?policy ?description ?deprecated ?request ?max_body_bytes
-        ?summary ~operation_id ~body ~response route handler =
-      with_optional_body Put_method ?group:Config.group ~auth:Config.auth ?tags ?policy
-        ?description ?deprecated ?request ?max_body_bytes ?summary ~operation_id ~body
-        ~response route handler
-
-    let patch_optional ?tags ?policy ?description ?deprecated ?request ?max_body_bytes
-        ?summary ~operation_id ~body ~response route handler =
-      with_optional_body Patch_method ?group:Config.group ~auth:Config.auth ?tags ?policy
-        ?description ?deprecated ?request ?max_body_bytes ?summary ~operation_id ~body
-        ~response route handler
   end
 end
 

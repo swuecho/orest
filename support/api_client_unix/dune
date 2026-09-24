@@ -1,7 +1,7 @@
 (library
  (name api_client_unix)
  (public_name orest-web-client-unix)
- (wrapped false)
+ (wrapped true)
  (modules api_client_unix)
  (libraries
   api_client

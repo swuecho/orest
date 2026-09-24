@@ -42,8 +42,7 @@ let search_request =
 let get_entry =
   Endpoint.get
     Route.(root / "entries" /: id)
-    (fun id _ _ ->
-      App_effect.return (`Assoc [ ("id", `String (Int64.to_string id)) ]))
+    (fun id _ _ -> App_effect.return (`Assoc [ ("id", `String (Int64.to_string id)) ]))
     ~auth:Authentication.public ~summary:"Get entry" ~operation_id:"getEntry"
     ~response:(json_response ~description:"Entry" ())
 
@@ -71,7 +70,7 @@ let create_note =
     ~response:(json_response ~status:`Created ~description:"Created" ())
 
 let patch_note =
-  Endpoint.patch_optional
+  Endpoint.patch
     Route.(root / "notes" /: id)
     (fun id _ note _ ->
       App_effect.return
@@ -81,7 +80,7 @@ let patch_note =
              ("text", match note with Some note -> `String note.text | None -> `Null);
            ]))
     ~auth:Authentication.public ~summary:"Patch note" ~operation_id:"patchNote"
-    ~body:note_body
+    ~body:(Api_codec.Request.optional note_body)
     ~response:(json_response ~description:"Patched" ())
 
 let get_secret =

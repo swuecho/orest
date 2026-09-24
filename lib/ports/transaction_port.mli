@@ -19,8 +19,8 @@ type t = {
     'a App_effect.t;
 }
 (** [run ~operation repositories f] scopes [repositories] to one transaction and passes
-    the scoped replacements to [f]. [operation] labels the transaction for diagnostics. A
-    business, decoding, or infrastructure failure rolls back; success commits.
+    the scoped replacements to [f]. [operation] labels the transaction for diagnostics.
+    A business, decoding, or infrastructure failure rolls back; success commits.
     Exceptions and cancellation also roll back.
 
     The caller passes the ports it holds so that an adapter which cannot reuse them (a

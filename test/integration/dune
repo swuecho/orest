@@ -1,5 +1,7 @@
 (executable
  (name transaction_test)
+ (flags
+  (:standard -open App_kernel))
  (libraries
   orest_infrastructure
   app_kernel

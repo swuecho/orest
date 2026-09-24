@@ -9,8 +9,8 @@ let policy message =
     ()
 
 let group =
-  Group.make ~prefix:[ "api"; "items" ] ~tags:[ "Items" ]
-    ~policy:(policy "group error") ()
+  Group.make ~prefix:[ "api"; "items" ] ~tags:[ "Items" ] ~policy:(policy "group error")
+    ()
 
 let response = Response.json ~description:"Item" Api_codec.Response.string
 let id = Route.param ~name:"id" Request_decoder.Codec.int64

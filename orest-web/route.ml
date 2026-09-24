@@ -46,8 +46,7 @@ let scope : type a b c. (a, b) t -> (b, c) t -> (a, c) t =
     | [] -> ()
     | name :: rest ->
         if List.mem name names then
-          invalid_arg
-            (Printf.sprintf "route parameter %S is declared twice" name);
+          invalid_arg (Printf.sprintf "route parameter %S is declared twice" name);
         check rest
   in
   check (parameter_names inner);

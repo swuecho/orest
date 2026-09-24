@@ -1,6 +1,8 @@
 (library
  (name api_client)
+ (flags
+  (:standard -open App_kernel))
  (public_name orest-web.api_client)
- (wrapped false)
+ (wrapped true)
  (modules api_client)
  (libraries api_contract app_kernel yojson lwt lwt.unix unix uri dream))

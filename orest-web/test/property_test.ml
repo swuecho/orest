@@ -4,9 +4,7 @@
 
 open OUnit2
 
-let assoc name = function
-  | `Assoc fields -> List.assoc_opt name fields
-  | _ -> None
+let assoc name = function `Assoc fields -> List.assoc_opt name fields | _ -> None
 
 let expect_ok = function
   | Ok value -> value
@@ -17,13 +15,17 @@ let expect_ok = function
 let test_integer_round_trip _ =
   List.iter
     (fun value ->
-      assert_equal (Ok value) (Scalar_codec.parse Scalar_codec.int (string_of_int value));
-      assert_equal (Ok (Int32.of_int value))
+      assert_equal (Ok value)
+        (Scalar_codec.parse Scalar_codec.int (string_of_int value));
+      assert_equal
+        (Ok (Int32.of_int value))
         (Scalar_codec.parse Scalar_codec.int32 (Int32.to_string (Int32.of_int value)));
-      assert_equal (Ok (Int64.of_int value))
+      assert_equal
+        (Ok (Int64.of_int value))
         (Scalar_codec.parse Scalar_codec.int64 (Int64.to_string (Int64.of_int value))))
     [ -1000; -1; 0; 1; 42; 1000 ];
-  assert_bool "letters are not an int" (Result.is_error (Scalar_codec.parse Scalar_codec.int "x"))
+  assert_bool "letters are not an int"
+    (Result.is_error (Scalar_codec.parse Scalar_codec.int "x"))
 
 let test_bool _ =
   assert_equal (Ok true) (Scalar_codec.parse Scalar_codec.bool "true");
@@ -38,7 +40,8 @@ let test_enumeration _ =
   List.iter
     (fun (name, value) -> assert_equal (Ok value) (Scalar_codec.parse codec name))
     [ ("draft", 1); ("published", 2) ];
-  assert_bool "unknown case is rejected" (Result.is_error (Scalar_codec.parse codec "x"));
+  assert_bool "unknown case is rejected"
+    (Result.is_error (Scalar_codec.parse codec "x"));
   assert_equal
     (Some (`List [ `String "draft"; `String "published" ]))
     (assoc "enum" (Scalar_codec.schema codec))
@@ -52,7 +55,8 @@ let test_or_else_prefers_left _ =
   in
   assert_equal (Ok 1) (Scalar_codec.parse codec "a");
   assert_equal (Ok 2) (Scalar_codec.parse codec "b");
-  assert_bool "neither case is rejected" (Result.is_error (Scalar_codec.parse codec "c"))
+  assert_bool "neither case is rejected"
+    (Result.is_error (Scalar_codec.parse codec "c"))
 
 (* [map] changes the parsed value but not the documented wire form. *)
 let test_map_preserves_schema _ =
@@ -75,7 +79,9 @@ let test_refine _ =
 let test_brand_adds_component _ =
   let branded = Scalar_codec.brand ~component:"WidgetId" Scalar_codec.string in
   assert_equal (Ok "x") (Scalar_codec.parse branded "x");
-  assert_equal (Some (`String "WidgetId")) (assoc "x-component-name" (Scalar_codec.schema branded));
+  assert_equal
+    (Some (`String "WidgetId"))
+    (assoc "x-component-name" (Scalar_codec.schema branded));
   assert_equal (Some (`Bool true)) (assoc "x-brand" (Scalar_codec.schema branded))
 
 (* Every codec documents a JSON type. *)
@@ -113,16 +119,11 @@ let test_snapshot_round_trip _ =
       deprecated = false;
       parameters =
         [
-          {
-            name = "id";
-            location = `Path;
-            required = true;
-            description = None;
-            schema;
-          };
+          { name = "id"; location = `Path; required = true; description = None; schema };
         ];
       request_body = None;
-      responses = [ { status = "200"; description = ""; schema = Some schema; headers = [] } ];
+      responses =
+        [ { status = "200"; description = ""; schema = Some schema; headers = [] } ];
       security = Api_contract.No_security;
     }
   in

@@ -98,11 +98,15 @@ let bearer ?name ?description ?accept authenticate =
     authenticate
 
 let map projection policy =
-  { policy with resolve = (fun request -> App_effect.map projection (policy.resolve request)) }
+  {
+    policy with
+    resolve = (fun request -> App_effect.map projection (policy.resolve request));
+  }
 
 let map_effect projection policy =
-  { policy with
-    resolve = (fun request -> App_effect.bind (policy.resolve request) projection)
+  {
+    policy with
+    resolve = (fun request -> App_effect.bind (policy.resolve request) projection);
   }
 
 let security policy = policy.security

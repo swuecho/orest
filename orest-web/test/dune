@@ -21,7 +21,17 @@
   json_schema_test
   conformance_test)
  (flags
-  (:standard -open Orest_web -open Orest_web_runtime -open Orest_web_testing))
+  (:standard
+   -open
+   App_kernel
+   -open
+   Validation_support
+   -open
+   Orest_web
+   -open
+   Orest_web_runtime
+   -open
+   Orest_web_testing))
  (libraries
   yojson
   orest_web

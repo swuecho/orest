@@ -42,9 +42,9 @@ val scope : ('handler, 'mid) t -> ('mid, 'result) t -> ('handler, 'result) t
     once and reused under every route of a resource:
 
     {[
-      let project = Route.(root /: project_id)
-      let route = Route.scope project Route.(root / "entries" /: entry_id)
-      (* handler : project_id -> entry_id -> ... *)
+    let project = Route.(root /: project_id)
+    let route = Route.scope project Route.(root / "entries" /: entry_id)
+    (* handler : project_id -> entry_id -> ... *)
     ]}
 
     The prefix's parameters become the handler's leading arguments, in route order.
@@ -53,17 +53,16 @@ val scope : ('handler, 'mid) t -> ('mid, 'result) t -> ('handler, 'result) t
     [scope prefix inner]:
 
     {[
-      let project route = Route.scope Route.(root /: project_id) route
+    let project route = Route.scope Route.(root /: project_id) route
     ]}
 
     The partially applied [Route.scope Route.(root /: project_id)] is a value, not a
     syntactic function, so the value restriction leaves its route type weakly
-    polymorphic: the first endpoint that uses it fixes the handler type for every
-    later one, and the second fails to typecheck. Eta-expanding generalizes it, which
-    is why a shared prefix is written as a one-argument function rather than a
-    [Group.t]-style value.
-    Raises [Invalid_argument] if the two routes declare a parameter of the same name,
-    which would otherwise resolve to a single [Dream.param] value. *)
+    polymorphic: the first endpoint that uses it fixes the handler type for every later
+    one, and the second fails to typecheck. Eta-expanding generalizes it, which is why a
+    shared prefix is written as a one-argument function rather than a [Group.t]-style
+    value. Raises [Invalid_argument] if the two routes declare a parameter of the same
+    name, which would otherwise resolve to a single [Dream.param] value. *)
 
 val pattern : ('handler, 'result) t -> string
 (** The Dream route pattern, such as ["/api/articles/:slug"]. *)

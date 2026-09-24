@@ -13,41 +13,65 @@ endpoints does not depend on the runtime.
 Both libraries are wrapped: core modules live under `Orest_web`, runtime modules
 under `Orest_web_runtime`. Applications typically add `-open Orest_web` (and,
 where they serve, `-open Orest_web_runtime`) to the dune flags of the libraries
-that build endpoints.
+that build endpoints. `Orest_web` also re-exports `App_effect`, `App_error`,
+`Validation`, and `Json_field`, so that one open covers everything a handler or DTO
+names; they live in the wrapped `orest-web.app_kernel`, `orest-web.validation_support`,
+and `orest-web.dto_support` libraries, which a layer that must not depend on the
+framework opens directly (`-open App_kernel`).
 
 ## What an API writes
 
-For a complete example with validation, authentication, and HTTP assertions, follow
-the [executable endpoint tutorial](../docs/product/type-indexed-endpoint-tutorial.md).
+Every OCaml block on this page is compiled by `make check`, as one module that builds
+from the first block to the last, so the examples cannot drift from the API.
+
+To start a new API, copy the [starter](examples/starter/README.md): a small notes
+service with a library, a server entry point, and an in-process test, built and tested
+by `make check`. For a complete example with validation, authentication, and HTTP
+assertions, follow the
+[executable endpoint tutorial](../docs/product/type-indexed-endpoint-tutorial.md).
 Its OCaml blocks are compiled and run by `make docs-examples` and `make check`.
 
 A feature module builds a list of endpoints from typed pieces:
 
 ```ocaml
 open Orest_web
+open Orest_web_runtime
 
+(* The domain value and the service that owns it, which a real application defines in
+   its own layers. *)
+module Item = struct
+  type t = { id : int64; name : string }
+end
+
+type item_service = { get : int64 -> Item.t App_effect.t }
+
+(* The wire type. [response_codec] emits [item_response], its typed codec. *)
+type item = { id : string; name : string }
+[@@deriving to_yojson, openapi_schema, response_codec]
+
+let item_of_item (item : Item.t) = { id = Int64.to_string item.id; name = item.name }
+let item_codec = Api_codec.Response.contramap item_of_item item_response
 let id = Route.param ~name:"id" Request_decoder.Codec.id
 
-(* Item_dto declares [type item = { ... }] with
-   [@@deriving to_yojson, openapi_schema, response_codec], which emits [item_response]. *)
-let item_codec =
-  Api_codec.Response.contramap Item_dto.item_of_item Item_dto.item_response
-
-let endpoints ~(service : Item_service.t) =
+let endpoints ~(service : item_service) =
   [
     Endpoint.get
       Route.(root / "items" /: id)
-      (fun id _context -> service.get id)
-      ~auth:Authentication.public
-      ~operation_id:"getItem"
+      (fun id () _params -> service.get id)
+      ~auth:Authentication.public ~operation_id:"getItem"
       ~response:(Response.json item_codec);
   ]
 ```
 
+A handler receives the route's path parameters, then the authentication context
+(`()` for a public endpoint), then the body for `post`/`put`/`patch`, then the lazily
+decoded query and header parameters.
+
 The composition root hands the endpoints to `Server`:
 
 ```ocaml
-Server.run ~title:"Items API" settings endpoints
+let serve ~service =
+  Server.run ~title:"Items API" Server_settings.default (endpoints ~service)
 ```
 
 `Server.run` builds the standard stack, listens on the configured interface
@@ -78,10 +102,18 @@ parameter, compose the routes with `Route.scope` instead, so the parameter is
 declared once and becomes each handler's leading argument:
 
 ```ocaml
+let project_id = Route.param ~name:"project" Request_decoder.Codec.id
+let entry_id = Route.param ~name:"entry" Request_decoder.Codec.id
 let project route = Route.scope Route.(root /: project_id) route
 
-project Route.(root / "entries" /: entry_id)
-(* pattern /:project/entries/:id; handler (fun project entry context -> ...) *)
+(* Pattern /:project/entries/:entry: the prefix's parameter comes first. *)
+let get_entry =
+  Endpoint.get
+    (project Route.(root / "entries" /: entry_id))
+    (fun project entry () _params ->
+      App_effect.return (Printf.sprintf "entry %Ld of project %Ld" entry project))
+    ~auth:Authentication.public ~operation_id:"getEntry"
+    ~response:(Response.json Api_codec.Response.string)
 ```
 
 `Route.scope` rejects a parameter declared on both sides, and the
@@ -94,21 +126,31 @@ A controller fixes its authentication policy and optional group once, so each
 endpoint does not repeat `~auth` and `~group`:
 
 ```ocaml
-module Api = Endpoint.Controller.Make (struct
-  type context = Account.t Authentication.authenticated
-  let auth = required
-  let group = Some items
-end)
+(* A real service verifies the token and loads the user in this function. *)
+let scheme =
+  Authentication.bearer (fun token ->
+      if String.equal token "secret" then App_effect.return "ada"
+      else App_effect.fail App_error.Invalid_credentials)
 
-Api.get Route.(root /: id) get_item
-  ~operation_id:"getItem"
-  ~response:(Response.json item_codec)
+let item_endpoints ~(service : item_service) =
+  let module Api = Endpoint.Controller.Make (struct
+    type context = string Authentication.authenticated
+
+    let auth = scheme.required
+    let group = Some items
+  end) in
+  [
+    Api.get
+      Route.(root /: id)
+      (fun id _user _params -> service.get id)
+      ~operation_id:"getItem" ~response:(Response.json item_codec);
+  ]
 ```
 
-`Api` exposes `get`, `post_result`, `post`, `put`, `patch`, `delete`, and the
-`_optional` body variants, matching the top-level `Endpoint` builders minus `~auth`
-and `~group`. Every builder takes a required `~response`, built by `Response.json` for a
-JSON body or `Response.no_content` for an empty `204`.
+`Api` exposes `get`, `post`, `put`, `patch`, and `delete`, matching the top-level
+`Endpoint` builders minus `~auth` and `~group`. Every builder takes a required
+`~response`, built by `Response.json` for a JSON body or `Response.no_content` for an
+empty `204`.
 
 ## Modules
 
@@ -129,7 +171,7 @@ The core modules are under `Orest_web`; the serving modules (`Server`,
 | `Policy` | How errors are documented and rendered: the single `make` constructor, the catalogues, and the responder. |
 | `Group` | A shared route prefix, tags, and error policy for a group of endpoints. |
 | `Endpoint_compiler` | The indexed specification type (GADT) whose constructors make illegal method/body/response combinations unrepresentable, and the single `compile` pass into a Dream handler plus `Api_contract.operation`. |
-| `Endpoint` | The public surface: builds method, authentication, route, request decoder, body codec, response, error policy, and operation metadata into an `Endpoint.t`. One builder per method and request-body shape (`get`, `post_result`, `post`, `put`, `patch`, `delete`, and the `_optional` variants); the success representation comes from the required `~response`, so `Response.no_content ()` makes any of them a body-less `204`. Responses may declare headers and any body-capable status, and every builder accepts `~description` and `~deprecated`. |
+| `Endpoint` | The public surface: builds method, authentication, route, request decoder, body codec, response, error policy, and operation metadata into an `Endpoint.t`. One builder per method (`get`, `post`, `put`, `patch`, `delete`); the `~body` codec of `post`/`put`/`patch` decides whether the request must carry a body; the success representation comes from the required `~response`, so `Response.no_content ()` makes any of them a body-less `204`. Responses may declare headers and any body-capable status, and every builder accepts `~description` and `~deprecated`. |
 | `Error_policy` | The HTTP status of every application and request error, the catalogue derived from the same cases, an immutable value-based registry for application-defined errors, and the default error rendering and logging. |
 | `Request_id` | `X-Request-Id` correlation. |
 | `Request_trace` | The trace and span id of the current request, set by the telemetry middleware; `current` exposes it to code and the `X-Trace-Id` header returns it. |
@@ -220,10 +262,20 @@ as a closed union. An API with its own error format supplies a policy once and
 passes it to every builder:
 
 ```ocaml
-let policy =
-  Policy.make ~schema:My_error_dto.schema
-    ~error_body:My_http.error_body
-    ~request_error_body:My_http.request_error_body ()
+(* An API whose error body is { "message": ... }. *)
+let error_schema =
+  `Assoc
+    [
+      ("type", `String "object");
+      ("properties", `Assoc [ ("message", `Assoc [ ("type", `String "string") ]) ]);
+    ]
+
+let error_body error = `Assoc [ ("message", `String (Error_policy.error_message error)) ]
+
+let request_error_body error =
+  `Assoc [ ("message", `String (Error_policy.request_error_message error)) ]
+
+let policy = Policy.make ~schema:error_schema ~error_body ~request_error_body ()
 ```
 
 Pass `~request_error_status` once when changing request-error statuses. The
@@ -245,11 +297,11 @@ let registry =
   |> Error_policy.register ~name:"workspace_quota_exceeded"
        ~status:`Payment_Required ~description:"Workspace quota exceeded"
 
-let policy =
-  Policy.make ~registry ~schema:My_error_dto.schema
-    ~error_body:My_http.error_body ~request_error_body:My_http.request_error_body ()
+let quota_policy =
+  Policy.make ~registry ~schema:error_schema ~error_body ~request_error_body ()
 
-let no_room = App_error.application ~name:"workspace_quota_exceeded"
+let no_room =
+  App_error.application ~name:"workspace_quota_exceeded"
     ~message:"the workspace has no room for another entry"
 ```
 
@@ -273,7 +325,13 @@ status, and has its exceptions rendered through the server's error responder.
 The first list entry is outermost:
 
 ```ocaml
-Server.run ~middleware:[ Metrics.middleware; Tenant.resolve ] ...
+(* Two pass-through middlewares standing in for real ones. *)
+let metrics : Dream.middleware = fun next request -> next request
+let resolve_tenant : Dream.middleware = fun next request -> next request
+
+let serve_with_middleware ~service =
+  Server.run ~middleware:[ metrics; resolve_tenant ] ~title:"Items API"
+    Server_settings.default (endpoints ~service)
 ```
 
 The server's fallback errors share the endpoint error policy. Pass the same
@@ -287,8 +345,10 @@ before the JSON fallbacks, for static assets, redirects, or probes. Pass
 `~docs:false` to leave `/openapi.json` and `/docs` to those routes.
 
 ```ocaml
-Server.run ~policy ~routes:[ Dream.get "/" (fun _ -> Dream.respond "hello") ]
-  ~docs:false ~title:"Items API" settings endpoints
+let serve_with_home ~service =
+  Server.run ~policy
+    ~routes:[ Dream.get "/" (fun _ -> Dream.respond "hello") ]
+    ~docs:false ~title:"Items API" Server_settings.default (endpoints ~service)
 ```
 
 CORS is configurable independently of `CORS_ALLOW_ORIGIN` through
@@ -310,12 +370,30 @@ construct codecs without repeating the generated function names. For a derived
 `type t`, expose `let openapi_schema = t_openapi_schema`:
 
 ```ocaml
+module Create_item = struct
+  type t = { name : string } [@@deriving of_yojson { strict = true }, openapi_schema]
+
+  let openapi_schema = t_openapi_schema
+end
+
+module Item_json = struct
+  type t = { id : string; name : string } [@@deriving to_yojson, openapi_schema]
+
+  let openapi_schema = t_openapi_schema
+  let of_domain (item : Item.t) = { id = Int64.to_string item.id; name = item.name }
+end
+
+let validate_item (wire : Create_item.t) =
+  Validation.string ~trim:true ~field:"name"
+    [ (Validation.nonempty, "must not be empty") ]
+    wire.name
+
 let request =
   Api_codec.Request.of_module (module Create_item) ~validate:validate_item
 
 let response =
-  Api_codec.Response.of_module (module Item)
-  |> Api_codec.Response.contramap Item.of_domain
+  Api_codec.Response.of_module (module Item_json)
+  |> Api_codec.Response.contramap Item_json.of_domain
 ```
 
 Validation stays explicit; use `~validate:Validation.valid` for a wire value that
@@ -334,9 +412,10 @@ the status defaults to `OK`. A `204` uses `No_content` on any method. Headers go
 inside `Response.json`, built with `Response.header ~name ~value:('output -> string)`
 for a fixed value or one computed from the handler's output (`Location`, `ETag`,
 `X-Total-Count`); a fixed header is just `~value:(fun _ -> "...")`.
-`Json.post_optional`, `Json.put_optional`, and `Json.patch_optional` pass `None`
-to the handler when the request has no body and document
-`requestBody.required` as `false`. Every builder accepts `~description` and
+A body codec wrapped in `Api_codec.Request.optional` passes `None` to the handler
+when the request has no body and documents `requestBody.required` as `false`;
+`Api_codec.Request.no_body` never reads the body, passes `()`, and documents none,
+for a `POST` that only triggers an action. Every builder accepts `~description` and
 `~deprecated`, recorded on the operation. Body builders accept `~max_body_bytes`
 to override the server's `MAX_JSON_BODY_BYTES` for one endpoint, for uploads
 that are legitimately larger or for endpoints that should stay small.

@@ -2,6 +2,15 @@
 
 module Request : sig
   type ('wire, 'domain) t
+  (** A request-body codec. Every constructor except {!optional} and {!no_body} builds a
+      codec for a body the request must carry. *)
+
+  type 'domain presence =
+    | Required  (** A request without a body is rejected. *)
+    | Optional of 'domain  (** A request without a body yields this value. *)
+    | Ignored of 'domain
+        (** The body is never read and not documented; the handler receives this value.
+        *)
 
   val make :
     decode:(Yojson.Safe.t -> ('wire, string) result) ->
@@ -28,9 +37,19 @@ module Request : sig
   (** Bundle a DTO module's decoder and schema; domain validation stays explicit. Use
       [~validate:Validation.valid] when no conversion is required. *)
 
+  val optional : ('wire, 'domain) t -> ('wire option, 'domain option) t
+  (** Accepts a request with no body ([None]) as well as one that carries a valid body
+      ([Some]). The body is documented with [required: false]. Raises [Invalid_argument]
+      when applied to {!no_body}. *)
+
+  val no_body : (unit, unit) t
+  (** A body that is never read: the handler receives [()] and the operation documents
+      no request body, as for a [POST] that only triggers an action. *)
+
   val decode : ('wire, 'domain) t -> Yojson.Safe.t -> ('wire, string) result
   val validate : ('wire, 'domain) t -> 'wire -> 'domain Validation.t
   val schema : ('wire, 'domain) t -> Yojson.Safe.t
+  val presence : ('wire, 'domain) t -> 'domain presence
 
   val check_fields : (string * Yojson.Safe.t * Yojson.Safe.t) list -> unit Validation.t
   (** Used by derived request codecs to check declared field constraints before domain

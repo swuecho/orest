@@ -27,8 +27,8 @@ type 'output success =
 
 (* A fixed header is just a header whose value ignores the output. One constructor means
    a reader never has to choose between [response_header] and [derived_response_header]. *)
-let header ?description ?(schema = `Assoc [ ("type", `String "string") ]) ~name ~value ()
-    =
+let header ?description ?(schema = `Assoc [ ("type", `String "string") ]) ~name ~value
+    () =
   {
     header_name = name;
     header_description = description;
@@ -65,10 +65,14 @@ let json ?(status = `OK) ?(headers = []) ?description codec =
         | None -> "Successful response")
   in
   Json
-    { codec; response_status = status; response_description; response_headers = headers }
+    {
+      codec;
+      response_status = status;
+      response_description;
+      response_headers = headers;
+    }
 
 let no_content ?(headers = []) () = No_content headers
-
 let codec json = json.codec
 let status json = json.response_status
 let headers json = json.response_headers

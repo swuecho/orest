@@ -15,7 +15,8 @@ type t = {
 let documented_responses ?schema catalogue =
   List.map
     (fun (status, description) ->
-      documented ?schema ~status:(string_of_int (Dream.status_to_int status))
+      documented ?schema
+        ~status:(string_of_int (Dream.status_to_int status))
         ~description ())
     catalogue
 
@@ -64,17 +65,18 @@ let make ?request_error_status ?(registry = Error_policy.empty_registry) ?schema
     match (respond_error, error_body) with
     | Some responder, _ -> responder
     | None, Some body ->
-        (fun request error -> Error_policy.error_responder ~registry ~body request error)
-    | None, None -> (fun request error -> Error_policy.respond_error request error)
+        fun request error -> Error_policy.error_responder ~registry ~body request error
+    | None, None -> fun request error -> Error_policy.respond_error request error
   in
   let respond_request_error =
     match (respond_request_error, request_error_body) with
     | Some responder, _ -> responder
     | None, Some body ->
-        (fun request error ->
-          Error_policy.request_error_responder ?status:request_error_status ~body request
-            error)
-    | None, None -> (fun request error -> Error_policy.respond_request_error request error)
+        fun request error ->
+          Error_policy.request_error_responder ?status:request_error_status ~body
+            request error
+    | None, None ->
+        fun request error -> Error_policy.respond_request_error request error
   in
   { error_responses; request_error_responses; respond_error; respond_request_error }
 

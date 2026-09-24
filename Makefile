@@ -24,7 +24,7 @@ else
 TEST_COMMAND = runtest --build-dir "$(BUILD_DIR)" $(TEST_WATCH_FLAGS)
 endif
 
-.PHONY: help dev dev-ui doctor build test test-watch validate-test test-framework check check-client client client-watch client-ocaml contract-check contract-baseline routes routes-baseline schemas schemas-baseline errors errors-baseline conventions hygiene docs-check trace trace-check architecture architecture-check architecture-baseline architecture-rules module-map module-map-check module-map-baseline review new-dto new-endpoint verify docs observability-up observability-down format watch run openapi mock seed-demo generate-queries mutation
+.PHONY: help dev dev-ui doctor build test test-watch validate-test test-framework check check-client client client-watch client-ocaml contract-check contract-baseline routes routes-baseline schemas schemas-baseline errors errors-baseline conventions hygiene docs-check trace trace-check architecture architecture-check architecture-baseline architecture-rules module-map module-map-check module-map-baseline review new-dto new-endpoint verify docs observability-up observability-down format clean-builds watch run openapi mock seed-demo generate-queries mutation
 
 help:
 	@echo "dev             Start the database, migrate, and restart the API on edits"
@@ -69,6 +69,7 @@ help:
 	@echo "observability-up  Start the collector, Tempo, Prometheus, and Grafana"
 	@echo "observability-down  Stop the observability stack"
 	@echo "format          Apply the project's formatting rules"
+	@echo "clean-builds    Delete _build and every _build_* directory (stop watchers first)"
 	@echo "watch           Rebuild on changes using the active OPAM switch"
 	@echo "run             Start the API using environment configuration"
 	@echo "openapi         Export the API contract without starting the server"
@@ -291,6 +292,11 @@ observability-down:
 
 format:
 	$(DUNE) fmt --build-dir "$(BUILD_DIR)"
+
+# Every build directory is a disposable cache. Old ones keep deleted sources and stale
+# results, which then show up in searches and can mask a failing check.
+clean-builds:
+	rm -rf _build _build_*/
 
 watch:
 	$(DUNE) build --build-dir "$(BUILD_DIR)" --watch @all

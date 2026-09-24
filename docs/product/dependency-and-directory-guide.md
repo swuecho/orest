@@ -159,12 +159,15 @@ DTOs must remain independent from Dream and `Endpoint`. See
 First-party, business-neutral packages that could be reused by another API:
 
 - `app_kernel`: the `App_error` and `App_effect` types shared by every layer, so
-  the web framework depends on them without depending on ports or the domain.
+  the web framework depends on them without depending on ports or the domain. It is
+  wrapped, so a stanza that lists it adds `-open App_kernel`; `Orest_web` re-exports
+  both, together with `Validation` from the likewise wrapped `validation_support`.
 - `env_config`: applicative environment-variable loading that reports every
   invalid variable together.
 - `dto_support`: the wire-level field type `Json_field`, the tri-state value for
-  PATCH semantics. (The RFC 3339 `Timestamp` and the integer `Id` wire types live
-  with the domain value types they describe, in `Orest_domain`.)
+  PATCH semantics, re-exported by `Orest_web`. (The RFC 3339 `Timestamp` and the
+  integer `Id` wire types live with the domain value types they describe, in
+  `Orest_domain`.)
 - `postgres_support`: the connection pool, typed query execution, transactions,
   readiness, Caqti error classification, and stored-value decoding, as a
   functor over any sqlc-generated query module.

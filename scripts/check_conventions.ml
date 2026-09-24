@@ -89,7 +89,8 @@ let tokens text =
     in
     loop ()
   in
-  scan "~summary:\"" (fun value at -> { summary = Some value; operation = ""; position = at });
+  scan "~summary:\"" (fun value at ->
+      { summary = Some value; operation = ""; position = at });
   scan "~operation_id:\"" (fun value at ->
       { summary = None; operation = value; position = at });
   List.sort (fun left right -> compare left.position right.position) !found
@@ -114,7 +115,8 @@ let layer_violations root =
             match layer_of_suffix suffix with
             | Some expected when not (String.starts_with ~prefix:expected file) ->
                 problems :=
-                  Printf.sprintf "%s: a %s module belongs under %s/" file suffix expected
+                  Printf.sprintf "%s: a %s module belongs under %s/" file suffix
+                    expected
                   :: !problems
             | _ -> ())
         [ "controller"; "dto"; "repository"; "port" ])

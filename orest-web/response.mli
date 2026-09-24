@@ -1,9 +1,9 @@
 (** Successful and documented responses.
 
-    A success response is one value built by {!json} or {!no_content}: for a JSON success
-    the codec travels with its status, description, and emitted headers, so a builder has
-    a single success-response argument. {!documented} builds the metadata-only responses
-    used in error catalogues. *)
+    A success response is one value built by {!json} or {!no_content}: for a JSON
+    success the codec travels with its status, description, and emitted headers, so a
+    builder has a single success-response argument. {!documented} builds the
+    metadata-only responses used in error catalogues. *)
 
 type t = Api_contract.response
 (** A documented response: status, description, schema, and static header metadata. *)
@@ -19,9 +19,10 @@ type 'output header
 type 'output success = private
   | Json : 'output json_response -> 'output success
   | No_content : unit header list -> unit success
-(** A success response: either a JSON body or an empty [204]. Build one with {!json} or
-    {!no_content}; the constructors are private so those smart constructors stay the only
-    way to build one, while the compiler can still pattern match to render it. *)
+      (** A success response: either a JSON body or an empty [204]. Build one with
+          {!json} or {!no_content}; the constructors are private so those smart
+          constructors stay the only way to build one, while the compiler can still
+          pattern match to render it. *)
 
 val json :
   ?status:Dream.status ->

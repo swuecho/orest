@@ -68,8 +68,7 @@ let validate_update_fields (update : update_fields_patch) =
       ]
   in
   let+ email = Validation.optional_parsed ~field:"email" Email.parse email
-  and+ username =
-    Validation.optional_parsed ~field:"username" Username.parse username
+  and+ username = Validation.optional_parsed ~field:"username" Username.parse username
   and+ password =
     Validation.optional_parsed ~field:"password" New_password.parse password
   in

@@ -86,11 +86,14 @@ let last_occurrence text needle before =
 
 let last_word_offset text name limit =
   let length = String.length text and width = String.length name in
-  let is_boundary index = index < 0 || index >= length || not (is_ident_char text.[index]) in
+  let is_boundary index =
+    index < 0 || index >= length || not (is_ident_char text.[index])
+  in
   let rec loop index best =
     if index + width > limit then best
     else if
-      String.sub text index width = name && is_boundary (index - 1)
+      String.sub text index width = name
+      && is_boundary (index - 1)
       && is_boundary (index + width)
     then loop (index + 1) (Some index)
     else loop (index + 1) best
@@ -135,7 +138,8 @@ let nearest_builder text limit =
   List.fold_left
     (fun best prefix ->
       match last_occurrence text prefix limit with
-      | Some at -> ( match best with Some current when current >= at -> best | _ -> Some at)
+      | Some at -> (
+          match best with Some current when current >= at -> best | _ -> Some at)
       | None -> best)
     None builder_prefixes
 
@@ -247,14 +251,19 @@ let port_bindings signature =
         let module_start = at + 2 in
         let module_stop = ref module_start in
         while
-          !module_stop < String.length signature && is_ident_char signature.[!module_stop]
+          !module_stop < String.length signature
+          && is_ident_char signature.[!module_stop]
         do
           incr module_stop
         done;
-        let module_name = String.sub signature module_start (!module_stop - module_start) in
+        let module_name =
+          String.sub signature module_start (!module_stop - module_start)
+        in
         if
-          String.length name > 0 && String.length module_name > 0
-          && module_name.[0] >= 'A' && module_name.[0] <= 'Z'
+          String.length name > 0
+          && String.length module_name > 0
+          && module_name.[0] >= 'A'
+          && module_name.[0] <= 'Z'
         then bindings := (name, module_name) :: !bindings;
         scan (at + 2)
   in
@@ -265,9 +274,7 @@ let port_bindings signature =
    methods actually reached. Bounded by [visited]. *)
 let service_closure text seeds =
   let bindings = let_bindings text in
-  let body_of name =
-    Option.map (binding_body text) (List.assoc_opt name bindings)
-  in
+  let body_of name = Option.map (binding_body text) (List.assoc_opt name bindings) in
   let ports = port_bindings (create_signature text) in
   let visited = Hashtbl.create 16 in
   let port_methods = ref [] in
@@ -294,7 +301,8 @@ let service_closure text seeds =
                   (bundle_calls body parameter)
               else
                 List.iter
-                  (fun method_ -> port_methods := (module_name, method_) :: !port_methods)
+                  (fun method_ ->
+                    port_methods := (module_name, method_) :: !port_methods)
                   (calls_of body parameter))
             ports
     end
@@ -311,7 +319,10 @@ let files_with_suffix directory suffix =
       |> List.map (fun name -> Filename.concat directory name)
 
 let lower_module module_name = String.lowercase_ascii module_name ^ ".ml"
-let service_file_of module_name = Filename.concat "lib/application" (lower_module module_name)
+
+let service_file_of module_name =
+  Filename.concat "lib/application" (lower_module module_name)
+
 let port_file_of module_name = Filename.concat "lib/ports" (lower_module module_name)
 
 (* The infrastructure module whose interface returns [<module_name>.t]. The queries live
@@ -320,9 +331,9 @@ let adapters_of module_name =
   let needle = module_name ^ ".t" in
   files_with_suffix "lib/infrastructure" ".mli"
   |> List.filter (fun path ->
-         match find_substring_from (read_file path) needle 0 with
-         | Some _ -> true
-         | None -> false)
+      match find_substring_from (read_file path) needle 0 with
+      | Some _ -> true
+      | None -> false)
   |> List.map (fun path -> Filename.remove_extension path ^ ".ml")
 
 let query_names text =
@@ -340,7 +351,9 @@ let query_names text =
         let name = String.sub text start (!stop - start) in
         (* A query module is capitalized and used as [Queries.<Name>.execute]; a row type
            is lowercase and used as [Queries.registry_entry_row]. *)
-        let capitalized = String.length name > 0 && name.[0] >= 'A' && name.[0] <= 'Z' in
+        let capitalized =
+          String.length name > 0 && name.[0] >= 'A' && name.[0] <= 'Z'
+        in
         let used_as_module = !stop < String.length text && text.[!stop] = '.' in
         if capitalized && used_as_module then names := name :: !names;
         scan (at + 1)
@@ -394,7 +407,7 @@ let operations () =
   App.endpoints ~runtime:(Harness.runtime ~config ()) (Fake_ports.create ())
   |> Endpoint.contracts
   |> List.sort (fun (left : Api_contract.operation) (right : Api_contract.operation) ->
-         String.compare left.operation_id right.operation_id)
+      String.compare left.operation_id right.operation_id)
 
 let controller_files () =
   files_with_suffix "lib/web/account" ".ml"
@@ -421,7 +434,9 @@ let service_module_of controller_text =
   | Some at ->
       let start = at + String.length "service : " in
       let stop = ref start in
-      while !stop < String.length controller_text && is_ident_char controller_text.[!stop] do
+      while
+        !stop < String.length controller_text && is_ident_char controller_text.[!stop]
+      do
         incr stop
       done;
       String.sub controller_text start (!stop - start)
@@ -493,7 +508,9 @@ let check operations chains =
   List.iter
     (fun chain ->
       if String.equal chain.service_module "" then
-        add (Printf.sprintf "%s: no service module in %s" chain.operation_id chain.controller);
+        add
+          (Printf.sprintf "%s: no service module in %s" chain.operation_id
+             chain.controller);
       let service_text =
         if Sys.file_exists chain.service_file then read_file chain.service_file else ""
       in
@@ -511,15 +528,17 @@ let check operations chains =
         (fun (port, method_) ->
           let port_file = port_file_of port in
           if not (Sys.file_exists port_file) then
-            add (Printf.sprintf "%s: port %s has no %s" chain.operation_id port port_file)
+            add
+              (Printf.sprintf "%s: port %s has no %s" chain.operation_id port port_file)
           else if not (contains_word (read_file port_file) method_) then
             add
-              (Printf.sprintf "%s: %s is not a field of %s" chain.operation_id method_ port);
+              (Printf.sprintf "%s: %s is not a field of %s" chain.operation_id method_
+                 port);
           let adapters = adapters_of port in
           if List.length adapters <> 1 then
             add
-              (Printf.sprintf "%s: port %s has %d infrastructure implementations" chain.operation_id
-                 port (List.length adapters)))
+              (Printf.sprintf "%s: port %s has %d infrastructure implementations"
+                 chain.operation_id port (List.length adapters)))
         chain.port_methods;
       List.iter
         (fun query ->
@@ -534,9 +553,12 @@ let check operations chains =
 let print_chain chain =
   Printf.printf "%s  %s %s\n" chain.operation_id chain.meth chain.path;
   Printf.printf "  route      %s:%d\n" chain.controller chain.controller_line;
-  Printf.printf "  handler    %s (%s:%d)\n" chain.handler chain.controller chain.handler_line;
+  Printf.printf "  handler    %s (%s:%d)\n" chain.handler chain.controller
+    chain.handler_line;
   Printf.printf "  calls      %s.%s\n" chain.service_module
-    (match chain.service_methods with [] -> "(none)" | methods -> String.concat ", " methods);
+    (match chain.service_methods with
+    | [] -> "(none)"
+    | methods -> String.concat ", " methods);
   Printf.printf "  service    %s\n" chain.service_file;
   Printf.printf "  ports      %s\n"
     (match chain.port_methods with
@@ -545,21 +567,25 @@ let print_chain chain =
         String.concat ", "
           (List.map (fun (port, method_) -> port ^ "." ^ method_) methods));
   Printf.printf "  adapters   %s\n"
-    (match chain.adapters with [] -> "(none)" | adapters -> String.concat ", " adapters);
+    (match chain.adapters with
+    | [] -> "(none)"
+    | adapters -> String.concat ", " adapters);
   Printf.printf "  queries    %s\n"
     (match chain.queries with [] -> "(none)" | queries -> String.concat ", " queries);
   Printf.printf "  sql        db/queries.sql (%d names)\n" (List.length (sql_names ()))
 
 let () =
   let check_mode = ref false in
-  let options = [ ("--check", Arg.Set check_mode, "Verify the conventions and exit") ] in
+  let options =
+    [ ("--check", Arg.Set check_mode, "Verify the conventions and exit") ]
+  in
   let operation_id = ref None in
   Arg.parse options
     (fun argument -> operation_id := Some argument)
     "trace [--check] [operation_id]";
   let operations = operations () in
   let chains = List.filter_map chain_of operations in
-  if !check_mode then
+  if !check_mode then (
     match check operations chains with
     | [], infrastructure ->
         Printf.printf "trace conventions hold (%d operations, %d infrastructure)\n"
@@ -567,7 +593,7 @@ let () =
     | problems, _ ->
         List.iter (fun problem -> Printf.eprintf "%s\n" problem) problems;
         Printf.eprintf "%d trace convention(s) violated\n" (List.length problems);
-        exit 1
+        exit 1)
   else
     match !operation_id with
     | None ->
@@ -576,7 +602,9 @@ let () =
         exit 2
     | Some operation_id -> (
         match
-          List.find_opt (fun chain -> String.equal chain.operation_id operation_id) chains
+          List.find_opt
+            (fun chain -> String.equal chain.operation_id operation_id)
+            chains
         with
         | Some chain -> print_chain chain
         | None ->

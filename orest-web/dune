@@ -1,5 +1,7 @@
 (library
  (name orest_web)
+ (flags
+  (:standard -open Dto_support -open App_kernel -open Validation_support))
  (public_name orest-web)
  (instrumentation
   (backend mutaml))
@@ -9,6 +11,7 @@
   unix
   app_kernel
   validation_support
+  dto_support
   json_schema
   api_contract
   openapi_document

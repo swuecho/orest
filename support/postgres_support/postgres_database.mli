@@ -7,6 +7,7 @@
 
     {[
     (* lib/infrastructure/database.ml *)
+
     include Postgres_database.Make (Queries)
     ]} *)
 

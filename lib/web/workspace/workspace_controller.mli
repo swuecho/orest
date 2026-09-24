@@ -2,7 +2,8 @@
     catalogue. Controllers validate inputs and invoke the workspace service; they
     contain no persistence or policy. *)
 
-type authentication = Account.t Authentication.scheme
+type authentication = User_id.t Authentication.policy
+(** A policy that requires a token and delivers the acting user's id. *)
 
 val endpoints :
   auth:authentication ->

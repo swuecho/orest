@@ -4,6 +4,8 @@
  (flags
   (:standard
    -open
+   App_kernel
+   -open
    Orest_account_web
    -open
    Orest_registry_web

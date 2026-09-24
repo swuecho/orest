@@ -1,9 +1,9 @@
-(** Export {!App_telemetry} spans over OTLP/HTTP.
+(** Export {!App_kernel.App_telemetry} spans over OTLP/HTTP.
 
-    {!exporter} is an {!App_telemetry.t} that batches finished spans and POSTs them as
-    OTLP/HTTP JSON to an OpenTelemetry Collector. Point the collector at Tempo, Jaeger,
-    or any other OTLP backend; the companion [observability/] directory in this
-    repository is one such stack.
+    {!exporter} is an {!App_kernel.App_telemetry.t} that batches finished spans and
+    POSTs them as OTLP/HTTP JSON to an OpenTelemetry Collector. Point the collector at
+    Tempo, Jaeger, or any other OTLP backend; the companion [observability/] directory
+    in this repository is one such stack.
 
     The transport is HTTP only (it reuses {!Api_client_unix.transport}), which is what a
     sidecar or a same-network collector needs. A collector reached over TLS must be

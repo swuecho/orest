@@ -51,4 +51,5 @@ val refine : ('a -> ('b, string) result) -> 'a t -> 'b t
 val brand : component:string -> 'a t -> 'a t
 (** [brand ~component codec] documents the same wire form as a named component flagged
     as an identifier kind, so a client can distinguish a [ProjectId] from a [UserId].
-    Ids are branded this way: [brand ~component:"ProjectId" id]. Parsing is unchanged. *)
+    Ids are branded this way: [brand ~component:"ProjectId" id]. Parsing is unchanged.
+*)
