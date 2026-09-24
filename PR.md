@@ -1,78 +1,74 @@
 <!-- Pull request description. Follows .github/pull_request_template.md. The
      update-pr-body job copies this file into the pull request body on every push. -->
 
-# Build a deployable bundle in CI, and document the deployment
+# Framework usability: fewer builders, a working format gate, a starter app
 
 ## What changed
 
-A workflow that builds everything needed to run the registry on a host with no
-Docker and no OCaml toolchain, and a guide explaining the deployment it feeds.
-This is what was used to put the application on `vultr.meihao.us`.
+Eight commits that make `orest-web` easier to use and keep honest. Each builds and
+passes its tests on its own, so they read best one at a time.
 
-**The build runs in CI because it cannot run anywhere else.** The binary has to
-match the host's glibc, OCaml does not cross-compile conveniently, the host has
-1 vCPU and under 1 GB of RAM, and emulating linux/amd64 on an arm64 developer
-machine is slow enough to discourage deploying. A native x86-64 runner has none
-of those problems.
+- **One builder per HTTP method** (`d5a0a71`). `post_result` and
+  `post`/`put`/`patch_optional` are gone. The body codec now decides whether a body
+  is required, optional (`Api_codec.Request.optional`), or never read
+  (`Api_codec.Request.no_body`). `endpoint.mli` drops from 381 to 248 lines.
+- **The acting user is projected once, in `App`** (`aadf5a4`). The copied `user_id`
+  helpers in three controllers are gone, and those controllers can no longer reach
+  the principal or its token.
+- **A starter app** (`fb114d3`). `orest-web/examples/starter/` is a notes API laid out
+  as a real project (library, `bin`, in-process test), built and tested by
+  `make check`, and written with public library names so it can be copied out.
+- **Wrapped namespaces** (`3793224`, `edfab11`). `App_effect`, `App_error`,
+  `Validation`, and `Json_field` no longer claim global module names; `Orest_web`
+  re-exports them, so `open Orest_web` is enough. Every installed library is now
+  wrapped.
+- **The formatting check checks OCaml** (`c047728`). See below.
+- **The framework README compiles** (`494eb3b`). Its first example had stopped
+  compiling; all ten blocks are now one module built by `make check`.
+- **`make clean-builds`** (`9c57135`) deletes stale `_build_*` directories.
 
-**The runner is pinned to `ubuntu-22.04`.** The host is Ubuntu 22.04
-(glibc 2.35) and `ubuntu-latest` is 24.04 (glibc 2.39); a binary built on the
-latter does not start on the host. This is the one line in the workflow most
-likely to be "tidied" into `ubuntu-latest` later, so it carries a comment
-saying why it is not.
+## Why
 
-**migra is relinked so it is self-contained.** The published binary depends on
-`caqti-dynload` and lists the drivers under `depopts`, so it resolves
-`caqti-driver-postgresql` through findlib at run time and aborts on a host with
-no opam tree, looking for the build machine's `_opam` path. The workflow builds
-it from source with the driver in the executable's `libraries`, so it registers
-at link time, and `-linkall`, so the linker cannot drop a module reached only by
-that registration side effect. The alternative — shipping a findlib package
-subtree and pointing `OCAMLFIND_CONF` at it — meant reconstructing part of an
-opam switch on the server, and was dropped once this worked.
+A review of the framework from the point of view of a developer outside this
+repository. The two findings that most affect trust in `make check`:
 
-**The generated client is rebuilt before the UI.** The TypeScript client and
-`openapi.json` are gitignored, so a clean checkout has no `@api` modules and the
-UI typecheck fails. The workflow runs the same `scripts/generate_client.sh` that
-`make check-client` does, after Node is set up and under the opam environment it
-needs to build the OpenAPI exporter.
+- `dune build @fmt` was a no-op for `.ml` files. The `_build/**` line in
+  `.ocamlformat-ignore` matched every copy dune formats under `_build/default`, so
+  unformatted code reached `main` while the gate stayed green. Removing it surfaced
+  50 files. Fourteen interfaces opened with a module comment directly above their
+  first item, which ocamlformat would have moved (taking the module map's
+  description with it), so those got a separating blank line first.
+- The README's lead example did not compile, and nothing would have noticed.
 
-The bundle carries the server binary, migra, the non-glibc shared libraries the
-host lacks (it has `libpq` but not `libev`), the migrations, and the built UI, so
-nothing has to be installed as root.
+The project is pre-alpha, so the breaking framework changes (removed builders,
+wrapped libraries) carry no compatibility shims.
 
-**The deployment itself is scripted, not written down as prose.** The steps that
-produced the running host are parameterised in [`deploy/`](deploy/README.md):
-one `deploy.env` names the domain, account, directory, port, and database, and
-the systemd unit and Caddy site are rendered from templates. `install.sh` is
-unprivileged and generates the secrets on first run; `bootstrap.sh` does the
-three things that need root; `ship.sh` downloads a bundle and installs it.
-Applying this to another machine is a config file and two commands.
+## Contract and architecture
 
-[`docs/product/deployment.md`](docs/product/deployment.md) records the host
-constraints that drove these choices, the layout on the host, why the Caddy site
-block uses `handle` blocks (the SPA fallback `try_files` runs in the rewrite
-phase, before `reverse_proxy`, and would otherwise capture paths belonging to
-other services on the domain), and how to ship a new version.
+The contract does not move: `contract/` is untouched, and `make check` matches the
+baseline (57 operations). The architecture map gains the starter (`starter`, its
+`main`) and the compiled README (`framework_readme`), and `orest_web` now depends on
+`dto_support` for the `Json_field` re-export. `scripts/architecture_map.ml` now
+resolves public library names (`orest-web`) to their internal ones, which the starter
+needed; only the new rows changed.
 
 ## Verification
 
-The bundle from this workflow is running on `vultr.meihao.us`: all six
-migrations applied, `/health/ready` returns `{"status":"up"}`, and
-`POST /api/users` returned `201` with a signed token, exercising Argon2 hashing,
-the database write, and JWT signing. migra was confirmed self-contained by
-running it on the host with `OCAMLFIND_CONF` unset and no findlib tree present.
+- `make check` and `make docs` pass on the final commit, from a clean build.
+- Each of the first five commits was built and tested on its own in a separate
+  worktree (`dune build @all @runtest`).
+- New behavior has a test that fails when it is broken, confirmed by breaking it:
+  `no_body` documents no body and no `400` (`orest-web/test/endpoint_test.ml`); the
+  starter test fails on a wrong status; a misindented line now fails `@fmt`; stale
+  README code now fails the build.
+- The starter binary was run and exercised over HTTP (create, list,
+  `/openapi.json`).
 
 ## Notes for the reviewer
 
-The workflow triggers on pushes to `deploy-build` and on `workflow_dispatch`;
-the latter only appears in the Actions UI once this is on the default branch.
+The formatting commit is mostly mechanical `dune fmt` output. Reproduce it by
+reverting the commit, applying only the `.ocamlformat-ignore` and blank-line
+changes, and running `dune fmt`.
 
-The `ocaml` lower bound in the four `.opam` files is corrected here as well. It
-declared `>= "5.0"`, but the code uses `Result.Syntax`, which reached the stdlib
-in 5.4: compiling on 5.1, 5.2, and 5.3 all fail on it, which is how the first
-build attempt for this deployment was lost. `orest-web` uses it too
-(`request_decoder.ml`, and `validation_support`), so the bound applies to the
-framework and not only to the application. CI has always pinned 5.4, so the bad
-bound was never exercised there; the two workflows now carry a comment tying
-that pin to the opam bound.
+A follow-up pull request, stacked on this one, makes query and header inputs route
+arguments.
