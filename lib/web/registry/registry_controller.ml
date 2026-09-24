@@ -3,10 +3,7 @@
    authorization, or versioning rules. Every route is project-scoped:
    /api/projects/:project/entries… *)
 
-type authentication = Account.t Authentication.scheme
-
-let user_id (authenticated : Account.t Authentication.authenticated) =
-  (Authentication.principal authenticated : Account.t).id
+type authentication = User_id.t Authentication.policy
 
 let entry_id =
   Route.param ~name:"id" ~description:"Entry identifier"
@@ -113,14 +110,13 @@ let filter_of ~starred_by project_id (params : list_params) : Entry_filter.t =
   }
 
 let endpoints ~(auth : authentication) (service : Entry_service.t) =
-  let required = Authentication.map user_id auth.required in
     let project_group =
     Group.make ~prefix:[ "api"; "projects" ] ~tags:[ "Registry" ] ()
   in
   let module Api = Endpoint.Controller.Make (struct
     type context = User_id.t
 
-    let auth = required
+    let auth = auth
     let group = Some project_group
   end) in
   let p_list project actor params =

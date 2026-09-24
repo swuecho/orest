@@ -1,7 +1,7 @@
 (* HTTP delivery for machine credentials. A key is owned by the authenticated user and
    minted, listed, and revoked through the account area. *)
 
-type authentication = Account.t Authentication.scheme
+type authentication = User_id.t Authentication.policy
 
 let key_id =
   Route.param ~name:"id" ~description:"API key identifier"
@@ -12,10 +12,7 @@ let endpoints ~(auth : authentication) (service : Api_key_service.t) =
   let module Api = Endpoint.Controller.Make (struct
     type context = User_id.t
 
-    let auth =
-      Authentication.map
-        (fun authenticated -> (Authentication.principal authenticated : Account.t).id)
-        auth.required
+    let auth = auth
 
     let group = Some group
   end) in

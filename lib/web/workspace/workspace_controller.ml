@@ -2,10 +2,7 @@
    catalogue. Controllers validate inputs and invoke the workspace service; they contain
    no persistence or policy. *)
 
-type authentication = Account.t Authentication.scheme
-
-let user_id (authenticated : Account.t Authentication.authenticated) =
-  (Authentication.principal authenticated : Account.t).id
+type authentication = User_id.t Authentication.policy
 
 let team_id =
   Route.param ~name:"team" ~description:"Team identifier"
@@ -33,11 +30,10 @@ let endpoints ~(auth : authentication)
     ~(find_user : User_id.t -> Account.t option App_effect.t)
     (service : Workspace_service.t) =
   let group = Group.make ~prefix:[ "api" ] ~tags:[ "Workspace" ] () in
-  let required = Authentication.map user_id auth.required in
   let module Api = Endpoint.Controller.Make (struct
     type context = User_id.t
 
-    let auth = required
+    let auth = auth
     let group = Some group
   end) in
   let me actor _ =

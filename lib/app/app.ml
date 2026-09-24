@@ -38,11 +38,19 @@ let endpoints ~runtime ports =
       ~keys:ports.api_keys ~secrets:runtime.api_key_secret
   in
   let auth = Authentication.bearer authenticate in
+  (* Only the account controller reads the whole principal and its token; every other
+     controller acts on behalf of a user and receives just the id, projected once
+     here. *)
+  let actor =
+    Authentication.map
+      (fun authenticated -> (Authentication.principal authenticated : Account.t).id)
+      auth.required
+  in
   Health.endpoints ~readiness:runtime.readiness
   @ Account_controller.endpoints ~auth accounts
-  @ Api_key_controller.endpoints ~auth api_keys
-  @ Registry_controller.endpoints ~auth entries
-  @ Workspace_controller.endpoints ~auth ~find_user:ports.accounts.by_id workspace
+  @ Api_key_controller.endpoints ~auth:actor api_keys
+  @ Registry_controller.endpoints ~auth:actor entries
+  @ Workspace_controller.endpoints ~auth:actor ~find_user:ports.accounts.by_id workspace
 
 let api_title = "Orest registry API"
 
