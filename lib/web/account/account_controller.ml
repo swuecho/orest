@@ -9,14 +9,14 @@ let endpoints ~(auth : authentication) (service : Account_service.t) =
   let user_response ?status description =
     Response.json ?status ~description Account_dto.response_codec
   in
-  let login _ credentials _ = service.login credentials in
-  let register _ registration _ = service.register registration in
-  let current authenticated _ =
+  let login _ credentials = service.login credentials in
+  let register _ registration = service.register registration in
+  let current authenticated =
     App_effect.return
       ( Authentication.principal authenticated,
         Authentication.encoded_token authenticated )
   in
-  let update authenticated command _ =
+  let update authenticated command =
     service.update (Authentication.principal authenticated).Account.id command
   in
   [

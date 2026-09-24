@@ -102,7 +102,7 @@ stages:
 ```ocaml
 Endpoint.post
   Route.(root / "api" / "projects" /: project_id / "comments")
-  (fun project actor body _ ->
+  (fun project actor body ->
     service.create_comment ~actor ~project_id:project body)
   ~auth:auth.required
   ~body:Registry_dto.create_comment_body

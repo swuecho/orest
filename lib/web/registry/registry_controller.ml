@@ -119,28 +119,25 @@ let endpoints ~(auth : authentication) (service : Entry_service.t) =
     let auth = auth
     let group = Some project_group
   end) in
-  let p_list project actor params =
-    let params = Lazy.force params in
+  let p_list project params actor =
     service.list ~actor
       (filter_of ~starred_by:(starred_by_of params actor) project params)
   in
-  let p_create project actor body _ = service.create ~actor ~project_id:project body in
-  let p_get project id actor _ = service.get ~actor ~project_id:project id in
-  let p_update project id actor body _ =
+  let p_create project actor body = service.create ~actor ~project_id:project body in
+  let p_get project id actor = service.get ~actor ~project_id:project id in
+  let p_update project id actor body =
     service.update_metadata ~actor ~project_id:project id body
   in
-  let p_delete project id actor _ = service.delete ~actor ~project_id:project id in
-  let p_list_versions project id actor _ =
+  let p_delete project id actor = service.delete ~actor ~project_id:project id in
+  let p_list_versions project id actor =
     service.list_versions ~actor ~project_id:project id
   in
-  let p_get_version project id number actor _ =
+  let p_get_version project id number actor =
     service.get_version ~actor ~project_id:project id number
   in
-  let p_save project id actor body _ =
-    service.save ~actor ~project_id:project id body
-  in
-  let p_resolve project id actor params =
-    service.resolve ~actor ~project_id:project id (Lazy.force params)
+  let p_save project id actor body = service.save ~actor ~project_id:project id body in
+  let p_resolve project id tag actor =
+    service.resolve ~actor ~project_id:project id tag
   in
   (* A membership change answers with the entry it changed, so the client needs no
      second request. *)
@@ -149,55 +146,55 @@ let endpoints ~(auth : authentication) (service : Entry_service.t) =
     let* () = change in
     service.get ~actor ~project_id:project id
   in
-  let p_assign project id tag actor body _ =
+  let p_assign project id tag actor body =
     and_get project id actor (service.assign ~actor ~project_id:project id tag body)
   in
-  let p_unassign project id tag actor _ =
+  let p_unassign project id tag actor =
     and_get project id actor (service.unassign ~actor ~project_id:project id tag)
   in
-  let p_list_activity project actor params =
-    service.list_activity ~actor ~project_id:project None (Lazy.force params)
+  let p_list_activity project page actor =
+    service.list_activity ~actor ~project_id:project None page
   in
-  let p_entry_activity project id actor params =
-    service.list_activity ~actor ~project_id:project (Some id) (Lazy.force params)
+  let p_entry_activity project id page actor =
+    service.list_activity ~actor ~project_id:project (Some id) page
   in
-  let p_list_comments project id actor _ =
+  let p_list_comments project id actor =
     service.list_comments ~actor ~project_id:project id
   in
-  let p_create_comment project id actor (body : Registry_dto.create_comment_input) _ =
+  let p_create_comment project id actor (body : Registry_dto.create_comment_input) =
     service.create_comment ~actor ~project_id:project id ~body:body.body
       ~version_number:body.version_number ~parent_id:body.parent_id
   in
   let p_update_comment project comment actor (body : Registry_dto.update_comment_input)
-      _ =
+      =
     service.update_comment ~actor ~project_id:project ~comment_id:comment
       ~body:body.body
   in
-  let p_delete_comment project comment actor _ =
+  let p_delete_comment project comment actor =
     service.delete_comment ~actor ~project_id:project ~comment_id:comment
   in
-  let set_comment_resolved resolved project comment actor () _ =
+  let set_comment_resolved resolved project comment actor () =
     service.set_comment_resolved ~actor ~project_id:project ~comment_id:comment
       ~resolved
   in
   let p_resolve_comment = set_comment_resolved true in
   let p_unresolve_comment = set_comment_resolved false in
-  let p_add_owner project id user actor () _ =
+  let p_add_owner project id user actor () =
     and_get project id actor (service.add_owner ~actor ~project_id:project id user)
   in
-  let p_remove_owner project id user actor _ =
+  let p_remove_owner project id user actor =
     and_get project id actor (service.remove_owner ~actor ~project_id:project id user)
   in
-  let p_watch project id actor () _ =
+  let p_watch project id actor () =
     and_get project id actor (service.watch ~actor ~project_id:project id)
   in
-  let p_unwatch project id actor _ =
+  let p_unwatch project id actor =
     and_get project id actor (service.unwatch ~actor ~project_id:project id)
   in
-  let p_star project id actor () _ =
+  let p_star project id actor () =
     and_get project id actor (service.star ~actor ~project_id:project id)
   in
-  let p_unstar project id actor _ =
+  let p_unstar project id actor =
     and_get project id actor (service.unstar ~actor ~project_id:project id)
   in
   let entry_response ?status description =
@@ -209,8 +206,8 @@ let endpoints ~(auth : authentication) (service : Entry_service.t) =
   let scoped =
     [
       Api.get
-        (project Route.(root / "entries"))
-        p_list ~request:list_request
+        (project Route.(root / "entries" /? list_request))
+        p_list
         ~response:
           (Response.json ~description:"Registry entries" Registry_dto.entry_list_codec)
         ~summary:"List entries" ~operation_id:"listProjectRegistryEntries";
@@ -251,8 +248,8 @@ let endpoints ~(auth : authentication) (service : Entry_service.t) =
         ~response:(Response.json ~description:"Version" Registry_dto.version_codec)
         ~summary:"Get a version" ~operation_id:"getProjectRegistryVersion";
       Api.get
-        (project Route.(root / "entries" /: entry_id / "resolve"))
-        p_resolve ~request:resolve_request
+        (project Route.(root / "entries" /: entry_id / "resolve" /? resolve_request))
+        p_resolve
         ~response:
           (Response.json ~description:"Resolved version" Registry_dto.version_codec)
         ~summary:"Resolve an entry" ~operation_id:"resolveProjectRegistryEntry";
@@ -267,14 +264,14 @@ let endpoints ~(auth : authentication) (service : Entry_service.t) =
         ~response:(entry_detail_response "Unassigned tag")
         ~summary:"Unassign a tag" ~operation_id:"unassignProjectRegistryTag";
       Api.get
-        (project Route.(root / "activity"))
-        p_list_activity ~request:activity_request
+        (project Route.(root / "activity" /? activity_request))
+        p_list_activity
         ~response:
           (Response.json ~description:"Activity" Registry_dto.activity_list_codec)
         ~summary:"Project activity" ~operation_id:"listProjectActivity";
       Api.get
-        (project Route.(root / "entries" /: entry_id / "activity"))
-        p_entry_activity ~request:activity_request
+        (project Route.(root / "entries" /: entry_id / "activity" /? activity_request))
+        p_entry_activity
         ~response:
           (Response.json ~description:"Activity" Registry_dto.activity_list_codec)
         ~summary:"Entry activity" ~operation_id:"listEntryActivity";

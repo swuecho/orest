@@ -36,7 +36,7 @@ let endpoints ~(auth : authentication)
     let auth = auth
     let group = Some group
   end) in
-  let me actor _ =
+  let me actor =
     let open App_effect.Syntax in
     let* view = service.me ~actor in
     let* user = find_user actor in
@@ -49,48 +49,48 @@ let endpoints ~(auth : authentication)
              ~email:(Email.to_string user.Account.email)
              view)
   in
-  let create_team actor (body : Workspace_dto.create_team_input) _ =
+  let create_team actor (body : Workspace_dto.create_team_input) =
     service.create_team ~actor body.slug body.name
   in
-  let list_teams actor _ = service.list_teams ~actor in
-  let get_team id actor _ = service.get_team ~actor id in
-  let update_team id actor (body : Workspace_dto.update_team_input) _ =
+  let list_teams actor = service.list_teams ~actor in
+  let get_team id actor = service.get_team ~actor id in
+  let update_team id actor (body : Workspace_dto.update_team_input) =
     service.update_team ~actor id body.name
   in
-  let delete_team id actor _ = service.delete_team ~actor id in
-  let list_team_members id actor _ = service.list_team_members ~actor id in
-  let list_team_users id actor _ = service.list_team_users ~actor id in
-  let upsert_team_member id user actor (body : Workspace_dto.member_input) _ =
+  let delete_team id actor = service.delete_team ~actor id in
+  let list_team_members id actor = service.list_team_members ~actor id in
+  let list_team_users id actor = service.list_team_users ~actor id in
+  let upsert_team_member id user actor (body : Workspace_dto.member_input) =
     let open App_effect.Syntax in
     let* () = service.upsert_team_member ~actor id user body.role in
     service.list_team_members ~actor id
   in
-  let remove_team_member id user actor _ = service.remove_team_member ~actor id user in
-  let create_project id actor (body : Workspace_dto.create_project_input) _ =
+  let remove_team_member id user actor = service.remove_team_member ~actor id user in
+  let create_project id actor (body : Workspace_dto.create_project_input) =
     service.create_project ~actor id body.slug body.name body.description
   in
-  let list_team_projects id actor _ = service.list_team_projects ~actor id in
-  let list_projects actor _ = service.list_projects ~actor in
-  let get_project id actor _ = service.get_project ~actor id in
-  let update_project id actor (body : Workspace_dto.update_project_input) _ =
+  let list_team_projects id actor = service.list_team_projects ~actor id in
+  let list_projects actor = service.list_projects ~actor in
+  let get_project id actor = service.get_project ~actor id in
+  let update_project id actor (body : Workspace_dto.update_project_input) =
     service.update_project ~actor id body.name body.description
   in
-  let delete_project id actor _ = service.delete_project ~actor id in
-  let list_project_members id actor _ = service.list_project_members ~actor id in
-  let list_project_users id actor _ = service.list_project_users ~actor id in
-  let upsert_project_member id user actor (body : Workspace_dto.member_input) _ =
+  let delete_project id actor = service.delete_project ~actor id in
+  let list_project_members id actor = service.list_project_members ~actor id in
+  let list_project_users id actor = service.list_project_users ~actor id in
+  let upsert_project_member id user actor (body : Workspace_dto.member_input) =
     let open App_effect.Syntax in
     let* () = service.upsert_project_member ~actor id user body.role in
     service.list_project_members ~actor id
   in
-  let remove_project_member id user actor _ =
+  let remove_project_member id user actor =
     service.remove_project_member ~actor id user
   in
-  let list_project_tags id actor _ = service.list_project_tags ~actor id in
-  let upsert_project_tag id tag actor body _ =
+  let list_project_tags id actor = service.list_project_tags ~actor id in
+  let upsert_project_tag id tag actor body =
     service.upsert_project_tag ~actor id tag body
   in
-  let delete_project_tag id tag actor _ = service.delete_project_tag ~actor id tag in
+  let delete_project_tag id tag actor = service.delete_project_tag ~actor id tag in
   let response ?status description codec = Response.json ?status ~description codec in
   [
     Api.get

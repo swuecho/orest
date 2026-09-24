@@ -32,7 +32,7 @@ let name = Route.param ~name:"name" Request_decoder.Codec.nonempty_string
 let get_greeting =
   Endpoint.get
     Route.(root / "greetings" /: name)
-    (fun name _actor _params -> App_effect.return { message = "Hello, " ^ name })
+    (fun name _actor -> App_effect.return { message = "Hello, " ^ name })
     ~auth:Authentication.public ~operation_id:"getGreeting"
     ~summary:"Greet a visitor by name"
     ~response:(Response.json greeting_response)
@@ -67,7 +67,7 @@ let auth =
 let create_greeting =
   Endpoint.post
     Route.(root / "greetings")
-    (fun authenticated name _params ->
+    (fun authenticated name ->
       let actor = Authentication.principal authenticated in
       App_effect.return { message = actor ^ " greets " ^ name })
     ~auth:auth.required ~operation_id:"createGreeting"
@@ -83,8 +83,8 @@ supplies an optional authenticated principal. Access the principal through
 ## Decode query parameters
 
 Independent inputs compose applicatively. The decoder below defaults `limit` to
-10 and collects repeated `tag` parameters into a list. The handler forces the
-result from its last argument.
+10 and collects repeated `tag` parameters into a list. It joins the route with
+`/?`, and its value is the handler's next argument after the path parameters.
 
 ```ocaml
 let list_request =
@@ -99,12 +99,11 @@ let list_request =
 
 let list_greetings =
   Endpoint.get
-    Route.(root / "greetings")
-    (fun _actor params ->
-      let limit, tags = Lazy.force params in
+    Route.(root / "greetings" /? list_request)
+    (fun (limit, tags) () ->
       App_effect.return
         { message = Printf.sprintf "%d:%s" limit (String.concat "," tags) })
-    ~auth:Authentication.public ~request:list_request ~operation_id:"listGreetings"
+    ~auth:Authentication.public ~operation_id:"listGreetings"
     ~summary:"Describe the requested greeting filters"
     ~response:(Response.json greeting_response)
 ```
@@ -119,7 +118,7 @@ This example acknowledges a deletion without storing any data.
 let delete_greeting =
   Endpoint.delete
     Route.(root / "greetings" /: name)
-    (fun _name _actor _params -> App_effect.return ())
+    (fun _name _actor -> App_effect.return ())
     ~auth:auth.required ~operation_id:"deleteGreeting"
     ~summary:"Acknowledge removal of a greeting" ~response:(Response.no_content ())
 ```
@@ -203,9 +202,9 @@ Every builder takes `~response`. Body builders take a request codec through
 
 The public handler aliases are defined in
 [`endpoint.mli`](../../orest-web/endpoint.mli). A body handler receives the
-authentication context, the validated body, and the parameters as a `Lazy.t`, and
-returns a response value in `App_effect.t`. Route parameters precede all of them as
-curried arguments.
+authentication context and then the validated body, and returns a response value in
+`App_effect.t`. The route's path parameters and `/?` inputs precede both as curried
+arguments, in route order.
 
 - **A path argument has the wrong type:** use the type returned by the route's
   scalar codec, in the same order as the route parameters.

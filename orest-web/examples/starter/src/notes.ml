@@ -42,23 +42,23 @@ let endpoints ~token store =
   in
   let writer = Authentication.map Authentication.principal writer.required in
   let notes = Group.make ~prefix:[ "notes" ] ~tags:[ "Notes" ] () in
-  (* A handler receives the route's path parameters, then the authentication context,
-     then the validated body (for [post]/[put]/[patch]), then the lazily decoded query
-     and header parameters, which these endpoints ignore. *)
-  let list () _ =
+  (* A handler receives the route's arguments (path parameters, and query or header
+     inputs joined with [/?]), then the authentication context, then the validated
+     body for [post]/[put]/[patch]. *)
+  let list () =
     Hashtbl.to_seq_values store.notes
     |> List.of_seq
     |> List.sort (fun (a : note) b -> Int.compare a.id b.id)
     |> App_effect.return
   in
-  let get id () _ = find store id in
-  let create _writer text _ =
+  let get id () = find store id in
+  let create _writer text =
     let note = { id = store.next_id; text } in
     store.next_id <- store.next_id + 1;
     Hashtbl.replace store.notes note.id note;
     App_effect.return note
   in
-  let delete id _writer _ =
+  let delete id _writer =
     let open App_effect.Syntax in
     let* _ = find store id in
     Hashtbl.remove store.notes id;

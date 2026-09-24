@@ -21,7 +21,7 @@ let get ?tags ?policy operation_id handler =
     handler ~auth:Authentication.public ~summary:"Get" ~operation_id ~response
 
 let test_prefix_and_overrides _ =
-  let endpoint = get "get" (fun id _ _ -> App_effect.return (Int64.to_string id)) in
+  let endpoint = get "get" (fun id _ -> App_effect.return (Int64.to_string id)) in
   let contract = Endpoint.contract endpoint in
   assert_equal "/api/items/:id" contract.path;
   assert_equal [ "Items" ] contract.tags;
@@ -33,7 +33,7 @@ let test_prefix_and_overrides _ =
   assert_equal 422 invalid.status;
   assert_equal (`String "group error") (Http_harness.json invalid);
   let overridden =
-    get ~tags:[ "Special" ] ~policy:(policy "override") "override" (fun _ _ _ ->
+    get ~tags:[ "Special" ] ~policy:(policy "override") "override" (fun _ _ ->
         App_effect.fail (App_error.Not_found "item"))
   in
   assert_equal [ "Special" ] (Endpoint.contract overridden).tags;
@@ -44,13 +44,13 @@ let test_prefix_and_overrides _ =
   in
   assert_equal 404 reply.status;
   assert_equal (`String "override") (Http_harness.json reply);
-  let cleared = get ~tags:[] "clear" (fun _ _ _ -> App_effect.return "ok") in
+  let cleared = get ~tags:[] "clear" (fun _ _ -> App_effect.return "ok") in
   assert_equal [] (Endpoint.contract cleared).tags
 
 let test_body_and_no_content _ =
   let create =
     Endpoint.post ~group Route.root
-      (fun _ body _ -> App_effect.return body)
+      (fun _ body -> App_effect.return body)
       ~auth:Authentication.public ~summary:"Create" ~operation_id:"create" ~response
       ~body:
         (Api_codec.Request.identity ~schema ~decode:(function
@@ -60,7 +60,7 @@ let test_body_and_no_content _ =
   let delete =
     Endpoint.delete ~group
       Route.(root /: id)
-      (fun _ _ _ -> App_effect.return ())
+      (fun _ _ -> App_effect.return ())
       ~auth:Authentication.public ~summary:"Delete" ~operation_id:"delete"
       ~response:(Response.no_content ())
   in
@@ -84,11 +84,11 @@ let test_construction _ =
   List.iter
     (fun segment -> rejects (fun () -> Group.make ~prefix:[ segment ] ()))
     [ ""; "api/items"; ":id" ];
-  let grouped = get "grouped" (fun _ _ _ -> App_effect.return "ok") in
+  let grouped = get "grouped" (fun _ _ -> App_effect.return "ok") in
   let standalone =
     Endpoint.get
       Route.(root / "api" / "items" /: id)
-      (fun _ _ _ -> App_effect.return "ok")
+      (fun _ _ -> App_effect.return "ok")
       ~auth:Authentication.public ~summary:"Duplicate" ~operation_id:"standalone"
       ~response
   in

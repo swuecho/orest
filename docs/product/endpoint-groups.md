@@ -29,7 +29,7 @@ let entry_id =
 let get_entry ~auth service =
   Endpoint.get ~group:registry
     Route.(root /: project_id / "entries" /: entry_id)
-    (fun project id actor _ ->
+    (fun project id actor ->
       service.get ~actor ~project_id:project (Entry_id.of_int64 id))
     ~auth:auth.required
     ~summary:"Get an entry" ~operation_id:"getProjectRegistryEntry"

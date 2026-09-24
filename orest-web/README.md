@@ -57,15 +57,15 @@ let endpoints ~(service : item_service) =
   [
     Endpoint.get
       Route.(root / "items" /: id)
-      (fun id () _params -> service.get id)
+      (fun id () -> service.get id)
       ~auth:Authentication.public ~operation_id:"getItem"
       ~response:(Response.json item_codec);
   ]
 ```
 
-A handler receives the route's path parameters, then the authentication context
-(`()` for a public endpoint), then the body for `post`/`put`/`patch`, then the lazily
-decoded query and header parameters.
+A handler receives the route's arguments first (its path parameters, and any query
+or header inputs joined with `/?`), then the authentication context (`()` for a
+public endpoint), then the body for `post`/`put`/`patch`.
 
 The composition root hands the endpoints to `Server`:
 
@@ -110,7 +110,7 @@ let project route = Route.scope Route.(root /: project_id) route
 let get_entry =
   Endpoint.get
     (project Route.(root / "entries" /: entry_id))
-    (fun project entry () _params ->
+    (fun project entry () ->
       App_effect.return (Printf.sprintf "entry %Ld of project %Ld" entry project))
     ~auth:Authentication.public ~operation_id:"getEntry"
     ~response:(Response.json Api_codec.Response.string)
@@ -142,7 +142,7 @@ let item_endpoints ~(service : item_service) =
   [
     Api.get
       Route.(root /: id)
-      (fun id _user _params -> service.get id)
+      (fun id _user -> service.get id)
       ~operation_id:"getItem" ~response:(Response.json item_codec);
   ]
 ```
@@ -164,7 +164,7 @@ The core modules are under `Orest_web`; the serving modules (`Server`,
 | --- | --- |
 | `Route` | Typed route patterns. `Route.(root / "items" /: id)` has a type that lists its path parameters as leading handler arguments; the Dream pattern, the OpenAPI parameters, and the decoder come from that one value. `Route.scope` prepends a shared parameterized prefix. Rejects malformed segments and repeated parameter names, within a route and across `scope`. |
 | `Scalar_codec` | The scalar wire codecs shared by path parameters and query/header inputs: `string`, `nonempty_string`, `int`, `int32`, `int64`, `id`, `float`, `bool`, `uuid`, `date`, `date_time`, `enumeration`, `or_else`, and `refine`/`map` for opaque domain types. |
-| `Request_decoder` | Query and header inputs built from `Scalar_codec` (re-exported as `Request_decoder.Codec`). Decoders compose applicatively: independent decoders combined with `and+` are all evaluated and their errors reported together, and `default` supplies a value for an optional parameter. Every endpoint builder's `~request` is optional and defaults to no query or header inputs through the polymorphic `Request_decoder.no_input`. |
+| `Request_decoder` | Query and header inputs built from `Scalar_codec` (re-exported as `Request_decoder.Codec`). Decoders compose applicatively: independent decoders combined with `and+` are all evaluated and their errors reported together, and `default` supplies a value for an optional parameter. A decoder joins a route with `Route.( /? )`, so its value is one more handler argument after the path parameters, and an endpoint without inputs has no argument for them. |
 | `Api_codec` | Request codecs (decode plus validate plus schema) and response codecs (encode plus schema), with `Response.list` and `Response.wrap` for arrays and single-key envelopes. |
 | `Authentication` | `public`, `optional`, and `required` policies for an `Authorization` scheme. A policy's type is the context the handler receives; its security is derived into the contract and the OpenAPI security scheme. `Authentication.scheme` bundles the two authenticating policies for one scheme; `Authentication.bearer` does the same for the standard HTTP bearer form, which generated clients format themselves. A policy may accept several wire schemes (`~accept`) while documenting one. |
 | `Response` | Success responses (`json`, carrying codec, status, description, and headers in one value; `no_content`, an empty `204`), response `header`, and the metadata-only `documented` response used in catalogues. Every endpoint builder takes a required `~response`, so a `204` and a JSON body are chosen the same way. |

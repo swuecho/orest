@@ -15,11 +15,11 @@ let endpoints ~(auth : authentication) (service : Api_key_service.t) =
     let auth = auth
     let group = Some group
   end) in
-  let list actor _ = service.list ~actor in
-  let create actor (body : Api_key_dto.create_request) _ =
+  let list actor = service.list ~actor in
+  let create actor (body : Api_key_dto.create_request) =
     service.create ~actor ~name:body.name ~expires_at:body.expires_at
   in
-  let revoke id actor _ =
+  let revoke id actor =
     let open App_effect.Syntax in
     let* found = service.revoke ~actor id in
     match found with

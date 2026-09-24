@@ -7,11 +7,11 @@
     propagated unchanged.
 
     Builders take a {!Route.t} rather than a path string. The route's type lists its
-    path parameters as leading curried arguments of the handler, so a route such as
-    [Route.(root / "api" / "articles" /: slug)] requires a handler
-    [fun slug actor _params -> ...]; the Dream pattern, the OpenAPI parameters, and the
-    decoder all come from that one value, so they cannot disagree. Query and header
-    inputs arrive as the handler's last argument, forced with [Lazy.force].
+    path parameters and query/header inputs as leading curried arguments of the handler,
+    so a route such as [Route.(root / "api" / "articles" /: slug)] requires a handler
+    [fun slug actor -> ...], and [Route.(root / "api" / "articles" /? filters)] one
+    reading [fun filters actor -> ...]. The Dream pattern, the OpenAPI parameters, and
+    the decoders all come from that one value, so they cannot disagree.
 
     Construction raises [Invalid_argument] if two parameters of one endpoint share a
     name and location, which OpenAPI forbids and which would decode ambiguously. *)
@@ -29,16 +29,13 @@ type t
 type error_responder = Dream.request -> App_error.t -> Dream.response Lwt.t
 type request_error_responder = Dream.request -> Request_error.t -> Dream.response Lwt.t
 
-type ('context, 'request, 'output) handler =
-  'context -> 'request Lazy.t -> 'output App_effect.t
-(** A handler's inputs are curried arguments, after the route's path parameters: the
-    authentication context, then the decoded query and header parameters. A handler that
-    declares no [~request] ignores the second argument ([fun actor _ -> ...]). *)
+type ('context, 'output) handler = 'context -> 'output App_effect.t
+(** What a handler returns once the route's arguments are applied: a function of the
+    authentication context. *)
 
-type ('context, 'request, 'input, 'output) body_handler =
-  'context -> 'input -> 'request Lazy.t -> 'output App_effect.t
-(** {!type-handler} with the validated body between the context and the parameters, so
-    the two arguments an endpoint almost always wants come first. *)
+type ('context, 'input, 'output) body_handler =
+  'context -> 'input -> 'output App_effect.t
+(** {!type-handler} with the validated body after the context. *)
 
 (** Success responses are built with {!Response.json} or {!Response.no_content}, error
     policies with {!Policy.make}, and groups with {!Group.make}; those values are not
@@ -59,10 +56,9 @@ type ('context, 'request, 'input, 'output) body_handler =
     codec, and the codec decides whether the request must carry one:
     {!Api_codec.Request.optional} accepts a missing body and passes [None], and
     {!Api_codec.Request.no_body} never reads it and passes [()], for a [POST] that only
-    triggers an action. [request] is optional and defaults to no query or header inputs,
-    so an endpoint without inputs omits it; pass [~request:some_decoder] to decode query
-    or header parameters. Body builders also accept [?max_body_bytes], overriding the
-    server's configured limit for that one endpoint. *)
+    triggers an action. Query and header inputs are part of the route ([Route.( /? )]).
+    Body builders also accept [?max_body_bytes], overriding the server's configured
+    limit for that one endpoint. *)
 
 val get :
   ?group:Group.t ->
@@ -71,11 +67,10 @@ val get :
   ?description:string ->
   ?deprecated:bool ->
   auth:'context Authentication.policy ->
-  ?request:'request Request_decoder.t ->
   ?summary:string ->
   operation_id:string ->
   response:'output Response.success ->
-  ('route, ('context, 'request, 'output) handler) Route.t ->
+  ('route, ('context, 'output) handler) Route.t ->
   'route ->
   t
 
@@ -86,13 +81,12 @@ val post :
   ?description:string ->
   ?deprecated:bool ->
   auth:'context Authentication.policy ->
-  ?request:'request Request_decoder.t ->
   ?max_body_bytes:int ->
   ?summary:string ->
   operation_id:string ->
   body:('raw, 'input) json_body ->
   response:'output Response.success ->
-  ('route, ('context, 'request, 'input, 'output) body_handler) Route.t ->
+  ('route, ('context, 'input, 'output) body_handler) Route.t ->
   'route ->
   t
 
@@ -103,13 +97,12 @@ val put :
   ?description:string ->
   ?deprecated:bool ->
   auth:'context Authentication.policy ->
-  ?request:'request Request_decoder.t ->
   ?max_body_bytes:int ->
   ?summary:string ->
   operation_id:string ->
   body:('raw, 'input) json_body ->
   response:'output Response.success ->
-  ('route, ('context, 'request, 'input, 'output) body_handler) Route.t ->
+  ('route, ('context, 'input, 'output) body_handler) Route.t ->
   'route ->
   t
 
@@ -120,13 +113,12 @@ val patch :
   ?description:string ->
   ?deprecated:bool ->
   auth:'context Authentication.policy ->
-  ?request:'request Request_decoder.t ->
   ?max_body_bytes:int ->
   ?summary:string ->
   operation_id:string ->
   body:('raw, 'input) json_body ->
   response:'output Response.success ->
-  ('route, ('context, 'request, 'input, 'output) body_handler) Route.t ->
+  ('route, ('context, 'input, 'output) body_handler) Route.t ->
   'route ->
   t
 
@@ -137,11 +129,10 @@ val delete :
   ?description:string ->
   ?deprecated:bool ->
   auth:'context Authentication.policy ->
-  ?request:'request Request_decoder.t ->
   ?summary:string ->
   operation_id:string ->
   response:'output Response.success ->
-  ('route, ('context, 'request, 'output) handler) Route.t ->
+  ('route, ('context, 'output) handler) Route.t ->
   'route ->
   t
 
@@ -164,11 +155,10 @@ module Controller : sig
       ?policy:Policy.t ->
       ?description:string ->
       ?deprecated:bool ->
-      ?request:'request Request_decoder.t ->
       ?summary:string ->
       operation_id:string ->
       response:'output Response.success ->
-      ('route, (Config.context, 'request, 'output) handler) Route.t ->
+      ('route, (Config.context, 'output) handler) Route.t ->
       'route ->
       t
 
@@ -177,13 +167,12 @@ module Controller : sig
       ?policy:Policy.t ->
       ?description:string ->
       ?deprecated:bool ->
-      ?request:'request Request_decoder.t ->
       ?max_body_bytes:int ->
       ?summary:string ->
       operation_id:string ->
       body:('raw, 'input) json_body ->
       response:'output Response.success ->
-      ('route, (Config.context, 'request, 'input, 'output) body_handler) Route.t ->
+      ('route, (Config.context, 'input, 'output) body_handler) Route.t ->
       'route ->
       t
 
@@ -192,13 +181,12 @@ module Controller : sig
       ?policy:Policy.t ->
       ?description:string ->
       ?deprecated:bool ->
-      ?request:'request Request_decoder.t ->
       ?max_body_bytes:int ->
       ?summary:string ->
       operation_id:string ->
       body:('raw, 'input) json_body ->
       response:'output Response.success ->
-      ('route, (Config.context, 'request, 'input, 'output) body_handler) Route.t ->
+      ('route, (Config.context, 'input, 'output) body_handler) Route.t ->
       'route ->
       t
 
@@ -207,13 +195,12 @@ module Controller : sig
       ?policy:Policy.t ->
       ?description:string ->
       ?deprecated:bool ->
-      ?request:'request Request_decoder.t ->
       ?max_body_bytes:int ->
       ?summary:string ->
       operation_id:string ->
       body:('raw, 'input) json_body ->
       response:'output Response.success ->
-      ('route, (Config.context, 'request, 'input, 'output) body_handler) Route.t ->
+      ('route, (Config.context, 'input, 'output) body_handler) Route.t ->
       'route ->
       t
 
@@ -222,11 +209,10 @@ module Controller : sig
       ?policy:Policy.t ->
       ?description:string ->
       ?deprecated:bool ->
-      ?request:'request Request_decoder.t ->
       ?summary:string ->
       operation_id:string ->
       response:'output Response.success ->
-      ('route, (Config.context, 'request, 'output) handler) Route.t ->
+      ('route, (Config.context, 'output) handler) Route.t ->
       'route ->
       t
   end

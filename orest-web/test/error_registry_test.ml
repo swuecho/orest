@@ -49,7 +49,7 @@ let test_endpoint_documents_registered_status _ =
   let endpoint =
     Endpoint.get
       Route.(root / "quota")
-      (fun _ _ -> Lwt_result.return "ok")
+      (fun _ -> Lwt_result.return "ok")
       ~auth:Authentication.public ~policy ~summary:"Quota" ~operation_id:"getQuota"
       ~response
   in

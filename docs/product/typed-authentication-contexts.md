@@ -171,8 +171,8 @@ Conceptually, the GET builder accepts:
 
 ```ocaml
 auth:'context Authentication.policy ->
-request:'request Request_decoder.t ->
-('context -> 'request -> Dream.request -> ('response, App_error.t) result Lwt.t) ->
+('route, 'context -> ('response, App_error.t) result Lwt.t) Route.t ->
+'route ->
 Endpoint.t
 ```
 
@@ -203,20 +203,15 @@ HTTP request
 A required handler is consequently concise:
 
 ```ocaml
-let list authenticated request =
-  let open Lwt_result.Syntax in
-  let* limit, offset = Request_decoder.decode (pagination request) in
-  service.list
-    ~actor:(account_id authenticated)
-    ~limit ~offset
+let list (limit, offset) authenticated =
+  service.list ~actor:(account_id authenticated) ~limit ~offset
 ```
 
 And its endpoint declaration provides the proof:
 
 ```ocaml
-Endpoint.get Route.(root / "api" / "projects") list
+Endpoint.get Route.(root / "api" / "projects" /? pagination_request) list
   ~auth:auth.required
-  ~request:pagination_request
   ...
 ```
 
@@ -258,20 +253,15 @@ authentication, and error rendering remain in the endpoint layer.
 An optional route receives an already-resolved context:
 
 ```ocaml
-let list viewer request =
-  let open Lwt_result.Syntax in
-  let* limit, offset = Request_decoder.decode (pagination request) in
-  service.list
-    ~viewer_id:(optional_account_id viewer)
-    { ... }
+let list (limit, offset) viewer =
+  service.list ~viewer_id:(optional_account_id viewer) { ... }
 ```
 
 The route declaration determines the context type:
 
 ```ocaml
-Endpoint.get Route.(root / "api" / "projects") list
+Endpoint.get Route.(root / "api" / "projects" /? list_request) list
   ~auth:auth.optional
-  ~request:list_request
   ...
 ```
 
@@ -283,7 +273,7 @@ decides how an optional authenticated identity affects the use case.
 Public handlers receive `unit`:
 
 ```ocaml
-let list () () _request = service.list ()
+let list () = service.list ()
 
 Endpoint.get Route.(root / "api" / "tags") list
   ~auth:Authentication.public

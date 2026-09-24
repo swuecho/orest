@@ -18,9 +18,9 @@ type t = { contract : Api_contract.operation; handler : Dream.handler }
 
 module Internal = struct
   type no_body = [ `No_body ]
-  (** Type witnesses used by the endpoint compiler. The parameters preserve the request
-      value, authentication context, and successful response type until the final Dream
-      route is assembled. *)
+  (** Type witnesses used by the endpoint compiler. The parameters preserve the
+      authentication context and successful response type until the final Dream route is
+      assembled. *)
 
   type has_body = [ `Has_body ]
 
@@ -39,15 +39,12 @@ module Internal = struct
      handler escapes. *)
   type (_, _, _) operation =
     | Without_body :
-        'request Request_decoder.t
-        * ('route, ('context, 'request, 'output) handler) Route.t
-        * 'route
+        ('route, ('context, 'output) handler) Route.t * 'route
         -> (no_body, 'context, 'output) operation
     | With_body :
-        'request Request_decoder.t
-        * ('raw, 'input) json_body
+        ('raw, 'input) json_body
         * int option
-        * ('route, ('context, 'request, 'input, 'output) body_handler) Route.t
+        * ('route, ('context, 'input, 'output) body_handler) Route.t
         * 'route
         -> (has_body, 'context, 'output) operation
 
@@ -131,23 +128,6 @@ let method_value : type body. body endpoint_method -> http_method = function
   | Patch_method -> `PATCH
   | Delete_method -> `DELETE
 
-let combine_input_errors left right =
-  match (left, right) with
-  | App_error.Invalid_input left, App_error.Invalid_input right ->
-      App_error.Invalid_input (left @ right)
-  | error, _ -> error
-
-(* Path parameters and query/header parameters are decoded independently so that a
-   request with several invalid inputs reports all of them in one response. *)
-let decode_inputs route decoder handler request =
-  match
-    (Route.apply route request handler, Request_decoder.decode_lazy decoder request)
-  with
-  | Ok operation, Ok decoded -> Ok (operation, decoded)
-  | Error route_error, Error request_error ->
-      Error (combine_input_errors route_error request_error)
-  | Error error, Ok _ | Ok _, Error error -> Error error
-
 (* A default summary for an endpoint that omits one: [listTeamMembers] reads as
    "List team members". An explicit summary always wins, so this only removes the
    boilerplate for endpoints whose operation id already reads as a sentence. *)
@@ -196,23 +176,22 @@ let compile ?tags ?(policy = Policy.Internal.default ()) ?description
       | Ok value -> on_success value
       | Error error -> respond_error request error
     in
-    let authenticate_and_decode route decoder handler request =
+    let authenticate_and_decode route handler request =
       let open Lwt.Syntax in
       let* context = resolve_authentication specification.authentication request in
       match context with
       | Error error -> Lwt.return (Error error)
       | Ok context ->
-          decode_inputs route decoder handler request
-          |> Result.map (fun (operation, decoded) -> (context, operation, decoded))
+          Route.apply route request handler
+          |> Result.map (fun operation -> (context, operation))
           |> Lwt.return
     in
-    let run_without_body route decoder handler ~on_success request =
+    let run_without_body route handler ~on_success request =
       let open Lwt.Syntax in
-      let* prepared = authenticate_and_decode route decoder handler request in
+      let* prepared = authenticate_and_decode route handler request in
       match prepared with
       | Error error -> respond_error request error
-      | Ok (context, operation, decoded) ->
-          execute (operation context decoded) ~on_success request
+      | Ok (context, operation) -> execute (operation context) ~on_success request
     in
     (* The codec's presence decides whether the body is read at all and what an absent
        body means, so one path serves required, optional, and ignored bodies. *)
@@ -237,18 +216,17 @@ let compile ?tags ?(policy = Policy.Internal.default ()) ?description
           | Ok None -> Ok absent
           | Ok (Some raw) -> validate raw)
     in
-    let run_with_body route decoder body max_bytes handler ~on_success request =
+    let run_with_body route body max_bytes handler ~on_success request =
       let open Lwt.Syntax in
-      let* prepared = authenticate_and_decode route decoder handler request in
+      let* prepared = authenticate_and_decode route handler request in
       match prepared with
       | Error error -> respond_error request error
-      | Ok (context, operation, decoded_request) -> (
+      | Ok (context, operation) -> (
           let* input = read_body body max_bytes request in
           match input with
           | Error (`Request error) -> respond_request_error request error
           | Error (`App error) -> respond_error request error
-          | Ok input ->
-              execute (operation context input decoded_request) ~on_success request)
+          | Ok input -> execute (operation context input) ~on_success request)
     in
     let encode : type a. a json_response -> a -> Dream.response Lwt.t =
      fun response value ->
@@ -282,14 +260,14 @@ let compile ?tags ?(policy = Policy.Internal.default ()) ?description
     let on_success = respond specification.success in
     let pattern, handler, parameters, request_body, success_response, request_errors =
       match specification.operation with
-      | Without_body (decoder, route, operation) ->
+      | Without_body (route, operation) ->
           ( Route.pattern route,
-            run_without_body route decoder operation ~on_success,
-            Route.parameters route @ Request_decoder.parameters decoder,
+            run_without_body route operation ~on_success,
+            Route.parameters route,
             None,
             document specification.success,
             [] )
-      | With_body (decoder, body, max_bytes, route, operation) ->
+      | With_body (body, max_bytes, route, operation) ->
           let documented required =
             ( Some { Api_contract.schema = Api_codec.Request.schema body; required },
               Policy.Internal.request_catalogue policy )
@@ -301,8 +279,8 @@ let compile ?tags ?(policy = Policy.Internal.default ()) ?description
             | Api_codec.Request.Ignored _ -> (None, [])
           in
           ( Route.pattern route,
-            run_with_body route decoder body max_bytes operation ~on_success,
-            Route.parameters route @ Request_decoder.parameters decoder,
+            run_with_body route body max_bytes operation ~on_success,
+            Route.parameters route,
             request_body,
             document specification.success,
             request_errors )

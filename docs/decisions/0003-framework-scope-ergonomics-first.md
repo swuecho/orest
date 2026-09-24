@@ -62,6 +62,9 @@ in order:
    codec. All 64 `actor context` sites and every `Handler_context.body context` are
    gone; the four controllers lose 57 lines.
 
+   (Superseded for query and header inputs by
+   [decision 0004](0004-route-level-inputs.md), which makes them route arguments.)
+
    Parameters arrive as a `Lazy.t` and are forced by the four handlers that declare a
    `~request`. This is not incidental: the laziness is what lets a builder keep an
    optional `~request` whose default is the polymorphic `Request_decoder.no_input`. An

@@ -11,54 +11,52 @@ open Endpoint_compiler.Internal
    so a builder has a single [~response] argument and no representation-specific variant.
    The [meth] and body shape pick the operation constructor; the response value picks how
    the success is rendered and documented. *)
-let without_body meth ?group ?tags ?policy ?description ?deprecated ~auth
-    ?(request = Request_decoder.no_input) ?summary ~operation_id ~response route
-    operation =
+let without_body meth ?group ?tags ?policy ?description ?deprecated ~auth ?summary
+    ~operation_id ~response route operation =
   let tags, policy, route = Group.Internal.merge group tags policy route in
   compile ?tags ?policy ?description ?deprecated ?summary ~operation_id
     {
       meth;
       authentication = Policy auth;
-      operation = Without_body (request, route, operation);
+      operation = Without_body (route, operation);
       success = response;
     }
 
-let with_body meth ?group ?tags ?policy ?description ?deprecated ~auth
-    ?(request = Request_decoder.no_input) ?max_body_bytes ?summary ~operation_id ~body
+let with_body meth ?group ?tags ?policy ?description ?deprecated ~auth ?max_body_bytes
+    ?summary ~operation_id ~body ~response route operation =
+  let tags, policy, route = Group.Internal.merge group tags policy route in
+  compile ?tags ?policy ?description ?deprecated ?summary ~operation_id
+    {
+      meth;
+      authentication = Policy auth;
+      operation = With_body (body, max_body_bytes, route, operation);
+      success = response;
+    }
+
+let get ?group ?tags ?policy ?description ?deprecated ~auth ?summary ~operation_id
     ~response route operation =
-  let tags, policy, route = Group.Internal.merge group tags policy route in
-  compile ?tags ?policy ?description ?deprecated ?summary ~operation_id
-    {
-      meth;
-      authentication = Policy auth;
-      operation = With_body (request, body, max_body_bytes, route, operation);
-      success = response;
-    }
+  without_body Get_method ?group ?tags ?policy ?description ?deprecated ~auth ?summary
+    ~operation_id ~response route operation
 
-let get ?group ?tags ?policy ?description ?deprecated ~auth ?request ?summary
-    ~operation_id ~response route operation =
-  without_body Get_method ?group ?tags ?policy ?description ?deprecated ~auth ?request
-    ?summary ~operation_id ~response route operation
-
-let post ?group ?tags ?policy ?description ?deprecated ~auth ?request ?max_body_bytes
-    ?summary ~operation_id ~body ~response route operation =
-  with_body Post_method ?group ?tags ?policy ?description ?deprecated ~auth ?request
+let post ?group ?tags ?policy ?description ?deprecated ~auth ?max_body_bytes ?summary
+    ~operation_id ~body ~response route operation =
+  with_body Post_method ?group ?tags ?policy ?description ?deprecated ~auth
     ?max_body_bytes ?summary ~operation_id ~body ~response route operation
 
-let put ?group ?tags ?policy ?description ?deprecated ~auth ?request ?max_body_bytes
-    ?summary ~operation_id ~body ~response route operation =
-  with_body Put_method ?group ?tags ?policy ?description ?deprecated ~auth ?request
+let put ?group ?tags ?policy ?description ?deprecated ~auth ?max_body_bytes ?summary
+    ~operation_id ~body ~response route operation =
+  with_body Put_method ?group ?tags ?policy ?description ?deprecated ~auth
     ?max_body_bytes ?summary ~operation_id ~body ~response route operation
 
-let patch ?group ?tags ?policy ?description ?deprecated ~auth ?request ?max_body_bytes
-    ?summary ~operation_id ~body ~response route operation =
-  with_body Patch_method ?group ?tags ?policy ?description ?deprecated ~auth ?request
+let patch ?group ?tags ?policy ?description ?deprecated ~auth ?max_body_bytes ?summary
+    ~operation_id ~body ~response route operation =
+  with_body Patch_method ?group ?tags ?policy ?description ?deprecated ~auth
     ?max_body_bytes ?summary ~operation_id ~body ~response route operation
 
-let delete ?group ?tags ?policy ?description ?deprecated ~auth ?request ?summary
-    ~operation_id ~response route operation =
+let delete ?group ?tags ?policy ?description ?deprecated ~auth ?summary ~operation_id
+    ~response route operation =
   without_body Delete_method ?group ?tags ?policy ?description ?deprecated ~auth
-    ?request ?summary ~operation_id ~response route operation
+    ?summary ~operation_id ~response route operation
 
 module Controller = struct
   module Make (Config : sig
@@ -68,33 +66,33 @@ module Controller = struct
     val group : Group.t option
   end) =
   struct
-    let get ?tags ?policy ?description ?deprecated ?request ?summary ~operation_id
-        ~response route handler =
+    let get ?tags ?policy ?description ?deprecated ?summary ~operation_id ~response
+        route handler =
       without_body Get_method ?group:Config.group ~auth:Config.auth ?tags ?policy
-        ?description ?deprecated ?request ?summary ~operation_id ~response route handler
+        ?description ?deprecated ?summary ~operation_id ~response route handler
 
-    let post ?tags ?policy ?description ?deprecated ?request ?max_body_bytes ?summary
+    let post ?tags ?policy ?description ?deprecated ?max_body_bytes ?summary
         ~operation_id ~body ~response route handler =
       with_body Post_method ?group:Config.group ~auth:Config.auth ?tags ?policy
-        ?description ?deprecated ?request ?max_body_bytes ?summary ~operation_id ~body
-        ~response route handler
+        ?description ?deprecated ?max_body_bytes ?summary ~operation_id ~body ~response
+        route handler
 
-    let put ?tags ?policy ?description ?deprecated ?request ?max_body_bytes ?summary
+    let put ?tags ?policy ?description ?deprecated ?max_body_bytes ?summary
         ~operation_id ~body ~response route handler =
       with_body Put_method ?group:Config.group ~auth:Config.auth ?tags ?policy
-        ?description ?deprecated ?request ?max_body_bytes ?summary ~operation_id ~body
-        ~response route handler
+        ?description ?deprecated ?max_body_bytes ?summary ~operation_id ~body ~response
+        route handler
 
-    let patch ?tags ?policy ?description ?deprecated ?request ?max_body_bytes ?summary
+    let patch ?tags ?policy ?description ?deprecated ?max_body_bytes ?summary
         ~operation_id ~body ~response route handler =
       with_body Patch_method ?group:Config.group ~auth:Config.auth ?tags ?policy
-        ?description ?deprecated ?request ?max_body_bytes ?summary ~operation_id ~body
-        ~response route handler
+        ?description ?deprecated ?max_body_bytes ?summary ~operation_id ~body ~response
+        route handler
 
-    let delete ?tags ?policy ?description ?deprecated ?request ?summary ~operation_id
-        ~response route handler =
+    let delete ?tags ?policy ?description ?deprecated ?summary ~operation_id ~response
+        route handler =
       without_body Delete_method ?group:Config.group ~auth:Config.auth ?tags ?policy
-        ?description ?deprecated ?request ?summary ~operation_id ~response route handler
+        ?description ?deprecated ?summary ~operation_id ~response route handler
   end
 end
 

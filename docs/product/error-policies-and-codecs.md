@@ -156,7 +156,7 @@ validation failures; choose a richer shared DTO if clients need field details.
 let endpoint =
   Endpoint.post
     Route.(root / "items")
-    (fun _actor name _params -> App_effect.return (1, name))
+    (fun _actor name -> App_effect.return (1, name))
     ~auth:Authentication.public ~policy ~summary:"Create an item"
     ~operation_id:"exampleCreateItem" ~body:request_codec
     ~response:

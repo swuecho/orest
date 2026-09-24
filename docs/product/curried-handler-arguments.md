@@ -3,7 +3,7 @@
 A handler is written as a plain function with several arguments:
 
 ```ocaml
-let p_update project id actor body _params =
+let p_update project id actor body =
   service.update_metadata ~actor ~project_id:project id body
 ```
 
@@ -30,8 +30,8 @@ there are.
 type ('handler, 'result) t
 ```
 
-Reading it as "applying this route's path parameters to a `'handler` produces a
-`'result`" explains both ends:
+Reading it as "applying this route's path parameters and inputs to a `'handler`
+produces a `'result`" explains both ends:
 
 ```ocaml
 Route.(root / "api" / "tags")             : ('r, 'r) Route.t
@@ -40,9 +40,9 @@ Route.(root / "api" / "articles" /: slug) : (Slug.t -> 'r, 'r) Route.t
 
 A route with no parameters leaves the handler untouched, so its two parameters
 are the same variable. Each `/:` adds one argument to the *left* of the handler
-type. Two parameters give `Slug.t -> Int64.t -> 'r`, and so on. The route value
-and the handler's leading arguments cannot disagree, because they are the same
-type.
+type. Two parameters give `Slug.t -> Int64.t -> 'r`, and so on. Query and header
+inputs join the same way with `/?` (below). The route value and the handler's
+leading arguments cannot disagree, because they are the same type.
 
 ## `Route.apply` supplies the path arguments
 
@@ -52,25 +52,25 @@ val apply :
 ```
 
 `apply` parses each parameter from the matched request and applies them in order.
-Given `p_update : Project_id.t -> Entry_id.t -> User_id.t -> update -> 'p Lazy.t -> ...`
-and a two-parameter route, `apply` consumes the first two arguments and returns
-the rest:
+Given `p_update : Project_id.t -> Entry_id.t -> User_id.t -> update -> ...` and a
+two-parameter route, `apply` consumes the first two arguments and returns the
+rest:
 
 ```ocaml
-User_id.t -> update -> 'p Lazy.t -> entry App_effect.t
+User_id.t -> update -> entry App_effect.t
 ```
 
 That returned value is a function, not a result. Currying is what makes this
-work: a five-argument OCaml function *is* a one-argument function returning a
-four-argument one, so "applying two of five arguments" is just two calls.
+work: a four-argument OCaml function *is* a one-argument function returning a
+three-argument one, so "applying two of four arguments" is just two calls.
 
-## The compiler supplies the remaining three
+## The compiler supplies the remaining two
 
 `Endpoint_compiler` then applies what it has authenticated and decoded, in a
 fixed order:
 
 ```ocaml
-execute (operation context input decoded_request) ~on_success request
+execute (operation context input) ~on_success request
 ```
 
 - `context` is the authentication policy's context. `Authentication.public` makes
@@ -79,39 +79,37 @@ execute (operation context input decoded_request) ~on_success request
   contexts](typed-authentication-contexts.md)).
 - `input` is the validated request body. Builders without a `~body` skip it, so
   their handlers have one argument fewer.
-- `decoded_request` is the query and header parameters.
 
 Each stage runs before the next, and a failure at any of them answers the request
 without ever calling the handler.
 
-## Why the parameters are a `Lazy.t`
+## Query and header inputs are part of the route
 
-The last argument is `'request Lazy.t` rather than `'request`. Parameters are
-parsed and validated eagerly — a bad `?limit=` is answered before the handler
-runs — and only the successful value is deferred.
-
-The deferral exists so that `~request` can stay optional. A builder that omits it
-falls back to `Request_decoder.no_input`, a decoder that is polymorphic in the
-value it would produce precisely because it never produces one. Something must
-still be passed as the handler's last argument, and only a thunk can stand in for
-a value that does not exist. A handler that declares no `~request` ignores the
-argument:
+A `Request_decoder.t` joins the route with `/?`. It occupies no path segment, but
+its decoded value is one more route argument, so it arrives where the route puts
+it: after the path parameters, before the context.
 
 ```ocaml
-let p_get project id actor _ = service.get ~actor ~project_id:project id
+Api.get
+  (project Route.(root / "entries" /: entry_id / "resolve" /? resolve_request))
+  p_resolve ...
+
+let p_resolve project id tag actor =
+  service.resolve ~actor ~project_id:project id tag
 ```
 
-A handler that declares one forces it:
+An endpoint without inputs has no argument for them, so a handler never ignores
+one. `Route.apply` decodes path parameters and inputs together, so an invalid
+`/:id` and an invalid `?limit=` are reported in one response, and the route's
+OpenAPI parameters include the decoder's.
 
-```ocaml
-let p_resolve project id actor params =
-  service.resolve ~actor ~project_id:project id (Lazy.force params)
-```
+[Decision 0004](../decisions/0004-route-level-inputs.md) records why inputs are
+route arguments rather than a separate builder argument.
 
 ## The mental model
 
 Read an endpoint declaration right to left. The route's type fixes the leading
-arguments; the builder fixes the three that follow; the handler is an ordinary
+arguments; the builder fixes the one or two that follow; the handler is an ordinary
 function that happens to have exactly that arity. When the arity is wrong, the
 compiler reports a function type that does not match — not a missing key, and not
 a runtime error on the first request.

@@ -23,7 +23,7 @@ let name_of_yojson = function
 
 let post ?policy ~operation_id route =
   Endpoint.post ?policy route
-    (fun _ body _ -> Lwt_result.return body)
+    (fun _ body -> Lwt_result.return body)
     ~operation_id ~summary:"Test operation" ~auth:Authentication.public
     ~body:(json_body ~schema:object_schema name_of_yojson)
     ~response:
@@ -45,7 +45,7 @@ let count status statuses = List.length (List.filter (String.equal status) statu
 let test_path_and_method _ =
   let id = Route.param ~name:"id" Request_decoder.Codec.int64 in
   let document =
-    [ get Route.(root / "items" /: id) (fun _id _ _ -> Lwt_result.return ()) ]
+    [ get Route.(root / "items" /: id) (fun _id _ -> Lwt_result.return ()) ]
     |> Endpoint.contracts |> Openapi_document.json
   in
   let paths = assoc "paths" document in
@@ -72,7 +72,7 @@ let test_servers_and_title _ =
     Openapi_document.json ~title:"Test API"
       ~servers:[ "https://api.example.test" ]
       (Endpoint.contracts
-         [ get Route.(root / "health") (fun _ _ -> Lwt_result.return ()) ])
+         [ get Route.(root / "health") (fun _ -> Lwt_result.return ()) ])
   in
   assert_equal
     (`List [ `Assoc [ ("url", `String "https://api.example.test") ] ])
@@ -86,7 +86,7 @@ let test_operation_description_and_deprecated _ =
   let endpoint =
     Endpoint.get
       Route.(root / "items")
-      (fun _ _ -> Lwt_result.return ())
+      (fun _ -> Lwt_result.return ())
       ~auth:Authentication.public ~summary:"Summary" ~description:"A longer description"
       ~deprecated:true ~operation_id:"described" ~response:empty_response
   in
@@ -111,7 +111,7 @@ let test_response_headers _ =
   let endpoint =
     Endpoint.get
       Route.(root / "items")
-      (fun _ _ -> Lwt_result.return ())
+      (fun _ -> Lwt_result.return ())
       ~auth:Authentication.public ~summary:"Items" ~operation_id:"items" ~response
   in
   let header =
@@ -126,7 +126,7 @@ let test_optional_request_body _ =
   let endpoint =
     Endpoint.patch
       Route.(root / "items")
-      (fun _ _ _ -> Lwt_result.return ())
+      (fun _ _ -> Lwt_result.return ())
       ~auth:Authentication.public ~summary:"Patch" ~operation_id:"patchItems"
       ~body:
         (Api_codec.Request.optional (json_body ~schema:object_schema name_of_yojson))
@@ -156,7 +156,7 @@ let test_typed_json_endpoint _ =
       Route.(root / "double")
       ~summary:"Double" ~operation_id:"double" ~body ~auth:Authentication.public
       ~response
-      (fun _ body _ -> Lwt.return (Ok (body * 2)))
+      (fun _ body -> Lwt.return (Ok (body * 2)))
   in
   let http_response =
     Dream.request ~headers:[ ("Content-Type", "application/json") ] {|{"value":3}|}
@@ -192,7 +192,7 @@ let test_validated_json_endpoint _ =
     Endpoint.post
       Route.(root / "names")
       ~summary:"Name" ~operation_id:"name" ~body ~auth:Authentication.public ~response
-      (fun _ body _ -> Lwt.return (Ok body))
+      (fun _ body -> Lwt.return (Ok body))
   in
   let run body =
     Dream.request ~headers:[ ("Content-Type", "application/json") ] body
@@ -213,7 +213,7 @@ let test_default_error_catalogue _ =
   let id = Route.param ~name:"id" Request_decoder.Codec.int64 in
   let document =
     [
-      get Route.(root / "items" /: id) (fun _id _ _ -> Lwt_result.return ());
+      get Route.(root / "items" /: id) (fun _id _ -> Lwt_result.return ());
       post ~operation_id:"create" Route.(root / "items");
     ]
     |> Endpoint.contracts |> Openapi_document.json
@@ -256,14 +256,14 @@ let test_security_schemes_are_derived _ =
   in
   let secured ~auth ~operation_id route =
     Endpoint.get route
-      (fun _ _ -> Lwt_result.return ())
+      (fun _ -> Lwt_result.return ())
       ~auth ~summary:"Test" ~operation_id ~response:empty_response
   in
   let document =
     [
       secured ~auth:token.required ~operation_id:"a" Route.(root / "a");
       secured ~auth:bearer.optional ~operation_id:"b" Route.(root / "b");
-      get Route.(root / "c") (fun _ _ -> Lwt_result.return ());
+      get Route.(root / "c") (fun _ -> Lwt_result.return ());
     ]
     |> Endpoint.contracts |> Openapi_document.json
   in
@@ -287,7 +287,7 @@ let test_security_schemes_are_derived _ =
     (`List [ `Assoc [ ("BearerAuth", `List []) ]; `Assoc [] ])
     (operation_security "/b");
   let public_only =
-    [ get Route.(root / "c") (fun _ _ -> Lwt_result.return ()) ]
+    [ get Route.(root / "c") (fun _ -> Lwt_result.return ()) ]
     |> Endpoint.contracts |> Openapi_document.json
   in
   assert_equal (`Assoc []) (public_only |> assoc "components" |> assoc "securitySchemes")
@@ -295,7 +295,7 @@ let test_security_schemes_are_derived _ =
 let test_generated_document_is_structurally_valid _ =
   let document =
     [
-      get Route.(root / "items") (fun _ _ -> Lwt_result.return ());
+      get Route.(root / "items") (fun _ -> Lwt_result.return ());
       post ~operation_id:"create" Route.(root / "items");
     ]
     |> Endpoint.contracts |> Openapi_document.json

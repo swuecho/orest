@@ -3,31 +3,14 @@
    working. *)
 module Codec = Scalar_codec
 
-(* Decoding succeeds eagerly so that an invalid parameter is answered before the handler
-   runs, but the decoded value is wrapped in a thunk. Deferring the value lets
-   {!no_input}, whose result is never observed, be polymorphic; it is the implicit
-   default for endpoints that declare no query or header inputs. *)
 type 'a t = {
   parameters : Api_contract.parameter list;
-  decode_lazy : Dream.request -> ('a Lazy.t, App_error.t) result;
+  decode : Dream.request -> ('a, App_error.t) result;
 }
 
 let parameters decoder = decoder.parameters
-let decode_lazy decoder = decoder.decode_lazy
-let decode decoder request = decoder.decode_lazy request |> Result.map Lazy.force
-
-let no_input : 'a. 'a t =
-  {
-    parameters = [];
-    decode_lazy =
-      (fun _ ->
-        Ok
-          (lazy
-            (invalid_arg
-               "request decoder: this endpoint declared no query or header inputs")));
-  }
-
-let succeed value = { parameters = []; decode_lazy = (fun _ -> Ok (lazy value)) }
+let decode decoder = decoder.decode
+let succeed value = { parameters = []; decode = (fun _ -> Ok value) }
 
 let parse ~name codec value =
   Codec.parse codec value |> Result.map_error (App_error.invalid name)
@@ -36,8 +19,7 @@ let parse ~name codec value =
 let descriptor ?description ~required ~location ~name ~schema decode =
   {
     parameters = [ { Api_contract.name; location; required; description; schema } ];
-    decode_lazy =
-      (fun request -> decode request |> Result.map (fun value -> lazy value));
+    decode;
   }
 
 let required_query ?description ~name codec =
@@ -74,13 +56,7 @@ let optional_header ?description ~name codec =
       | Some value -> parse ~name codec value |> Result.map Option.some)
 
 let map f decoder =
-  {
-    decoder with
-    decode_lazy =
-      (fun request ->
-        decoder.decode_lazy request
-        |> Result.map (fun value -> lazy (f (Lazy.force value))));
-  }
+  { decoder with decode = (fun request -> decoder.decode request |> Result.map f) }
 
 (* [default fallback decoder] turns an optional parameter into one that is always
    present, without the caller repeating [Option.value] at every use site. *)
@@ -93,26 +69,23 @@ let combine_errors left right =
   | error, _ -> error
 
 let both left right =
-  let decode_lazy request =
-    match (left.decode_lazy request, right.decode_lazy request) with
-    | Ok left_value, Ok right_value ->
-        Ok (lazy (Lazy.force left_value, Lazy.force right_value))
+  let decode request =
+    match (left.decode request, right.decode request) with
+    | Ok left_value, Ok right_value -> Ok (left_value, right_value)
     | Error left, Error right -> Error (combine_errors left right)
     | Error error, Ok _ | Ok _, Error error -> Error error
   in
-  { parameters = left.parameters @ right.parameters; decode_lazy }
+  { parameters = left.parameters @ right.parameters; decode }
 
 (* Validation runs while decoding, so an invalid parameter is reported with the other
    request errors rather than when the handler first reads it. *)
 let validate validate decoder =
-  let decode_lazy request =
+  let decode request =
     let open Result.Syntax in
-    let* value = decoder.decode_lazy request in
-    validate (Lazy.force value)
-    |> Result.map (fun value -> lazy value)
-    |> Result.map_error App_error.invalid_input
+    let* value = decoder.decode request in
+    validate value |> Result.map_error App_error.invalid_input
   in
-  { decoder with decode_lazy }
+  { decoder with decode }
 
 module Syntax = struct
   let ( let+ ) decoder f = map f decoder

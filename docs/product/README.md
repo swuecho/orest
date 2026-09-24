@@ -24,6 +24,7 @@ Use these guides to work on and operate the registry API.
 - [Consuming the registry API](consuming-the-registry-api.md)
 - [Framework README (`orest_web`)](../../orest-web/README.md)
 - [Framework scope: ergonomics first](../decisions/0003-framework-scope-ergonomics-first.md)
+- [Query and header inputs are route arguments](../decisions/0004-route-level-inputs.md)
 - [Endpoint groups](endpoint-groups.md)
 - [Endpoint combinator pattern](endpoint-combinator-pattern.md)
 - [Type-indexed endpoint tutorial](type-indexed-endpoint-tutorial.md)

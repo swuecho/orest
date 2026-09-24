@@ -42,14 +42,14 @@ let search_request =
 let get_entry =
   Endpoint.get
     Route.(root / "entries" /: id)
-    (fun id _ _ -> App_effect.return (`Assoc [ ("id", `String (Int64.to_string id)) ]))
+    (fun id _ -> App_effect.return (`Assoc [ ("id", `String (Int64.to_string id)) ]))
     ~auth:Authentication.public ~summary:"Get entry" ~operation_id:"getEntry"
     ~response:(json_response ~description:"Entry" ())
 
 let create_entry =
   Endpoint.post
     Route.(root / "entries")
-    (fun _ body _ -> App_effect.return body)
+    (fun _ body -> App_effect.return body)
     ~auth:Authentication.public ~summary:"Create entry" ~operation_id:"createEntry"
     ~body:json_body
     ~response:(json_response ~status:`Created ~description:"Created" ())
@@ -57,14 +57,14 @@ let create_entry =
 let delete_entry =
   Endpoint.delete
     Route.(root / "entries" /: id)
-    (fun _id _ _ -> App_effect.return ())
+    (fun _id _ -> App_effect.return ())
     ~auth:Authentication.public ~summary:"Delete entry" ~operation_id:"deleteEntry"
     ~response:(Response.no_content ())
 
 let create_note =
   Endpoint.post
     Route.(root / "notes")
-    (fun _ note _ -> App_effect.return (note_to_yojson note))
+    (fun _ note -> App_effect.return (note_to_yojson note))
     ~auth:Authentication.public ~summary:"Create note" ~operation_id:"createNote"
     ~body:note_body
     ~response:(json_response ~status:`Created ~description:"Created" ())
@@ -72,7 +72,7 @@ let create_note =
 let patch_note =
   Endpoint.patch
     Route.(root / "notes" /: id)
-    (fun id _ note _ ->
+    (fun id _ note ->
       App_effect.return
         (`Assoc
            [
@@ -86,7 +86,7 @@ let patch_note =
 let get_secret =
   Endpoint.get
     Route.(root / "secret")
-    (fun authenticated _ ->
+    (fun authenticated ->
       let principal = Authentication.principal authenticated in
       App_effect.return (`Assoc [ ("subject", `String principal.subject) ]))
     ~auth:token_auth.required ~summary:"Secret" ~operation_id:"getSecret"
@@ -94,9 +94,8 @@ let get_secret =
 
 let search =
   Endpoint.get
-    Route.(root / "search")
-    (fun _ params ->
-      let tags, limit, offset = Lazy.force params in
+    Route.(root / "search" /? search_request)
+    (fun (tags, limit, offset) () ->
       App_effect.return
         (`Assoc
            [
@@ -108,7 +107,6 @@ let search =
                | None -> `Null );
            ]))
     ~auth:Authentication.public ~summary:"Search" ~operation_id:"search"
-    ~request:search_request
     ~response:(json_response ~description:"Search" ())
 
 let get_traced =
@@ -116,11 +114,9 @@ let get_traced =
     Request_decoder.required_header ~name:"X-Trace-Id" Request_decoder.Codec.string
   in
   Endpoint.get
-    Route.(root / "traced")
-    (fun _ params ->
-      let trace = Lazy.force params in
-      App_effect.return (`Assoc [ ("trace", `String trace) ]))
-    ~auth:Authentication.public ~summary:"Traced" ~operation_id:"getTraced" ~request
+    Route.(root / "traced" /? request)
+    (fun trace () -> App_effect.return (`Assoc [ ("trace", `String trace) ]))
+    ~auth:Authentication.public ~summary:"Traced" ~operation_id:"getTraced"
     ~response:(json_response ~description:"Traced" ())
 
 let endpoints =

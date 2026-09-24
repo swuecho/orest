@@ -2,7 +2,8 @@
 
     A [Codec] parses one wire value; the decoders below compose those codecs into a
     request's query and header inputs. Path parameters use the same codecs through
-    {!val:Route.param}. *)
+    {!val:Route.param}, and a decoder joins a route with [Route.( /? )], so its value
+    reaches the handler as one more route argument. *)
 
 module Codec = Scalar_codec
 
@@ -14,18 +15,6 @@ val decode : 'a t -> Dream.request -> ('a, App_error.t) result
 (** [decode decoder request] synchronously extracts and validates request metadata.
     Reading a request body and performing authentication remain asynchronous endpoint
     concerns. *)
-
-val decode_lazy : 'a t -> Dream.request -> ('a Lazy.t, App_error.t) result
-(** [decode_lazy decoder request] is {!decode} without forcing the decoded value. The
-    parameter is still parsed and validated eagerly, so errors are reported before the
-    handler runs; only the successful value is deferred. The endpoint compiler uses this
-    so that {!no_input} can stand in for any request type. *)
-
-val no_input : 'a. 'a t
-(** A polymorphic decoder for endpoints that declare no query or header inputs. Its
-    result is never observed; forcing it is a programming error. Endpoint builders use
-    it as the default for their [request] argument, so an endpoint without inputs does
-    not repeat [Endpoint.no_request]. *)
 
 val succeed : 'a -> 'a t
 (** [succeed value] describes a request with no path or query inputs. *)

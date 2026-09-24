@@ -73,7 +73,7 @@ let apply (patch : settings_patch) : settings =
 
 let endpoint =
   Endpoint.patch Route.(root / "settings")
-    (fun () patch _params -> App_effect.return (apply patch))
+    (fun () patch -> App_effect.return (apply patch))
     ~auth:Authentication.public ~operation_id:"patchExampleSettings"
     ~summary:"Update the supplied settings fields"
     ~body:(settings_patch_codec ~validate:Validation.valid)
