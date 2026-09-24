@@ -40,6 +40,7 @@ graph are project libraries only; external dependencies are omitted.
 | otel_telemetry | orest-web-otel | support/otel_telemetry | app_kernel, api_client, api_client_unix |
 | postgres_support |  | support/postgres_support | app_kernel, lifecycle_support, validation_support |
 | ppx_openapi_schema | orest-web.ppx_openapi_schema | support/ppx_openapi_schema |  |
+| starter |  | orest-web/examples/starter/src | orest_web, app_kernel, validation_support, openapi_schema_runtime |
 | validation_support | orest-web.validation_support | support/validation |  |
 
 ## Executables
@@ -59,6 +60,7 @@ graph are project libraries only; external dependencies are omitted.
 | generate_client | scripts | orest_config, app_kernel, orest_web, orest_web_runtime, orest_app, orest_test_support, client_generator |
 | generate_fixture | support/client_generator/test | client_fixture, client_generator |
 | main | bin | app_kernel, orest_config, orest_domain, orest_ports, orest_application, orest_infrastructure, orest_web, orest_web_runtime, orest_app, lifecycle_support, otel_telemetry |
+| main | orest-web/examples/starter/bin | starter, orest_web_runtime |
 | mock_server | scripts | orest_config, app_kernel, orest_web, orest_web_runtime, orest_app, orest_test_support |
 | module_map | scripts |  |
 | result_syntax_demo | scripts |  |
@@ -98,6 +100,7 @@ graph LR
   app_kernel --> orest_workspace_web
   app_kernel --> otel_telemetry
   app_kernel --> postgres_support
+  app_kernel --> starter
   argon2_support --> orest_infrastructure
   dto_support --> orest_account_web
   env_config --> orest_config
@@ -116,6 +119,7 @@ graph LR
   openapi_schema_runtime --> orest_web
   openapi_schema_runtime --> orest_web_runtime
   openapi_schema_runtime --> orest_workspace_web
+  openapi_schema_runtime --> starter
   orest_account_web --> orest_app
   orest_app --> orest_test_support
   orest_application --> orest_account_web
@@ -148,6 +152,7 @@ graph LR
   orest_web --> orest_web_env
   orest_web --> orest_web_runtime
   orest_web --> orest_workspace_web
+  orest_web --> starter
   orest_web_env --> orest_config
   orest_web_runtime --> client_fixture
   orest_web_runtime --> orest_app
@@ -165,4 +170,5 @@ graph LR
   validation_support --> orest_web
   validation_support --> orest_workspace_web
   validation_support --> postgres_support
+  validation_support --> starter
 ```

@@ -1,0 +1,3 @@
+(executable
+ (name main)
+ (libraries starter orest-web.runtime lwt lwt.unix))

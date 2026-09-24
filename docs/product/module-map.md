@@ -115,6 +115,7 @@ is derived, and the doc comment is the reading interface.
 | postgres_support | Postgres_database | PostgreSQL connection pooling, typed query execution, transactions, and readiness, | support/postgres_support/postgres_database.mli |
 | postgres_support | Postgres_error | Translation from Caqti/PostgreSQL errors to stable application failures. | support/postgres_support/postgres_error.mli |
 | postgres_support | Stored_value | Safe conversion of values read from persistent storage into domain types. | support/postgres_support/stored_value.mli |
+| starter | Notes | A notes API: the smallest complete feature built on orest-web. | orest-web/examples/starter/src/notes.mli |
 | validation_support | Validation | Reusable predicates for string validation. These inspect the value passed to them; | support/validation/validation.mli |
 
 ## Tests

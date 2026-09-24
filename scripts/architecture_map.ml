@@ -252,7 +252,23 @@ let allowed_project_deps = function
         ]
   | Framework | Support | Other -> None
 
+(* A dependency may be written by a library's public name ([orest-web]) as well as its
+   internal one ([orest_web]); the starter example uses public names so it can be copied
+   out of the repository. Both resolve to the internal name, so the graph and the layer
+   rules see the same edge. *)
+let canonical_name entries =
+  let aliases =
+    List.filter_map
+      (fun entry ->
+        match (entry.kind, entry.public_name, entry.names) with
+        | "library", Some public_name, name :: _ -> Some (public_name, name)
+        | _ -> None)
+      entries
+  in
+  fun dep -> Option.value (List.assoc_opt dep aliases) ~default:dep
+
 let rule_violations entries =
+  let canonical = canonical_name entries in
   let library_names =
     List.concat_map
       (fun entry -> entry.names)
@@ -262,7 +278,7 @@ let rule_violations entries =
   let violations = ref [] in
   List.iter
     (fun entry ->
-      let deps = List.filter is_project entry.libraries in
+      let deps = List.filter is_project (List.map canonical entry.libraries) in
       let zone = zone_of entry.directory in
       let bad =
         match allowed_project_deps zone with
@@ -294,7 +310,10 @@ let render entries =
     List.concat_map (fun entry -> entry.names) libraries
   in
   let is_project name = List.mem name library_names in
-  let project_deps entry = List.filter is_project entry.libraries in
+  let canonical = canonical_name entries in
+  let project_deps entry =
+    List.filter is_project (List.map canonical entry.libraries)
+  in
   let line cells =
     "| " ^ String.concat " | " cells ^ " |"
   in
