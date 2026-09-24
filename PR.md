@@ -59,3 +59,5 @@ inputs, the tests, the fixture, and the docs were migrated by hand.
 
 `docs/learning/` is left as it was: those pages teach OCaml concepts, and their
 endpoint sketches were already simplified before this change.
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
