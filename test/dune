@@ -57,7 +57,7 @@
 (test
  (name dto_support_test)
  (flags
-  (:standard -open Orest_domain))
+  (:standard -open Dto_support -open Orest_domain))
  (libraries orest_domain dto_support ptime yojson ounit2))
 
 (test
@@ -248,7 +248,7 @@
 (test
  (name derived_request_test)
  (flags
-  (:standard -open Validation_support))
+  (:standard -open Dto_support -open Validation_support))
  (modules derived_request_test)
  (preprocess
   (pps ppx_deriving_yojson ppx_openapi_schema))

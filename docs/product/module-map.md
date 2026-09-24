@@ -88,6 +88,7 @@ is derived, and the doc comment is the reading interface.
 | orest_web | Endpoint_operation | The operation id and route template recorded on a request by the compiled endpoint | orest-web/endpoint_operation.mli |
 | orest_web | Error_policy | The HTTP status of every application and request error, the OpenAPI catalogue | orest-web/error_policy.mli |
 | orest_web | Group | A shared route prefix, tags, and an error policy for endpoints. | orest-web/group.mli |
+| orest_web | Json_field | The tri-state PATCH field, re-exported so [open Orest_web] is enough. | orest-web/json_field.mli |
 | orest_web | Policy | How an API surface documents and renders errors, shared by every endpoint. | orest-web/policy.mli |
 | orest_web | Request_body | Bounded reading and decoding of JSON request bodies. | orest-web/request_body.mli |
 | orest_web | Request_decoder | Typed request extraction paired with OpenAPI parameter metadata. | orest-web/request_decoder.mli |

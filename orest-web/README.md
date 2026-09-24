@@ -13,10 +13,11 @@ endpoints does not depend on the runtime.
 Both libraries are wrapped: core modules live under `Orest_web`, runtime modules
 under `Orest_web_runtime`. Applications typically add `-open Orest_web` (and,
 where they serve, `-open Orest_web_runtime`) to the dune flags of the libraries
-that build endpoints. `Orest_web` also re-exports `App_effect`, `App_error`, and
-`Validation`, so that one open covers everything a handler names; they live in the
-wrapped `orest-web.app_kernel` and `orest-web.validation_support` libraries, which
-a layer that must not depend on the framework opens directly (`-open App_kernel`).
+that build endpoints. `Orest_web` also re-exports `App_effect`, `App_error`,
+`Validation`, and `Json_field`, so that one open covers everything a handler or DTO
+names; they live in the wrapped `orest-web.app_kernel`, `orest-web.validation_support`,
+and `orest-web.dto_support` libraries, which a layer that must not depend on the
+framework opens directly (`-open App_kernel`).
 
 ## What an API writes
 

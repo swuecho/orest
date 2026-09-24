@@ -165,8 +165,9 @@ First-party, business-neutral packages that could be reused by another API:
 - `env_config`: applicative environment-variable loading that reports every
   invalid variable together.
 - `dto_support`: the wire-level field type `Json_field`, the tri-state value for
-  PATCH semantics. (The RFC 3339 `Timestamp` and the integer `Id` wire types live
-  with the domain value types they describe, in `Orest_domain`.)
+  PATCH semantics, re-exported by `Orest_web`. (The RFC 3339 `Timestamp` and the
+  integer `Id` wire types live with the domain value types they describe, in
+  `Orest_domain`.)
 - `postgres_support`: the connection pool, typed query execution, transactions,
   readiness, Caqti error classification, and stored-value decoding, as a
   functor over any sqlc-generated query module.

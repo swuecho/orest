@@ -33,7 +33,7 @@ graph are project libraries only; external dependencies are omitted.
 | orest_ports |  | lib/ports | orest_domain, app_kernel, validation_support |
 | orest_registry_web |  | lib/web/registry | app_kernel, orest_web, orest_domain, orest_application, validation_support, openapi_schema_runtime |
 | orest_test_support |  | test/support | app_kernel, orest_config, orest_domain, orest_ports, orest_application, orest_infrastructure, orest_web, orest_web_runtime, orest_web_testing, orest_app, api_contract |
-| orest_web | orest-web | orest-web | app_kernel, validation_support, json_schema, api_contract, openapi_document, openapi_schema_runtime |
+| orest_web | orest-web | orest-web | app_kernel, validation_support, dto_support, json_schema, api_contract, openapi_document, openapi_schema_runtime |
 | orest_web_env | orest-web.env | orest-web/env | orest_web, orest_web_runtime, env_config |
 | orest_web_runtime | orest-web.runtime | orest-web/runtime | orest_web, app_kernel, api_contract, openapi_document, openapi_schema_runtime |
 | orest_web_testing | orest-web.testing | orest-web/testing | api_contract, json_schema |
@@ -105,6 +105,7 @@ graph LR
   app_kernel --> starter
   argon2_support --> orest_infrastructure
   dto_support --> orest_account_web
+  dto_support --> orest_web
   env_config --> orest_config
   env_config --> orest_web_env
   json_schema --> orest_web

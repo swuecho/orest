@@ -1,6 +1,6 @@
 (library
  (name openapi_schema_runtime)
  (public_name orest-web.openapi_schema_runtime)
- (wrapped false)
+ (wrapped true)
  (modules openapi_schema_runtime)
  (libraries yojson))

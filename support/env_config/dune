@@ -1,4 +1,4 @@
 (library
  (name env_config)
  (public_name orest-web.env_config)
- (wrapped false))
+ (wrapped true))

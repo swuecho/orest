@@ -4,6 +4,8 @@
  (flags
   (:standard
    -open
+   Dto_support
+   -open
    App_kernel
    -open
    Validation_support
