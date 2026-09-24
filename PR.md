@@ -72,3 +72,5 @@ changes, and running `dune fmt`.
 
 A follow-up pull request, stacked on this one, makes query and header inputs route
 arguments.
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
