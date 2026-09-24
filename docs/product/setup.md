@@ -132,6 +132,9 @@ Development commands default to listening on `127.0.0.1`. Set `INTERFACE` to
 change that. Explicit environment values always win, and `.env` is not loaded.
 The watcher uses `_build_dev`; diagnostics use `_build_doctor`, so neither
 competes with an editor using `_build`. These directories are ignored by Git.
+They are caches: `make clean-builds` deletes `_build` and every `_build_*`
+directory, which is worth doing when an old one holds sources that no longer
+exist. Stop any running watcher first.
 
 For manual control, the equivalent steps follow.
 
