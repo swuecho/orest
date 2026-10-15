@@ -126,6 +126,7 @@ The suites a reviewer reads; each case is named after the behavior it pins.
 
 | Directory | Test | Purpose (first comment line) |
 | --- | --- | --- |
+| orest-web/examples/starter/test | notes_test.ml | The test drives the same handler [Server.run] serves, in process and without a |
 | orest-web/test | codec_policy_test.ml |  |
 | orest-web/test | conformance_test.ml |  |
 | orest-web/test | contract_mock_test.ml |  |
@@ -142,6 +143,13 @@ The suites a reviewer reads; each case is named after the behavior it pins.
 | orest-web/test | server_shutdown_test.ml |  |
 | orest-web/test | server_test.ml | The standard stack assembled by Server.handler, driven in-process through |
 | orest-web/test | telemetry_test.ml | A parameterized route reports its template, not the concrete path, so the attribute |
+| support/api_client_unix/test | net_test.ml | End-to-end tests for the network transport. An httpun server is started on an |
+| support/api_contract_diff/test | contract_diff_test.ml | A scalar carrying the generated-client annotations the diff must ignore. |
+| support/client_generator/test | client_test.ml | Two layers of tests: |
+| support/client_generator/test | fixture.ml | Fixture endpoints for the client generator test. They exercise every parameter |
+| support/client_generator/test | generate_fixture.ml |  |
+| support/otel_telemetry/test | otel_telemetry_test.ml |  |
+| support/postgres_support/test | derivation_test.ml |  |
 | test | account_test.ml | Account flows through the full application handler over PostgreSQL. |
 | test | api_key_test.ml | Machine-credential flows through the full application handler over PostgreSQL. |
 | test | app_effect_test.ml | A sleep that returns at once keeps retry tests instant; a promise that never resolves |

@@ -123,8 +123,9 @@ let rec test_directories directory =
           else
             let path = Filename.concat directory name in
             if Sys.is_directory path then
-              if Filename.basename path = "test" then path :: test_directories path
-              else test_directories path
+              let nested = test_directories path in
+              if Filename.basename path = "test" then (path :: nested) @ found
+              else nested @ found
             else found)
         [] entries
 
