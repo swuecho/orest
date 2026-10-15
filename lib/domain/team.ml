@@ -14,6 +14,5 @@ type t = {
 [@@deriving to_yojson, openapi_schema] [@@openapi.component "Team"]
 
 (* [ppx_deriving_yojson] names the codec of a [type t] [to_yojson]; the schema deriver
-   names it [t_openapi_schema], so only that alias is needed for
-   {!Api_codec.Response.of_module}. *)
+   names it [t_openapi_schema], so this alias gives the codec the matching name. *)
 let openapi_schema = t_openapi_schema

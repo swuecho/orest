@@ -35,8 +35,6 @@ module, it is named.
   [`orest-web/README.md`](../../orest-web/README.md).
 - **Route** — a typed path pattern whose parameter names become the leading handler
   arguments (`Route.(root / "items" /: id)`). `Route.scope` prepends a shared prefix.
-- **Group** — a shared prefix and default tags for a set of endpoints, such as the
-  registry routes under a project.
 - **Handler inputs** — the authentication context, the decoded body, and the decoded
   query/header parameters, delivered to a handler as curried arguments after the route's
   path parameters.

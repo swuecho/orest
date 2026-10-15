@@ -147,11 +147,7 @@ let redundant_summaries root =
   List.rev !problems
 
 let () =
-  let config = Harness.config ~env:[ ("PUBLIC_API_URL", "http://localhost:8080") ] () in
-  let operations =
-    App.endpoints ~runtime:(Harness.runtime ~config ()) (Fake_ports.create ())
-    |> Endpoint.contracts
-  in
+  let operations = Harness.contract_endpoints () |> Endpoint.contracts in
   let problems = ref [] in
   let add message = problems := message :: !problems in
   List.iter

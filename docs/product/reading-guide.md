@@ -43,7 +43,7 @@ whole stack. This is the path, in order.
    its method, path, auth, parameters, and success status. `make routes` prints the same
    row with the declaration's `file:line`.
 2. **Declaration.** `lib/web/registry/registry_controller.ml` builds the endpoint with
-   an `Endpoint` builder (with its `~auth` and `~group`), a typed `Route` value, and a
+   an `Endpoint` builder (with its `~auth` and `~tags`), a typed `Route` value, and a
    `Response.json` success. Its interface is `registry_controller.mli` — read that first.
 3. **Wire shape.** `lib/web/registry/registry_dto.ml` defines the request and response
    types with `[@@deriving …]` codecs; [`contract/schemas.md`](../../contract/schemas.md)
@@ -51,7 +51,7 @@ whole stack. This is the path, in order.
 4. **Use case.** The handler calls `Entry_service` (`lib/application/entry_service.ml`),
    which takes the acting user, the project, and validated input, and enforces the
    capability matrix.
-5. **Outbound interface.** `lib/ports/entry_port.ml` is the interface the application
+5. **Outbound interface.** `lib/ports/entry_port.mli` is the interface the application
    requires; it knows nothing of SQL or HTTP.
 6. **Adapter.** `lib/infrastructure/postgres_entry_repository.ml` implements the port over
    `lib/infrastructure/queries.ml`, which is generated from `db/queries.sql`. Row

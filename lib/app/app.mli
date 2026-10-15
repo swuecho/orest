@@ -1,8 +1,10 @@
 (** Application composition shared by the executable and in-process tests.
 
-    [bin/main.ml] supplies PostgreSQL adapters and production runtime services; tests
-    supply in-memory fakes. Both obtain the same endpoint list and the same middleware
-    stack, so what the router test suite exercises is what the server runs. *)
+    [bin/main.ml] supplies the PostgreSQL adapters and production runtime services;
+    tests supply the same adapters on a test database, with fast fakes only for the
+    password hasher and key secrets. Both obtain the same endpoint list and the same
+    middleware stack, so what the router test suite exercises is what the server runs.
+*)
 
 type ports = {
   accounts : Account_port.t;

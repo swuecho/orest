@@ -1,4 +1,5 @@
-(** Drives the complete application handler in-process, without a socket or PostgreSQL.
+(** Drives the complete application handler in-process, without a socket, over a real
+    PostgreSQL database.
 
     The handler is built by {!App.handler} from the same composition the executable
     uses, so routing, path parameters, authentication, error rendering, CORS, and the
@@ -31,16 +32,26 @@ val runtime :
 
 val create :
   ?env:(string * string) list ->
-  ?ports:App.ports ->
   ?configure_ports:(App.ports -> App.ports) ->
   ?readiness:(unit -> unit App_effect.t) ->
   unit ->
   t
-(** Builds the application over fresh {!Fake_ports} unless [ports] is given.
-    [configure_ports] runs once on those ports before constructing the handler; use
-    [Fake_ports.with_accounts], [Fake_ports.with_entries], and
-    [Fake_ports.with_workspace] to replace only the operations under test. The final
-    ports are also available as [harness.ports] for seeding and assertions. *)
+(** Builds the application over the PostgreSQL adapters on this process's test database,
+    emptied first. [configure_ports] runs once on those ports before constructing the
+    handler, to replace an operation with one that fails. The ports are also available
+    as [harness.ports] for seeding and assertions.
+
+    The test database is built on first use by the migrations in [db/migrations], on the
+    server named by [DATABASE_URL] (default: the [docker compose] development database),
+    and dropped when the process exits. *)
+
+val ports : unit -> App.ports
+(** The PostgreSQL adapters on this process's test database, emptied first: for a test
+    of a service rather than of the HTTP surface. *)
+
+val contract_endpoints : unit -> Endpoint.t list
+(** The application's endpoints for reading the contract only: built over adapters whose
+    connection pool never connects, since building the contract calls no port. *)
 
 val request :
   ?token:string ->

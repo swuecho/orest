@@ -40,7 +40,7 @@ let endpoints ~token store =
         else App_effect.fail App_error.Invalid_credentials)
   in
   let writer = Authentication.map Authentication.principal writer.required in
-  let notes = Group.make ~tags:[ "Notes" ] () in
+  let tags = [ "Notes" ] in
   (* A handler receives the route's path parameters, then the authentication context,
      then the validated body (for [post]/[put]/[patch]), then the lazily decoded query
      and header parameters, which these endpoints ignore. *)
@@ -64,19 +64,19 @@ let endpoints ~token store =
     App_effect.return ()
   in
   [
-    Endpoint.get ~group:notes
+    Endpoint.get ~tags
       Route.(root / "notes")
       list ~auth:Authentication.public ~operation_id:"listNotes"
       ~response:(Response.json (Api_codec.Response.list note_response));
-    Endpoint.get ~group:notes
+    Endpoint.get ~tags
       Route.(root / "notes" /: note_id)
       get ~auth:Authentication.public ~operation_id:"getNote"
       ~response:(Response.json note_response);
-    Endpoint.post ~group:notes
+    Endpoint.post ~tags
       Route.(root / "notes")
       create ~auth:writer ~operation_id:"createNote" ~body:new_note_body
       ~response:(Response.json ~status:`Created note_response);
-    Endpoint.delete ~group:notes
+    Endpoint.delete ~tags
       Route.(root / "notes" /: note_id)
       delete ~auth:writer ~operation_id:"deleteNote" ~response:(Response.no_content ());
   ]

@@ -1,6 +1,6 @@
 open Orest_web
 
-(* Wire modules expose the names expected by Api_codec.of_module. The schema
+(* Wire modules expose their JSON functions and schema under matching names. The schema
    deriver names the schema for [type t] [t_openapi_schema]. *)
 module Create_item = struct
   type t = { name : string }
@@ -41,10 +41,11 @@ let policy =
     ()
 
 let request_codec =
-  Api_codec.Request.of_module (module Create_item) ~validate:Create_item.validate
+  Api_codec.Request.make ~decode:Create_item.of_yojson
+    ~schema:Create_item.openapi_schema ~validate:Create_item.validate
 
 let item_codec =
-  Api_codec.Response.of_module (module Item)
+  Api_codec.Response.make ~encode:Item.to_yojson ~schema:Item.openapi_schema
   |> Api_codec.Response.contramap Item.of_domain
 
 let response_codec =

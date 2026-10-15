@@ -39,7 +39,7 @@ let endpoints =
       (fun _ body _ -> Lwt_result.return body)
       ~auth:Authentication.public ~summary:"Name" ~operation_id:"createName"
       ~body:
-        (Api_codec.Request.identity
+        (Api_codec.Request.make ~validate:Validation.valid
            ~schema:(`Assoc [ ("type", `String "object") ])
            ~decode:name_of_yojson)
       ~response;
@@ -131,7 +131,7 @@ let test_per_endpoint_body_limit _ =
       ~auth:Authentication.public ~summary:"Strict" ~operation_id:"strictName"
       ~max_body_bytes:16
       ~body:
-        (Api_codec.Request.identity
+        (Api_codec.Request.make ~validate:Validation.valid
            ~schema:(`Assoc [ ("type", `String "object") ])
            ~decode:name_of_yojson)
       ~response

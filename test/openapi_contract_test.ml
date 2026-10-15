@@ -3,10 +3,7 @@ open OUnit2
 (* The assembled application contract is the input to the generated TypeScript client
    and the documentation page, so its structure is verified end to end here. *)
 
-let operations () =
-  let config = Harness.config () in
-  App.endpoints ~runtime:(Harness.runtime ~config ()) (Fake_ports.create ())
-  |> Endpoint.contracts
+let operations () = Harness.contract_endpoints () |> Endpoint.contracts
 
 let document () =
   let config = Harness.config () in

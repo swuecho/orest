@@ -4,7 +4,7 @@
    surface to the declaration that produced it. `--check FILE` verifies the committed,
    source-free copy that `make contract-check` enforces, so the index cannot drift from
    the endpoints the way a hand-written document would. The endpoints are built exactly
-   as the OpenAPI export builds them, from the in-memory ports. *)
+   as the OpenAPI export builds them, by [Harness.contract_endpoints]. *)
 
 let read_file path =
   let channel = open_in_bin path in
@@ -197,10 +197,8 @@ let () =
   Arg.parse options
     (fun _ -> raise (Arg.Bad "unexpected positional argument"))
     "route_index [--source] [--output FILE | --check FILE | --update FILE]";
-  let config = Harness.config ~env:[ ("PUBLIC_API_URL", "http://localhost:8080") ] () in
   let operations =
-    App.endpoints ~runtime:(Harness.runtime ~config ()) (Fake_ports.create ())
-    |> Endpoint.contracts |> List.sort compare_operation
+    Harness.contract_endpoints () |> Endpoint.contracts |> List.sort compare_operation
   in
   let source_of = index_operation_ids !root in
   match (!check, !update, !output) with

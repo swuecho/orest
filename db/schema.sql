@@ -71,7 +71,7 @@ CREATE TABLE registry_entries (
   created_by BIGINT NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
   created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  UNIQUE (project_id, kind, name)
+  CONSTRAINT registry_entries_project_kind_name_key UNIQUE (project_id, kind, name)
 );
 
 CREATE TABLE registry_entry_versions (

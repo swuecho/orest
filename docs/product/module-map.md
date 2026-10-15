@@ -87,7 +87,6 @@ is derived, and the doc comment is the reading interface.
 | orest_web | Endpoint | Type-safe HTTP endpoint construction. | orest-web/endpoint.mli |
 | orest_web | Endpoint_operation | The operation id and route template recorded on a request by the compiled endpoint | orest-web/endpoint_operation.mli |
 | orest_web | Error_policy | How errors are answered and documented: the HTTP status of every application and | orest-web/error_policy.mli |
-| orest_web | Group | Tags and an error policy shared by a group of endpoints. | orest-web/group.mli |
 | orest_web | Json_field | The tri-state PATCH field, re-exported so [open Orest_web] is enough. | orest-web/json_field.mli |
 | orest_web | Request_body | Bounded reading and decoding of JSON request bodies. | orest-web/request_body.mli |
 | orest_web | Request_decoder | Typed request extraction paired with OpenAPI parameter metadata. | orest-web/request_decoder.mli |
@@ -127,13 +126,13 @@ The suites a reviewer reads; each case is named after the behavior it pins.
 
 | Directory | Test | Purpose (first comment line) |
 | --- | --- | --- |
+| orest-web/examples/starter/test | notes_test.ml | The test drives the same handler [Server.run] serves, in process and without a |
 | orest-web/test | codec_policy_test.ml |  |
 | orest-web/test | conformance_test.ml |  |
 | orest-web/test | contract_mock_test.ml |  |
 | orest-web/test | endpoint_test.ml | A principal type local to the framework tests; nothing here depends on an |
 | orest-web/test | endpoint_type_safety_test.ml |  |
 | orest-web/test | error_registry_test.ml | The application-error registry is an immutable value, so this suite can run alongside |
-| orest-web/test | group_test.ml |  |
 | orest-web/test | http_assert_test.ml |  |
 | orest-web/test | json_schema_test.ml | A float with no fractional part is an integer in JSON Schema. |
 | orest-web/test | openapi_test.ml | The default policy documents every status the shared error policy can answer with, |
@@ -144,8 +143,15 @@ The suites a reviewer reads; each case is named after the behavior it pins.
 | orest-web/test | server_shutdown_test.ml |  |
 | orest-web/test | server_test.ml | The standard stack assembled by Server.handler, driven in-process through |
 | orest-web/test | telemetry_test.ml | A parameterized route reports its template, not the concrete path, so the attribute |
-| test | account_test.ml | Account flows through the full application handler over in-memory ports. |
-| test | api_key_test.ml | Machine-credential flows through the full application handler over in-memory ports. |
+| support/api_client_unix/test | net_test.ml | End-to-end tests for the network transport. An httpun server is started on an |
+| support/api_contract_diff/test | contract_diff_test.ml | A scalar carrying the generated-client annotations the diff must ignore. |
+| support/client_generator/test | client_test.ml | Two layers of tests: |
+| support/client_generator/test | fixture.ml | Fixture endpoints for the client generator test. They exercise every parameter |
+| support/client_generator/test | generate_fixture.ml |  |
+| support/otel_telemetry/test | otel_telemetry_test.ml |  |
+| support/postgres_support/test | derivation_test.ml |  |
+| test | account_test.ml | Account flows through the full application handler over PostgreSQL. |
+| test | api_key_test.ml | Machine-credential flows through the full application handler over PostgreSQL. |
 | test | app_effect_test.ml | A sleep that returns at once keeps retry tests instant; a promise that never resolves |
 | test | app_telemetry_test.ml |  |
 | test | architecture_map_test.sh |  |
@@ -159,10 +165,10 @@ The suites a reviewer reads; each case is named after the behavior it pins.
 | test | openapi_contract_test.ml | The assembled application contract is the input to the generated TypeScript client |
 | test | openapi_schema_error_test.ml |  |
 | test | openapi_schema_test.ml | The derived schema must describe the array encoding that [to_yojson] produces. |
-| test | registry_test.ml | Registry flows through the full application handler over in-memory ports. |
+| test | registry_test.ml | Registry flows through the full application handler over PostgreSQL. |
 | test | review_test.sh |  |
 | test | scoped_resource_test.ml |  |
 | test | security_test.ml |  |
 | test | trace_test.sh |  |
 | test | transaction_scope_test.ml |  |
-| test | workspace_transaction_test.ml | The workspace unit of work composes two repository writes through the domain |
+| test | workspace_transaction_test.ml | The workspace unit of work composes two repository writes through the transaction |

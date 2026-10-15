@@ -1,6 +1,17 @@
 (library
  (name orest_ports)
  (wrapped true)
+ ; Ports are types only: each module is its interface.
+ (modules_without_implementation
+  account_port
+  api_key_port
+  api_key_secret
+  entry_port
+  password_hasher
+  repository_set
+  token_service
+  transaction_port
+  workspace_port)
  (flags
   (:standard -open App_kernel -open Validation_support -open Orest_domain))
  (libraries orest_domain app_kernel validation_support lwt ptime))

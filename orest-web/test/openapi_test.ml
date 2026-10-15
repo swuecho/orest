@@ -1,6 +1,7 @@
 open OUnit2
 
-let json_body ~schema decode = Api_codec.Request.identity ~schema ~decode
+let json_body ~schema decode =
+  Api_codec.Request.make ~validate:Validation.valid ~schema ~decode
 
 let json_response ?status ?headers ~description ~schema encode =
   Response.json ?status ?headers ~description (Api_codec.Response.make ~schema ~encode)

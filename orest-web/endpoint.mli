@@ -29,9 +29,9 @@ type ('context, 'request, 'input, 'output) body_handler =
 (** {!type-handler} with the validated body between the context and the parameters, so
     the two arguments an endpoint almost always wants come first. *)
 
-(** Success responses are built with {!Response.json} or {!Response.no_content}, error
-    policies with {!Error_policy.make}, and groups with {!Group.make}; those values are
-    not re-exported here, so [Endpoint] contains builders and the endpoint type only. *)
+(** Success responses are built with {!Response.json} or {!Response.no_content}, and
+    error policies with {!Error_policy.make}; those values are not re-exported here, so
+    [Endpoint] contains builders and the endpoint type only. *)
 
 (** {2 Builders}
 
@@ -54,11 +54,11 @@ type ('context, 'request, 'input, 'output) body_handler =
     server's configured limit for that one endpoint.
 
     [auth] is explicit on every endpoint, so a reader sees who may call it where it is
-    declared. [group] supplies shared [tags] and an error [policy]; an endpoint's own
-    [tags] and [policy] override it. A shared path prefix is a {!Route.scope}. *)
+    declared. [tags] group the operation in the OpenAPI document, and [policy] (default
+    {!Error_policy.make}) decides how its errors are answered. A shared path prefix is a
+    {!Route.scope}. *)
 
 val get :
-  ?group:Group.t ->
   ?tags:string list ->
   ?policy:Error_policy.t ->
   ?description:string ->
@@ -73,7 +73,6 @@ val get :
   t
 
 val post :
-  ?group:Group.t ->
   ?tags:string list ->
   ?policy:Error_policy.t ->
   ?description:string ->
@@ -90,7 +89,6 @@ val post :
   t
 
 val put :
-  ?group:Group.t ->
   ?tags:string list ->
   ?policy:Error_policy.t ->
   ?description:string ->
@@ -107,7 +105,6 @@ val put :
   t
 
 val patch :
-  ?group:Group.t ->
   ?tags:string list ->
   ?policy:Error_policy.t ->
   ?description:string ->
@@ -124,7 +121,6 @@ val patch :
   t
 
 val delete :
-  ?group:Group.t ->
   ?tags:string list ->
   ?policy:Error_policy.t ->
   ?description:string ->

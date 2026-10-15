@@ -1,6 +1,6 @@
 open OUnit2
 
-(* Account flows through the full application handler over in-memory ports. *)
+(* Account flows through the full application handler over PostgreSQL. *)
 
 let member name = function
   | `Assoc fields -> (

@@ -22,16 +22,21 @@ let endpoints ~runtime ports =
       api_keys = ports.api_keys;
     }
   in
-  let accounts =
-    Account_service.create ~tokens:runtime.tokens
-      ~password_hasher:runtime.password_hasher ~accounts:ports.accounts
+  let accounts : Account_service.t =
+    {
+      tokens = runtime.tokens;
+      password_hasher = runtime.password_hasher;
+      accounts = ports.accounts;
+    }
   in
-  let entries = Entry_service.create ~workspace:ports.workspace ports.entries in
-  let workspace =
-    Workspace_service.create ~transaction:ports.transaction ~repositories
+  let entries : Entry_service.t =
+    { workspace = ports.workspace; repository = ports.entries }
   in
-  let api_keys =
-    Api_key_service.create ~keys:ports.api_keys ~secrets:runtime.api_key_secret
+  let workspace : Workspace_service.t =
+    { transaction = ports.transaction; repositories }
+  in
+  let api_keys : Api_key_service.t =
+    { keys = ports.api_keys; secrets = runtime.api_key_secret }
   in
   let authenticate =
     Authenticator.create ~tokens:runtime.tokens ~accounts:ports.accounts

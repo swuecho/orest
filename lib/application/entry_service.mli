@@ -41,110 +41,155 @@ type save_result = { version : Entry_version.t; created : bool }
 (** [created] is false when the save was a no-op because the content matched the newest
     version. *)
 
-type t = private {
-  create :
-    actor:User_id.t -> project_id:Project_id.t -> create_input -> view App_effect.t;
-  get : actor:User_id.t -> project_id:Project_id.t -> Entry_id.t -> view App_effect.t;
-  list : actor:User_id.t -> Entry_filter.t -> Entry.t list App_effect.t;
-  update_metadata :
-    actor:User_id.t ->
-    project_id:Project_id.t ->
-    Entry_id.t ->
-    metadata_input ->
-    Entry.t App_effect.t;
-  delete :
-    actor:User_id.t -> project_id:Project_id.t -> Entry_id.t -> unit App_effect.t;
-  list_versions :
-    actor:User_id.t ->
-    project_id:Project_id.t ->
-    Entry_id.t ->
-    Entry_version.t list App_effect.t;
-  get_version :
-    actor:User_id.t ->
-    project_id:Project_id.t ->
-    Entry_id.t ->
-    int ->
-    Entry_version.t App_effect.t;
-  save :
-    actor:User_id.t ->
-    project_id:Project_id.t ->
-    Entry_id.t ->
-    save_input ->
-    save_result App_effect.t;
-  resolve :
-    actor:User_id.t ->
-    project_id:Project_id.t ->
-    Entry_id.t ->
-    Tag_name.t option ->
-    Entry_version.t App_effect.t;
-  list_assignments :
-    actor:User_id.t ->
-    project_id:Project_id.t ->
-    Entry_id.t ->
-    Tag_assignment.t list App_effect.t;
-  assign :
-    actor:User_id.t ->
-    project_id:Project_id.t ->
-    Entry_id.t ->
-    Tag_name.t ->
-    int ->
-    unit App_effect.t;
-  unassign :
-    actor:User_id.t ->
-    project_id:Project_id.t ->
-    Entry_id.t ->
-    Tag_name.t ->
-    unit App_effect.t;
-  list_activity :
-    actor:User_id.t ->
-    project_id:Project_id.t ->
-    Entry_id.t option ->
-    Pagination.t ->
-    Activity.t list App_effect.t;
-  list_comments :
-    actor:User_id.t ->
-    project_id:Project_id.t ->
-    Entry_id.t ->
-    Entry_comment.t list App_effect.t;
-  create_comment :
-    actor:User_id.t ->
-    project_id:Project_id.t ->
-    Entry_id.t ->
-    body:string ->
-    version_number:int option ->
-    parent_id:int64 option ->
-    Entry_comment.t App_effect.t;
-  update_comment :
-    actor:User_id.t ->
-    project_id:Project_id.t ->
-    comment_id:int64 ->
-    body:string ->
-    Entry_comment.t App_effect.t;
-  delete_comment :
-    actor:User_id.t -> project_id:Project_id.t -> comment_id:int64 -> unit App_effect.t;
-  set_comment_resolved :
-    actor:User_id.t ->
-    project_id:Project_id.t ->
-    comment_id:int64 ->
-    resolved:bool ->
-    Entry_comment.t App_effect.t;
-  add_owner :
-    actor:User_id.t ->
-    project_id:Project_id.t ->
-    Entry_id.t ->
-    User_id.t ->
-    unit App_effect.t;
-  remove_owner :
-    actor:User_id.t ->
-    project_id:Project_id.t ->
-    Entry_id.t ->
-    User_id.t ->
-    unit App_effect.t;
-  watch : actor:User_id.t -> project_id:Project_id.t -> Entry_id.t -> unit App_effect.t;
-  unwatch :
-    actor:User_id.t -> project_id:Project_id.t -> Entry_id.t -> unit App_effect.t;
-  star : actor:User_id.t -> project_id:Project_id.t -> Entry_id.t -> unit App_effect.t;
-  unstar : actor:User_id.t -> project_id:Project_id.t -> Entry_id.t -> unit App_effect.t;
-}
+type t = { workspace : Workspace_port.t; repository : Entry_port.t }
+(** What the service reads and writes through. *)
 
-val create : workspace:Workspace_port.t -> Entry_port.t -> t
+val create :
+  t -> actor:User_id.t -> project_id:Project_id.t -> create_input -> view App_effect.t
+
+val get :
+  t -> actor:User_id.t -> project_id:Project_id.t -> Entry_id.t -> view App_effect.t
+
+val list : t -> actor:User_id.t -> Entry_filter.t -> Entry.t list App_effect.t
+
+val update_metadata :
+  t ->
+  actor:User_id.t ->
+  project_id:Project_id.t ->
+  Entry_id.t ->
+  metadata_input ->
+  Entry.t App_effect.t
+
+val delete :
+  t -> actor:User_id.t -> project_id:Project_id.t -> Entry_id.t -> unit App_effect.t
+
+val list_versions :
+  t ->
+  actor:User_id.t ->
+  project_id:Project_id.t ->
+  Entry_id.t ->
+  Entry_version.t list App_effect.t
+
+val get_version :
+  t ->
+  actor:User_id.t ->
+  project_id:Project_id.t ->
+  Entry_id.t ->
+  int ->
+  Entry_version.t App_effect.t
+
+val save :
+  t ->
+  actor:User_id.t ->
+  project_id:Project_id.t ->
+  Entry_id.t ->
+  save_input ->
+  save_result App_effect.t
+
+val resolve :
+  t ->
+  actor:User_id.t ->
+  project_id:Project_id.t ->
+  Entry_id.t ->
+  Tag_name.t option ->
+  Entry_version.t App_effect.t
+
+val list_assignments :
+  t ->
+  actor:User_id.t ->
+  project_id:Project_id.t ->
+  Entry_id.t ->
+  Tag_assignment.t list App_effect.t
+
+val assign :
+  t ->
+  actor:User_id.t ->
+  project_id:Project_id.t ->
+  Entry_id.t ->
+  Tag_name.t ->
+  int ->
+  unit App_effect.t
+
+val unassign :
+  t ->
+  actor:User_id.t ->
+  project_id:Project_id.t ->
+  Entry_id.t ->
+  Tag_name.t ->
+  unit App_effect.t
+
+val list_activity :
+  t ->
+  actor:User_id.t ->
+  project_id:Project_id.t ->
+  Entry_id.t option ->
+  Pagination.t ->
+  Activity.t list App_effect.t
+
+val list_comments :
+  t ->
+  actor:User_id.t ->
+  project_id:Project_id.t ->
+  Entry_id.t ->
+  Entry_comment.t list App_effect.t
+
+val create_comment :
+  t ->
+  actor:User_id.t ->
+  project_id:Project_id.t ->
+  Entry_id.t ->
+  body:string ->
+  version_number:int option ->
+  parent_id:int64 option ->
+  Entry_comment.t App_effect.t
+
+val update_comment :
+  t ->
+  actor:User_id.t ->
+  project_id:Project_id.t ->
+  comment_id:int64 ->
+  body:string ->
+  Entry_comment.t App_effect.t
+
+val delete_comment :
+  t ->
+  actor:User_id.t ->
+  project_id:Project_id.t ->
+  comment_id:int64 ->
+  unit App_effect.t
+
+val set_comment_resolved :
+  t ->
+  actor:User_id.t ->
+  project_id:Project_id.t ->
+  comment_id:int64 ->
+  resolved:bool ->
+  Entry_comment.t App_effect.t
+
+val add_owner :
+  t ->
+  actor:User_id.t ->
+  project_id:Project_id.t ->
+  Entry_id.t ->
+  User_id.t ->
+  unit App_effect.t
+
+val remove_owner :
+  t ->
+  actor:User_id.t ->
+  project_id:Project_id.t ->
+  Entry_id.t ->
+  User_id.t ->
+  unit App_effect.t
+
+val watch :
+  t -> actor:User_id.t -> project_id:Project_id.t -> Entry_id.t -> unit App_effect.t
+
+val unwatch :
+  t -> actor:User_id.t -> project_id:Project_id.t -> Entry_id.t -> unit App_effect.t
+
+val star :
+  t -> actor:User_id.t -> project_id:Project_id.t -> Entry_id.t -> unit App_effect.t
+
+val unstar :
+  t -> actor:User_id.t -> project_id:Project_id.t -> Entry_id.t -> unit App_effect.t

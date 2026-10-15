@@ -34,7 +34,7 @@ dune exec ./scripts/generate_client.exe -- \
 The default output, `client/ocaml/orest_api_client.ml`, is ignored by Git. It
 is **not** compiled into this repository; it is a starting point for an OCaml
 consumer. Generating does not require `DATABASE_URL`, a running database, or a
-listening server: the command builds the endpoints with the in-memory ports,
+listening server: the command builds the endpoints with `Harness.contract_endpoints`,
 exactly as the OpenAPI export does.
 
 The generated code references `Api_client` and `Yojson.Safe.t`, so a consumer

@@ -214,7 +214,9 @@ let member_body = member_request_codec ~validate:validate_member
 let create_project_body = create_project_request_codec ~validate:validate_create_project
 let update_project_body = update_project_request_codec ~validate:validate_update_project
 let tag_body = tag_request_codec ~validate:validate_tag
-let team_codec = Api_codec.Response.of_module (module Team)
+
+let team_codec =
+  Api_codec.Response.make ~encode:Team.to_yojson ~schema:Team.openapi_schema
 
 let team_list_codec =
   Api_codec.Response.(wrap ~key:"teams" ~component:"TeamListResponse" (list team_codec))
@@ -225,7 +227,8 @@ let team_member_list_codec =
   Api_codec.Response.(
     wrap ~key:"members" ~component:"TeamMemberListResponse" (list team_member_codec))
 
-let project_codec = Api_codec.Response.of_module (module Project)
+let project_codec =
+  Api_codec.Response.make ~encode:Project.to_yojson ~schema:Project.openapi_schema
 
 let project_list_codec =
   Api_codec.Response.(
@@ -239,7 +242,9 @@ let project_member_list_codec =
     wrap ~key:"members" ~component:"ProjectMemberListResponse"
       (list project_member_codec))
 
-let user_summary_codec = Api_codec.Response.of_module (module User_summary)
+let user_summary_codec =
+  Api_codec.Response.make ~encode:User_summary.to_yojson
+    ~schema:User_summary.openapi_schema
 
 let user_directory_codec =
   Api_codec.Response.(
