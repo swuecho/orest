@@ -8,19 +8,17 @@ let policy message =
     ~request_error_body:(fun _ -> `String message)
     ()
 
-let group =
-  Group.make ~prefix:[ "api"; "items" ] ~tags:[ "Items" ] ~policy:(policy "group error")
-    ()
-
+let group = Group.make ~tags:[ "Items" ] ~policy:(policy "group error") ()
+let items route = Route.scope Route.(root / "api" / "items") route
 let response = Response.json ~description:"Item" Api_codec.Response.string
 let id = Route.param ~name:"id" Scalar_codec.int64
 
 let get ?tags ?policy operation_id handler =
   Endpoint.get ~group ?tags ?policy
-    Route.(root /: id)
+    (items Route.(root /: id))
     handler ~auth:Authentication.public ~summary:"Get" ~operation_id ~response
 
-let test_prefix_and_overrides _ =
+let test_scope_and_overrides _ =
   let endpoint = get "get" (fun id _ _ -> App_effect.return (Int64.to_string id)) in
   let contract = Endpoint.contract endpoint in
   assert_equal "/api/items/:id" contract.path;
@@ -49,7 +47,7 @@ let test_prefix_and_overrides _ =
 
 let test_body_and_no_content _ =
   let create =
-    Endpoint.post ~group Route.root
+    Endpoint.post ~group (items Route.root)
       (fun _ body _ -> App_effect.return body)
       ~auth:Authentication.public ~summary:"Create" ~operation_id:"create" ~response
       ~body:
@@ -59,7 +57,7 @@ let test_body_and_no_content _ =
   in
   let delete =
     Endpoint.delete ~group
-      Route.(root /: id)
+      (items Route.(root /: id))
       (fun _ _ _ -> App_effect.return ())
       ~auth:Authentication.public ~summary:"Delete" ~operation_id:"delete"
       ~response:(Response.no_content ())
@@ -81,9 +79,6 @@ let rejects f =
   | exception Invalid_argument _ -> ()
 
 let test_construction _ =
-  List.iter
-    (fun segment -> rejects (fun () -> Group.make ~prefix:[ segment ] ()))
-    [ ""; "api/items"; ":id" ];
   let grouped = get "grouped" (fun _ _ _ -> App_effect.return "ok") in
   let standalone =
     Endpoint.get
@@ -98,7 +93,7 @@ let () =
   run_test_tt_main
     ("groups"
     >::: [
-           "prefix and overrides" >:: test_prefix_and_overrides;
+           "scope and overrides" >:: test_scope_and_overrides;
            "body and no content" >:: test_body_and_no_content;
            "construction" >:: test_construction;
          ])

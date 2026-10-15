@@ -66,7 +66,7 @@ four-argument one, so "applying two of five arguments" is just two calls.
 
 ## The compiler supplies the remaining three
 
-`Endpoint_compiler` then applies what it has authenticated and decoded, in a
+`Endpoint`'s `compile` then applies what it has authenticated and decoded, in a
 fixed order:
 
 ```ocaml

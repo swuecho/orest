@@ -113,8 +113,7 @@ The reusable framework is a top-level package, independent of this application:
   `Request_decoder` type request inputs; `Api_codec` pairs JSON conversion with
   schemas; `Authentication` derives handler contexts and security schemes;
   `Response`, `Policy`, and `Group` hold response, error-policy, and group
-  values; `Endpoint_compiler` is the indexed specification and the single
-  `compile` pass; `Endpoint` is the public builder surface; `Error_policy`,
+  values; `Endpoint` holds the builders and the single `compile` pass; `Error_policy`,
   `Request_id`, and `Request_body` hold the shared status policy, correlation,
   and body limits. The core has no dependency on serving.
 - `orest_web_runtime` is the serving half, packaged as `orest-web.runtime`.

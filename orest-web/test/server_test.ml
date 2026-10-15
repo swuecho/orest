@@ -311,11 +311,8 @@ let test_top_level_exception_boundary _ =
 let test_policy_renders_fallbacks _ =
   let policy =
     Policy.make
-      ~respond_error:(fun _request error ->
-        Dream.json
-          ~status:(Error_policy.status_of_error error)
-          (Yojson.Safe.to_string
-             (`Assoc [ ("policy", `String (Error_policy.error_message error)) ])))
+      ~error_body:(fun error ->
+        `Assoc [ ("policy", `String (Error_policy.error_message error)) ])
       ()
   in
   let handler =

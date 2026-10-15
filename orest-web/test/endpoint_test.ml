@@ -201,14 +201,9 @@ let test_projected_authentication_context _ =
   let response =
     json_response ~description:"test" ~schema:(`Assoc []) (fun id -> `Int id)
   in
-  let module Api = Endpoint.Controller.Make (struct
-    type context = int
-
-    let auth = projected
-    let group = None
-  end) in
   let endpoint =
-    Api.get ~summary:"test" ~operation_id:"projectedAuthTest" ~response
+    Endpoint.get ~auth:projected ~summary:"test" ~operation_id:"projectedAuthTest"
+      ~response
       Route.(root / "test")
       (fun actor _ -> Lwt_result.return actor)
   in
@@ -466,9 +461,9 @@ let test_body_validation_precedes_operation _ =
 let test_policy_drives_errors_and_documentation _ =
   let responder_called = ref false in
   let request_responder_called = ref false in
-  let respond_error _request _error =
+  let error_body _error =
     responder_called := true;
-    Dream.empty (Dream.int_to_status 418)
+    `Null
   in
   let request_error_body _error =
     request_responder_called := true;
@@ -478,7 +473,9 @@ let test_policy_drives_errors_and_documentation _ =
     Response.documented ~status:"418" ~description:"Policy error" ()
   in
   let policy =
-    Policy.make ~error_responses:[ documented_error ] ~respond_error ~request_error_body
+    Policy.make ~error_responses:[ documented_error ] ~error_body
+      ~error_status:(fun _ -> Dream.int_to_status 418)
+      ~request_error_body
       ~request_error_status:(fun _ -> Dream.int_to_status 419)
       ()
   in
@@ -537,13 +534,14 @@ let test_handler_exception_uses_error_policy _ =
   assert_equal 500 (fst (status rejecting));
   (* The endpoint's own policy renders the failure and sees the operation label. *)
   let captured = ref None in
-  let respond_error _request error =
+  let error_body error =
     captured := Some error;
-    Dream.empty (Dream.int_to_status 418)
+    `Null
   in
   let policy_endpoint =
     Endpoint.get
-      ~policy:(Policy.make ~respond_error ())
+      ~policy:
+        (Policy.make ~error_body ~error_status:(fun _ -> Dream.int_to_status 418) ())
       ~auth:Authentication.public ~summary:"test" ~operation_id:"policyRaisingHandler"
       ~response
       Route.(root / "test")

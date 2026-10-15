@@ -1,8 +1,9 @@
 (** How an API surface documents and renders errors, shared by every endpoint.
 
-    One constructor, {!make}, covers both the common JSON case ([~error_body] and
-    [~request_error_body]) and a surface that answers differently ([~error_responses]
-    and [~respond_error]), such as a health probe. *)
+    An error is answered with a JSON body at a status. {!make} takes the body
+    ([~error_body], [~request_error_body]) and the status ([~error_status],
+    [~request_error_status]) as functions, and documents every response from the same
+    functions, so the contract and the server cannot disagree. *)
 
 type error_responder = Dream.request -> App_error.t -> Dream.response Lwt.t
 type t
@@ -11,18 +12,18 @@ val make :
   ?registry:Error_policy.registry ->
   ?schema:Yojson.Safe.t ->
   ?error_body:(App_error.t -> Yojson.Safe.t) ->
+  ?error_status:(App_error.t -> Dream.status) ->
   ?request_error_body:(Request_error.t -> Yojson.Safe.t) ->
   ?request_error_status:(Request_error.t -> Dream.status) ->
   ?error_responses:Response.t list ->
-  ?respond_error:error_responder ->
   unit ->
   t
-(** The one error-policy constructor. For the common JSON API, pass [~error_body] and
-    [~request_error_body]: the framework derives the catalogues from [schema] (default
-    {!Error_policy.error_schema} under [registry]) and the statuses from {!Error_policy}
-    and [request_error_status]. A surface that answers differently passes
-    [~error_responses] for a restricted catalogue and [~respond_error] for its own
-    responder. With none of these, the framework's default JSON body is used. *)
+(** Each argument defaults to the framework's choice: the [{"error", "code"}] body of
+    {!Error_policy.respond_error}, the statuses of {!Error_policy.status_of_error} under
+    [registry], and the {!Error_policy.error_schema} documented for them. [schema] is
+    the documented schema of a custom body. [error_responses] replaces the derived
+    application-error catalogue, for a surface such as a health probe that documents its
+    few answers in its own words. *)
 
 val respond_error : t -> error_responder
 (** The responder for application errors. {!Orest_web_runtime.Server.handler} also uses

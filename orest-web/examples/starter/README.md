@@ -45,7 +45,7 @@ dependencies. Rename `starter` and `Notes` to your own feature.
 
 - The [executable endpoint tutorial](../../../docs/product/type-indexed-endpoint-tutorial.md)
   covers query parameters and the conformance checker.
-- [`Endpoint.Controller.Make`](../../README.md#controller-binding) removes the
-  repeated `~auth` and `~group` once a feature has several endpoints.
+- [Shared prefixes, tags, and authentication](../../README.md#shared-prefixes-tags-and-authentication)
+  shows `Route.scope` for a resource prefix and `Group` for shared tags.
 - The [registry controller](../../../lib/web/registry/registry_controller.ml) is a
   full feature with a database, scoped routes, and pagination.

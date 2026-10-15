@@ -122,16 +122,10 @@ let binding_body text definition_line =
   done;
   Buffer.contents buffer
 
-(* The endpoint builders, written either through the [Api] alias of
-   [Endpoint.Controller.Make] or directly as [Endpoint.<method>]. *)
+(* The endpoint builders. *)
 let builder_prefixes =
   [
-    "Api.";
-    "Endpoint.get";
-    "Endpoint.post";
-    "Endpoint.put";
-    "Endpoint.patch";
-    "Endpoint.delete";
+    "Endpoint.get"; "Endpoint.post"; "Endpoint.put"; "Endpoint.patch"; "Endpoint.delete";
   ]
 
 let nearest_builder text limit =
@@ -143,9 +137,26 @@ let nearest_builder text limit =
       | None -> best)
     None builder_prefixes
 
-(* The handler is the positional argument before the first labelled argument of the
-   enclosing builder call. Scanning from [~operation_id] would find a name inside
-   [~response] or [~summary] instead, so the search starts at the call. *)
+(* Skips the builder name and any labelled arguments written before the route, such as
+   [~auth ~group], so the search for the handler starts at the positional arguments. *)
+let skip_leading_labels text from =
+  let length = String.length text in
+  let is_space c = c = ' ' || c = '\n' || c = '\t' in
+  let rec word at =
+    if at < length && not (is_space text.[at]) then word (at + 1) else at
+  in
+  let rec spaces at =
+    if at < length && is_space text.[at] then spaces (at + 1) else at
+  in
+  let rec labels at =
+    let at = spaces at in
+    if at < length && text.[at] = '~' then labels (word at) else at
+  in
+  labels (word from)
+
+(* The handler is the positional argument before the first labelled argument after the
+   route. Scanning from [~operation_id] would find a name inside [~response] or
+   [~summary] instead, so the search starts at the call. *)
 let handler_for_operation text operation_id =
   let needle = "~operation_id:\"" ^ operation_id ^ "\"" in
   match find_substring_from text needle 0 with
@@ -154,7 +165,7 @@ let handler_for_operation text operation_id =
       match nearest_builder text limit with
       | None -> None
       | Some api -> (
-          match find_substring_from text "~" (api + 4) with
+          match find_substring_from text "~" (skip_leading_labels text api) with
           | None -> None
           | Some label ->
               List.fold_left

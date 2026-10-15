@@ -40,10 +40,15 @@ val error_code : ?registry:registry -> App_error.t -> string
 val request_error_code : Request_error.t -> string
 (** The stable [code] rendered in the default error body for a request error. *)
 
-val error_catalogue : ?registry:registry -> unit -> (Dream.status * string) list
-(** Every distinct status an application error can produce, with its documented
-    description, ordered by status code. Derived from the same cases as
-    {!status_of_error} plus [registry], so the two cannot drift. *)
+val error_catalogue :
+  ?registry:registry ->
+  ?status:(App_error.t -> Dream.status) ->
+  unit ->
+  (Dream.status * string) list
+(** Every distinct status an application error can produce under [status] (default
+    {!status_of_error} under [registry]), with its documented description, ordered by
+    status code. Derived from the same cases the server answers, so the two cannot
+    drift. *)
 
 val request_error_catalogue :
   ?status:(Request_error.t -> Dream.status) -> unit -> (Dream.status * string) list
@@ -87,9 +92,14 @@ val error_message : App_error.t -> string
 val request_error_message : Request_error.t -> string
 
 val respond_error :
-  ?registry:registry -> Dream.request -> App_error.t -> Dream.response Lwt.t
-(** The default responder: [{"error": message}] at {!status_of_error}, with a [details]
-    array of [{field, message}] objects for validation failures. *)
+  ?registry:registry ->
+  ?status:(App_error.t -> Dream.status) ->
+  Dream.request ->
+  App_error.t ->
+  Dream.response Lwt.t
+(** The default responder: [{"error": message, "code": code}] at [status] (default
+    {!status_of_error}), with a [details] array of [{field, message}] objects for
+    validation failures. *)
 
 val respond_request_error :
   ?status:(Request_error.t -> Dream.status) ->

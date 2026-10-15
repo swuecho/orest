@@ -151,11 +151,18 @@ let representative_errors =
 (* Every distinct status an application error can produce, with its description,
    ordered by status code. Registered errors are appended, which is why a policy is built
    after registration. *)
-let error_catalogue ?(registry = empty_registry) () =
+let error_catalogue ?(registry = empty_registry) ?status () =
   let custom =
     List.map (fun (name, _, _) -> App_error.application ~name ~message:"") registry
   in
-  representative_errors @ custom |> List.map (documented_error registry) |> by_status
+  representative_errors @ custom
+  |> List.map (fun error ->
+      let default_status, description = documented_error registry error in
+      let status =
+        match status with Some status -> status error | None -> default_status
+      in
+      (status, description))
+  |> by_status
 
 (* A request error's status is also a framework decision; the case holds the description
    documented for it. *)
@@ -351,14 +358,14 @@ let error_schema ?(registry = empty_registry) () =
       ("x-component-name", `String "ErrorMessage");
     ]
 
-let respond_error ?registry request error =
+let respond_error ?registry ?status request error =
   let code = error_code ?registry error in
   let body = function
     | App_error.Invalid_input details as error ->
         error_body ~code ~details (error_message error)
     | error -> error_body ~code (error_message error)
   in
-  error_responder ?registry ~body request error
+  error_responder ?registry ?status ~body request error
 
 let respond_request_error ?status request error =
   request_error_responder ?status

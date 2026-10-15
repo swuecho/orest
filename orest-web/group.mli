@@ -1,18 +1,16 @@
-(** A shared route prefix, tags, and an error policy for endpoints. *)
+(** Tags and an error policy shared by a group of endpoints. *)
 
 type t
 
-val make : ?prefix:string list -> ?tags:string list -> ?policy:Policy.t -> unit -> t
-(** [prefix] is a list of literal segments, validated at construction. Endpoint [tags]
-    and [policy] override the group values (tags replace, not append; [[]] clears them).
-    Authentication is always explicit on each endpoint. A parameterized prefix uses
-    {!val:Route.scope} instead. *)
+val make : ?tags:string list -> ?policy:Policy.t -> unit -> t
+(** Endpoint [tags] and [policy] override the group values (tags replace, not append;
+    [[]] clears them). A shared path prefix is written with {!val:Route.scope}, and
+    authentication is always explicit on each endpoint. *)
 
 module Internal : sig
-  val merge :
-    t option ->
-    string list option ->
-    Policy.t option ->
-    ('handler, 'result) Route.t ->
-    string list option * Policy.t option * ('handler, 'result) Route.t
+  val tags : t option -> string list option -> string list
+  (** The endpoint's tags, else the group's, else none. *)
+
+  val policy : t option -> Policy.t option -> Policy.t
+  (** The endpoint's policy, else the group's, else the default {!Policy.make}. *)
 end

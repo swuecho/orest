@@ -1,4 +1,5 @@
-(* How an API surface documents and renders errors, shared by all of its endpoints. *)
+(* How an API surface documents and renders errors, shared by all of its endpoints. The
+   body and the status are each one function, used both to answer and to document. *)
 
 type error_responder = Dream.request -> App_error.t -> Dream.response Lwt.t
 
@@ -17,12 +18,8 @@ let documented ~schema catalogue =
         ~description ())
     catalogue
 
-(* The common case is a JSON error body: the catalogue and the responder are derived
-   from the same status mapping. A surface that answers differently, such as a health
-   probe, overrides [~error_responses] (a restricted catalogue) and [~respond_error]
-   (its own responder). *)
-let make ?(registry = Error_policy.empty_registry) ?schema ?error_body
-    ?request_error_body ?request_error_status ?error_responses ?respond_error () =
+let make ?(registry = Error_policy.empty_registry) ?schema ?error_body ?error_status
+    ?request_error_body ?request_error_status ?error_responses () =
   let schema =
     match schema with
     | Some schema -> schema
@@ -31,19 +28,19 @@ let make ?(registry = Error_policy.empty_registry) ?schema ?error_body
   let error_responses =
     match error_responses with
     | Some responses -> responses
-    | None -> documented ~schema (Error_policy.error_catalogue ~registry ())
+    | None ->
+        documented ~schema
+          (Error_policy.error_catalogue ~registry ?status:error_status ())
   in
   let request_error_responses =
     documented ~schema
       (Error_policy.request_error_catalogue ?status:request_error_status ())
   in
-  let respond_error =
-    match (respond_error, error_body) with
-    | Some responder, _ -> responder
-    | None, Some body ->
-        fun request error -> Error_policy.error_responder ~registry ~body request error
-    | None, None ->
-        fun request error -> Error_policy.respond_error ~registry request error
+  let respond_error request error =
+    match error_body with
+    | Some body ->
+        Error_policy.error_responder ~registry ?status:error_status ~body request error
+    | None -> Error_policy.respond_error ~registry ?status:error_status request error
   in
   let respond_request_error request error =
     match request_error_body with

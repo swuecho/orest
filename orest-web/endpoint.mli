@@ -51,7 +51,11 @@ type ('context, 'request, 'input, 'output) body_handler =
     triggers an action. [request] is optional and defaults to no query or header inputs,
     so an endpoint without inputs omits it; pass [~request:some_decoder] to decode query
     or header parameters. Body builders also accept [?max_body_bytes], overriding the
-    server's configured limit for that one endpoint. *)
+    server's configured limit for that one endpoint.
+
+    [auth] is explicit on every endpoint, so a reader sees who may call it where it is
+    declared. [group] supplies shared [tags] and an error [policy]; an endpoint's own
+    [tags] and [policy] override it. A shared path prefix is a {!Route.scope}. *)
 
 val get :
   ?group:Group.t ->
@@ -133,93 +137,6 @@ val delete :
   ('route, ('context, 'request, 'output) handler) Route.t ->
   'route ->
   t
-
-(** {2 Controller binding}
-
-    [Controller.Make (Config)] fixes an authentication policy and optional group once,
-    so a controller does not repeat [~auth] and [~group] on every endpoint. Apply it to
-    a small local module and use [Api.get] and friends; each builder mirrors the
-    top-level builder without those two arguments. *)
-
-module Controller : sig
-  module Make (Config : sig
-    type context
-
-    val auth : context Authentication.policy
-    val group : Group.t option
-  end) : sig
-    val get :
-      ?tags:string list ->
-      ?policy:Policy.t ->
-      ?description:string ->
-      ?deprecated:bool ->
-      ?request:'request Request_decoder.t ->
-      ?summary:string ->
-      operation_id:string ->
-      response:'output Response.success ->
-      ('route, (Config.context, 'request, 'output) handler) Route.t ->
-      'route ->
-      t
-
-    val post :
-      ?tags:string list ->
-      ?policy:Policy.t ->
-      ?description:string ->
-      ?deprecated:bool ->
-      ?request:'request Request_decoder.t ->
-      ?max_body_bytes:int ->
-      ?summary:string ->
-      operation_id:string ->
-      body:('raw, 'input) Api_codec.Request.t ->
-      response:'output Response.success ->
-      ('route, (Config.context, 'request, 'input, 'output) body_handler) Route.t ->
-      'route ->
-      t
-
-    val put :
-      ?tags:string list ->
-      ?policy:Policy.t ->
-      ?description:string ->
-      ?deprecated:bool ->
-      ?request:'request Request_decoder.t ->
-      ?max_body_bytes:int ->
-      ?summary:string ->
-      operation_id:string ->
-      body:('raw, 'input) Api_codec.Request.t ->
-      response:'output Response.success ->
-      ('route, (Config.context, 'request, 'input, 'output) body_handler) Route.t ->
-      'route ->
-      t
-
-    val patch :
-      ?tags:string list ->
-      ?policy:Policy.t ->
-      ?description:string ->
-      ?deprecated:bool ->
-      ?request:'request Request_decoder.t ->
-      ?max_body_bytes:int ->
-      ?summary:string ->
-      operation_id:string ->
-      body:('raw, 'input) Api_codec.Request.t ->
-      response:'output Response.success ->
-      ('route, (Config.context, 'request, 'input, 'output) body_handler) Route.t ->
-      'route ->
-      t
-
-    val delete :
-      ?tags:string list ->
-      ?policy:Policy.t ->
-      ?description:string ->
-      ?deprecated:bool ->
-      ?request:'request Request_decoder.t ->
-      ?summary:string ->
-      operation_id:string ->
-      response:'output Response.success ->
-      ('route, (Config.context, 'request, 'output) handler) Route.t ->
-      'route ->
-      t
-  end
-end
 
 val contract : t -> Api_contract.operation
 
