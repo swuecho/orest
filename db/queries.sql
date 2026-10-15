@@ -229,14 +229,14 @@ ORDER BY created_at;
 SELECT role FROM project_members WHERE project_id = $1 AND user_id = $2;
 
 -- name: ListTeamUsers :many
-SELECT u.id, u.username, u.image
+SELECT u.id, u.username, u.email, u.image
 FROM app_users u
 JOIN team_members tm ON tm.user_id = u.id
 WHERE tm.team_id = $1
 ORDER BY u.username;
 
 -- name: ListProjectUsers :many
-SELECT DISTINCT u.id, u.username, u.image
+SELECT DISTINCT u.id, u.username, u.email, u.image
 FROM app_users u
 WHERE u.id IN (
   SELECT pm.user_id FROM project_members pm WHERE pm.project_id = $1
