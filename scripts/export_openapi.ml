@@ -12,11 +12,9 @@ let () =
   Arg.parse options
     (fun _ -> raise (Arg.Bad "unexpected positional argument"))
     "export_openapi [--output FILE] [--server-url URL]";
-  (* Contracts only: the in-memory ports are never invoked. *)
   let config = Harness.config ~env:[ ("PUBLIC_API_URL", !server_url) ] () in
   let document =
-    App.endpoints ~runtime:(Harness.runtime ~config ()) (Fake_ports.create ())
-    |> Endpoint.contracts
+    Harness.contract_endpoints () |> Endpoint.contracts
     |> Openapi_document.json ~title:App.api_title
          ~servers:[ Orest_config.Config.Public_url.to_string config.public_api_url ]
   in

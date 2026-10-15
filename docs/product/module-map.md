@@ -142,8 +142,8 @@ The suites a reviewer reads; each case is named after the behavior it pins.
 | orest-web/test | server_shutdown_test.ml |  |
 | orest-web/test | server_test.ml | The standard stack assembled by Server.handler, driven in-process through |
 | orest-web/test | telemetry_test.ml | A parameterized route reports its template, not the concrete path, so the attribute |
-| test | account_test.ml | Account flows through the full application handler over in-memory ports. |
-| test | api_key_test.ml | Machine-credential flows through the full application handler over in-memory ports. |
+| test | account_test.ml | Account flows through the full application handler over PostgreSQL. |
+| test | api_key_test.ml | Machine-credential flows through the full application handler over PostgreSQL. |
 | test | app_effect_test.ml | A sleep that returns at once keeps retry tests instant; a promise that never resolves |
 | test | app_telemetry_test.ml |  |
 | test | architecture_map_test.sh |  |
@@ -157,10 +157,10 @@ The suites a reviewer reads; each case is named after the behavior it pins.
 | test | openapi_contract_test.ml | The assembled application contract is the input to the generated TypeScript client |
 | test | openapi_schema_error_test.ml |  |
 | test | openapi_schema_test.ml | The derived schema must describe the array encoding that [to_yojson] produces. |
-| test | registry_test.ml | Registry flows through the full application handler over in-memory ports. |
+| test | registry_test.ml | Registry flows through the full application handler over PostgreSQL. |
 | test | review_test.sh |  |
 | test | scoped_resource_test.ml |  |
 | test | security_test.ml |  |
 | test | trace_test.sh |  |
 | test | transaction_scope_test.ml |  |
-| test | workspace_transaction_test.ml | The workspace unit of work composes two repository writes through the domain |
+| test | workspace_transaction_test.ml | The workspace unit of work composes two repository writes through the transaction |

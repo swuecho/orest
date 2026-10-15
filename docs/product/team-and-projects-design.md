@@ -452,7 +452,7 @@ registry migrations stay immutable; this is a new forward migration.
 
 - **Role matrix** as a pure unit test in `lib/web/workspace` or a small
   `access_test.ml`.
-- **Registry authorization** over the in-memory ports: a viewer cannot save; a
+- **Registry authorization** through the application handler: a viewer cannot save; a
   member cannot move a protected tag; an admin can; a user of project A gets
   `404` for project B's entry; a private entry is hidden from a plain member.
 - **Project isolation** in the adapter, with live Postgres: two projects, the
@@ -490,8 +490,8 @@ db/migrations/         <ts>_workspace_and_projects.sql
 ```
 
 Composition edits: `lib/app/app.{ml,mli}` gain a `workspace` port and the new
-endpoints; `bin/main.ml` builds the workspace adapter; `test/support/fake_ports.ml`
-gains an in-memory workspace. No existing slice changes except composition.
+endpoints; `bin/main.ml` builds the workspace adapter, and the test harness builds the same
+adapter on its test database. No existing slice changes except composition.
 
 ## 15. Delivery phases
 

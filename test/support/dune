@@ -1,3 +1,18 @@
+; The migrations the test database is built from, in order, embedded so a test needs no
+; path to them. Building from the migrations rather than db/schema.sql gives the tests
+; the database production runs on.
+
+(rule
+ (deps
+  (glob_files %{project_root}/db/migrations/*.sql))
+ (action
+  (with-stdout-to
+   migrations_sql.ml
+   (progn
+    (echo "let text = {sql|")
+    (cat %{deps})
+    (echo "|sql}\n")))))
+
 (library
  (name orest_test_support)
  (wrapped true)
@@ -37,6 +52,10 @@
   orest_app
   api_contract
   dream
+  caqti
+  caqti-lwt
+  caqti-lwt.unix
+  uri
   lwt
   lwt.unix
   ptime

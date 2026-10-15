@@ -22,7 +22,9 @@ make verify     # check + docs + check-client: everything CI enforces
 ```
 
 `make verify` is the guarantee. If it is green, CI is green. If you run only one thing,
-run it. `make check` is the fast subset that needs no odoc or Node.
+run it. `make check` is the fast subset that needs no odoc or Node. Both need
+PostgreSQL for the application tests: `docker compose up -d db`, or a `DATABASE_URL`
+naming a server where the test user may create databases.
 
 ## Invariants
 
@@ -53,7 +55,7 @@ run it. `make check` is the fast subset that needs no odoc or Node.
 
 | Command | Purpose |
 | --- | --- |
-| `make check` | The fast guarantee (no odoc/Node). |
+| `make check` | The fast guarantee (no odoc/Node; needs PostgreSQL). |
 | `make verify` | The full guarantee, identical to CI. |
 | `make review` | The semantic delta of the working tree, for a reviewer. |
 | `make routes` | The route index with `file:line` source links. |

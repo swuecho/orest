@@ -1,5 +1,5 @@
 (* Serve the API contract as a mock, so a frontend or another consumer can develop
-   against the documented shapes without a database or the real ports. Every documented
+   against the documented shapes without a database. Every documented
    operation answers an example of its first success response; unmatched paths answer a
    JSON 404. The mock is built from the same endpoint list as the OpenAPI export, so it
    needs no DATABASE_URL and never opens a connection. *)
@@ -16,11 +16,7 @@ let () =
   Arg.parse options
     (fun _ -> raise (Arg.Bad "unexpected positional argument"))
     "mock_server [--interface HOST] [--port PORT]";
-  (* Contracts only: the in-memory ports are never invoked. *)
-  let config = Harness.config () in
-  let endpoints =
-    App.endpoints ~runtime:(Harness.runtime ~config ()) (Fake_ports.create ())
-  in
+  let endpoints = Harness.contract_endpoints () in
   let mock = Contract_mock.handler (Endpoint.contracts endpoints) in
   let settings =
     { Server_settings.default with interface = !interface; port = !port }

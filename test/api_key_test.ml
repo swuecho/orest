@@ -1,6 +1,6 @@
 open OUnit2
 
-(* Machine-credential flows through the full application handler over in-memory ports. *)
+(* Machine-credential flows through the full application handler over PostgreSQL. *)
 
 let member name = function
   | `Assoc fields -> (

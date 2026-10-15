@@ -21,6 +21,24 @@ env:
 jobs:
   build-and-unit-test:
     runs-on: ubuntu-latest
+    # The application tests run against PostgreSQL: the harness creates one database per
+    # test process on this server, from the migrations.
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: orest
+          POSTGRES_USER: orest
+          POSTGRES_PASSWORD: orest
+        ports:
+          - 5439:5432
+        options: >-
+          --health-cmd "pg_isready -U orest -d orest"
+          --health-interval 1s
+          --health-timeout 3s
+          --health-retries 30
+    env:
+      DATABASE_URL: postgresql://orest:orest@localhost:5439/orest
     steps:
       - uses: actions/checkout@v6
       - name: Install PostgreSQL client library

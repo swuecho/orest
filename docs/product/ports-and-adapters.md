@@ -199,8 +199,8 @@ same application logic while controlling repository responses and failures.
 4. Implement the record in `lib/infrastructure`.
 5. Translate storage values and errors at the adapter boundary.
 6. Construct the adapter and inject it into the service in `bin/main.ml`.
-7. Test the service with a small fake port and test the adapter separately
-   against PostgreSQL when necessary.
+7. Test the service over `Harness.ports ()`, the real adapters on a test database,
+   replacing one operation only to inject a failure.
 
 Do not add an operation to an unrelated broad repository. Prefer a
 feature-specific port whose fields reflect the exact capabilities its consumer

@@ -236,9 +236,9 @@ these commands do not load `.env`. `make doctor` does not migrate data. An
 occupied API port is reported as a failure, including when your development API
 is already running.
 
-Tests can override a single repository operation through
-`Harness.create ~configure_ports` and `Fake_ports.with_accounts`,
-`Fake_ports.with_entries`, or `Fake_ports.with_workspace`. See
+Tests run against PostgreSQL, so start it first with `docker compose up -d db` (or
+point `DATABASE_URL` at a server where you may create databases). A test can replace a
+single repository operation through `Harness.create ~configure_ports`. See
 [test fixtures](docs/product/test-fixtures.md) for examples.
 
 Every library dependency must be declared directly in its Dune target. Feature
@@ -309,10 +309,11 @@ and endpoint list. Run `make seed-demo` to load idempotent
 
 ## Tests
 
-Fast unit tests do not require PostgreSQL. They include an in-process account
-suite (`test/account_test.ml`) and registry suite (`test/registry_test.ml`) that
-drive the complete application handler, built by the same `App` composition the
-server uses, over in-memory port fakes from `test/support/`. They cover routing,
+The application tests need PostgreSQL (`docker compose up -d db`). They include an
+in-process account suite (`test/account_test.ml`) and registry suite
+(`test/registry_test.ml`) that drive the complete application handler, built by the
+same `App` composition the server uses, over the real PostgreSQL adapters on a
+database the harness builds from the migrations for each test process. They cover routing,
 typed path parameters, authentication, error rendering, CORS, and the
 configured body limit end to end:
 

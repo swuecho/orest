@@ -1,6 +1,6 @@
 (* Generate an OCaml client from the application's endpoint contract without starting
-   Dream or connecting to PostgreSQL. The endpoints are built with contract-only service
-   implementations (the in-memory ports), exactly as [export_openapi] does, so the same
+   Dream or connecting to PostgreSQL. The endpoints come from
+   [Harness.contract_endpoints], exactly as [export_openapi] builds them, so the same
    declarations that serve the API produce the client. The client is transport-agnostic;
    the base URL and the transport are chosen when the client is built at runtime. *)
 
@@ -21,13 +21,7 @@ let () =
   Arg.parse options
     (fun _ -> raise (Arg.Bad "unexpected positional argument"))
     "generate_client [--output FILE] [--runtime-module MODULE]";
-  (* The client does not embed a base URL, but configuration loading still requires one;
-     a placeholder is enough because no request is ever made while generating. *)
-  let config = Harness.config ~env:[ ("PUBLIC_API_URL", "http://localhost:8080") ] () in
-  let operations =
-    App.endpoints ~runtime:(Harness.runtime ~config ()) (Fake_ports.create ())
-    |> Endpoint.contracts
-  in
+  let operations = Harness.contract_endpoints () |> Endpoint.contracts in
   let source = Client_generator.generate ~runtime_module:!runtime_module operations in
   let directory = Filename.dirname !output in
   if not (Sys.file_exists directory) then Unix.mkdir directory 0o755;

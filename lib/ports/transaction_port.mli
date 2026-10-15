@@ -25,4 +25,4 @@ type t = {
 
     The caller passes the ports it holds so that an adapter which cannot reuse them (a
     pool-backed repository cannot move to the transaction's connection) can rebuild
-    them, and so a test double can keep the caller's overrides. *)
+    them. *)

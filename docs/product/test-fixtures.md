@@ -1,8 +1,14 @@
 # Small test fixtures
 
-`Harness.create ()` builds the complete HTTP handler over a fresh in-memory
-store. It needs no listening socket or PostgreSQL server. Start with that
-fixture and change only the capability relevant to the test.
+`Harness.create ()` builds the complete HTTP handler over the real PostgreSQL adapters.
+It needs no listening socket, but it does need PostgreSQL: start the development
+database with `docker compose up -d db`, or set `DATABASE_URL` to a server on which the
+test user may create databases.
+
+Each test process gets its own database, built by the migrations in `db/migrations` the
+first time a test asks for one and dropped when the process exits. Every
+`Harness.create ()` (and every `Harness.ports ()`) empties it first and restarts its
+id sequences, so a test sees no rows from another test and its first row has id 1.
 
 The examples assume the test target opens `Orest_test_support`,
 `Orest_app`, and the domain/ports namespaces, as `registry_test` does.
@@ -12,45 +18,36 @@ The examples assume the test target opens `Orest_test_support`,
 ```ocaml
 let harness =
   Harness.create
-    ~configure_ports:
-      (Fake_ports.with_accounts (fun accounts ->
-           { accounts with by_id = (fun _ -> App_effect.return None) }))
+    ~configure_ports:(fun (ports : App.ports) ->
+      {
+        ports with
+        accounts = { ports.accounts with by_id = (fun _ -> App_effect.return None) };
+      })
     ()
 in
 let reply = Harness.send harness ~token:"any-token" "/api/user" in
 assert_equal 401 reply.status
 ```
 
-`with_accounts`, `with_entries`, and `with_workspace` receive the existing port
-record. Record updates preserve all other operations. Wrap an existing function
-to record calls or inject a failure on a particular call, rather than
-reimplementing its storage behavior.
+`configure_ports` receives the PostgreSQL ports. A record update replaces one
+operation and keeps the others, which still read and write the database. Wrap an
+existing function to record calls or inject a failure on a particular call, rather
+than reimplementing its behavior. `harness.ports` contains the final ports, so it can
+also be used for seeding or assertions.
 
-## Combine changes
+## Fail a write inside a transaction
 
-```ocaml
-let configure_ports ports =
-  ports
-  |> Fake_ports.with_accounts (fun accounts ->
-         { accounts with by_username = (fun _ -> App_effect.return None) })
-in
-let harness = Harness.create ~configure_ports () in
-Harness.send harness "/api/users"
-    ~method_:`POST
-    ~json:
-      {|{"user":{"username":"alice","email":"alice@example.com","password":"password123"}}|}
-```
+`Transaction_port.run` hands the unit of work repositories bound to the transaction's
+connection, so an operation replaced on the outer ports is not the one the unit of work
+calls. Wrap the transaction port instead and replace the operation on the scoped
+repositories, as `test/workspace_transaction_test.ml` does; the database then rolls the
+real transaction back.
 
-The helpers retain the shared store used by the other ports, including
-cross-feature projections. Each `Harness.create ()` gets a separate store.
-If you explicitly supply `~ports`, the callback transforms those ports once
-before services and routes are constructed. `harness.ports` contains the final
-ports, so it can also be used for seeding or assertions.
+## Service tests
 
-For a service test, use `Fake_ports.create ()` and the same helpers, then pass
-only the relevant port to the service constructor. Use `~readiness` for health
-probe failures and `~env` for configuration changes. Keep business behavior in
-the real service; substitute its outbound capabilities.
+For a service test, take `Harness.ports ()` and build the service's dependency record
+from the ports it needs. Use `~readiness` for health probe failures and `~env` for
+configuration changes. Keep business behavior in the real service.
 
 ## Run only what you are changing
 
@@ -58,7 +55,7 @@ the real service; substitute its outbound capabilities.
 make test TEST=registry_test          # One application suite
 make test TEST=endpoint_test          # One framework suite
 make test-watch TEST=registry_test    # Rerun the selected suite on edits
-make test-watch                       # Watch all database-free tests
+make test-watch                       # Watch all tests
 ```
 
 Use the OCaml test filename without `.ml`. Unknown or ambiguous names fail
@@ -70,7 +67,7 @@ The watcher defaults to `_build_test_watch`, separate from editor and API
 watchers. Use `BUILD_DIR=_build_my_tests` to override it for a command, or set
 `TEST_WATCH_BUILD_DIR` to change the watcher default.
 
-Run `make test` for all database-free tests or `make test-framework` for the
-reusable HTTP framework alone. These commands retain Dune's test caching.
+Run `make test` for all tests or `make test-framework` for the reusable HTTP
+framework alone, which needs no database. These commands retain Dune's test caching.
 The startup-script regression checks also run under `make check` and the
 all-test watcher; they use stub commands and need no Docker daemon.

@@ -418,9 +418,7 @@ let method_name : Api_contract.http_method -> string = function
   | `DELETE -> "DELETE"
 
 let operations () =
-  let config = Harness.config ~env:[ ("PUBLIC_API_URL", "http://localhost:8080") ] () in
-  App.endpoints ~runtime:(Harness.runtime ~config ()) (Fake_ports.create ())
-  |> Endpoint.contracts
+  Harness.contract_endpoints () |> Endpoint.contracts
   |> List.sort (fun (left : Api_contract.operation) (right : Api_contract.operation) ->
       String.compare left.operation_id right.operation_id)
 

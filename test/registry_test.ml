@@ -1,6 +1,6 @@
 open OUnit2
 
-(* Registry flows through the full application handler over in-memory ports. *)
+(* Registry flows through the full application handler over PostgreSQL. *)
 
 let member name = function
   | `Assoc fields -> (
