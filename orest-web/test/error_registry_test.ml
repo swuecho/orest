@@ -9,6 +9,7 @@ let registry =
        ~description:"Workspace quota exceeded"
 
 let error = App_error.application ~name:"quota_exceeded" ~message:"quota exceeded"
+let policy = Error_policy.make ~registry ()
 
 let test_status_and_message _ =
   assert_equal `Payment_Required (Error_policy.status_of_error ~registry error);
@@ -16,13 +17,8 @@ let test_status_and_message _ =
 
 let test_response_status _ =
   let request = Dream.request "" in
-  let response = Error_policy.respond_error ~registry request error |> Lwt_main.run in
+  let response = Error_policy.respond_error policy request error |> Lwt_main.run in
   assert_equal `Payment_Required (Dream.status response)
-
-let test_registered_errors_lists_the_entry _ =
-  assert_equal
-    [ ("quota_exceeded", `Payment_Required, "Workspace quota exceeded") ]
-    (Error_policy.registered_errors registry)
 
 let test_catalogue_includes_registered_status _ =
   let statuses =
@@ -39,7 +35,6 @@ let test_endpoint_documents_registered_status _ =
          ~schema:(`Assoc [ ("type", `String "string") ])
          ~encode:(fun value -> `String value))
   in
-  let policy = Policy.make ~registry () in
   let endpoint =
     Endpoint.get
       Route.(root / "quota")
@@ -71,7 +66,7 @@ let test_error_codes_are_stable _ =
 let test_response_body_carries_code _ =
   let request = Dream.request "" in
   let body =
-    Error_policy.respond_error ~registry request error
+    Error_policy.respond_error policy request error
     |> Lwt_main.run |> Dream.body |> Lwt_main.run |> Yojson.Safe.from_string
   in
   match body with
@@ -116,7 +111,6 @@ let suite =
   >::: [
          "status and message" >:: test_status_and_message;
          "response status" >:: test_response_status;
-         "registered errors are listed" >:: test_registered_errors_lists_the_entry;
          "catalogue includes the registered status"
          >:: test_catalogue_includes_registered_status;
          "endpoint documents the registered status"

@@ -234,7 +234,7 @@ let test_request_error_statuses_are_documented_once _ =
     | Request_error.Malformed_body _ -> Error_policy.unprocessable_entity
     | error -> Error_policy.status_of_request_error error
   in
-  let policy = Policy.make ~request_error_status:status () in
+  let policy = Error_policy.make ~request_error_status:status () in
   let statuses =
     [ post ~policy ~operation_id:"create" Route.(root / "items") ]
     |> Endpoint.contracts |> Openapi_document.json |> assoc "paths" |> assoc "/items"

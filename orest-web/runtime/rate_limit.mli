@@ -23,11 +23,11 @@ val client_address : Dream.request -> string
     [~key] if it wants to trust the forwarded address. *)
 
 val middleware :
-  ?respond:(Dream.request -> App_error.t -> Dream.response Lwt.t) ->
+  ?policy:Error_policy.t ->
   ?key:(Dream.request -> string option) ->
   t ->
   Dream.middleware
 (** [middleware t] limits requests by the default key, the client address. Pass [~key]
     to limit a subset (returning [None] for everything else) or to key by something
-    other than the address, and [~respond] to render the [429] with a custom error body.
+    other than the address, and the API's [~policy] so the [429] carries its error body.
 *)

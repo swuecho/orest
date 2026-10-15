@@ -294,8 +294,8 @@ let test_head_reuses_get_without_body _ =
 
 let test_top_level_exception_boundary _ =
   let handler =
-    Error_policy.guard ~component:"server" ~operation:"middleware" (fun _request ->
-        failwith "boom")
+    Error_policy.guard (Error_policy.make ()) ~component:"server"
+      ~operation:"middleware" (fun _request -> failwith "boom")
   in
   let reply = Http_harness.send handler "/anything" in
   assert_equal 500 reply.status;
@@ -310,7 +310,7 @@ let test_top_level_exception_boundary _ =
    body of the endpoints. *)
 let test_policy_renders_fallbacks _ =
   let policy =
-    Policy.make
+    Error_policy.make
       ~error_body:(fun error ->
         `Assoc [ ("policy", `String (Error_policy.error_message error)) ])
       ()

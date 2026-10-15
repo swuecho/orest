@@ -5,9 +5,9 @@
 
 ## What changed
 
-Two commits that make `orest-web` smaller without changing the contract. The framework
+Three commits that make `orest-web` smaller without changing the contract. The framework
 source (core, runtime, env, and testing libraries; tests and examples excluded) goes from
-4,003 to 3,580 lines. Each commit builds and passes `make check` on its own.
+4,003 to 3,507 lines. Each commit builds and passes `make check` on its own.
 
 **`9ce0ec2`: remove duplicate names, aliases, and unused exports.**
 
@@ -48,6 +48,21 @@ source (core, runtime, env, and testing libraries; tests and examples excluded) 
   drives both the response and the documented catalogue. The health probes use the
   pair and document the same responses as before.
 
+**Third commit: one error module.**
+
+- `Policy` folds into `Error_policy`, so an API reads one module for how errors are
+  answered and documented. `Error_policy.make` builds the policy; `respond_error`,
+  `respond_request_error`, `error_responses`, and `request_error_responses` read it.
+- The free-standing responders go: `Error_policy.respond_error ?registry ?status`,
+  `respond_request_error`, `error_responder`, and `request_error_responder` were a
+  second way to answer an error beside the policy. `guard` takes the policy instead of
+  an optional `~respond`, and `Rate_limit.middleware` takes `?policy` instead of
+  `?respond`, so a custom error body reaches `429` responses through the same value.
+- `registered_errors`, `request_error_catalogue`, and `log_error` are no longer
+  exported. What remains public beyond the policy is the framework's mapping (statuses,
+  codes, messages, schema, catalogue), which custom bodies and `scripts/error_index.ml`
+  build on.
+
 ## Why
 
 AGENTS.md asks for one way per concept, and the framework had several: two names for
@@ -78,7 +93,7 @@ form.
 ## Verification
 
 - `make check` passes on each commit, and `make docs` (odoc, broken links fatal)
-  passes.
+  passes. The contract and error index are unchanged by the third commit.
 - `make trace` resolves the handler, service, and queries for workspace
   (`getTeam`), registry (`listProjectRegistryEntries`), and API-key (`createApiKey`)
   operations.

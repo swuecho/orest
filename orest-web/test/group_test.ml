@@ -3,7 +3,7 @@ open OUnit2
 let schema = `Assoc [ ("type", `String "string") ]
 
 let policy message =
-  Policy.make ~schema
+  Error_policy.make ~schema
     ~error_body:(fun _ -> `String message)
     ~request_error_body:(fun _ -> `String message)
     ()

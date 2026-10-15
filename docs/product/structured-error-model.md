@@ -68,7 +68,7 @@ let registry =
        ~status:`Payment_Required ~description:"Workspace quota exceeded"
 
 let policy =
-  Policy.make ~registry ~schema:My_error_dto.schema
+  Error_policy.make ~registry ~schema:My_error_dto.schema
     ~error_body:My_http.error_body ~request_error_body:My_http.request_error_body ()
 
 let no_room =
@@ -176,9 +176,8 @@ When adding a database constraint that represents a public domain conflict:
 
 Every feature boundary applies the same status policy. It is implemented once, in
 `Error_policy.status_of_error` and `Error_policy.status_of_request_error`; an API
-supplies only a body renderer to `Error_policy.error_responder` and
-`Error_policy.request_error_responder`, which also perform the
-infrastructure-failure logging described below.
+supplies only body functions (and, rarely, status functions) to `Error_policy.make`,
+whose responder also performs the infrastructure-failure logging described below.
 
 The status of every constructor is in the generated
 [error index](../../contract/errors.md) (`make errors`), derived from the same

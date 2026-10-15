@@ -10,7 +10,7 @@ let status_codec status =
 (* Any readiness failure answers 503 with the same document shape as success, so probes
    need only the status code and the body stays machine-readable. *)
 let readiness_policy =
-  Policy.make ~schema:response_openapi_schema
+  Error_policy.make ~schema:response_openapi_schema
     ~error_body:(fun _ -> json "down")
     ~error_status:(fun _ -> `Service_Unavailable)
     ~error_responses:
@@ -22,7 +22,7 @@ let readiness_policy =
 
 (* Liveness has no failure path of its own, so it documents none of the application
    error catalogue. *)
-let liveness_policy = Policy.make ~error_responses:[] ()
+let liveness_policy = Error_policy.make ~error_responses:[] ()
 
 let endpoints ~readiness =
   [

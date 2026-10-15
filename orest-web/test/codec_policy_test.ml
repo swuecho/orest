@@ -33,7 +33,7 @@ let test_codecs _ =
 let test_policy _ =
   let schema = Text.openapi_schema in
   let policy =
-    Policy.make ~schema
+    Error_policy.make ~schema
       ~request_error_status:(function
         | Request_error.Malformed_body _ -> Error_policy.unprocessable_entity
         | error -> Error_policy.status_of_request_error error)

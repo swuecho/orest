@@ -30,8 +30,8 @@ type ('context, 'request, 'input, 'output) body_handler =
     the two arguments an endpoint almost always wants come first. *)
 
 (** Success responses are built with {!Response.json} or {!Response.no_content}, error
-    policies with {!Policy.make}, and groups with {!Group.make}; those values are not
-    re-exported here, so [Endpoint] contains builders and the endpoint type only. *)
+    policies with {!Error_policy.make}, and groups with {!Group.make}; those values are
+    not re-exported here, so [Endpoint] contains builders and the endpoint type only. *)
 
 (** {2 Builders}
 
@@ -60,7 +60,7 @@ type ('context, 'request, 'input, 'output) body_handler =
 val get :
   ?group:Group.t ->
   ?tags:string list ->
-  ?policy:Policy.t ->
+  ?policy:Error_policy.t ->
   ?description:string ->
   ?deprecated:bool ->
   auth:'context Authentication.policy ->
@@ -75,7 +75,7 @@ val get :
 val post :
   ?group:Group.t ->
   ?tags:string list ->
-  ?policy:Policy.t ->
+  ?policy:Error_policy.t ->
   ?description:string ->
   ?deprecated:bool ->
   auth:'context Authentication.policy ->
@@ -92,7 +92,7 @@ val post :
 val put :
   ?group:Group.t ->
   ?tags:string list ->
-  ?policy:Policy.t ->
+  ?policy:Error_policy.t ->
   ?description:string ->
   ?deprecated:bool ->
   auth:'context Authentication.policy ->
@@ -109,7 +109,7 @@ val put :
 val patch :
   ?group:Group.t ->
   ?tags:string list ->
-  ?policy:Policy.t ->
+  ?policy:Error_policy.t ->
   ?description:string ->
   ?deprecated:bool ->
   auth:'context Authentication.policy ->
@@ -126,7 +126,7 @@ val patch :
 val delete :
   ?group:Group.t ->
   ?tags:string list ->
-  ?policy:Policy.t ->
+  ?policy:Error_policy.t ->
   ?description:string ->
   ?deprecated:bool ->
   auth:'context Authentication.policy ->

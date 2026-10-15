@@ -17,13 +17,13 @@ let strip_head_body inner request =
 let apply_middleware middleware handler =
   List.fold_right (fun middleware handler -> middleware handler) middleware handler
 
-let handler ?(logger = true) ?(policy = Policy.make ()) ?(middleware = [])
+let handler ?(logger = true) ?(policy = Error_policy.make ()) ?(middleware = [])
     ?(telemetry = App_telemetry.noop) ~title ?version ?servers ?(routes = [])
     ?(docs = true) (settings : Server_settings.t) ~shutdown endpoints =
   (* The endpoint policy is the single source for how application errors render. Its
      responder also renders the router-level fallbacks, so a request answered with 404
      or 405 uses the same body and status mapping as a handler error. *)
-  let error_responder = Policy.respond_error policy in
+  let error_responder = Error_policy.respond_error policy in
   let log = if logger then Request_log.middleware else Fun.id in
   let documentation =
     if docs then Api_docs.routes ~title ?version ?servers endpoints else []
@@ -47,8 +47,7 @@ let handler ?(logger = true) ?(policy = Policy.make ()) ?(middleware = [])
   @@ strip_head_body @@ log
   @@ Request_deadline.middleware ~respond:error_responder
        ~request_timeout_seconds:settings.request_timeout_seconds
-  @@ Error_policy.guard ~respond:error_responder ~component:"server"
-       ~operation:"middleware"
+  @@ Error_policy.guard policy ~component:"server" ~operation:"middleware"
   @@ Request_body.limit_json_body ~max_bytes:settings.max_json_body_bytes
   @@ apply_middleware middleware @@ Dream.router all_routes
 

@@ -110,7 +110,7 @@ let read_body body max_bytes request =
 let document_body body ~policy =
   let documented required =
     ( Some { Api_contract.schema = Api_codec.Request.schema body; required },
-      Policy.request_error_responses policy )
+      Error_policy.request_error_responses policy )
   in
   match Api_codec.Request.presence body with
   | Api_codec.Request.Required -> documented true
@@ -123,7 +123,7 @@ let compile (type context output) meth ?group ?tags ?policy ?description
   let open Lwt.Syntax in
   let tags = Group.Internal.tags group tags in
   let policy = Group.Internal.policy group policy in
-  let respond_error = Policy.respond_error policy in
+  let respond_error = Error_policy.respond_error policy in
   let finish request computation =
     let* result = computation in
     match result with
@@ -165,7 +165,7 @@ let compile (type context output) meth ?group ?tags ?policy ?description
                 let* input = read_body body max_bytes request in
                 match input with
                 | Error (`Request error) ->
-                    Policy.respond_request_error policy request error
+                    Error_policy.respond_request_error policy request error
                 | Error (`App error) -> respond_error request error
                 | Ok input -> finish request (applied context input decoded)) ))
   in
@@ -180,8 +180,8 @@ let compile (type context output) meth ?group ?tags ?policy ?description
         List.filter
           (fun (response : Response.t) ->
             not (List.mem response.status [ "401"; "403" ]))
-          (Policy.error_responses policy)
-    | Required_token _ | Optional_token _ -> Policy.error_responses policy
+          (Error_policy.error_responses policy)
+    | Required_token _ | Optional_token _ -> Error_policy.error_responses policy
   in
   let responses = Response.Internal.document response :: error_responses in
   let undocumented (candidate : Response.t) =
@@ -209,8 +209,7 @@ let compile (type context output) meth ?group ?tags ?policy ?description
      rendered by the endpoint's own error responder as an unexpected infrastructure
      failure labelled with the operation id. Lwt cancellation is propagated unchanged. *)
   let guarded =
-    Error_policy.guard ~respond:respond_error ~component:"handler"
-      ~operation:operation_id handler
+    Error_policy.guard policy ~component:"handler" ~operation:operation_id handler
   in
   {
     contract;

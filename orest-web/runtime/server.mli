@@ -3,7 +3,7 @@
 
 val handler :
   ?logger:bool ->
-  ?policy:Policy.t ->
+  ?policy:Error_policy.t ->
   ?middleware:(Dream.handler -> Dream.handler) list ->
   ?telemetry:App_telemetry.t ->
   title:string ->
@@ -21,8 +21,8 @@ val handler :
     [title], and every endpoint. Raises [Invalid_argument] on duplicate routes or
     operation ids, as {!Orest_web.Endpoint.dream_routes} does.
 
-    [policy] is the endpoint error policy (default {!val:Orest_web.Policy.make}). Its
-    responder renders the router-level fallbacks — [404], [405], and any exception
+    [policy] is the endpoint error policy (default {!val:Orest_web.Error_policy.make}).
+    Its responder renders the router-level fallbacks — [404], [405], and any exception
     escaping middleware or routing — so the whole stack shares one error body and status
     mapping. [middleware] is applied around the router, inside the body limit, request
     correlation, logging, and exception boundary, so each entry sees the request id and
@@ -50,7 +50,7 @@ val handler :
 
 val run :
   ?logger:bool ->
-  ?policy:Policy.t ->
+  ?policy:Error_policy.t ->
   ?middleware:(Dream.handler -> Dream.handler) list ->
   ?telemetry:App_telemetry.t ->
   title:string ->

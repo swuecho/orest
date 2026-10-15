@@ -114,7 +114,8 @@ let test_missing_token _ =
   assert_equal (Error App_error.Missing_token)
     (Authentication.resolve (token authenticate).required request |> Lwt_main.run);
   let response =
-    Error_policy.respond_error request App_error.Missing_token |> Lwt_main.run
+    Error_policy.respond_error (Error_policy.make ()) request App_error.Missing_token
+    |> Lwt_main.run
   in
   assert_equal 401 (Dream.status response |> Dream.status_to_int);
   assert_equal
@@ -473,7 +474,7 @@ let test_policy_drives_errors_and_documentation _ =
     Response.documented ~status:"418" ~description:"Policy error" ()
   in
   let policy =
-    Policy.make ~error_responses:[ documented_error ] ~error_body
+    Error_policy.make ~error_responses:[ documented_error ] ~error_body
       ~error_status:(fun _ -> Dream.int_to_status 418)
       ~request_error_body
       ~request_error_status:(fun _ -> Dream.int_to_status 419)
@@ -541,7 +542,9 @@ let test_handler_exception_uses_error_policy _ =
   let policy_endpoint =
     Endpoint.get
       ~policy:
-        (Policy.make ~error_body ~error_status:(fun _ -> Dream.int_to_status 418) ())
+        (Error_policy.make ~error_body
+           ~error_status:(fun _ -> Dream.int_to_status 418)
+           ())
       ~auth:Authentication.public ~summary:"test" ~operation_id:"policyRaisingHandler"
       ~response
       Route.(root / "test")
@@ -714,7 +717,7 @@ let test_public_endpoints_do_not_document_authentication_errors _ =
     Endpoint.get
       Route.(root / "test")
       (fun _ _ -> Lwt_result.return ())
-      ~auth ~summary:"test" ~operation_id ~response ~policy:(Policy.make ())
+      ~auth ~summary:"test" ~operation_id ~response ~policy:(Error_policy.make ())
   in
   assert_equal
     [ "200"; "404"; "409"; "422"; "500"; "503" ]

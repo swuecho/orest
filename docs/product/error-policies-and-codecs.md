@@ -1,6 +1,6 @@
 # JSON error policies and codec helpers
 
-Use `Policy.make` to keep JSON error responses and their OpenAPI
+Use `Error_policy.make` to keep JSON error responses and their OpenAPI
 metadata together. Use `Api_codec.Request.of_module` and
 `Api_codec.Response.of_module` when a DTO module bundles its JSON functions and
 schema. Use `Response.contramap` to convert a domain value into a wire value
@@ -119,7 +119,7 @@ module Error_body = struct
 end
 
 let policy =
-  Policy.make ~schema:Error_body.t_openapi_schema
+  Error_policy.make ~schema:Error_body.t_openapi_schema
     ~error_body:(fun error -> Error_body.json (Error_policy.error_message error))
     ~request_error_body:(fun error ->
       Error_body.json (Error_policy.request_error_message error))
@@ -190,10 +190,12 @@ the module-based `of_module` constructors when a DTO already exposes the require
 names. The runnable example's [Dune file](../../orest-web/examples/dune) shows
 its required libraries and PPX configuration.
 
-Use the lower-level `Policy.make` when you need a custom responder,
-different schemas for the two error categories, or a restricted error catalogue
-such as health probes. With that API, keeping runtime behavior and documentation
-aligned is the caller's responsibility.
+`Error_policy.make` is the only way to build a policy. Every response is a body
+function and a status function, so the documented catalogue is derived from what
+the server sends. The one exception is `~error_responses`, which replaces the derived
+application-error catalogue for a surface, such as the health probes, that documents
+its few answers in its own words; keeping that list aligned with its `~error_status`
+is the caller's responsibility.
 
 See also the [DTO convention](dto-convention.md),
 [structured error model](structured-error-model.md), and

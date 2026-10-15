@@ -146,10 +146,9 @@ The core modules are under `Orest_web`; the serving modules (`Server`,
 | `Api_codec` | Request codecs (decode plus validate plus schema) and response codecs (encode plus schema), with `Response.list` and `Response.wrap` for arrays and single-key envelopes. |
 | `Authentication` | `public`, `optional`, and `required` policies for an `Authorization` scheme. A policy's type is the context the handler receives; its security is derived into the contract and the OpenAPI security scheme. `Authentication.scheme` bundles the two authenticating policies for one scheme; `Authentication.bearer` does the same for the standard HTTP bearer form, which generated clients format themselves. A policy may accept several wire schemes (`~accept`) while documenting one. |
 | `Response` | Success responses (`json`, carrying codec, status, description, and headers in one value; `no_content`, an empty `204`), response `header`, and the metadata-only `documented` response used in catalogues. Every endpoint builder takes a required `~response`, so a `204` and a JSON body are chosen the same way. |
-| `Policy` | How errors are documented and rendered: the single `make` constructor, the catalogues, and the responder. |
 | `Group` | Tags and an error policy shared by a group of endpoints. |
 | `Endpoint` | Builds method, authentication, route, request decoder, body codec, response, error policy, and operation metadata into an `Endpoint.t` in one `compile` pass that yields both the Dream handler and the `Api_contract.operation`. One builder per method (`get`, `post`, `put`, `patch`, `delete`); the `~body` codec of `post`/`put`/`patch` decides whether the request must carry a body; the success representation comes from the required `~response`, so `Response.no_content ()` makes any of them a body-less `204`. Responses may declare headers and any body-capable status, and every builder accepts `~description` and `~deprecated`. |
-| `Error_policy` | The HTTP status of every application and request error, the catalogue derived from the same cases, an immutable value-based registry for application-defined errors, and the default error rendering and logging. |
+| `Error_policy` | How errors are answered and documented: the policy value built by `make` (error body and status functions, from which the catalogue is derived), the framework's status of every application and request error, an immutable value-based registry for application-defined errors, the exception boundary `guard`, and infrastructure-failure logging. |
 | `Request_id` | `X-Request-Id` correlation. |
 | `Request_trace` | The trace and span id of the current request, set by the telemetry middleware; `current` exposes it to code and the `X-Trace-Id` header returns it. |
 | `Request_log` | The access log: one aligned line per request with time, status (colored on a terminal), duration, request id, trace id, method, and target last (its length varies). |
@@ -252,7 +251,7 @@ let error_body error = `Assoc [ ("message", `String (Error_policy.error_message 
 let request_error_body error =
   `Assoc [ ("message", `String (Error_policy.request_error_message error)) ]
 
-let policy = Policy.make ~schema:error_schema ~error_body ~request_error_body ()
+let policy = Error_policy.make ~schema:error_schema ~error_body ~request_error_body ()
 ```
 
 Pass `~error_status` or `~request_error_status` once when changing statuses. The
@@ -275,7 +274,7 @@ let registry =
        ~status:`Payment_Required ~description:"Workspace quota exceeded"
 
 let quota_policy =
-  Policy.make ~registry ~schema:error_schema ~error_body ~request_error_body ()
+  Error_policy.make ~registry ~schema:error_schema ~error_body ~request_error_body ()
 
 let no_room =
   App_error.application ~name:"workspace_quota_exceeded"
@@ -283,7 +282,7 @@ let no_room =
 ```
 
 The policy documents every registered status, `status_of_error ~registry`
-answers it, and `guard`/`respond_error` render the message. An unregistered
+answers it, and the policy's responder renders the message. An unregistered
 name is treated as an unexpected server error, and re-registering a name with
 different metadata raises `Invalid_argument`. Because the registry is a value
 and not process-global state, two APIs in one process cannot observe each
@@ -312,7 +311,7 @@ let serve_with_middleware ~service =
 ```
 
 The server's fallback errors share the endpoint error policy. Pass the same
-`Policy.make` (built with `~registry` and the API's body functions) as
+`Error_policy.make` (built with `~registry` and the API's body functions) as
 `~policy`; `Server.handler` uses its responder for `404`, `405`, and any
 exception escaping middleware or routing.
 
