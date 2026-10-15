@@ -1,105 +1,73 @@
 <!-- Pull request description. Follows .github/pull_request_template.md. The
      update-pr-body job copies this file into the pull request body on every push. -->
 
-# Simplify orest-web: one way per concept
+# State each operation fewer times, and test on PostgreSQL
+
+Stacked on #37 (`framework-simplify`); the diff against it is the three commits below.
 
 ## What changed
 
-Three commits that make `orest-web` smaller without changing the contract. The framework
-source (core, runtime, env, and testing libraries; tests and examples excluded) goes from
-4,003 to 3,507 lines. Each commit builds and passes `make check` on its own.
+Writing a feature cost more than it should because each operation was restated in many
+places. `update_team` was written in 11: the port record type in its `.ml` and `.mli`,
+the repository, the service record type in its `.ml` and `.mli`, the closure and record
+field in the service, the controller, and an in-memory fake. It is now written in 7, and
+the copy that could silently disagree with the real one (the fake) is gone. Across the
+three commits: 89 files, 1,485 lines added, 3,148 removed.
 
-**`9ce0ec2`: remove duplicate names, aliases, and unused exports.**
+**`db0b43b`: framework cuts.**
+- `Group` is removed. Once #37 moved prefixes to `Route.scope`, it only carried tags and
+  a policy, and the app never set a policy. Builders take `~tags` and `~policy`.
+- `Api_codec.Request.of_module`, `Response.of_module`, and `Request.identity` are removed.
+  The `request_codec`/`response_codec` derivers now expand to `make`, so a codec is
+  either derived or built with `make`.
+- `Authentication.optional`/`required` (the fields of `scheme`) and `map_effect` (no
+  caller) are removed.
 
-- `Request_decoder.Codec` was a second name for `Scalar_codec`; everything uses
-  `Scalar_codec`. `Error_policy.error_schema` and `error_schema_for` are one function,
-  `error_schema ?registry ()`.
-- `Server` no longer re-exports `Cors` and `Server_settings` (`Server.cors`,
-  `default_cors`, `type cors`, `type settings`) and no longer exports `serve`.
-  `Server.handler`/`run` lose `?error_responder`; the `~policy` is the only way to
-  choose how fallbacks render.
-- `Cors.make`, `Server_settings.make`, and the `Cors.default_*` values are gone. Both
-  are public records, so a setting is changed with
-  `{ Server_settings.default with port }`.
-- Unused exports go: `Route.prefix`, `Request_decoder.map` (`let+` is the same),
-  `Security_headers.apply`, `Request_id.request_id_header`, and the `Api_contract`
-  types re-exported from `Endpoint`.
-- `Policy` has one constructor and four plain accessors (no `Internal`, no
-  `?request_error_responses`/`?respond_request_error`). `Response.success` is
-  abstract, and the compiler uses `Response.Internal.render`/`document` instead of six
-  accessors. `Endpoint_types` and the one-constructor `authentication` wrapper are
-  gone.
+**`b94f2ef`: each port and use case stated once.**
+- Ports are interface-only modules (`modules_without_implementation`); the `.ml` copies
+  of their types are deleted. `Password_hasher.create` and `Token_service.create`, which
+  only built the record, are gone.
+- A service's `t` is now the record of ports it uses, and each use case is a top-level
+  function taking it first: `Workspace_service.get_team service ~actor id`. Each use
+  case is written once in the `.ml` and once in the `.mli`.
 
-**`0c78bbe`: explicit auth, prefixes as scopes, errors as one body plus one status.**
-
-- `Endpoint.Controller.Make` is removed. It repeated every builder signature to hide
-  `~auth` and `~group`, against the README's rule that authentication is explicit on
-  each endpoint. The three app controllers now write `Endpoint.get ~auth ~group ...`.
-  `endpoint.mli` goes from 246 to 152 lines.
-- A shared path prefix is only a `Route.scope`. `Group.make` keeps `~tags` and
-  `~policy`. The app's prefixes moved into its scope functions
-  (`/api/projects/:project`) or into literal routes.
-- The method index on the endpoint specification is removed: which builder is called
-  already decides body or no body. The compiler folds into `endpoint.ml`, so
-  `Endpoint_compiler` is no longer a module. The `'context` and `'output` checks remain;
-  `docs/product/endpoint-gadt-comparison.md` records the change.
-- `Policy.make` answers errors with `~error_body` and `~error_status` (mirroring
-  `~request_error_status`) instead of a free-form `~respond_error`. The status function
-  drives both the response and the documented catalogue. The health probes use the
-  pair and document the same responses as before.
-
-**Third commit: one error module.**
-
-- `Policy` folds into `Error_policy`, so an API reads one module for how errors are
-  answered and documented. `Error_policy.make` builds the policy; `respond_error`,
-  `respond_request_error`, `error_responses`, and `request_error_responses` read it.
-- The free-standing responders go: `Error_policy.respond_error ?registry ?status`,
-  `respond_request_error`, `error_responder`, and `request_error_responder` were a
-  second way to answer an error beside the policy. `guard` takes the policy instead of
-  an optional `~respond`, and `Rate_limit.middleware` takes `?policy` instead of
-  `?respond`, so a custom error body reaches `429` responses through the same value.
-- `registered_errors`, `request_error_catalogue`, and `log_error` are no longer
-  exported. What remains public beyond the policy is the framework's mapping (statuses,
-  codes, messages, schema, catalogue), which custom bodies and `scripts/error_index.ml`
-  build on.
+**`7a8dc2d`: application tests on PostgreSQL.**
+- `test/support/fake_ports.ml` (1,278 lines) is deleted. `Harness.create` and
+  `Harness.ports` use the real adapters on one database per test process, built from
+  the migrations, emptied before each test, and dropped at exit.
+- Rollback tests wrap the real transaction port and fail a write inside it, so the
+  database's own transaction rolls back.
+- The contract scripts use `Harness.contract_endpoints`, built over a pool that never
+  connects, so they still need no database.
 
 ## Why
 
-AGENTS.md asks for one way per concept, and the framework had several: two names for
-the scalar codecs, `make` functions beside public records, three ways to share a route
-prefix, two ways to bind authentication, and two ways to choose an error responder. Each
-second way is surface a reviewer has to read and keep consistent.
-
-Two error-policy inconsistencies are fixed along the way. Neither affects the app,
-which uses the default policy:
-
-- `Policy.make ~registry` without `~error_body` documented the registered statuses but
-  answered those errors with 500.
-- `~request_error_status` without `~request_error_body` changed the documented status
-  but not the one sent.
+The fakes hid a real discrepancy. Over the fake, a duplicate registry entry name answered
+`409`; over a database built from `db/schema.sql` it answered `500`, because
+`schema.sql` named the unique constraint differently from the migrations that the
+adapter's conflict mapping follows. Production (built by the migrations) was correct.
+The test database is now built by the migrations, and `schema.sql` names the constraint
+the same way.
 
 ## Contract and architecture
 
-No contract change: `contract/baseline.json`, `routes.md`, `schemas.md`, and
-`errors.md` all match (57 operations). The architecture map is unchanged. The module
-map changes only in `Group`'s first doc line. This is a breaking change to the
-framework's OCaml API (removed and renamed values, listed above); every caller in this
-repository is updated.
+No contract change: the baseline, route, schema, and error indices all match. The
+architecture rules hold; the module map and architecture map are regenerated.
 
-`scripts/trace.ml` found an endpoint's handler before its first `~` label. It now skips
-the leading `~auth ~group` labels, and `scripts/scaffold.ml` emits the new endpoint
-form.
+**Workflow change:** `make check`, and CI's `build-and-unit-test` job, now need
+PostgreSQL. Locally run `docker compose up -d db` (the existing development database on
+port 5439), or set `DATABASE_URL` to a server where the test user may create databases.
+CI gets a `postgres:17-alpine` service container. Without a database, a test fails with
+a message saying how to start one. `make test-framework` still needs none.
 
 ## Verification
 
-- `make check` passes on each commit, and `make docs` (odoc, broken links fatal)
-  passes. The contract and error index are unchanged by the third commit.
-- `make trace` resolves the handler, service, and queries for workspace
-  (`getTeam`), registry (`listProjectRegistryEntries`), and API-key (`createApiKey`)
-  operations.
-- `test_policy_renders_fallbacks` now also asserts the `Allow` header, absorbing the
-  deleted `~error_responder` test. `test_policy_drives_errors_and_documentation`
-  exercises `~error_status`/`~request_error_status` at runtime and in the catalogue.
-- `make verify` (needs Node for the client check) was not run locally.
+- `make check` passes on each commit against the local `docker compose` database, and
+  `make docs` passes.
+- All five application suites pass on PostgreSQL. The only failure on the way was the
+  constraint drift above.
+- `make trace` follows the new call shape: `trace --check` holds for 55 operations.
+- A new endpoint test pins that `~tags` is documented, replacing coverage the deleted
+  `group_test` had.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
