@@ -242,6 +242,17 @@ let render rows tests =
     @ table @ render_tests tests)
   ^ "\n"
 
+(* A stale map names the lines that differ, so a failure on a machine whose tree differs
+   from the author's (CI, a fresh clone) says what to look at. *)
+let report_difference ~committed ~expected =
+  let lines text = String.split_on_char '\n' text in
+  let missing_from left right =
+    List.filter (fun line -> not (List.mem line right)) left
+  in
+  let committed = lines committed and expected = lines expected in
+  List.iter (Printf.eprintf "- %s\n") (missing_from committed expected);
+  List.iter (Printf.eprintf "+ %s\n") (missing_from expected committed)
+
 let () =
   let check = ref None in
   let update = ref None in
@@ -270,6 +281,9 @@ let () =
         Printf.eprintf
           "module map %s is stale; run `make module-map-baseline` to regenerate it\n"
           path;
+        report_difference
+          ~committed:(if Sys.file_exists path then read_file path else "")
+          ~expected;
         exit 1
       end
   | None, Some path -> write_file path expected
