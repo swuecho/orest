@@ -13,7 +13,7 @@ let group =
     ()
 
 let response = Response.json ~description:"Item" Api_codec.Response.string
-let id = Route.param ~name:"id" Request_decoder.Codec.int64
+let id = Route.param ~name:"id" Scalar_codec.int64
 
 let get ?tags ?policy operation_id handler =
   Endpoint.get ~group ?tags ?policy

@@ -21,10 +21,10 @@ error policy.
 
 ```ocaml
 let project_id =
-  Route.param ~name:"project" ~description:"Project identifier" Request_decoder.Codec.int64
+  Route.param ~name:"project" ~description:"Project identifier" Scalar_codec.int64
 
 let entry_id =
-  Route.param ~name:"id" ~description:"Entry identifier" Request_decoder.Codec.int64
+  Route.param ~name:"id" ~description:"Entry identifier" Scalar_codec.int64
 
 let get_entry ~auth service =
   Endpoint.get ~group:registry
@@ -76,7 +76,7 @@ registered together.
 
 Existing endpoints without `~group` retain their behavior. Group prefixes contain
 only static segments; declare typed path parameters on the endpoint's relative
-route. `Route.prefix` is also available if only typed route prefixing is needed.
+route, or compose a parameterized prefix with `Route.scope`.
 
 Run the [focused regression suite](../../orest-web/test/group_test.ml):
 

@@ -16,18 +16,7 @@
     Construction raises [Invalid_argument] if two parameters of one endpoint share a
     name and location, which OpenAPI forbids and which would decode ambiguously. *)
 
-type http_method = Api_contract.http_method
-type parameter = Api_contract.parameter
-
-type security = Api_contract.security =
-  | No_security
-  | Required_token of Api_contract.security_scheme
-  | Optional_token of Api_contract.security_scheme
-
-type ('raw, 'validated) json_body = ('raw, 'validated) Api_codec.Request.t
 type t
-type error_responder = Dream.request -> App_error.t -> Dream.response Lwt.t
-type request_error_responder = Dream.request -> Request_error.t -> Dream.response Lwt.t
 
 type ('context, 'request, 'output) handler =
   'context -> 'request Lazy.t -> 'output App_effect.t
@@ -90,7 +79,7 @@ val post :
   ?max_body_bytes:int ->
   ?summary:string ->
   operation_id:string ->
-  body:('raw, 'input) json_body ->
+  body:('raw, 'input) Api_codec.Request.t ->
   response:'output Response.success ->
   ('route, ('context, 'request, 'input, 'output) body_handler) Route.t ->
   'route ->
@@ -107,7 +96,7 @@ val put :
   ?max_body_bytes:int ->
   ?summary:string ->
   operation_id:string ->
-  body:('raw, 'input) json_body ->
+  body:('raw, 'input) Api_codec.Request.t ->
   response:'output Response.success ->
   ('route, ('context, 'request, 'input, 'output) body_handler) Route.t ->
   'route ->
@@ -124,7 +113,7 @@ val patch :
   ?max_body_bytes:int ->
   ?summary:string ->
   operation_id:string ->
-  body:('raw, 'input) json_body ->
+  body:('raw, 'input) Api_codec.Request.t ->
   response:'output Response.success ->
   ('route, ('context, 'request, 'input, 'output) body_handler) Route.t ->
   'route ->
@@ -181,7 +170,7 @@ module Controller : sig
       ?max_body_bytes:int ->
       ?summary:string ->
       operation_id:string ->
-      body:('raw, 'input) json_body ->
+      body:('raw, 'input) Api_codec.Request.t ->
       response:'output Response.success ->
       ('route, (Config.context, 'request, 'input, 'output) body_handler) Route.t ->
       'route ->
@@ -196,7 +185,7 @@ module Controller : sig
       ?max_body_bytes:int ->
       ?summary:string ->
       operation_id:string ->
-      body:('raw, 'input) json_body ->
+      body:('raw, 'input) Api_codec.Request.t ->
       response:'output Response.success ->
       ('route, (Config.context, 'request, 'input, 'output) body_handler) Route.t ->
       'route ->
@@ -211,7 +200,7 @@ module Controller : sig
       ?max_body_bytes:int ->
       ?summary:string ->
       operation_id:string ->
-      body:('raw, 'input) json_body ->
+      body:('raw, 'input) Api_codec.Request.t ->
       response:'output Response.success ->
       ('route, (Config.context, 'request, 'input, 'output) body_handler) Route.t ->
       'route ->

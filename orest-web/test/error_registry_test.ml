@@ -39,13 +39,7 @@ let test_endpoint_documents_registered_status _ =
          ~schema:(`Assoc [ ("type", `String "string") ])
          ~encode:(fun value -> `String value))
   in
-  let policy =
-    Policy.make
-      ~error_responses:(Policy.error_responses ~registry ())
-      ~respond_error:(fun request error ->
-        Error_policy.respond_error ~registry request error)
-      ()
-  in
+  let policy = Policy.make ~registry () in
   let endpoint =
     Endpoint.get
       Route.(root / "quota")
@@ -89,7 +83,7 @@ let test_response_body_carries_code _ =
 
 let test_schema_enumerates_registered_codes _ =
   let codes =
-    match Error_policy.error_schema_for ~registry () with
+    match Error_policy.error_schema ~registry () with
     | `Assoc fields -> (
         match List.assoc_opt "properties" fields with
         | Some (`Assoc properties) -> (

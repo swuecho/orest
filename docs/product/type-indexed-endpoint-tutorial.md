@@ -27,7 +27,7 @@ open Orest_web_testing
 type greeting = { message : string }
 [@@deriving to_yojson, openapi_schema, response_codec]
 
-let name = Route.param ~name:"name" Request_decoder.Codec.nonempty_string
+let name = Route.param ~name:"name" Scalar_codec.nonempty_string
 
 let get_greeting =
   Endpoint.get
@@ -91,9 +91,9 @@ let list_request =
   let open Request_decoder.Syntax in
   let+ limit =
     Request_decoder.default 10
-      (Request_decoder.optional_query ~name:"limit" Request_decoder.Codec.int)
+      (Request_decoder.optional_query ~name:"limit" Scalar_codec.int)
   and+ tags =
-    Request_decoder.repeated_query ~name:"tag" Request_decoder.Codec.nonempty_string
+    Request_decoder.repeated_query ~name:"tag" Scalar_codec.nonempty_string
   in
   (limit, tags)
 

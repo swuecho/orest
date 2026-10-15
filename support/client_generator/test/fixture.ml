@@ -28,15 +28,13 @@ let json_body =
 let note_body =
   Api_codec.Request.identity ~schema:note_openapi_schema ~decode:note_of_yojson
 
-let id = Route.param ~name:"id" Request_decoder.Codec.id
+let id = Route.param ~name:"id" Scalar_codec.id
 
 let search_request =
   let open Request_decoder.Syntax in
-  let+ tags = Request_decoder.repeated_query ~name:"tag" Request_decoder.Codec.string
-  and+ limit = Request_decoder.required_query ~name:"limit" Request_decoder.Codec.int32
-  and+ offset =
-    Request_decoder.optional_query ~name:"offset" Request_decoder.Codec.int32
-  in
+  let+ tags = Request_decoder.repeated_query ~name:"tag" Scalar_codec.string
+  and+ limit = Request_decoder.required_query ~name:"limit" Scalar_codec.int32
+  and+ offset = Request_decoder.optional_query ~name:"offset" Scalar_codec.int32 in
   (tags, limit, offset)
 
 let get_entry =
@@ -113,7 +111,7 @@ let search =
 
 let get_traced =
   let request =
-    Request_decoder.required_header ~name:"X-Trace-Id" Request_decoder.Codec.string
+    Request_decoder.required_header ~name:"X-Trace-Id" Scalar_codec.string
   in
   Endpoint.get
     Route.(root / "traced")
@@ -137,12 +135,12 @@ let endpoints =
 
 let contracts = Endpoint.contracts endpoints
 
-let settings : Server.settings =
+let settings : Server_settings.t =
   {
     interface = "127.0.0.1";
     port = 0;
     cors_allow_origin = "*";
-    cors = Server.default_cors;
+    cors = Cors.default;
     max_json_body_bytes = 4096;
     security_headers = Security_headers.default;
     request_timeout_seconds = None;

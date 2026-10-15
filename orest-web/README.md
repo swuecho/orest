@@ -51,7 +51,7 @@ type item = { id : string; name : string }
 
 let item_of_item (item : Item.t) = { id = Int64.to_string item.id; name = item.name }
 let item_codec = Api_codec.Response.contramap item_of_item item_response
-let id = Route.param ~name:"id" Request_decoder.Codec.id
+let id = Route.param ~name:"id" Scalar_codec.id
 
 let endpoints ~(service : item_service) =
   [
@@ -102,8 +102,8 @@ parameter, compose the routes with `Route.scope` instead, so the parameter is
 declared once and becomes each handler's leading argument:
 
 ```ocaml
-let project_id = Route.param ~name:"project" Request_decoder.Codec.id
-let entry_id = Route.param ~name:"entry" Request_decoder.Codec.id
+let project_id = Route.param ~name:"project" Scalar_codec.id
+let entry_id = Route.param ~name:"entry" Scalar_codec.id
 let project route = Route.scope Route.(root /: project_id) route
 
 (* Pattern /:project/entries/:entry: the prefix's parameter comes first. *)
@@ -164,7 +164,7 @@ The core modules are under `Orest_web`; the serving modules (`Server`,
 | --- | --- |
 | `Route` | Typed route patterns. `Route.(root / "items" /: id)` has a type that lists its path parameters as leading handler arguments; the Dream pattern, the OpenAPI parameters, and the decoder come from that one value. `Route.scope` prepends a shared parameterized prefix. Rejects malformed segments and repeated parameter names, within a route and across `scope`. |
 | `Scalar_codec` | The scalar wire codecs shared by path parameters and query/header inputs: `string`, `nonempty_string`, `int`, `int32`, `int64`, `id`, `float`, `bool`, `uuid`, `date`, `date_time`, `enumeration`, `or_else`, and `refine`/`map` for opaque domain types. |
-| `Request_decoder` | Query and header inputs built from `Scalar_codec` (re-exported as `Request_decoder.Codec`). Decoders compose applicatively: independent decoders combined with `and+` are all evaluated and their errors reported together, and `default` supplies a value for an optional parameter. Every endpoint builder's `~request` is optional and defaults to no query or header inputs through the polymorphic `Request_decoder.no_input`. |
+| `Request_decoder` | Query and header inputs built from `Scalar_codec`. Decoders compose applicatively: independent decoders combined with `and+` are all evaluated and their errors reported together, and `default` supplies a value for an optional parameter. Every endpoint builder's `~request` is optional and defaults to no query or header inputs through the polymorphic `Request_decoder.no_input`. |
 | `Api_codec` | Request codecs (decode plus validate plus schema) and response codecs (encode plus schema), with `Response.list` and `Response.wrap` for arrays and single-key envelopes. |
 | `Authentication` | `public`, `optional`, and `required` policies for an `Authorization` scheme. A policy's type is the context the handler receives; its security is derived into the contract and the OpenAPI security scheme. `Authentication.scheme` bundles the two authenticating policies for one scheme; `Authentication.bearer` does the same for the standard HTTP bearer form, which generated clients format themselves. A policy may accept several wire schemes (`~accept`) while documenting one. |
 | `Response` | Success responses (`json`, carrying codec, status, description, and headers in one value; `no_content`, an empty `204`), response `header`, and the metadata-only `documented` response used in catalogues. Every endpoint builder takes a required `~response`, so a `204` and a JSON body are chosen the same way. |
@@ -182,7 +182,7 @@ The core modules are under `Orest_web`; the serving modules (`Server`,
 | `Rate_limit` | An in-memory fixed-window limiter; `middleware` answers `429` with a `Retry-After` header. |
 | `Server_settings` | Plain server settings with `default` and `make`; the environment-backed specification lives in the optional `orest_web_env` library. |
 | `Router` | JSON `404`, `405`, and `HEAD` fallbacks, including the `Allow` header. |
-| `Server` | `cors`, `handler` (the standard stack: correlation, logging, CORS, body limit, typed endpoints, optional docs, extra routes, and a top-level exception boundary), `serve`, and `run`. `handler`/`run` take `~policy` so the endpoint error policy also renders `404`, `405`, and middleware failures; `~routes` mounts extra Dream routes before the fallbacks, and `~docs:false` leaves `/openapi.json` and `/docs` unmounted. |
+| `Server` | `handler` (the standard stack: correlation, logging, CORS, body limit, typed endpoints, optional docs, extra routes, and a top-level exception boundary) and `run`. `handler`/`run` take `~policy` so the endpoint error policy also renders `404`, `405`, and middleware failures; `~routes` mounts extra Dream routes before the fallbacks, and `~docs:false` leaves `/openapi.json` and `/docs` unmounted. |
 | `Signals` | SIGINT/SIGTERM handling for drained shutdown. |
 | `Server_shutdown` | Tracks in-flight requests so shutdown can wait for them. |
 | `Request_deadline` | The per-request deadline watchdog: runs the handler with `App_effect.run_with_deadline` and cancels and renders a timeout when the budget is spent. |
@@ -210,7 +210,7 @@ The core modules are under `Orest_web`; the serving modules (`Server`,
 - **The whole stack has an exception boundary.** `Server` also wraps its
   middleware and the router, so an exception outside an endpoint is rendered as
   a `server`/`middleware` infrastructure failure instead of Dream's HTML error
-  page. Pass `~error_responder` to keep an application's error body.
+  page, using the error policy passed as `~policy`.
 - **Routing misses are JSON, not Dream defaults.** A path that matches no
   endpoint answers `404`, and a known path requested with an unsupported method
   answers `405` with an `Allow` header listing the available methods. Both use
@@ -337,8 +337,7 @@ let serve_with_middleware ~service =
 The server's fallback errors share the endpoint error policy. Pass the same
 `Policy.make` (built with `~registry` and the API's body functions) as
 `~policy`; `Server.handler` uses its responder for `404`, `405`, and any
-exception escaping middleware or routing. `~error_responder` remains an
-explicit override.
+exception escaping middleware or routing.
 
 Non-contract routes are mounted with `~routes`, after the typed endpoints and
 before the JSON fallbacks, for static assets, redirects, or probes. Pass
@@ -351,11 +350,10 @@ let serve_with_home ~service =
     ~docs:false ~title:"Items API" Server_settings.default (endpoints ~service)
 ```
 
-CORS is configurable independently of `CORS_ALLOW_ORIGIN` through
-`Server.cors ~allow_methods ~allow_headers ~expose_headers
-~allow_credentials ~max_age_seconds ()`. The defaults mirror the environment:
-the framework's methods, request headers, and exposed `X-Request-Id` and
-`X-Trace-Id` headers.
+CORS is configurable independently of `CORS_ALLOW_ORIGIN` through the `cors`
+field of `Server_settings.t`, a `Cors.t` record: start from `Cors.default`
+(the framework's methods, request headers, and exposed `X-Request-Id` and
+`X-Trace-Id` headers) and change fields with `{ Cors.default with ... }`.
 Add an application header such as `Idempotency-Key` to `allow_headers`, or an
 emitted header such as `X-Total-Count` to `expose_headers`, or browsers will
 reject the request or hide the value.
@@ -444,8 +442,8 @@ tell a `ProjectId` from a `UserId`. The endpoint-parameter helper
 
 ## Settings
 
-`Server_settings` is a plain record: build one with `Server_settings.make` or
-start from `Server_settings.default`. The core `Orest_web` library does not depend
+`Server_settings` is a plain record: start from `Server_settings.default` and
+change fields with `{ Server_settings.default with port = 9000 }`. The core `Orest_web` library does not depend
 on `env_config`. Applications that want the documented environment variables
 depend on the optional `orest_web_env` library and call `Orest_web_env.settings`,
 an `Env_config.t` that reads `INTERFACE`, `PORT`, `CORS_ALLOW_ORIGIN`,

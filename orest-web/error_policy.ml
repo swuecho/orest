@@ -318,7 +318,7 @@ let code_schema codes =
 (* The schema of the default error body, for the OpenAPI catalogue of endpoints that keep
    the default policy. [code] is a closed set of literals so a generated client gets a
    union it can switch on exhaustively. *)
-let error_schema_for ?(registry = empty_registry) () =
+let error_schema ?(registry = empty_registry) () =
   `Assoc
     [
       ("type", `String "object");
@@ -351,8 +351,6 @@ let error_schema_for ?(registry = empty_registry) () =
       ("x-component-name", `String "ErrorMessage");
     ]
 
-let error_schema = error_schema_for ()
-
 let respond_error ?registry request error =
   let code = error_code ?registry error in
   let body = function
@@ -362,8 +360,8 @@ let respond_error ?registry request error =
   in
   error_responder ?registry ~body request error
 
-let respond_request_error request error =
-  request_error_responder
+let respond_request_error ?status request error =
+  request_error_responder ?status
     ~body:(fun error ->
       error_body ~code:(request_error_code error) (request_error_message error))
     request error

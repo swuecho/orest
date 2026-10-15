@@ -61,7 +61,7 @@ let endpoint operation_id =
    [group] prefix, and the tag, and [actor] projects the authenticated principal. *)
 
 let id =
-  Route.param ~name:"id" Request_decoder.Codec.id
+  Route.param ~name:"id" Scalar_codec.id
 
 (* Defined with the controller's other handlers, before the endpoint list. *)
 let %s id context =

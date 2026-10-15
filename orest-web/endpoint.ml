@@ -3,7 +3,6 @@
    specification types, the GADT invariants, and [compile] live in
    {!Endpoint_compiler}; responses, error policies, and groups live in their own
    modules ({!Response}, {!Policy}, {!Group}) and are not re-exported here. *)
-include Endpoint_types
 include Endpoint_compiler
 open Endpoint_compiler.Internal
 
@@ -18,7 +17,7 @@ let without_body meth ?group ?tags ?policy ?description ?deprecated ~auth
   compile ?tags ?policy ?description ?deprecated ?summary ~operation_id
     {
       meth;
-      authentication = Policy auth;
+      auth;
       operation = Without_body (request, route, operation);
       success = response;
     }
@@ -30,7 +29,7 @@ let with_body meth ?group ?tags ?policy ?description ?deprecated ~auth
   compile ?tags ?policy ?description ?deprecated ?summary ~operation_id
     {
       meth;
-      authentication = Policy auth;
+      auth;
       operation = With_body (request, body, max_body_bytes, route, operation);
       success = response;
     }

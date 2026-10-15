@@ -24,8 +24,7 @@ let new_note_body =
 
 (* A path parameter is typed once and reused. Its codec parses the segment, so a
    handler receives an [int], and a malformed id answers 422 before the handler runs. *)
-let note_id =
-  Route.param ~name:"id" ~description:"Note identifier" Request_decoder.Codec.int
+let note_id = Route.param ~name:"id" ~description:"Note identifier" Scalar_codec.int
 
 let find store id =
   match Hashtbl.find_opt store.notes id with

@@ -3,8 +3,6 @@
    404. All are rendered by the server's error responder so clients always receive the
    documented error shape instead of Dream's HTML defaults. *)
 
-type error_responder = Dream.request -> App_error.t -> Dream.response Lwt.t
-
 let http_methods : Api_contract.http_method list =
   [ `GET; `POST; `PUT; `PATCH; `DELETE ]
 

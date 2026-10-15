@@ -50,17 +50,10 @@ val request_error_catalogue :
 (** The request-error catalogue under [status] (default {!status_of_request_error}). An
     API that reassigns a status passes the function it renders with. *)
 
-val error_schema : Yojson.Safe.t
-(** The schema of the default [{"error": string, "code": string}] body under the empty
-    registry, registered as [ErrorMessage]. *)
-
-val error_schema_for : ?registry:registry -> unit -> Yojson.Safe.t
-(** The default error schema with [code] enumerated from every framework code plus the
-    registered application names. Use it when a policy registers application errors, so
-    the documented [code] union matches what the server can send. *)
-
-val error_codes : ?registry:registry -> unit -> string list
-(** Every [code] the default error body can carry, sorted and unique. *)
+val error_schema : ?registry:registry -> unit -> Yojson.Safe.t
+(** The schema of the default [{"error": string, "code": string}] body, registered as
+    [ErrorMessage], with [code] enumerated from every framework code plus the names in
+    [registry], so the documented [code] union matches what the server can send. *)
 
 val framework_error_codes : string list
 (** The framework's own application-error [code] values. *)
@@ -98,7 +91,13 @@ val respond_error :
 (** The default responder: [{"error": message}] at {!status_of_error}, with a [details]
     array of [{field, message}] objects for validation failures. *)
 
-val respond_request_error : Dream.request -> Request_error.t -> Dream.response Lwt.t
+val respond_request_error :
+  ?status:(Request_error.t -> Dream.status) ->
+  Dream.request ->
+  Request_error.t ->
+  Dream.response Lwt.t
+(** The default request-error responder, at [status] (default
+    {!status_of_request_error}). *)
 
 val guard :
   ?respond:(Dream.request -> App_error.t -> Dream.response Lwt.t) ->

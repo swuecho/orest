@@ -1,10 +1,8 @@
 (** Typed request extraction paired with OpenAPI parameter metadata.
 
-    A [Codec] parses one wire value; the decoders below compose those codecs into a
-    request's query and header inputs. Path parameters use the same codecs through
-    {!val:Route.param}. *)
-
-module Codec = Scalar_codec
+    A {!Scalar_codec} parses one wire value; the decoders below compose those codecs
+    into a request's query and header inputs. Path parameters use the same codecs
+    through {!val:Route.param}. *)
 
 type 'a t
 
@@ -30,12 +28,18 @@ val no_input : 'a. 'a t
 val succeed : 'a -> 'a t
 (** [succeed value] describes a request with no path or query inputs. *)
 
-val required_query : ?description:string -> name:string -> 'a Codec.t -> 'a t
-val optional_query : ?description:string -> name:string -> 'a Codec.t -> 'a option t
-val repeated_query : ?description:string -> name:string -> 'a Codec.t -> 'a list t
-val required_header : ?description:string -> name:string -> 'a Codec.t -> 'a t
-val optional_header : ?description:string -> name:string -> 'a Codec.t -> 'a option t
-val map : ('a -> 'b) -> 'a t -> 'b t
+val required_query : ?description:string -> name:string -> 'a Scalar_codec.t -> 'a t
+
+val optional_query :
+  ?description:string -> name:string -> 'a Scalar_codec.t -> 'a option t
+
+val repeated_query :
+  ?description:string -> name:string -> 'a Scalar_codec.t -> 'a list t
+
+val required_header : ?description:string -> name:string -> 'a Scalar_codec.t -> 'a t
+
+val optional_header :
+  ?description:string -> name:string -> 'a Scalar_codec.t -> 'a option t
 
 val default : 'a -> 'a option t -> 'a t
 (** [default fallback decoder] supplies [fallback] when [decoder] yields [None]. The

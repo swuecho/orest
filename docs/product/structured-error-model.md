@@ -219,7 +219,7 @@ A registered application error uses its registered name as its code; an
 unregistered name is answered as `internal_error` to match its status. The
 `ErrorMessage` OpenAPI component enumerates every code a policy can produce, so a
 generated client receives a union it can switch on exhaustively. A custom error
-body keeps its own shape and codes; pass `Error_policy.error_schema_for ~registry`
+body keeps its own shape and codes; pass `Error_policy.error_schema ~registry`
 (or a matching schema) so the document still agrees with the renderer.
 
 The following values must never be copied into a client response:

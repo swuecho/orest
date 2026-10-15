@@ -43,7 +43,7 @@ let response_statuses operation =
 let count status statuses = List.length (List.filter (String.equal status) statuses)
 
 let test_path_and_method _ =
-  let id = Route.param ~name:"id" Request_decoder.Codec.int64 in
+  let id = Route.param ~name:"id" Scalar_codec.int64 in
   let document =
     [ get Route.(root / "items" /: id) (fun _id _ _ -> Lwt_result.return ()) ]
     |> Endpoint.contracts |> Openapi_document.json
@@ -210,7 +210,7 @@ let test_validated_json_endpoint _ =
    in the framework's error body; public endpoints omit 401 and 403, and request errors
    are documented only where a body is read. *)
 let test_default_error_catalogue _ =
-  let id = Route.param ~name:"id" Request_decoder.Codec.int64 in
+  let id = Route.param ~name:"id" Scalar_codec.int64 in
   let document =
     [
       get Route.(root / "items" /: id) (fun _id _ _ -> Lwt_result.return ());
@@ -234,9 +234,7 @@ let test_request_error_statuses_are_documented_once _ =
     | Request_error.Malformed_body _ -> Error_policy.unprocessable_entity
     | error -> Error_policy.status_of_request_error error
   in
-  let policy =
-    Policy.make ~request_error_responses:(Policy.request_error_responses ~status ()) ()
-  in
+  let policy = Policy.make ~request_error_status:status () in
   let statuses =
     [ post ~policy ~operation_id:"create" Route.(root / "items") ]
     |> Endpoint.contracts |> Openapi_document.json |> assoc "paths" |> assoc "/items"

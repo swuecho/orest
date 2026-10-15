@@ -137,7 +137,7 @@ does not validate arbitrary JSON against that schema.
 The default body carries a machine-readable `code`; this custom `ExampleError` shape
 does not. To let generated clients branch on the cause, add a `code` field to the
 DTO (set it from `Error_policy.error_code` / `Error_policy.request_error_code`) and
-document it as an enum, starting from `Error_policy.error_schema_for ~registry ()`,
+document it as an enum, starting from `Error_policy.error_schema ~registry ()`,
 whose `code` enumerates every framework and registered code.
 
 The optional `request_error_status` is used for both HTTP responses and the

@@ -1,6 +1,5 @@
 (* Successful and documented responses: status, description, emitted headers, and the
-   codec. The public constructors are re-exported as {!Orest_web.Response}; the
-   {!Internal} submodule is the representation shared with the compiler. *)
+   codec. {!Internal} renders and documents a success for the endpoint compiler. *)
 
 type t = Api_contract.response
 
@@ -19,8 +18,7 @@ type 'a json_response = {
 }
 
 (* The two success representations are one type so an endpoint builder has a single
-   [~response] argument. [No_content] is the only bodyless success; {!no_content}
-   constructs it, and the compiler matches it through {!Internal.view}. *)
+   [~response] argument. [No_content] is the only bodyless success. *)
 type 'output success =
   | Json : 'output json_response -> 'output success
   | No_content : unit header list -> unit success
@@ -73,9 +71,6 @@ let json ?(status = `OK) ?(headers = []) ?description codec =
     }
 
 let no_content ?(headers = []) () = No_content headers
-let codec json = json.codec
-let status json = json.response_status
-let headers json = json.response_headers
 
 (* The contract keeps the header's name, description, and schema; the value is only
    meaningful at runtime, so the documented copy carries an empty one. *)
@@ -92,19 +87,29 @@ let emit_headers headers output =
     (fun (header : 'output header) -> (header.header_name, header.header_value output))
     headers
 
-let documented_json_response json =
-  documented
-    ~headers:(List.map document_header json.response_headers)
-    ~status:(string_of_int (Dream.status_to_int json.response_status))
-    ~description:json.response_description
-    ~schema:(Api_codec.Response.schema json.codec)
-    ()
+let render : type output. output success -> output -> Dream.response Lwt.t =
+ fun success output ->
+  match success with
+  | Json json ->
+      Dream.json ~status:json.response_status
+        ~headers:(emit_headers json.response_headers output)
+        (Yojson.Safe.to_string (Api_codec.Response.encode json.codec output))
+  | No_content headers -> Dream.empty ~headers:(emit_headers headers output) `No_Content
+
+let document : type output. output success -> t = function
+  | Json json ->
+      documented
+        ~headers:(List.map document_header json.response_headers)
+        ~status:(string_of_int (Dream.status_to_int json.response_status))
+        ~description:json.response_description
+        ~schema:(Api_codec.Response.schema json.codec)
+        ()
+  | No_content headers ->
+      documented
+        ~headers:(List.map document_header headers)
+        ~status:"204" ~description:"No content" ()
 
 module Internal = struct
-  let codec = codec
-  let status = status
-  let headers = headers
-  let document_header = document_header
-  let emit_headers = emit_headers
-  let documented_json_response = documented_json_response
+  let render = render
+  let document = document
 end

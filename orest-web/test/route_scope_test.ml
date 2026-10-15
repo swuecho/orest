@@ -4,8 +4,8 @@
 
 open OUnit2
 
-let project_id = Route.param ~name:"project" Request_decoder.Codec.int64
-let item_id = Route.param ~name:"id" Request_decoder.Codec.int64
+let project_id = Route.param ~name:"project" Scalar_codec.int64
+let item_id = Route.param ~name:"id" Scalar_codec.int64
 let response = Response.json ~description:"Item" Api_codec.Response.string
 let scope route = Route.scope Route.(root /: project_id) route
 

@@ -1,9 +1,3 @@
-type cors = Cors.t
-type settings = Server_settings.t
-
-let default_cors = Cors.default
-let cors = Cors.make
-
 open Lwt.Syntax
 
 (* HEAD is routed to the GET handler of the same path; the body is discarded here so
@@ -23,18 +17,13 @@ let strip_head_body inner request =
 let apply_middleware middleware handler =
   List.fold_right (fun middleware handler -> middleware handler) middleware handler
 
-let handler ?(logger = true) ?error_responder ?(policy = Policy.make ())
-    ?(middleware = []) ?(telemetry = App_telemetry.noop) ~title ?version ?servers
-    ?(routes = []) ?(docs = true) (settings : Server_settings.t) ~shutdown endpoints =
+let handler ?(logger = true) ?(policy = Policy.make ()) ?(middleware = [])
+    ?(telemetry = App_telemetry.noop) ~title ?version ?servers ?(routes = [])
+    ?(docs = true) (settings : Server_settings.t) ~shutdown endpoints =
   (* The endpoint policy is the single source for how application errors render. Its
-     responder is the default for the router-level fallbacks, so a request answered
-     with 404 or 405 uses the same body and status mapping as a handler error. Passing
-     [error_responder] still overrides it. *)
-  let error_responder =
-    match error_responder with
-    | Some responder -> responder
-    | None -> Policy.respond_error policy
-  in
+     responder also renders the router-level fallbacks, so a request answered with 404
+     or 405 uses the same body and status mapping as a handler error. *)
+  let error_responder = Policy.respond_error policy in
   let log = if logger then Request_log.middleware else Fun.id in
   let documentation =
     if docs then Api_docs.routes ~title ?version ?servers endpoints else []
@@ -82,11 +71,11 @@ let serve (settings : Server_settings.t) ~shutdown ~stop handler =
                 settings.shutdown_timeout_seconds
                 (Server_shutdown.active_requests shutdown)))
 
-let run ?logger ?error_responder ?policy ?middleware ?telemetry ~title ?version ?servers
-    ?routes ?docs settings endpoints =
+let run ?logger ?policy ?middleware ?telemetry ~title ?version ?servers ?routes ?docs
+    settings endpoints =
   let shutdown = Server_shutdown.create () in
   let handler =
-    handler ?logger ?error_responder ?policy ?middleware ?telemetry ~title ?version
-      ?servers ?routes ?docs settings ~shutdown endpoints
+    handler ?logger ?policy ?middleware ?telemetry ~title ?version ?servers ?routes
+      ?docs settings ~shutdown endpoints
   in
   Signals.with_stop (fun stop -> serve settings ~shutdown ~stop handler)
