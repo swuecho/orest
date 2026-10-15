@@ -20,17 +20,5 @@ type t = {
 
 val default : t
 (** [0.0.0.0:8080], wildcard origin, one mebibyte body limit, the default security
-    headers, no request deadline, and a 30-second drain. *)
-
-val make :
-  ?interface:string ->
-  ?port:int ->
-  ?cors_allow_origin:string ->
-  ?cors:Cors.t ->
-  ?max_json_body_bytes:int ->
-  ?security_headers:Security_headers.t ->
-  ?request_timeout_seconds:float option ->
-  ?shutdown_timeout_seconds:float ->
-  unit ->
-  t
-(** [make ()] builds settings, defaulting each field to {!default}. *)
+    headers, no request deadline, and a 30-second drain. Change a field with
+    [{ Server_settings.default with port = 9000 }]. *)

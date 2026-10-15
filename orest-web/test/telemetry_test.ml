@@ -13,7 +13,7 @@ let endpoints =
       (fun _ _ -> App_effect.return (`String "pong"))
       ~auth:Authentication.public ~summary:"Ping" ~operation_id:"ping" ~response;
     Endpoint.get
-      Route.(root / "items" /: Route.param ~name:"id" Request_decoder.Codec.id)
+      Route.(root / "items" /: Route.param ~name:"id" Scalar_codec.id)
       (fun _id _ _ -> App_effect.return (`String "item"))
       ~auth:Authentication.public ~summary:"Item" ~operation_id:"getItem" ~response;
     Endpoint.get
@@ -35,12 +35,12 @@ let endpoints =
       ~auth:Authentication.public ~summary:"Child" ~operation_id:"child" ~response;
   ]
 
-let settings : Server.settings =
+let settings : Server_settings.t =
   {
     interface = "127.0.0.1";
     port = 0;
     cors_allow_origin = "*";
-    cors = Server.default_cors;
+    cors = Cors.default;
     max_json_body_bytes = 4096;
     security_headers = Security_headers.default;
     request_timeout_seconds = None;

@@ -1,19 +1,19 @@
-(* Shared route prefixes, tags, and an error policy for a group of endpoints. *)
+(* Tags and an error policy shared by a group of endpoints. *)
 
-type t = { prefix : string list; tags : string list; policy : Policy.t option }
+type t = { tags : string list; policy : Error_policy.t option }
 
-let make ?(prefix = []) ?(tags = []) ?policy () =
-  ignore (Route.prefix prefix Route.root);
-  { prefix; tags; policy }
-
-let merge group tags policy route =
-  match group with
-  | None -> (tags, policy, route)
-  | Some group ->
-      ( Some (Option.value tags ~default:group.tags),
-        (match policy with Some policy -> Some policy | None -> group.policy),
-        Route.prefix group.prefix route )
+let make ?(tags = []) ?policy () = { tags; policy }
 
 module Internal = struct
-  let merge = merge
+  let tags group tags =
+    match (tags, group) with
+    | Some tags, _ -> tags
+    | None, Some group -> group.tags
+    | None, None -> []
+
+  let policy group policy =
+    match (policy, group) with
+    | Some policy, _ -> policy
+    | None, Some { policy = Some policy; _ } -> policy
+    | None, _ -> Error_policy.make ()
 end

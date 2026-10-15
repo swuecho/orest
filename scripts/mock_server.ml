@@ -22,7 +22,9 @@ let () =
     App.endpoints ~runtime:(Harness.runtime ~config ()) (Fake_ports.create ())
   in
   let mock = Contract_mock.handler (Endpoint.contracts endpoints) in
-  let settings = Server_settings.make ~interface:!interface ~port:!port () in
+  let settings =
+    { Server_settings.default with interface = !interface; port = !port }
+  in
   Lwt_main.run
     (Server.run ~title:App.api_title ~docs:false
        ~routes:[ Dream.any "/**" mock ]

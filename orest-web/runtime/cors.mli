@@ -13,22 +13,10 @@ type t = {
   max_age_seconds : int;
 }
 
-val default_allow_methods : string list
-val default_allow_headers : string list
-val default_expose_headers : string list
-val default_allow_credentials : bool
-val default_max_age_seconds : int
 val default : t
-
-val make :
-  ?allow_methods:string list ->
-  ?allow_headers:string list ->
-  ?expose_headers:string list ->
-  ?allow_credentials:bool ->
-  ?max_age_seconds:int ->
-  unit ->
-  t
-(** [make ()] builds a policy, defaulting each field to the value above. *)
+(** The framework's methods and request headers, [X-Request-Id] and [X-Trace-Id]
+    exposed, credentials allowed, and a one-day preflight cache. Change a field with
+    [{ Cors.default with allow_headers = ... }]. *)
 
 val middleware : allow_origin:string -> cors:t -> Dream.middleware
 (** [middleware ~allow_origin ~cors inner] runs [inner] and adds the CORS response

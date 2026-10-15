@@ -33,10 +33,6 @@ val ( /: ) : ('handler, 'a -> 'result) t -> 'a param -> ('handler, 'result) t
 (** Appends a parameter segment. Raises [Invalid_argument] if the route already has a
     parameter of the same name, which would otherwise shadow it. *)
 
-val prefix : string list -> ('handler, 'result) t -> ('handler, 'result) t
-(** Prepends literal segments without changing the handler's parameter types. Segments
-    follow the same validation rules as [(/)]. *)
-
 val scope : ('handler, 'mid) t -> ('mid, 'result) t -> ('handler, 'result) t
 (** [scope outer inner] prepends [outer] to [inner], so a shared prefix route is written
     once and reused under every route of a resource:

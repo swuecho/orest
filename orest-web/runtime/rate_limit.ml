@@ -50,8 +50,7 @@ let check ?(now = Unix.gettimeofday ()) t key =
       Hashtbl.replace t.table key (1, now);
       Ok ()
 
-let middleware
-    ?(respond = fun request error -> Error_policy.respond_error request error)
+let middleware ?(policy = Error_policy.make ())
     ?(key = fun request -> Some (client_address request)) t inner request =
   match key request with
   | None -> inner request
@@ -60,6 +59,8 @@ let middleware
       | Ok () -> inner request
       | Error retry_after ->
           let open Lwt.Syntax in
-          let* response = respond request App_error.Too_many_requests in
+          let* response =
+            Error_policy.respond_error policy request App_error.Too_many_requests
+          in
           Dream.set_header response "Retry-After" (string_of_int retry_after);
           Lwt.return response)

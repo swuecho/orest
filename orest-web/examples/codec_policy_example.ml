@@ -31,7 +31,7 @@ module Error_body = struct
 end
 
 let policy =
-  Policy.make ~schema:Error_body.t_openapi_schema
+  Error_policy.make ~schema:Error_body.t_openapi_schema
     ~error_body:(fun error -> Error_body.json (Error_policy.error_message error))
     ~request_error_body:(fun error ->
       Error_body.json (Error_policy.request_error_message error))

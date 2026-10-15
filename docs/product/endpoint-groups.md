@@ -1,55 +1,51 @@
 # Endpoint groups
 
-An `Group.make` supplies a shared route prefix, error policy, and tags to
-endpoint builders. Authentication stays explicit on every endpoint, so its
-policy still determines the type of the handler's context argument.
+A `Group.make` supplies shared tags and an error policy to endpoint builders. It does
+not touch routes or authentication: a shared path prefix is a `Route.scope`, and
+authentication stays explicit on every endpoint, so its policy still determines the
+type of the handler's context argument.
 
 ## Declare defaults once
 
 ```ocaml
-let registry =
-  Group.make ~prefix:[ "api"; "projects" ] ~tags:[ "Registry" ] ()
+let registry = Group.make ~tags:[ "Registry" ] ()
 ```
 
-Prefixes are lists of literal segments. Use `[ "api"; "projects" ]`, not
-`[ "/api/projects" ]`. Empty segments, segments containing `/`, and segments
-starting with `:` raise `Invalid_argument` when the group is constructed.
-Omitted options default to an empty prefix, no tags, and the framework's default
-error policy.
+Omitted options default to no tags and the framework's default error policy.
 
-## Build routes relative to the group
+## Scope routes under a shared prefix
 
 ```ocaml
 let project_id =
-  Route.param ~name:"project" ~description:"Project identifier" Request_decoder.Codec.int64
+  Route.param ~name:"project" ~description:"Project identifier" Scalar_codec.int64
 
 let entry_id =
-  Route.param ~name:"id" ~description:"Entry identifier" Request_decoder.Codec.int64
+  Route.param ~name:"id" ~description:"Entry identifier" Scalar_codec.int64
+
+let project route = Route.scope Route.(root / "api" / "projects" /: project_id) route
 
 let get_entry ~auth service =
-  Endpoint.get ~group:registry
-    Route.(root /: project_id / "entries" /: entry_id)
+  Endpoint.get ~auth ~group:registry
+    (project Route.(root / "entries" /: entry_id))
     (fun project id actor _ ->
       service.get ~actor ~project_id:project (Entry_id.of_int64 id))
-    ~auth:auth.required
     ~summary:"Get an entry" ~operation_id:"getProjectRegistryEntry"
     ~response:
       (Response.json ~description:"Entry" Registry_dto.entry_detail_codec)
 ```
 
 The final route is `/api/projects/:project/entries/:id`; its OpenAPI path is
-`/api/projects/{project}/entries/{id}`. The handler receives the same typed path
-parameters as it would with an explicitly written full route. `Route.root` alone
-selects the group's base path.
+`/api/projects/{project}/entries/{id}`. The prefix's parameter becomes the handler's
+first argument. The prefix is a function rather than a value so that its route type
+stays polymorphic; `Route.scope` documents why.
 
 See the [registry controller](../../lib/web/registry/registry_controller.ml)
-for the complete implementation, including optional and required authentication,
-request bodies, and no-content responses.
+for the complete implementation, including request bodies and no-content responses.
 
 ## Override defaults per endpoint
 
-Every `Endpoint` builder accepts `~group`.
-Their existing `~tags` and `~policy` arguments take precedence over group defaults:
+Every `Endpoint` builder accepts `~group`. Its own `~tags` and `~policy` arguments take
+precedence over the group's:
 
 | Endpoint argument | Behavior |
 | --- | --- |
@@ -59,24 +55,15 @@ Their existing `~tags` and `~policy` arguments take precedence over group defaul
 | No `~policy` | Inherit the group's error policy |
 | `~policy:another_policy` | Replace the group's policy |
 
-The prefix always applies. To create an endpoint outside that prefix, omit
-`~group` and supply its full route. Groups do not introduce nested registration,
-authentication defaults, or middleware scopes.
+Groups do not introduce nested registration, authentication defaults, or middleware
+scopes.
 
-## Validation and compatibility
+## Validation
 
-Prefixing happens before endpoint compilation. Routing, typed parameter decoding,
-and OpenAPI metadata therefore use the same complete route. Duplicate-route and
-operation-id checks still run when endpoints are assembled through
-`Endpoint.contracts`, `Endpoint.dream_routes`, or `Server`.
-
-For example, a grouped GET on `Route.(root /: project_id)` conflicts with a
-standalone GET on `Route.(root / "api" / "projects" /: project_id)` when they are
-registered together.
-
-Existing endpoints without `~group` retain their behavior. Group prefixes contain
-only static segments; declare typed path parameters on the endpoint's relative
-route. `Route.prefix` is also available if only typed route prefixing is needed.
+Duplicate-route and operation-id checks run when endpoints are assembled through
+`Endpoint.contracts`, `Endpoint.dream_routes`, or `Server`, on the complete route.
+For example, a GET on `project Route.root` conflicts with a GET on
+`Route.(root / "api" / "projects" /: project_id)` when they are registered together.
 
 Run the [focused regression suite](../../orest-web/test/group_test.ml):
 

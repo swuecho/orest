@@ -16,13 +16,9 @@ type 'output header
 (** A response header emitted at runtime and documented in OpenAPI. Build one with
     {!val:header}. *)
 
-type 'output success = private
-  | Json : 'output json_response -> 'output success
-  | No_content : unit header list -> unit success
-      (** A success response: either a JSON body or an empty [204]. Build one with
-          {!json} or {!no_content}; the constructors are private so those smart
-          constructors stay the only way to build one, while the compiler can still
-          pattern match to render it. *)
+type 'output success
+(** A success response: either a JSON body or an empty [204]. Build one with {!json} or
+    {!no_content}. *)
 
 val json :
   ?status:Dream.status ->
@@ -60,10 +56,9 @@ val documented :
 (** A metadata-only response for an error catalogue, with static [headers]. *)
 
 module Internal : sig
-  val codec : 'output json_response -> 'output Api_codec.Response.t
-  val status : 'output json_response -> Dream.status
-  val headers : 'output json_response -> 'output header list
-  val document_header : 'output header -> Api_contract.response_header
-  val emit_headers : 'output header list -> 'output -> (string * string) list
-  val documented_json_response : 'output json_response -> t
+  val render : 'output success -> 'output -> Dream.response Lwt.t
+  (** The HTTP response for a handler's output. *)
+
+  val document : 'output success -> t
+  (** The success response as documented in the contract. *)
 end
