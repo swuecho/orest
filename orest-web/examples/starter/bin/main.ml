@@ -10,7 +10,7 @@ let () =
   let port =
     Option.bind (Sys.getenv_opt "PORT") int_of_string_opt |> Option.value ~default:8080
   in
-  let settings = Server_settings.make ~interface:"127.0.0.1" ~port () in
+  let settings = { Server_settings.default with interface = "127.0.0.1"; port } in
   Lwt_main.run
     (Server.run ~title:"Notes API" settings
        (Starter.Notes.endpoints ~token (Starter.Notes.create_store ())))

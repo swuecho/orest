@@ -11,6 +11,9 @@ let infrastructure_failure = function
   | App_error.Infrastructure_failure failure -> failure
   | _ -> assert_failure "expected an infrastructure failure"
 
+let default_policy = Error_policy.make ()
+let default_respond_error = Error_policy.respond_error default_policy
+
 let contains ~substring value =
   let substring_length = String.length substring in
   let value_length = String.length value in
@@ -98,11 +101,10 @@ let assert_redacted_response renderer expected_status kind =
     (not (contains ~substring:diagnostic body))
 
 let test_generic_http_status_and_redaction _ =
-  assert_redacted_response Error_policy.respond_error `Service_Unavailable
+  assert_redacted_response default_respond_error `Service_Unavailable
     App_error.Unavailable;
-  assert_redacted_response Error_policy.respond_error `Service_Unavailable
-    App_error.Timeout;
-  assert_redacted_response Error_policy.respond_error `Internal_Server_Error
+  assert_redacted_response default_respond_error `Service_Unavailable App_error.Timeout;
+  assert_redacted_response default_respond_error `Internal_Server_Error
     App_error.Unexpected
 
 let test_status_policy_is_shared _ =
@@ -126,8 +128,7 @@ let test_status_policy_is_shared _ =
   List.iter
     (fun error ->
       let expected = Dream.status_to_int (Error_policy.status_of_error error) in
-      assert_equal ~printer:string_of_int expected
-        (status Error_policy.respond_error error))
+      assert_equal ~printer:string_of_int expected (status default_respond_error error))
     application_errors;
   assert_equal
     [ 422; 401; 401; 401; 403; 409; 404; 503 ]
@@ -145,7 +146,7 @@ let test_status_policy_is_shared _ =
     (fun error ->
       let expected = Dream.status_to_int (Error_policy.status_of_request_error error) in
       assert_equal ~printer:string_of_int expected
-        (status Error_policy.respond_request_error error))
+        (status (Error_policy.respond_request_error default_policy) error))
     request_errors
 
 let suite =

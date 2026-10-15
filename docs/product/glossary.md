@@ -40,7 +40,7 @@ module, it is named.
 - **Handler inputs** — the authentication context, the decoded body, and the decoded
   query/header parameters, delivered to a handler as curried arguments after the route's
   path parameters.
-- **Policy** — how a surface documents and renders errors (`Policy.t`), including an
+- **Policy** — how a surface documents and renders errors (`Error_policy.t`), including an
   optional application-error `registry`.
 - **Codec** — a typed value that pairs JSON conversion with an OpenAPI schema.
   `Api_codec.Request` decodes a body and validates it into a domain value;

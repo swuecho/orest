@@ -3,12 +3,12 @@ open OUnit2
 (* The standard stack assembled by Server.handler, driven in-process through
    Http_harness: correlation, CORS, preflight, docs, routing, and the body limit. *)
 
-let settings : Server.settings =
+let settings : Server_settings.t =
   {
     interface = "127.0.0.1";
     port = 0;
     cors_allow_origin = "http://app.test";
-    cors = Server.default_cors;
+    cors = Cors.default;
     max_json_body_bytes = 32;
     security_headers = Security_headers.default;
     request_timeout_seconds = None;
@@ -218,10 +218,13 @@ let test_cors_reflects_allowed_origin _ =
 
 let test_cors_is_configurable _ =
   let cors =
-    Server.cors
-      ~allow_headers:[ "Accept"; "Content-Type"; "Idempotency-Key" ]
-      ~expose_headers:[ "X-Request-Id"; "X-Total-Count" ]
-      ~max_age_seconds:600 ~allow_credentials:false ()
+    {
+      Cors.default with
+      allow_headers = [ "Accept"; "Content-Type"; "Idempotency-Key" ];
+      expose_headers = [ "X-Request-Id"; "X-Total-Count" ];
+      max_age_seconds = 600;
+      allow_credentials = false;
+    }
   in
   let handler =
     Server.handler ~logger:false ~title:"Test API" { settings with cors }
@@ -289,31 +292,10 @@ let test_head_reuses_get_without_body _ =
   assert_equal 200 docs.status;
   assert_equal "" docs.body
 
-let test_fallback_uses_custom_error_responder _ =
-  let responder _request error =
-    Dream.json
-      ~status:(Error_policy.status_of_error error)
-      (Yojson.Safe.to_string
-         (`Assoc [ ("message", `String (Error_policy.error_message error)) ]))
-  in
-  let handler =
-    Server.handler ~logger:false ~error_responder:responder ~title:"Test API" settings
-      ~shutdown:(Server_shutdown.create ()) endpoints
-  in
-  let missing = Http_harness.send handler "/nowhere" in
-  assert_equal 404 missing.status;
-  assert_equal (`Assoc [ ("message", `String "route") ]) (Http_harness.json missing);
-  let wrong = Http_harness.send handler ~method_:`POST "/ping" in
-  assert_equal 405 wrong.status;
-  assert_equal (Some "GET, HEAD") (header "Allow" wrong);
-  assert_equal
-    (`Assoc [ ("message", `String "method not allowed; allowed: GET, HEAD") ])
-    (Http_harness.json wrong)
-
 let test_top_level_exception_boundary _ =
   let handler =
-    Error_policy.guard ~component:"server" ~operation:"middleware" (fun _request ->
-        failwith "boom")
+    Error_policy.guard (Error_policy.make ()) ~component:"server"
+      ~operation:"middleware" (fun _request -> failwith "boom")
   in
   let reply = Http_harness.send handler "/anything" in
   assert_equal 500 reply.status;
@@ -324,16 +306,13 @@ let test_top_level_exception_boundary _ =
        ])
     (Http_harness.json reply)
 
-(* The endpoint policy is the server's default fallback renderer, so a 404 or 405
-   shares the error body of the endpoints without a second [~error_responder]. *)
+(* The endpoint policy renders the server's fallbacks, so a 404 or 405 shares the error
+   body of the endpoints. *)
 let test_policy_renders_fallbacks _ =
   let policy =
-    Policy.make
-      ~respond_error:(fun _request error ->
-        Dream.json
-          ~status:(Error_policy.status_of_error error)
-          (Yojson.Safe.to_string
-             (`Assoc [ ("policy", `String (Error_policy.error_message error)) ])))
+    Error_policy.make
+      ~error_body:(fun error ->
+        `Assoc [ ("policy", `String (Error_policy.error_message error)) ])
       ()
   in
   let handler =
@@ -345,6 +324,7 @@ let test_policy_renders_fallbacks _ =
   assert_equal (`Assoc [ ("policy", `String "route") ]) (Http_harness.json missing);
   let wrong = Http_harness.send handler ~method_:`POST "/ping" in
   assert_equal 405 wrong.status;
+  assert_equal (Some "GET, HEAD") (header "Allow" wrong);
   assert_equal
     (`Assoc [ ("policy", `String "method not allowed; allowed: GET, HEAD") ])
     (Http_harness.json wrong)
@@ -434,8 +414,6 @@ let suite =
          "middleware exceptions use the error responder"
          >:: test_middleware_exceptions_use_the_error_responder;
          "HEAD reuses GET without a body" >:: test_head_reuses_get_without_body;
-         "fallback uses custom error responder"
-         >:: test_fallback_uses_custom_error_responder;
          "policy renders fallbacks" >:: test_policy_renders_fallbacks;
          "extra routes are mounted" >:: test_extra_routes_are_mounted;
          "documentation can be disabled" >:: test_documentation_can_be_disabled;

@@ -65,7 +65,9 @@ defined.
 
 ## With GADTs: values carry the invariant
 
-The active version first describes an endpoint using indexed values:
+The GADT version first described an endpoint using indexed values. The method index
+shown here was later removed; see [Since: the method index](#since-the-method-index).
+
 
 ```ocaml
 type _ endpoint_method =
@@ -127,6 +129,17 @@ Endpoint.get route ~response:(Response.json int_codec)
 
 Compile-failure coverage for these invariants lives in
 [`test/endpoint_type_safety_test.ml`](../../test/endpoint_type_safety_test.ml).
+
+## Since: the method index
+
+The `endpoint_method` index and the `'body` index of `operation` have since been
+removed. `Endpoint.get` and `Endpoint.delete` are the only builders that construct a
+`Without_body` operation, and `post`, `put`, and `patch` the only ones that construct
+`With_body`, so the pairing the index enforced is decided in one place by which builder
+is called, and `compile` now takes the method as a plain `Api_contract.http_method`. The
+`'context` and `'output` indices, which do connect values a caller supplies, remain:
+`operation` is `('context, 'output) operation`, and the success response is still a
+`'output Response.success`, now abstract rather than a private GADT.
 
 ## Trade-off and recommendation
 

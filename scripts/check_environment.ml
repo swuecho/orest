@@ -1,6 +1,6 @@
 module Config = Orest_config.Config
 
-let check_port (settings : Orest_web_runtime.Server.settings) =
+let check_port (settings : Orest_web_runtime.Server_settings.t) =
   try
     match
       Unix.getaddrinfo settings.interface (string_of_int settings.port)

@@ -24,8 +24,7 @@ let new_note_body =
 
 (* A path parameter is typed once and reused. Its codec parses the segment, so a
    handler receives an [int], and a malformed id answers 422 before the handler runs. *)
-let note_id =
-  Route.param ~name:"id" ~description:"Note identifier" Request_decoder.Codec.int
+let note_id = Route.param ~name:"id" ~description:"Note identifier" Scalar_codec.int
 
 let find store id =
   match Hashtbl.find_opt store.notes id with
@@ -41,7 +40,7 @@ let endpoints ~token store =
         else App_effect.fail App_error.Invalid_credentials)
   in
   let writer = Authentication.map Authentication.principal writer.required in
-  let notes = Group.make ~prefix:[ "notes" ] ~tags:[ "Notes" ] () in
+  let notes = Group.make ~tags:[ "Notes" ] () in
   (* A handler receives the route's path parameters, then the authentication context,
      then the validated body (for [post]/[put]/[patch]), then the lazily decoded query
      and header parameters, which these endpoints ignore. *)
@@ -65,17 +64,19 @@ let endpoints ~token store =
     App_effect.return ()
   in
   [
-    Endpoint.get ~group:notes Route.root list ~auth:Authentication.public
-      ~operation_id:"listNotes"
+    Endpoint.get ~group:notes
+      Route.(root / "notes")
+      list ~auth:Authentication.public ~operation_id:"listNotes"
       ~response:(Response.json (Api_codec.Response.list note_response));
     Endpoint.get ~group:notes
-      Route.(root /: note_id)
+      Route.(root / "notes" /: note_id)
       get ~auth:Authentication.public ~operation_id:"getNote"
       ~response:(Response.json note_response);
-    Endpoint.post ~group:notes Route.root create ~auth:writer ~operation_id:"createNote"
-      ~body:new_note_body
+    Endpoint.post ~group:notes
+      Route.(root / "notes")
+      create ~auth:writer ~operation_id:"createNote" ~body:new_note_body
       ~response:(Response.json ~status:`Created note_response);
     Endpoint.delete ~group:notes
-      Route.(root /: note_id)
+      Route.(root / "notes" /: note_id)
       delete ~auth:writer ~operation_id:"deleteNote" ~response:(Response.no_content ());
   ]

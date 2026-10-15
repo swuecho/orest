@@ -6,30 +6,14 @@ type t = {
   max_age_seconds : int;
 }
 
-let default_allow_methods =
-  [ "GET"; "HEAD"; "POST"; "PUT"; "PATCH"; "DELETE"; "OPTIONS" ]
-
-let default_allow_headers =
-  [ "Accept"; "Authorization"; "Content-Type"; "X-Request-Id" ]
-
-let default_expose_headers = [ "X-Request-Id"; "X-Trace-Id" ]
-let default_allow_credentials = true
-let default_max_age_seconds = 86400
-
 let default =
   {
-    allow_methods = default_allow_methods;
-    allow_headers = default_allow_headers;
-    expose_headers = default_expose_headers;
-    allow_credentials = default_allow_credentials;
-    max_age_seconds = default_max_age_seconds;
+    allow_methods = [ "GET"; "HEAD"; "POST"; "PUT"; "PATCH"; "DELETE"; "OPTIONS" ];
+    allow_headers = [ "Accept"; "Authorization"; "Content-Type"; "X-Request-Id" ];
+    expose_headers = [ "X-Request-Id"; "X-Trace-Id" ];
+    allow_credentials = true;
+    max_age_seconds = 86400;
   }
-
-let make ?(allow_methods = default_allow_methods)
-    ?(allow_headers = default_allow_headers) ?(expose_headers = default_expose_headers)
-    ?(allow_credentials = default_allow_credentials)
-    ?(max_age_seconds = default_max_age_seconds) () =
-  { allow_methods; allow_headers; expose_headers; allow_credentials; max_age_seconds }
 
 let split_origins value =
   value |> String.split_on_char ',' |> List.map String.trim

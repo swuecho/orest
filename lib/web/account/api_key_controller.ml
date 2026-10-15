@@ -5,16 +5,10 @@ type authentication = User_id.t Authentication.policy
 
 let key_id =
   Route.param ~name:"id" ~description:"API key identifier"
-    Request_decoder.Codec.(map Api_key_id.of_int64 (brand ~component:"ApiKeyId" id))
+    Scalar_codec.(map Api_key_id.of_int64 (brand ~component:"ApiKeyId" id))
 
 let endpoints ~(auth : authentication) (service : Api_key_service.t) =
-  let group = Group.make ~prefix:[ "api" ] ~tags:[ "Machine credentials" ] () in
-  let module Api = Endpoint.Controller.Make (struct
-    type context = User_id.t
-
-    let auth = auth
-    let group = Some group
-  end) in
+  let group = Group.make ~tags:[ "Machine credentials" ] () in
   let list actor _ = service.list ~actor in
   let create actor (body : Api_key_dto.create_request) _ =
     service.create ~actor ~name:body.name ~expires_at:body.expires_at
@@ -27,21 +21,21 @@ let endpoints ~(auth : authentication) (service : Api_key_service.t) =
     | None -> App_effect.fail (App_error.Not_found "api_key")
   in
   [
-    Api.get
-      Route.(root / "api-keys")
+    Endpoint.get ~auth ~group
+      Route.(root / "api" / "api-keys")
       list ~summary:"List API keys" ~operation_id:"listApiKeys"
       ~response:
         (Response.json ~description:"The caller's API keys" Api_key_dto.list_codec);
-    Api.post
-      Route.(root / "api-keys")
+    Endpoint.post ~auth ~group
+      Route.(root / "api" / "api-keys")
       create ~summary:"Create an API key" ~operation_id:"createApiKey"
       ~body:Api_key_dto.create_body
       ~response:
         (Response.json ~status:`Created
            ~description:"Created API key and its one-time secret"
            Api_key_dto.create_response_codec);
-    Api.delete
-      Route.(root / "api-keys" /: key_id)
+    Endpoint.delete ~auth ~group
+      Route.(root / "api" / "api-keys" /: key_id)
       revoke ~summary:"Revoke an API key" ~operation_id:"revokeApiKey"
       ~response:(Response.json ~description:"Revoked API key" Api_key_dto.api_key_codec);
   ]

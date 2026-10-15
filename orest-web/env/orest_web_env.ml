@@ -11,23 +11,23 @@ let settings =
       ~default:Server_settings.(default.cors_allow_origin)
   and+ allow_methods =
     Env_config.variable "CORS_ALLOW_METHODS"
-      ~default:(String.concat "," Cors.default_allow_methods)
+      ~default:(String.concat "," Cors.default.allow_methods)
       Env_config.Parse.comma_separated
   and+ allow_headers =
     Env_config.variable "CORS_ALLOW_HEADERS"
-      ~default:(String.concat "," Cors.default_allow_headers)
+      ~default:(String.concat "," Cors.default.allow_headers)
       Env_config.Parse.comma_separated
   and+ expose_headers =
     Env_config.variable "CORS_EXPOSE_HEADERS"
-      ~default:(String.concat "," Cors.default_expose_headers)
+      ~default:(String.concat "," Cors.default.expose_headers)
       Env_config.Parse.comma_separated
   and+ allow_credentials =
     Env_config.variable "CORS_ALLOW_CREDENTIALS"
-      ~default:(string_of_bool Cors.default_allow_credentials)
+      ~default:(string_of_bool Cors.default.allow_credentials)
       Env_config.Parse.bool
   and+ max_age_seconds =
     Env_config.variable "CORS_MAX_AGE_SECONDS"
-      ~default:(string_of_int Cors.default_max_age_seconds)
+      ~default:(string_of_int Cors.default.max_age_seconds)
       Env_config.Parse.positive_int
   and+ max_json_body_bytes =
     Env_config.variable "MAX_JSON_BODY_BYTES"
@@ -49,11 +49,21 @@ let settings =
       ~default:(string_of_float Server_settings.(default.shutdown_timeout_seconds))
       Env_config.Parse.positive_float
   in
-  Server_settings.make ~interface ~port ~cors_allow_origin
-    ~cors:
-      (Cors.make ~allow_methods ~allow_headers ~expose_headers ~allow_credentials
-         ~max_age_seconds ())
-    ~max_json_body_bytes
-    ~security_headers:
-      (if security_headers then Security_headers.default else Security_headers.none)
-    ~request_timeout_seconds ~shutdown_timeout_seconds ()
+  {
+    Server_settings.interface;
+    port;
+    cors_allow_origin;
+    cors =
+      {
+        allow_methods;
+        allow_headers;
+        expose_headers;
+        allow_credentials;
+        max_age_seconds;
+      };
+    max_json_body_bytes;
+    security_headers =
+      (if security_headers then Security_headers.default else Security_headers.none);
+    request_timeout_seconds;
+    shutdown_timeout_seconds;
+  }

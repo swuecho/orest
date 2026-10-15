@@ -1,8 +1,3 @@
-(* Scalar codecs used by path parameters and query/header inputs live in
-   {!Scalar_codec}; re-exported here so existing [Request_decoder.Codec] uses keep
-   working. *)
-module Codec = Scalar_codec
-
 (* Decoding succeeds eagerly so that an invalid parameter is answered before the handler
    runs, but the decoded value is wrapped in a thunk. Deferring the value lets
    {!no_input}, whose result is never observed, be polymorphic; it is the implicit
@@ -30,7 +25,7 @@ let no_input : 'a. 'a t =
 let succeed value = { parameters = []; decode_lazy = (fun _ -> Ok (lazy value)) }
 
 let parse ~name codec value =
-  Codec.parse codec value |> Result.map_error (App_error.invalid name)
+  Scalar_codec.parse codec value |> Result.map_error (App_error.invalid name)
 
 (* A single decoded input, carrying the OpenAPI parameter it documents. *)
 let descriptor ?description ~required ~location ~name ~schema decode =
@@ -42,33 +37,35 @@ let descriptor ?description ~required ~location ~name ~schema decode =
 
 let required_query ?description ~name codec =
   descriptor ?description ~required:true ~location:`Query ~name
-    ~schema:(Codec.schema codec) (fun request ->
+    ~schema:(Scalar_codec.schema codec) (fun request ->
       match Dream.query request name with
       | None -> Error (App_error.invalid name "is required")
       | Some value -> parse ~name codec value)
 
 let optional_query ?description ~name codec =
   descriptor ?description ~required:false ~location:`Query ~name
-    ~schema:(Codec.schema codec) (fun request ->
+    ~schema:(Scalar_codec.schema codec) (fun request ->
       match Dream.query request name with
       | None -> Ok None
       | Some value -> parse ~name codec value |> Result.map Option.some)
 
 let repeated_query ?description ~name codec =
-  let schema = `Assoc [ ("type", `String "array"); ("items", Codec.schema codec) ] in
+  let schema =
+    `Assoc [ ("type", `String "array"); ("items", Scalar_codec.schema codec) ]
+  in
   descriptor ?description ~required:false ~location:`Query ~name ~schema (fun request ->
       Dream.queries request name |> Validation.traverse (parse ~name codec))
 
 let required_header ?description ~name codec =
   descriptor ?description ~required:true ~location:`Header ~name
-    ~schema:(Codec.schema codec) (fun request ->
+    ~schema:(Scalar_codec.schema codec) (fun request ->
       match Dream.header request name with
       | None -> Error (App_error.invalid name "is required")
       | Some value -> parse ~name codec value)
 
 let optional_header ?description ~name codec =
   descriptor ?description ~required:false ~location:`Header ~name
-    ~schema:(Codec.schema codec) (fun request ->
+    ~schema:(Scalar_codec.schema codec) (fun request ->
       match Dream.header request name with
       | None -> Ok None
       | Some value -> parse ~name codec value |> Result.map Option.some)

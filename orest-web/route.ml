@@ -25,9 +25,6 @@ let static segment =
       (Printf.sprintf "route segment %S must be one literal path segment" segment);
   Static (segment, End)
 
-let prefix segments route =
-  List.fold_right (fun segment rest -> concat (static segment) rest) segments route
-
 let ( / ) route segment = concat route (static segment)
 
 let rec parameter_names : type h r. (h, r) t -> string list = function

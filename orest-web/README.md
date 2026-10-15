@@ -51,7 +51,7 @@ type item = { id : string; name : string }
 
 let item_of_item (item : Item.t) = { id = Int64.to_string item.id; name = item.name }
 let item_codec = Api_codec.Response.contramap item_of_item item_response
-let id = Route.param ~name:"id" Request_decoder.Codec.id
+let id = Route.param ~name:"id" Scalar_codec.id
 
 let endpoints ~(service : item_service) =
   [
@@ -79,34 +79,17 @@ and port, and drains in-flight requests on `SIGINT` or `SIGTERM`. Tests use
 `Server.handler` with the same arguments and drive it in-process through
 `Orest_web_testing.Http_harness`.
 
-## Endpoint groups
+## Shared prefixes, tags, and authentication
 
-Share a literal route prefix, tags, and an error policy across a feature:
-
-```ocaml
-let items =
-  Group.make ~prefix:[ "api"; "items" ] ~tags:[ "Items" ] ()
-```
-
-Pass `~group:items` to any endpoint builder and use a relative route:
-`Route.root` becomes `/api/items`, and `Route.(root /: id)` becomes
-`/api/items/:id`. Authentication remains explicit on each endpoint. Endpoint
-`~tags` and `~policy` override group defaults; tags replace rather than append,
-and `~tags:[]` clears them.
-
-See the [usage guide](../docs/product/endpoint-groups.md) and the migrated
-[registry controller](../lib/web/registry/registry_controller.ml).
-
-A group prefix is literal segments. When the shared prefix carries a path
-parameter, compose the routes with `Route.scope` instead, so the parameter is
-declared once and becomes each handler's leading argument:
+A path prefix shared by a resource is a `Route.scope`. Its parameters are declared
+once and become each handler's leading arguments:
 
 ```ocaml
-let project_id = Route.param ~name:"project" Request_decoder.Codec.id
-let entry_id = Route.param ~name:"entry" Request_decoder.Codec.id
-let project route = Route.scope Route.(root /: project_id) route
+let project_id = Route.param ~name:"project" Scalar_codec.id
+let entry_id = Route.param ~name:"entry" Scalar_codec.id
+let project route = Route.scope Route.(root / "api" / "projects" /: project_id) route
 
-(* Pattern /:project/entries/:entry: the prefix's parameter comes first. *)
+(* Pattern /api/projects/:project/entries/:entry: the prefix's parameter comes first. *)
 let get_entry =
   Endpoint.get
     (project Route.(root / "entries" /: entry_id))
@@ -116,14 +99,13 @@ let get_entry =
     ~response:(Response.json Api_codec.Response.string)
 ```
 
-`Route.scope` rejects a parameter declared on both sides, and the
-[workspace controller](../lib/web/workspace/workspace_controller.ml) uses one scope per
-resource.
+The prefix is a function rather than a value so its route type stays polymorphic;
+`Route.scope` documents why, and rejects a parameter declared on both sides.
 
-## Controller binding
-
-A controller fixes its authentication policy and optional group once, so each
-endpoint does not repeat `~auth` and `~group`:
+A `Group` shares tags and an error policy across a feature. Endpoint `~tags` and
+`~policy` override it; tags replace rather than append, and `~tags:[]` clears them.
+Authentication is explicit on every endpoint, so who may call an operation is visible
+where it is declared:
 
 ```ocaml
 (* A real service verifies the token and loads the user in this function. *)
@@ -132,25 +114,21 @@ let scheme =
       if String.equal token "secret" then App_effect.return "ada"
       else App_effect.fail App_error.Invalid_credentials)
 
-let item_endpoints ~(service : item_service) =
-  let module Api = Endpoint.Controller.Make (struct
-    type context = string Authentication.authenticated
+let items = Group.make ~tags:[ "Items" ] ()
 
-    let auth = scheme.required
-    let group = Some items
-  end) in
+let item_endpoints ~(service : item_service) =
+  let auth = scheme.required in
   [
-    Api.get
-      Route.(root /: id)
+    Endpoint.get ~auth ~group:items
+      Route.(root / "api" / "items" /: id)
       (fun id _user _params -> service.get id)
       ~operation_id:"getItem" ~response:(Response.json item_codec);
   ]
 ```
 
-`Api` exposes `get`, `post`, `put`, `patch`, and `delete`, matching the top-level
-`Endpoint` builders minus `~auth` and `~group`. Every builder takes a required
-`~response`, built by `Response.json` for a JSON body or `Response.no_content` for an
-empty `204`.
+See the [usage guide](../docs/product/endpoint-groups.md) and the
+[workspace controller](../lib/web/workspace/workspace_controller.ml), which uses one
+scope per resource.
 
 ## Modules
 
@@ -164,15 +142,13 @@ The core modules are under `Orest_web`; the serving modules (`Server`,
 | --- | --- |
 | `Route` | Typed route patterns. `Route.(root / "items" /: id)` has a type that lists its path parameters as leading handler arguments; the Dream pattern, the OpenAPI parameters, and the decoder come from that one value. `Route.scope` prepends a shared parameterized prefix. Rejects malformed segments and repeated parameter names, within a route and across `scope`. |
 | `Scalar_codec` | The scalar wire codecs shared by path parameters and query/header inputs: `string`, `nonempty_string`, `int`, `int32`, `int64`, `id`, `float`, `bool`, `uuid`, `date`, `date_time`, `enumeration`, `or_else`, and `refine`/`map` for opaque domain types. |
-| `Request_decoder` | Query and header inputs built from `Scalar_codec` (re-exported as `Request_decoder.Codec`). Decoders compose applicatively: independent decoders combined with `and+` are all evaluated and their errors reported together, and `default` supplies a value for an optional parameter. Every endpoint builder's `~request` is optional and defaults to no query or header inputs through the polymorphic `Request_decoder.no_input`. |
+| `Request_decoder` | Query and header inputs built from `Scalar_codec`. Decoders compose applicatively: independent decoders combined with `and+` are all evaluated and their errors reported together, and `default` supplies a value for an optional parameter. Every endpoint builder's `~request` is optional and defaults to no query or header inputs through the polymorphic `Request_decoder.no_input`. |
 | `Api_codec` | Request codecs (decode plus validate plus schema) and response codecs (encode plus schema), with `Response.list` and `Response.wrap` for arrays and single-key envelopes. |
 | `Authentication` | `public`, `optional`, and `required` policies for an `Authorization` scheme. A policy's type is the context the handler receives; its security is derived into the contract and the OpenAPI security scheme. `Authentication.scheme` bundles the two authenticating policies for one scheme; `Authentication.bearer` does the same for the standard HTTP bearer form, which generated clients format themselves. A policy may accept several wire schemes (`~accept`) while documenting one. |
 | `Response` | Success responses (`json`, carrying codec, status, description, and headers in one value; `no_content`, an empty `204`), response `header`, and the metadata-only `documented` response used in catalogues. Every endpoint builder takes a required `~response`, so a `204` and a JSON body are chosen the same way. |
-| `Policy` | How errors are documented and rendered: the single `make` constructor, the catalogues, and the responder. |
-| `Group` | A shared route prefix, tags, and error policy for a group of endpoints. |
-| `Endpoint_compiler` | The indexed specification type (GADT) whose constructors make illegal method/body/response combinations unrepresentable, and the single `compile` pass into a Dream handler plus `Api_contract.operation`. |
-| `Endpoint` | The public surface: builds method, authentication, route, request decoder, body codec, response, error policy, and operation metadata into an `Endpoint.t`. One builder per method (`get`, `post`, `put`, `patch`, `delete`); the `~body` codec of `post`/`put`/`patch` decides whether the request must carry a body; the success representation comes from the required `~response`, so `Response.no_content ()` makes any of them a body-less `204`. Responses may declare headers and any body-capable status, and every builder accepts `~description` and `~deprecated`. |
-| `Error_policy` | The HTTP status of every application and request error, the catalogue derived from the same cases, an immutable value-based registry for application-defined errors, and the default error rendering and logging. |
+| `Group` | Tags and an error policy shared by a group of endpoints. |
+| `Endpoint` | Builds method, authentication, route, request decoder, body codec, response, error policy, and operation metadata into an `Endpoint.t` in one `compile` pass that yields both the Dream handler and the `Api_contract.operation`. One builder per method (`get`, `post`, `put`, `patch`, `delete`); the `~body` codec of `post`/`put`/`patch` decides whether the request must carry a body; the success representation comes from the required `~response`, so `Response.no_content ()` makes any of them a body-less `204`. Responses may declare headers and any body-capable status, and every builder accepts `~description` and `~deprecated`. |
+| `Error_policy` | How errors are answered and documented: the policy value built by `make` (error body and status functions, from which the catalogue is derived), the framework's status of every application and request error, an immutable value-based registry for application-defined errors, the exception boundary `guard`, and infrastructure-failure logging. |
 | `Request_id` | `X-Request-Id` correlation. |
 | `Request_trace` | The trace and span id of the current request, set by the telemetry middleware; `current` exposes it to code and the `X-Trace-Id` header returns it. |
 | `Request_log` | The access log: one aligned line per request with time, status (colored on a terminal), duration, request id, trace id, method, and target last (its length varies). |
@@ -182,7 +158,7 @@ The core modules are under `Orest_web`; the serving modules (`Server`,
 | `Rate_limit` | An in-memory fixed-window limiter; `middleware` answers `429` with a `Retry-After` header. |
 | `Server_settings` | Plain server settings with `default` and `make`; the environment-backed specification lives in the optional `orest_web_env` library. |
 | `Router` | JSON `404`, `405`, and `HEAD` fallbacks, including the `Allow` header. |
-| `Server` | `cors`, `handler` (the standard stack: correlation, logging, CORS, body limit, typed endpoints, optional docs, extra routes, and a top-level exception boundary), `serve`, and `run`. `handler`/`run` take `~policy` so the endpoint error policy also renders `404`, `405`, and middleware failures; `~routes` mounts extra Dream routes before the fallbacks, and `~docs:false` leaves `/openapi.json` and `/docs` unmounted. |
+| `Server` | `handler` (the standard stack: correlation, logging, CORS, body limit, typed endpoints, optional docs, extra routes, and a top-level exception boundary) and `run`. `handler`/`run` take `~policy` so the endpoint error policy also renders `404`, `405`, and middleware failures; `~routes` mounts extra Dream routes before the fallbacks, and `~docs:false` leaves `/openapi.json` and `/docs` unmounted. |
 | `Signals` | SIGINT/SIGTERM handling for drained shutdown. |
 | `Server_shutdown` | Tracks in-flight requests so shutdown can wait for them. |
 | `Request_deadline` | The per-request deadline watchdog: runs the handler with `App_effect.run_with_deadline` and cancels and renders a timeout when the budget is spent. |
@@ -210,7 +186,7 @@ The core modules are under `Orest_web`; the serving modules (`Server`,
 - **The whole stack has an exception boundary.** `Server` also wraps its
   middleware and the router, so an exception outside an endpoint is rendered as
   a `server`/`middleware` infrastructure failure instead of Dream's HTML error
-  page. Pass `~error_responder` to keep an application's error body.
+  page, using the error policy passed as `~policy`.
 - **Routing misses are JSON, not Dream defaults.** A path that matches no
   endpoint answers `404`, and a known path requested with an unsupported method
   answers `405` with an `Allow` header listing the available methods. Both use
@@ -275,15 +251,15 @@ let error_body error = `Assoc [ ("message", `String (Error_policy.error_message 
 let request_error_body error =
   `Assoc [ ("message", `String (Error_policy.request_error_message error)) ]
 
-let policy = Policy.make ~schema:error_schema ~error_body ~request_error_body ()
+let policy = Error_policy.make ~schema:error_schema ~error_body ~request_error_body ()
 ```
 
-Pass `~request_error_status` once when changing request-error statuses. The
+Pass `~error_status` or `~request_error_status` once when changing statuses. The
 constructor uses the same mapping for runtime responses and documentation,
 and preserves infrastructure-error logging. Status mappings should depend on
-error constructors, not diagnostic text. The same `Policy.make` accepts
-`~error_responses` for a restricted catalogue and `~respond_error` for a
-custom responder, as the health probes do.
+error constructors, not diagnostic text. `~error_responses` replaces the derived
+catalogue for a surface that documents its few answers in its own words, as the
+health probes do.
 
 ### Application-defined errors
 
@@ -298,7 +274,7 @@ let registry =
        ~status:`Payment_Required ~description:"Workspace quota exceeded"
 
 let quota_policy =
-  Policy.make ~registry ~schema:error_schema ~error_body ~request_error_body ()
+  Error_policy.make ~registry ~schema:error_schema ~error_body ~request_error_body ()
 
 let no_room =
   App_error.application ~name:"workspace_quota_exceeded"
@@ -306,7 +282,7 @@ let no_room =
 ```
 
 The policy documents every registered status, `status_of_error ~registry`
-answers it, and `guard`/`respond_error` render the message. An unregistered
+answers it, and the policy's responder renders the message. An unregistered
 name is treated as an unexpected server error, and re-registering a name with
 different metadata raises `Invalid_argument`. Because the registry is a value
 and not process-global state, two APIs in one process cannot observe each
@@ -335,10 +311,9 @@ let serve_with_middleware ~service =
 ```
 
 The server's fallback errors share the endpoint error policy. Pass the same
-`Policy.make` (built with `~registry` and the API's body functions) as
+`Error_policy.make` (built with `~registry` and the API's body functions) as
 `~policy`; `Server.handler` uses its responder for `404`, `405`, and any
-exception escaping middleware or routing. `~error_responder` remains an
-explicit override.
+exception escaping middleware or routing.
 
 Non-contract routes are mounted with `~routes`, after the typed endpoints and
 before the JSON fallbacks, for static assets, redirects, or probes. Pass
@@ -351,11 +326,10 @@ let serve_with_home ~service =
     ~docs:false ~title:"Items API" Server_settings.default (endpoints ~service)
 ```
 
-CORS is configurable independently of `CORS_ALLOW_ORIGIN` through
-`Server.cors ~allow_methods ~allow_headers ~expose_headers
-~allow_credentials ~max_age_seconds ()`. The defaults mirror the environment:
-the framework's methods, request headers, and exposed `X-Request-Id` and
-`X-Trace-Id` headers.
+CORS is configurable independently of `CORS_ALLOW_ORIGIN` through the `cors`
+field of `Server_settings.t`, a `Cors.t` record: start from `Cors.default`
+(the framework's methods, request headers, and exposed `X-Request-Id` and
+`X-Trace-Id` headers) and change fields with `{ Cors.default with ... }`.
 Add an application header such as `Idempotency-Key` to `allow_headers`, or an
 emitted header such as `X-Total-Count` to `expose_headers`, or browsers will
 reject the request or hide the value.
@@ -444,8 +418,8 @@ tell a `ProjectId` from a `UserId`. The endpoint-parameter helper
 
 ## Settings
 
-`Server_settings` is a plain record: build one with `Server_settings.make` or
-start from `Server_settings.default`. The core `Orest_web` library does not depend
+`Server_settings` is a plain record: start from `Server_settings.default` and
+change fields with `{ Server_settings.default with port = 9000 }`. The core `Orest_web` library does not depend
 on `env_config`. Applications that want the documented environment variables
 depend on the optional `orest_web_env` library and call `Orest_web_env.settings`,
 an `Env_config.t` that reads `INTERFACE`, `PORT`, `CORS_ALLOW_ORIGIN`,

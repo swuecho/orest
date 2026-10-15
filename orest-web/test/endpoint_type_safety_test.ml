@@ -77,7 +77,7 @@ let test_typed_get_rejects_security_override _ =
     (prelude
    ^ {|
 let bad =
-  Endpoint.get ~security:Endpoint.Required_token
+  Endpoint.get ~security:()
     ~auth:Authentication.public ~request ~summary:"bad" ~operation_id:"bad"
     ~response Route.root (fun _ _ -> Lwt_result.return "bad")
 |}

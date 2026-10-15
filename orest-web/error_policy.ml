@@ -125,9 +125,6 @@ let register registry ~name ~status ~description =
       invalid_arg
         (Printf.sprintf "error %S is already registered with a different status" name)
 
-let registered_errors registry =
-  List.sort (fun (left, _, _) (right, _, _) -> String.compare left right) registry
-
 let by_status entries =
   entries
   |> List.sort_uniq (fun (left, _) (right, _) ->
@@ -151,11 +148,18 @@ let representative_errors =
 (* Every distinct status an application error can produce, with its description,
    ordered by status code. Registered errors are appended, which is why a policy is built
    after registration. *)
-let error_catalogue ?(registry = empty_registry) () =
+let error_catalogue ?(registry = empty_registry) ?status () =
   let custom =
     List.map (fun (name, _, _) -> App_error.application ~name ~message:"") registry
   in
-  representative_errors @ custom |> List.map (documented_error registry) |> by_status
+  representative_errors @ custom
+  |> List.map (fun error ->
+      let default_status, description = documented_error registry error in
+      let status =
+        match status with Some status -> status error | None -> default_status
+      in
+      (status, description))
+  |> by_status
 
 (* A request error's status is also a framework decision; the case holds the description
    documented for it. *)
@@ -237,14 +241,6 @@ let log_error request = function
   | App_error.Application_error _ ->
       ()
 
-let error_responder ?(registry = empty_registry) ?(status = status_of_error ~registry)
-    ~body request error =
-  log_error request error;
-  json ~status:(status error) (body error)
-
-let request_error_responder ?(status = status_of_request_error) ~body _request error =
-  json ~status:(status error) (body error)
-
 let error_message = function
   | App_error.Invalid_input errors ->
       errors
@@ -318,7 +314,7 @@ let code_schema codes =
 (* The schema of the default error body, for the OpenAPI catalogue of endpoints that keep
    the default policy. [code] is a closed set of literals so a generated client gets a
    union it can switch on exhaustively. *)
-let error_schema_for ?(registry = empty_registry) () =
+let error_schema ?(registry = empty_registry) () =
   `Assoc
     [
       ("type", `String "object");
@@ -351,35 +347,77 @@ let error_schema_for ?(registry = empty_registry) () =
       ("x-component-name", `String "ErrorMessage");
     ]
 
-let error_schema = error_schema_for ()
+(* The framework's default bodies: [{"error", "code"}], plus [details] for validation
+   failures so clients can attach each message to its field. *)
+let default_error_body ~registry error =
+  let code = error_code ~registry error in
+  match error with
+  | App_error.Invalid_input details -> error_body ~code ~details (error_message error)
+  | error -> error_body ~code (error_message error)
 
-let respond_error ?registry request error =
-  let code = error_code ?registry error in
-  let body = function
-    | App_error.Invalid_input details as error ->
-        error_body ~code ~details (error_message error)
-    | error -> error_body ~code (error_message error)
+let default_request_error_body error =
+  error_body ~code:(request_error_code error) (request_error_message error)
+
+let documented ~schema catalogue =
+  List.map
+    (fun (status, description) ->
+      Response.documented ~schema
+        ~status:(string_of_int (Dream.status_to_int status))
+        ~description ())
+    catalogue
+
+(* How an API surface documents and renders errors. The body and the status are each one
+   function, used both to answer and to document, so the contract and the server cannot
+   disagree. *)
+type t = {
+  error_responses : Response.t list;
+  request_error_responses : Response.t list;
+  respond_error : Dream.request -> App_error.t -> Dream.response Lwt.t;
+  respond_request_error : Dream.request -> Request_error.t -> Dream.response Lwt.t;
+}
+
+let make ?(registry = empty_registry) ?schema
+    ?(error_body = default_error_body ~registry)
+    ?(error_status = status_of_error ~registry)
+    ?(request_error_body = default_request_error_body)
+    ?(request_error_status = status_of_request_error) ?error_responses () =
+  let schema =
+    match schema with Some schema -> schema | None -> error_schema ~registry ()
   in
-  error_responder ?registry ~body request error
+  let error_responses =
+    match error_responses with
+    | Some responses -> responses
+    | None -> documented ~schema (error_catalogue ~registry ~status:error_status ())
+  in
+  {
+    error_responses;
+    request_error_responses =
+      documented ~schema (request_error_catalogue ~status:request_error_status ());
+    respond_error =
+      (fun request error ->
+        log_error request error;
+        json ~status:(error_status error) (error_body error));
+    respond_request_error =
+      (fun _request error ->
+        json ~status:(request_error_status error) (request_error_body error));
+  }
 
-let respond_request_error request error =
-  request_error_responder
-    ~body:(fun error ->
-      error_body ~code:(request_error_code error) (request_error_message error))
-    request error
+let respond_error policy = policy.respond_error
+let respond_request_error policy = policy.respond_request_error
+let error_responses policy = policy.error_responses
+let request_error_responses policy = policy.request_error_responses
 
-(* [guard handler] is the top-level exception boundary: an exception escaping any
-   handler, middleware, or route is logged and rendered by [respond] as an unexpected
+(* [guard policy handler] is an exception boundary: an exception escaping any handler,
+   middleware, or route is logged and rendered by [policy] as an unexpected
    infrastructure failure, so Dream's default error page is never shown. [Lwt.Canceled]
-   is not an application failure and propagates unchanged. Endpoints additionally wrap
-   their own handlers to label failures with the operation id. *)
-let guard ?(respond = fun request error -> respond_error request error) ~component
-    ~operation handler request =
+   is not an application failure and propagates unchanged. Endpoints wrap their own
+   handlers to label failures with the operation id; the server wraps the whole stack. *)
+let guard policy ~component ~operation handler request =
   Lwt.catch
     (fun () -> handler request)
     (function
       | Lwt.Canceled -> raise Lwt.Canceled
       | exn ->
-          respond request
+          policy.respond_error request
             (App_error.infrastructure_failure ~component ~operation
                ~kind:App_error.Unexpected ~diagnostic:(Printexc.to_string exn)))

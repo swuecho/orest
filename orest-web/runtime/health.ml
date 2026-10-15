@@ -9,22 +9,20 @@ let status_codec status =
 
 (* Any readiness failure answers 503 with the same document shape as success, so probes
    need only the status code and the body stays machine-readable. *)
-let down request error =
-  Error_policy.log_error request error;
-  Dream.json ~status:`Service_Unavailable (Yojson.Safe.to_string (json "down"))
-
 let readiness_policy =
-  Policy.make
+  Error_policy.make ~schema:response_openapi_schema
+    ~error_body:(fun _ -> json "down")
+    ~error_status:(fun _ -> `Service_Unavailable)
     ~error_responses:
       [
         Response.documented ~status:"503" ~description:"Database is unavailable"
           ~schema:response_openapi_schema ();
       ]
-    ~respond_error:down ()
+    ()
 
 (* Liveness has no failure path of its own, so it documents none of the application
    error catalogue. *)
-let liveness_policy = Policy.make ~error_responses:[] ()
+let liveness_policy = Error_policy.make ~error_responses:[] ()
 
 let endpoints ~readiness =
   [

@@ -1,30 +1,9 @@
 (** Process-level HTTP serving shared by every API built on the framework: the standard
     middleware stack, the listening socket, and drained shutdown. *)
 
-type cors = Cors.t
-(** Cross-origin policy beyond the allowed origins. [allow_headers] must list every
-    request header a browser may send, and [expose_headers] every response header it may
-    read; both default to the framework's own headers. Wildcard origins drop credentials
-    so the response stays valid. Build one with {!val:cors}. *)
-
-val default_cors : cors
-
-val cors :
-  ?allow_methods:string list ->
-  ?allow_headers:string list ->
-  ?expose_headers:string list ->
-  ?allow_credentials:bool ->
-  ?max_age_seconds:int ->
-  unit ->
-  cors
-(** [cors ()] builds a policy, defaulting each field. *)
-
-type settings = Server_settings.t
-
 val handler :
   ?logger:bool ->
-  ?error_responder:(Dream.request -> App_error.t -> Dream.response Lwt.t) ->
-  ?policy:Policy.t ->
+  ?policy:Error_policy.t ->
   ?middleware:(Dream.handler -> Dream.handler) list ->
   ?telemetry:App_telemetry.t ->
   title:string ->
@@ -32,7 +11,7 @@ val handler :
   ?servers:string list ->
   ?routes:Dream.route list ->
   ?docs:bool ->
-  settings ->
+  Server_settings.t ->
   shutdown:Server_shutdown.t ->
   Endpoint.t list ->
   Dream.handler
@@ -42,13 +21,12 @@ val handler :
     [title], and every endpoint. Raises [Invalid_argument] on duplicate routes or
     operation ids, as {!Orest_web.Endpoint.dream_routes} does.
 
-    [policy] is the endpoint error policy (default {!val:Orest_web.Policy.make}). Its
-    responder renders the router-level fallbacks — [404], [405], and any exception
+    [policy] is the endpoint error policy (default {!val:Orest_web.Error_policy.make}).
+    Its responder renders the router-level fallbacks — [404], [405], and any exception
     escaping middleware or routing — so the whole stack shares one error body and status
-    mapping. Passing [error_responder] overrides that responder. [middleware] is applied
-    around the router, inside the body limit, request correlation, logging, and
-    exception boundary, so each entry sees the request id and has its exceptions
-    rendered by the same responder. The first entry is outermost.
+    mapping. [middleware] is applied around the router, inside the body limit, request
+    correlation, logging, and exception boundary, so each entry sees the request id and
+    has its exceptions rendered by the same responder. The first entry is outermost.
 
     [routes] are extra Dream routes mounted after the typed endpoints and before the
     fallbacks, for static assets, redirects, or probes that are not part of the typed
@@ -70,20 +48,9 @@ val handler :
     (defaults: ["1.0.0"] and no servers), so an application can keep the served and
     exported documents identical. *)
 
-val serve :
-  settings ->
-  shutdown:Server_shutdown.t ->
-  stop:unit Lwt.t ->
-  Dream.handler ->
-  unit Lwt.t
-(** Serves [handler] until [stop] resolves, then waits up to [shutdown_timeout_seconds]
-    for requests tracked by [shutdown] to finish, logging a warning if some are still
-    active. *)
-
 val run :
   ?logger:bool ->
-  ?error_responder:(Dream.request -> App_error.t -> Dream.response Lwt.t) ->
-  ?policy:Policy.t ->
+  ?policy:Error_policy.t ->
   ?middleware:(Dream.handler -> Dream.handler) list ->
   ?telemetry:App_telemetry.t ->
   title:string ->
@@ -91,7 +58,9 @@ val run :
   ?servers:string list ->
   ?routes:Dream.route list ->
   ?docs:bool ->
-  settings ->
+  Server_settings.t ->
   Endpoint.t list ->
   unit Lwt.t
-(** [handler] and [serve] together, stopping on the first [SIGINT] or [SIGTERM]. *)
+(** Serves {!handler} until the first [SIGINT] or [SIGTERM], then waits up to
+    [shutdown_timeout_seconds] for in-flight requests to finish, logging a warning if
+    some are still active. *)

@@ -1,13 +1,18 @@
-(** The HTTP status of every application and request error, the OpenAPI catalogue
-    derived from it, and the default way errors are logged and rendered.
+(** How errors are answered and documented: the HTTP status of every application and
+    request error, the error body, and the OpenAPI catalogue derived from both.
 
-    Statuses are a framework decision shared by every API surface; an API chooses only
-    how the error body looks, through {!val:Policy.make}.
+    An API builds one policy with {!make} and passes it to its endpoints and to
+    {!Orest_web_runtime.Server}. The defaults are the framework's: a [{"error", "code"}]
+    body at the status {!status_of_error} assigns. An API changes the body or the status
+    with one function each, and the documented responses follow from the same functions,
+    so the contract and the server cannot disagree.
 
     Application-defined errors are described by an immutable {!registry} value rather
     than process-global state. Two APIs in one process therefore cannot observe each
     other's registrations, and a test needs no process isolation to avoid leaking one.
 *)
+
+(** {2 Application-defined errors} *)
 
 type registry
 (** The set of application-defined error statuses. Build it with {!register}; the empty
@@ -18,16 +23,62 @@ val empty_registry : registry
 val register :
   registry -> name:string -> status:Dream.status -> description:string -> registry
 (** [register registry ~name ~status ~description] returns [registry] with [name] mapped
-    to the response it produces. Pass the result to {!error_catalogue},
-    {!status_of_error}, and {!error_responder} when the policy is built, before
-    endpoints are compiled, so the generated OpenAPI document includes the status. The
-    same [name] may not be registered with different metadata. An unregistered name is
-    answered as an unexpected server error. *)
+    to the response it produces. Pass the result to {!make} before endpoints are
+    compiled, so the generated OpenAPI document includes the status. The same [name] may
+    not be registered with different metadata. An unregistered name is answered as an
+    unexpected server error. *)
 
-val registered_errors : registry -> (string * Dream.status * string) list
-(** Every registered application error, in name order. *)
+(** {2 The policy} *)
+
+type t
+
+val make :
+  ?registry:registry ->
+  ?schema:Yojson.Safe.t ->
+  ?error_body:(App_error.t -> Yojson.Safe.t) ->
+  ?error_status:(App_error.t -> Dream.status) ->
+  ?request_error_body:(Request_error.t -> Yojson.Safe.t) ->
+  ?request_error_status:(Request_error.t -> Dream.status) ->
+  ?error_responses:Response.t list ->
+  unit ->
+  t
+(** Each argument defaults to the framework's choice: the [{"error", "code"}] body (with
+    [details] for validation failures), the statuses of {!status_of_error} under
+    [registry] and {!status_of_request_error}, and the {!error_schema} documented for
+    them. [schema] is the documented schema of a custom body. [error_responses] replaces
+    the derived application-error catalogue, for a surface such as a health probe that
+    documents its few answers in its own words. Infrastructure failures are logged
+    whatever the body. *)
+
+val respond_error : t -> Dream.request -> App_error.t -> Dream.response Lwt.t
+(** The answer to an application error. {!Orest_web_runtime.Server.handler} also uses it
+    for its router-level fallbacks. *)
+
+val respond_request_error :
+  t -> Dream.request -> Request_error.t -> Dream.response Lwt.t
+(** The answer to a malformed, oversized, or mistyped request body. *)
+
+val error_responses : t -> Response.t list
+(** The documented application-error responses. *)
+
+val request_error_responses : t -> Response.t list
+(** The documented request-error responses, for endpoints that read a body. *)
+
+val guard : t -> component:string -> operation:string -> Dream.handler -> Dream.handler
+(** [guard policy ~component ~operation handler] catches exceptions escaping [handler]
+    and answers them through [policy] as an unexpected infrastructure failure labelled
+    with [component] and [operation]. [Lwt.Canceled] propagates unchanged. Endpoints
+    wrap their handlers with this to label failures with the operation id; the server
+    wraps the whole route stack with a ["server"/"middleware"] label. *)
+
+(** {2 The framework's mapping}
+
+    For a custom body or status that starts from the framework's, and for the generated
+    error index. *)
 
 val unprocessable_entity : Dream.status
+(** [422], which [Dream.status] has no constructor for. *)
+
 val status_of_error : ?registry:registry -> App_error.t -> Dream.status
 val status_of_request_error : Request_error.t -> Dream.status
 
@@ -40,75 +91,26 @@ val error_code : ?registry:registry -> App_error.t -> string
 val request_error_code : Request_error.t -> string
 (** The stable [code] rendered in the default error body for a request error. *)
 
-val error_catalogue : ?registry:registry -> unit -> (Dream.status * string) list
-(** Every distinct status an application error can produce, with its documented
-    description, ordered by status code. Derived from the same cases as
-    {!status_of_error} plus [registry], so the two cannot drift. *)
+val error_message : App_error.t -> string
+val request_error_message : Request_error.t -> string
 
-val request_error_catalogue :
-  ?status:(Request_error.t -> Dream.status) -> unit -> (Dream.status * string) list
-(** The request-error catalogue under [status] (default {!status_of_request_error}). An
-    API that reassigns a status passes the function it renders with. *)
+val error_schema : ?registry:registry -> unit -> Yojson.Safe.t
+(** The schema of the default [{"error": string, "code": string}] body, registered as
+    [ErrorMessage], with [code] enumerated from every framework code plus the names in
+    [registry], so the documented [code] union matches what the server can send. *)
 
-val error_schema : Yojson.Safe.t
-(** The schema of the default [{"error": string, "code": string}] body under the empty
-    registry, registered as [ErrorMessage]. *)
-
-val error_schema_for : ?registry:registry -> unit -> Yojson.Safe.t
-(** The default error schema with [code] enumerated from every framework code plus the
-    registered application names. Use it when a policy registers application errors, so
-    the documented [code] union matches what the server can send. *)
-
-val error_codes : ?registry:registry -> unit -> string list
-(** Every [code] the default error body can carry, sorted and unique. *)
+val error_catalogue :
+  ?registry:registry ->
+  ?status:(App_error.t -> Dream.status) ->
+  unit ->
+  (Dream.status * string) list
+(** Every distinct status an application error can produce under [status] (default
+    {!status_of_error} under [registry]), with its documented description, ordered by
+    status code. Derived from the same cases the server answers, so the two cannot
+    drift. *)
 
 val framework_error_codes : string list
 (** The framework's own application-error [code] values. *)
 
 val request_error_codes : string list
 (** The request-error [code] values, which share the default body schema. *)
-
-val log_error : Dream.request -> App_error.t -> unit
-(** Logs infrastructure failures with their component, operation, kind, private
-    diagnostic, and the request id when {!Request_id.correlate} is installed. Expected
-    application errors are not logged. *)
-
-val error_responder :
-  ?registry:registry ->
-  ?status:(App_error.t -> Dream.status) ->
-  body:(App_error.t -> Yojson.Safe.t) ->
-  Dream.request ->
-  App_error.t ->
-  Dream.response Lwt.t
-(** Logs, then answers with [status] (default: {!status_of_error} under [registry]) and
-    the JSON [body]. *)
-
-val request_error_responder :
-  ?status:(Request_error.t -> Dream.status) ->
-  body:(Request_error.t -> Yojson.Safe.t) ->
-  Dream.request ->
-  Request_error.t ->
-  Dream.response Lwt.t
-
-val error_message : App_error.t -> string
-val request_error_message : Request_error.t -> string
-
-val respond_error :
-  ?registry:registry -> Dream.request -> App_error.t -> Dream.response Lwt.t
-(** The default responder: [{"error": message}] at {!status_of_error}, with a [details]
-    array of [{field, message}] objects for validation failures. *)
-
-val respond_request_error : Dream.request -> Request_error.t -> Dream.response Lwt.t
-
-val guard :
-  ?respond:(Dream.request -> App_error.t -> Dream.response Lwt.t) ->
-  component:string ->
-  operation:string ->
-  Dream.handler ->
-  Dream.handler
-(** [guard ~component ~operation handler] catches exceptions escaping [handler] and
-    renders them with [respond] (default {!respond_error}) as an unexpected
-    infrastructure failure labelled with [component] and [operation]. [Lwt.Canceled]
-    propagates unchanged. Endpoints wrap their handlers with this to label failures with
-    the operation id; the server wraps the whole route stack with a
-    ["server"/"middleware"] label. *)

@@ -20,5 +20,4 @@ val default : t
 val none : t
 (** No security headers; for a deployment that sets them at the edge. *)
 
-val apply : t -> Dream.response -> Dream.response
 val middleware : t -> Dream.middleware

@@ -56,24 +56,23 @@ type create_%s = { name : string }
 let endpoint operation_id =
   let snake = snake_case operation_id in
   Printf.sprintf
-    {|(* An endpoint in a feature controller. [Api] is
-   [Endpoint.Controller.Make (Config)]; the functor fixes the auth policy, the shared
-   [group] prefix, and the tag, and [actor] projects the authenticated principal. *)
+    {|(* An endpoint in a feature controller. [auth] is the controller's authentication
+   policy, whose context is the acting user, and [group] carries the feature's tag. *)
 
 let id =
-  Route.param ~name:"id" Request_decoder.Codec.id
+  Route.param ~name:"id" Scalar_codec.id
 
 (* Defined with the controller's other handlers, before the endpoint list. *)
-let %s id context =
+let %s id actor _ =
   let open App_effect.Syntax in
-  let* widget = service.get ~actor:(actor context) id in
+  let* widget = service.get ~actor id in
   App_effect.return (Widget_service.to_dto widget)
 
 (* The handler is referenced from the endpoint list. The summary is derived from the
    operation id and the response description from the codec's component, so pass
    [~summary] or [~description] only when the defaults read wrong. *)
-Api.get
-  Route.(root / "widgets" /: id)
+Endpoint.get ~auth ~group
+  Route.(root / "api" / "widgets" /: id)
   %s
   ~operation_id:"%s"
   ~response:(Response.json Widget_dto.widget_codec)
