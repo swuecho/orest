@@ -3,7 +3,9 @@
 
 # State each operation fewer times, and test on PostgreSQL
 
-Stacked on #37 (`framework-simplify`); the diff against it is the three commits below.
+This lands #39 on `main`. #39 was based on #37 (`framework-simplify`) and merged into
+that branch after #37 had already merged, so its three commits never reached `main`.
+This PR also includes the module-map fix that turns `main`'s CI green again (below).
 
 ## What changed
 
@@ -39,6 +41,14 @@ three commits: 89 files, 1,485 lines added, 3,148 removed.
   database's own transaction rolls back.
 - The contract scripts use `Harness.contract_endpoints`, built over a pool that never
   connects, so they still need no database.
+
+**`811d890`: the module map lists every test directory.**
+- `main` failed `module-map-check` in CI only. `scripts/module_map.ml`'s
+  `test_directories` replaced its result with each subdirectory's result instead of
+  adding to it, so only the last directory `readdir` visited survived. `readdir` order
+  differs between macOS and Linux, so a map generated on macOS was stale on CI. The scan
+  now keeps every result, and the regenerated map lists the `support/*/test` and starter
+  suites it had been missing.
 
 ## Why
 
