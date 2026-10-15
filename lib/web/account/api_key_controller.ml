@@ -9,13 +9,13 @@ let key_id =
 
 let endpoints ~(auth : authentication) (service : Api_key_service.t) =
   let tags = [ "Machine credentials" ] in
-  let list actor _ = service.list ~actor in
+  let list actor _ = Api_key_service.list service ~actor in
   let create actor (body : Api_key_dto.create_request) _ =
-    service.create ~actor ~name:body.name ~expires_at:body.expires_at
+    Api_key_service.create service ~actor ~name:body.name ~expires_at:body.expires_at
   in
   let revoke id actor _ =
     let open App_effect.Syntax in
-    let* found = service.revoke ~actor id in
+    let* found = Api_key_service.revoke service ~actor id in
     match found with
     | Some key -> App_effect.return key
     | None -> App_effect.fail (App_error.Not_found "api_key")

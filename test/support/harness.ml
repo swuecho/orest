@@ -21,11 +21,16 @@ let config ?(env = []) () =
         ^ String.concat "; " (List.map Config.error_message errors))
 
 let password_hasher =
-  Password_hasher.create
-    ~hash:(fun password ->
-      Password_hash.of_string ("fake:" ^ New_password.to_string password))
-    ~verify:(fun ~password hash ->
-      String.equal (Password_hash.to_string hash) ("fake:" ^ Password.to_string password))
+  {
+    Password_hasher.hash =
+      (fun password ->
+        Password_hash.of_string ("fake:" ^ New_password.to_string password));
+    verify =
+      (fun ~password hash ->
+        String.equal
+          (Password_hash.to_string hash)
+          ("fake:" ^ Password.to_string password));
+  }
 
 (* Deterministic, hash-free machine credentials: the stored hash is the secret itself,
    so a test can assert on the returned value directly. *)

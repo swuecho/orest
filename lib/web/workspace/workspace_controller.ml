@@ -32,7 +32,7 @@ let endpoints ~(auth : authentication)
   let tags = [ "Workspace" ] in
   let me actor _ =
     let open App_effect.Syntax in
-    let* view = service.me ~actor in
+    let* view = Workspace_service.me service ~actor in
     let* user = find_user actor in
     match user with
     | None -> App_effect.fail (App_error.Not_found "user")
@@ -44,47 +44,66 @@ let endpoints ~(auth : authentication)
              view)
   in
   let create_team actor (body : Workspace_dto.create_team_input) _ =
-    service.create_team ~actor body.slug body.name
+    Workspace_service.create_team service ~actor body.slug body.name
   in
-  let list_teams actor _ = service.list_teams ~actor in
-  let get_team id actor _ = service.get_team ~actor id in
+  let list_teams actor _ = Workspace_service.list_teams service ~actor in
+  let get_team id actor _ = Workspace_service.get_team service ~actor id in
   let update_team id actor (body : Workspace_dto.update_team_input) _ =
-    service.update_team ~actor id body.name
+    Workspace_service.update_team service ~actor id body.name
   in
-  let delete_team id actor _ = service.delete_team ~actor id in
-  let list_team_members id actor _ = service.list_team_members ~actor id in
-  let list_team_users id actor _ = service.list_team_users ~actor id in
+  let delete_team id actor _ = Workspace_service.delete_team service ~actor id in
+  let list_team_members id actor _ =
+    Workspace_service.list_team_members service ~actor id
+  in
+  let list_team_users id actor _ =
+    Workspace_service.list_team_users service ~actor id
+  in
   let upsert_team_member id user actor (body : Workspace_dto.member_input) _ =
     let open App_effect.Syntax in
-    let* () = service.upsert_team_member ~actor id user body.role in
-    service.list_team_members ~actor id
+    let* () = Workspace_service.upsert_team_member service ~actor id user body.role in
+    Workspace_service.list_team_members service ~actor id
   in
-  let remove_team_member id user actor _ = service.remove_team_member ~actor id user in
+  let remove_team_member id user actor _ =
+    Workspace_service.remove_team_member service ~actor id user
+  in
   let create_project id actor (body : Workspace_dto.create_project_input) _ =
-    service.create_project ~actor id body.slug body.name body.description
+    Workspace_service.create_project service ~actor id body.slug body.name
+      body.description
   in
-  let list_team_projects id actor _ = service.list_team_projects ~actor id in
-  let list_projects actor _ = service.list_projects ~actor in
-  let get_project id actor _ = service.get_project ~actor id in
+  let list_team_projects id actor _ =
+    Workspace_service.list_team_projects service ~actor id
+  in
+  let list_projects actor _ = Workspace_service.list_projects service ~actor in
+  let get_project id actor _ = Workspace_service.get_project service ~actor id in
   let update_project id actor (body : Workspace_dto.update_project_input) _ =
-    service.update_project ~actor id body.name body.description
+    Workspace_service.update_project service ~actor id body.name body.description
   in
-  let delete_project id actor _ = service.delete_project ~actor id in
-  let list_project_members id actor _ = service.list_project_members ~actor id in
-  let list_project_users id actor _ = service.list_project_users ~actor id in
+  let delete_project id actor _ = Workspace_service.delete_project service ~actor id in
+  let list_project_members id actor _ =
+    Workspace_service.list_project_members service ~actor id
+  in
+  let list_project_users id actor _ =
+    Workspace_service.list_project_users service ~actor id
+  in
   let upsert_project_member id user actor (body : Workspace_dto.member_input) _ =
     let open App_effect.Syntax in
-    let* () = service.upsert_project_member ~actor id user body.role in
-    service.list_project_members ~actor id
+    let* () =
+      Workspace_service.upsert_project_member service ~actor id user body.role
+    in
+    Workspace_service.list_project_members service ~actor id
   in
   let remove_project_member id user actor _ =
-    service.remove_project_member ~actor id user
+    Workspace_service.remove_project_member service ~actor id user
   in
-  let list_project_tags id actor _ = service.list_project_tags ~actor id in
+  let list_project_tags id actor _ =
+    Workspace_service.list_project_tags service ~actor id
+  in
   let upsert_project_tag id tag actor body _ =
-    service.upsert_project_tag ~actor id tag body
+    Workspace_service.upsert_project_tag service ~actor id tag body
   in
-  let delete_project_tag id tag actor _ = service.delete_project_tag ~actor id tag in
+  let delete_project_tag id tag actor _ =
+    Workspace_service.delete_project_tag service ~actor id tag
+  in
   let response ?status description codec = Response.json ?status ~description codec in
   [
     Endpoint.get ~auth ~tags

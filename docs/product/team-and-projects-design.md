@@ -475,8 +475,8 @@ lib/domain/            team_id, team_slug, team, team_role, team_member,
                        project_id, project_slug, project, project_member,
                        capability, role, visibility, status, entry_comment,
                        activity_event, change_request
-lib/ports/             workspace_port.ml        (teams, members, projects, roles)
-                       entry_port.ml            (extended: project scope, owners,
+lib/ports/             workspace_port.mli       (teams, members, projects, roles)
+                       entry_port.mli           (extended: project scope, owners,
                                                  stars, watchers, comments,
                                                  activity, change requests)
 lib/application/       workspace_service.ml

@@ -37,9 +37,12 @@ the mechanism that fulfills it.
 ## Port contracts
 
 A port is a narrow record of functions owned by `lib/ports`. It describes what
-a use case requires, not how the operation is implemented.
+a use case requires, not how the operation is implemented. A port is types only, so
+each one is a single `.mli` (the library lists them under
+`modules_without_implementation`); there is no `.ml` restating the same type.
 
-For example, `Account_port.t` includes operations such as:
+For example, `Account_port.t` (`lib/ports/account_port.mli`) includes operations such
+as:
 
 ```ocaml
 type t = {
@@ -107,24 +110,29 @@ Infrastructure must not perform HTTP response selection or own business policy.
 
 ## Application services
 
-An application service receives the port abstraction:
+An application service is a module of plain functions. Its `t` is the record of ports
+it reads and writes through, and each use case takes that record first:
 
 ```ocaml
-let create ~(tokens : Token_service.t) ~(password_hasher : Password_hasher.t)
-    ~(accounts : Account_port.t) =
-  let register (registration : Account_input.registration) =
-    let password_hash = password_hasher.hash registration.password in
-    let* created =
-      accounts.create ~email:registration.email
-        ~username:registration.username ~password_hash
-    in
-    ...
+type t = {
+  tokens : Token_service.t;
+  password_hasher : Password_hasher.t;
+  accounts : Account_port.t;
+}
+
+let register { password_hasher; accounts; _ } (registration : Account_input.registration) =
+  let password_hash = password_hasher.hash registration.password in
+  let* created =
+    accounts.create ~email:registration.email
+      ~username:registration.username ~password_hash
   in
-  { register; login; authenticate; update }
+  ...
 ```
 
-The service can coordinate domain rules and repository operations without
-knowing whether `accounts` uses PostgreSQL, an in-memory store, or a test fake.
+A controller calls it by module, `Account_service.register service registration`, so
+each use case is written once in the `.ml` and once (as a `val`) in the `.mli`. The
+service coordinates domain rules and repository operations without knowing whether
+`accounts` uses PostgreSQL or something else.
 
 Services should receive the narrowest port that satisfies the use case. Do not
 pass a global database or aggregate repository merely for convenience.
@@ -138,9 +146,8 @@ concrete infrastructure adapter and the application service:
 let account_repository =
   Postgres_account_repository.create database
 in
-let account_service =
-  Account_service.create ~tokens ~password_hasher
-    ~accounts:account_repository
+let account_service : Account_service.t =
+  { tokens; password_hasher; accounts = account_repository }
 in
 ```
 

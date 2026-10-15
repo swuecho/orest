@@ -112,84 +112,98 @@ let endpoints ~(auth : authentication) (service : Entry_service.t) =
   let tags = [ "Registry" ] in
   let p_list project actor params =
     let params = Lazy.force params in
-    service.list ~actor
+    Entry_service.list service ~actor
       (filter_of ~starred_by:(starred_by_of params actor) project params)
   in
-  let p_create project actor body _ = service.create ~actor ~project_id:project body in
-  let p_get project id actor _ = service.get ~actor ~project_id:project id in
-  let p_update project id actor body _ =
-    service.update_metadata ~actor ~project_id:project id body
+  let p_create project actor body _ =
+    Entry_service.create service ~actor ~project_id:project body
   in
-  let p_delete project id actor _ = service.delete ~actor ~project_id:project id in
+  let p_get project id actor _ =
+    Entry_service.get service ~actor ~project_id:project id
+  in
+  let p_update project id actor body _ =
+    Entry_service.update_metadata service ~actor ~project_id:project id body
+  in
+  let p_delete project id actor _ =
+    Entry_service.delete service ~actor ~project_id:project id
+  in
   let p_list_versions project id actor _ =
-    service.list_versions ~actor ~project_id:project id
+    Entry_service.list_versions service ~actor ~project_id:project id
   in
   let p_get_version project id number actor _ =
-    service.get_version ~actor ~project_id:project id number
+    Entry_service.get_version service ~actor ~project_id:project id number
   in
   let p_save project id actor body _ =
-    service.save ~actor ~project_id:project id body
+    Entry_service.save service ~actor ~project_id:project id body
   in
   let p_resolve project id actor params =
-    service.resolve ~actor ~project_id:project id (Lazy.force params)
+    Entry_service.resolve service ~actor ~project_id:project id (Lazy.force params)
   in
   (* A membership change answers with the entry it changed, so the client needs no
      second request. *)
   let and_get project id actor change =
     let open App_effect.Syntax in
     let* () = change in
-    service.get ~actor ~project_id:project id
+    Entry_service.get service ~actor ~project_id:project id
   in
   let p_assign project id tag actor body _ =
-    and_get project id actor (service.assign ~actor ~project_id:project id tag body)
+    and_get project id actor
+      (Entry_service.assign service ~actor ~project_id:project id tag body)
   in
   let p_unassign project id tag actor _ =
-    and_get project id actor (service.unassign ~actor ~project_id:project id tag)
+    and_get project id actor
+      (Entry_service.unassign service ~actor ~project_id:project id tag)
   in
   let p_list_activity project actor params =
-    service.list_activity ~actor ~project_id:project None (Lazy.force params)
+    Entry_service.list_activity service ~actor ~project_id:project None
+      (Lazy.force params)
   in
   let p_entry_activity project id actor params =
-    service.list_activity ~actor ~project_id:project (Some id) (Lazy.force params)
+    Entry_service.list_activity service ~actor ~project_id:project (Some id)
+      (Lazy.force params)
   in
   let p_list_comments project id actor _ =
-    service.list_comments ~actor ~project_id:project id
+    Entry_service.list_comments service ~actor ~project_id:project id
   in
   let p_create_comment project id actor (body : Registry_dto.create_comment_input) _ =
-    service.create_comment ~actor ~project_id:project id ~body:body.body
+    Entry_service.create_comment service ~actor ~project_id:project id ~body:body.body
       ~version_number:body.version_number ~parent_id:body.parent_id
   in
   let p_update_comment project comment actor (body : Registry_dto.update_comment_input)
       _ =
-    service.update_comment ~actor ~project_id:project ~comment_id:comment
+    Entry_service.update_comment service ~actor ~project_id:project ~comment_id:comment
       ~body:body.body
   in
   let p_delete_comment project comment actor _ =
-    service.delete_comment ~actor ~project_id:project ~comment_id:comment
+    Entry_service.delete_comment service ~actor ~project_id:project ~comment_id:comment
   in
   let set_comment_resolved resolved project comment actor () _ =
-    service.set_comment_resolved ~actor ~project_id:project ~comment_id:comment
-      ~resolved
+    Entry_service.set_comment_resolved service ~actor ~project_id:project
+      ~comment_id:comment ~resolved
   in
   let p_resolve_comment = set_comment_resolved true in
   let p_unresolve_comment = set_comment_resolved false in
   let p_add_owner project id user actor () _ =
-    and_get project id actor (service.add_owner ~actor ~project_id:project id user)
+    and_get project id actor
+      (Entry_service.add_owner service ~actor ~project_id:project id user)
   in
   let p_remove_owner project id user actor _ =
-    and_get project id actor (service.remove_owner ~actor ~project_id:project id user)
+    and_get project id actor
+      (Entry_service.remove_owner service ~actor ~project_id:project id user)
   in
   let p_watch project id actor () _ =
-    and_get project id actor (service.watch ~actor ~project_id:project id)
+    and_get project id actor (Entry_service.watch service ~actor ~project_id:project id)
   in
   let p_unwatch project id actor _ =
-    and_get project id actor (service.unwatch ~actor ~project_id:project id)
+    and_get project id actor
+      (Entry_service.unwatch service ~actor ~project_id:project id)
   in
   let p_star project id actor () _ =
-    and_get project id actor (service.star ~actor ~project_id:project id)
+    and_get project id actor (Entry_service.star service ~actor ~project_id:project id)
   in
   let p_unstar project id actor _ =
-    and_get project id actor (service.unstar ~actor ~project_id:project id)
+    and_get project id actor
+      (Entry_service.unstar service ~actor ~project_id:project id)
   in
   let entry_response ?status description =
     Response.json ?status ~description Registry_dto.entry_codec

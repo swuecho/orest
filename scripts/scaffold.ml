@@ -65,7 +65,7 @@ let id =
 (* Defined with the controller's other handlers, before the endpoint list. *)
 let %s id actor _ =
   let open App_effect.Syntax in
-  let* widget = service.get ~actor id in
+  let* widget = Widget_service.get service ~actor id in
   App_effect.return (Widget_service.to_dto widget)
 
 (* The handler is referenced from the endpoint list. The summary is derived from the

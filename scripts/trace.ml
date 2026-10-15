@@ -199,7 +199,9 @@ let calls_of text receiver =
   scan 0;
   List.rev !methods |> List.sort_uniq String.compare
 
-let service_methods text = calls_of text "service"
+(* A controller calls its service's functions by module: [Workspace_service.get_team
+   service ...]. *)
+let service_methods ~service_module text = calls_of text service_module
 
 (* [<bundle>.<field>.<method>] calls in a unit of work, where the bundle is a
    [Repository_set]. The trace expands the set into its domain ports so the chain still
@@ -234,12 +236,12 @@ let bundle_calls text bundle =
     repository_set_fields;
   !calls
 
-(* The parameters and the port module each names in the service's [create] signature. *)
+(* The dependency record [type t = { ... }] of a service: each field names a port. *)
 let create_signature text =
-  match find_substring_from text "let create" 0 with
+  match find_substring_from text "type t = {" 0 with
   | None -> ""
   | Some start -> (
-      match find_substring_from text "=" start with
+      match find_substring_from text "}" start with
       | None -> String.sub text start (String.length text - start)
       | Some stop -> String.sub text start (stop - start))
 
@@ -334,7 +336,9 @@ let lower_module module_name = String.lowercase_ascii module_name ^ ".ml"
 let service_file_of module_name =
   Filename.concat "lib/application" (lower_module module_name)
 
-let port_file_of module_name = Filename.concat "lib/ports" (lower_module module_name)
+(* A port is types only, so its interface is its whole source. *)
+let port_file_of module_name =
+  Filename.concat "lib/ports" (lower_module module_name ^ "i")
 
 (* The infrastructure module whose interface returns [<module_name>.t]. The queries live
    in its implementation, so return the [.ml] path. *)
@@ -472,8 +476,10 @@ let chain_of (operation : Api_contract.operation) =
       match handler_for_operation controller_text operation.operation_id with
       | None -> None
       | Some (handler, _, handler_line) ->
-          let direct = service_methods (binding_body controller_text handler_line) in
           let service_module = service_module_of controller_text in
+          let direct =
+            service_methods ~service_module (binding_body controller_text handler_line)
+          in
           let service_file = service_file_of service_module in
           let service_text =
             if Sys.file_exists service_file then read_file service_file else ""

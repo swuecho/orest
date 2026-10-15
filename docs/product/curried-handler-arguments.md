@@ -4,7 +4,7 @@ A handler is written as a plain function with several arguments:
 
 ```ocaml
 let p_update project id actor body _params =
-  service.update_metadata ~actor ~project_id:project id body
+  Entry_service.update_metadata service ~actor ~project_id:project id body
 ```
 
 Nothing in that definition says where `project`, `id`, `actor`, or `body` come
@@ -98,14 +98,14 @@ a value that does not exist. A handler that declares no `~request` ignores the
 argument:
 
 ```ocaml
-let p_get project id actor _ = service.get ~actor ~project_id:project id
+let p_get project id actor _ = Entry_service.get service ~actor ~project_id:project id
 ```
 
 A handler that declares one forces it:
 
 ```ocaml
 let p_resolve project id actor params =
-  service.resolve ~actor ~project_id:project id (Lazy.force params)
+  Entry_service.resolve service ~actor ~project_id:project id (Lazy.force params)
 ```
 
 ## The mental model

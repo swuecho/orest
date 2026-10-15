@@ -13,9 +13,8 @@ let repositories (ports : App.ports) : Repository_set.t =
     api_keys = ports.api_keys;
   }
 
-let service (ports : App.ports) =
-  Workspace_service.create ~transaction:ports.transaction
-    ~repositories:(repositories ports)
+let service (ports : App.ports) : Workspace_service.t =
+  { transaction = ports.transaction; repositories = repositories ports }
 
 let run computation = Lwt_main.run computation
 let unwrap = function Ok value -> value | Error _ -> assert_failure "expected success"
@@ -27,7 +26,9 @@ let test_team_commit _ =
   let ports = Fake_ports.create () in
   let workspace = service ports in
   let team =
-    run (workspace.create_team ~actor (team_slug "platform") "Platform") |> unwrap
+    run
+      (Workspace_service.create_team workspace ~actor (team_slug "platform") "Platform")
+    |> unwrap
   in
   let members = run (ports.workspace.list_team_members team.id) |> unwrap in
   assert_equal
@@ -46,7 +47,9 @@ let test_team_rollback _ =
       (Fake_ports.create ())
   in
   let workspace = service ports in
-  let result = run (workspace.create_team ~actor (team_slug "broken") "Broken") in
+  let result =
+    run (Workspace_service.create_team workspace ~actor (team_slug "broken") "Broken")
+  in
   assert_equal (Error (App_error.Conflict "member write failed")) result;
   assert_equal (Ok None) (run (ports.workspace.find_team_by_slug (team_slug "broken")));
   assert_equal (Ok []) (run (ports.workspace.list_teams_for_user actor))
@@ -55,10 +58,14 @@ let test_project_commit _ =
   let ports = Fake_ports.create () in
   let workspace = service ports in
   let team =
-    run (workspace.create_team ~actor (team_slug "platform") "Platform") |> unwrap
+    run
+      (Workspace_service.create_team workspace ~actor (team_slug "platform") "Platform")
+    |> unwrap
   in
   let project =
-    run (workspace.create_project ~actor team.id (project_slug "site") "Site" None)
+    run
+      (Workspace_service.create_project workspace ~actor team.id (project_slug "site")
+         "Site" None)
     |> unwrap
   in
   let members = run (ports.workspace.list_project_members project.id) |> unwrap in
@@ -82,10 +89,14 @@ let test_project_rollback _ =
   let workspace = service ports in
   (* The team is written in its own transaction and stays committed. *)
   let team =
-    run (workspace.create_team ~actor (team_slug "platform") "Platform") |> unwrap
+    run
+      (Workspace_service.create_team workspace ~actor (team_slug "platform") "Platform")
+    |> unwrap
   in
   let result =
-    run (workspace.create_project ~actor team.id (project_slug "site") "Site" None)
+    run
+      (Workspace_service.create_project workspace ~actor team.id (project_slug "site")
+         "Site" None)
   in
   assert_equal (Error (App_error.Conflict "member write failed")) result;
   assert_equal (Ok None)

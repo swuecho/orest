@@ -5,4 +5,4 @@ let verify ~password encoded =
   Argon2id.verify ~password:(Password.to_string password)
     (Password_hash.to_string encoded)
 
-let service = Password_hasher.create ~hash ~verify
+let service = { Password_hasher.hash; verify }
