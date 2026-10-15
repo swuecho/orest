@@ -1,10 +1,10 @@
 # JSON error policies and codec helpers
 
 Use `Error_policy.make` to keep JSON error responses and their OpenAPI
-metadata together. Use `Api_codec.Request.of_module` and
-`Api_codec.Response.of_module` when a DTO module bundles its JSON functions and
-schema. Use `Response.contramap` to convert a domain value into a wire value
-before encoding it.
+metadata together. Derive a DTO's codec with `[@@deriving request_codec]` or
+`[@@deriving response_codec]`, or build one by hand with `Api_codec.Request.make` or
+`Api_codec.Response.make`. Use `Response.contramap` to convert a domain value into a
+wire value before encoding it.
 
 The [complete runnable example](../../orest-web/examples/codec_policy_example.ml)
 creates an endpoint and sends requests through it in-process. It needs no database
@@ -21,10 +21,10 @@ malformed JSON, and an encoded collection.
 
 | You have | Use |
 | --- | --- |
-| A request DTO module (`of_yojson`, `openapi_schema`) that decodes and then validates | `Api_codec.Request.of_module (module Dto) ~validate` |
-| A request body whose decoded value is already the handler value | `Api_codec.Request.of_module (module Dto) ~validate:Validation.valid` |
-| A request codec from an explicit decoder rather than a module | `Api_codec.Request.make ~decode ~validate ~schema` |
-| A response DTO module (`to_yojson`, `openapi_schema`) | `Api_codec.Response.of_module (module Dto)` |
+| A request DTO record | `[@@deriving request_codec]`, then `dto_codec ~validate` |
+| A response DTO record | `[@@deriving response_codec]`, which defines `dto_response` |
+| A decoder, validator, and schema assembled by hand | `Api_codec.Request.make ~decode ~validate ~schema` (`~validate:Validation.valid` when the decoded value is already the handler value) |
+| An encoder and schema assembled by hand | `Api_codec.Response.make ~encode ~schema` |
 | A domain value that must be converted to the wire value first | `Api_codec.Response.contramap f codec` |
 | An envelope body `{key: value}` | `Api_codec.Response.wrap ~key ~component codec` |
 | A collection | `Api_codec.Response.list codec` |
@@ -54,7 +54,7 @@ module Create_item = struct
 end
 
 let request_codec =
-  Api_codec.Request.of_module (module Create_item) ~validate:Create_item.validate
+  Api_codec.Request.make ~decode:Create_item.of_yojson ~schema:Create_item.openapi_schema ~validate:Create_item.validate
 ```
 
 The module must expose `type t`, `of_yojson`, and `openapi_schema`. The schema
@@ -81,14 +81,14 @@ module Item = struct
 end
 
 let item_codec =
-  Api_codec.Response.of_module (module Item)
+  Api_codec.Response.make ~encode:Item.to_yojson ~schema:Item.openapi_schema
   |> Api_codec.Response.contramap Item.of_domain
 
 let response_codec =
   Api_codec.Response.wrap ~key:"item" ~component:"ExampleItemResponse" item_codec
 ```
 
-`of_module` initially encodes `Item.t`. `contramap Item.of_domain` adapts it to
+`item_codec` initially encodes `Item.t`. `contramap Item.of_domain` adapts it to
 encode an `int * string`, retaining the same wire schema. Encoding `(1,
 "Notebook")` with `response_codec` produces:
 
@@ -185,9 +185,7 @@ let entry_codec = Api_codec.Response.contramap entry_of entry_response
 `request_codec` is the request counterpart and yields a function applied to the
 validator: `create_request_codec ~validate:validate_create`. The lower-level
 `Api_codec.Response.make` and `Api_codec.Request.make` remain available when a codec
-is assembled by hand, for example when the encoder is not a derived `to_yojson`, or
-the module-based `of_module` constructors when a DTO already exposes the required
-names. The runnable example's [Dune file](../../orest-web/examples/dune) shows
+is assembled by hand, for example when the encoder is not a derived `to_yojson`. The runnable example's [Dune file](../../orest-web/examples/dune) shows
 its required libraries and PPX configuration.
 
 `Error_policy.make` is the only way to build a policy. Every response is a body

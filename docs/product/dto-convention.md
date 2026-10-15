@@ -202,7 +202,7 @@ branded `TeamId` component, so `[@openapi.brand]` is not repeated on the field;
 layer then has no `team` DTO and no `team_of` converter:
 
 ```ocaml
-let team_codec = Api_codec.Response.of_module (module Team)
+let team_codec = Api_codec.Response.make ~encode:Team.to_yojson ~schema:Team.openapi_schema
 ```
 
 Two costs come with this shape. Wire annotations (`[@key]`,

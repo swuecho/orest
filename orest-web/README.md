@@ -102,10 +102,9 @@ let get_entry =
 The prefix is a function rather than a value so its route type stays polymorphic;
 `Route.scope` documents why, and rejects a parameter declared on both sides.
 
-A `Group` shares tags and an error policy across a feature. Endpoint `~tags` and
-`~policy` override it; tags replace rather than append, and `~tags:[]` clears them.
-Authentication is explicit on every endpoint, so who may call an operation is visible
-where it is declared:
+Authentication, tags, and the error policy are arguments of every endpoint, so what an
+operation requires and how it is documented are visible where it is declared. A feature
+names its shared values once and passes them by name:
 
 ```ocaml
 (* A real service verifies the token and loads the user in this function. *)
@@ -114,20 +113,17 @@ let scheme =
       if String.equal token "secret" then App_effect.return "ada"
       else App_effect.fail App_error.Invalid_credentials)
 
-let items = Group.make ~tags:[ "Items" ] ()
-
 let item_endpoints ~(service : item_service) =
-  let auth = scheme.required in
+  let auth = scheme.required and tags = [ "Items" ] in
   [
-    Endpoint.get ~auth ~group:items
+    Endpoint.get ~auth ~tags
       Route.(root / "api" / "items" /: id)
       (fun id _user _params -> service.get id)
       ~operation_id:"getItem" ~response:(Response.json item_codec);
   ]
 ```
 
-See the [usage guide](../docs/product/endpoint-groups.md) and the
-[workspace controller](../lib/web/workspace/workspace_controller.ml), which uses one
+See the [workspace controller](../lib/web/workspace/workspace_controller.ml), which uses one
 scope per resource.
 
 ## Modules
@@ -146,7 +142,6 @@ The core modules are under `Orest_web`; the serving modules (`Server`,
 | `Api_codec` | Request codecs (decode plus validate plus schema) and response codecs (encode plus schema), with `Response.list` and `Response.wrap` for arrays and single-key envelopes. |
 | `Authentication` | `public`, `optional`, and `required` policies for an `Authorization` scheme. A policy's type is the context the handler receives; its security is derived into the contract and the OpenAPI security scheme. `Authentication.scheme` bundles the two authenticating policies for one scheme; `Authentication.bearer` does the same for the standard HTTP bearer form, which generated clients format themselves. A policy may accept several wire schemes (`~accept`) while documenting one. |
 | `Response` | Success responses (`json`, carrying codec, status, description, and headers in one value; `no_content`, an empty `204`), response `header`, and the metadata-only `documented` response used in catalogues. Every endpoint builder takes a required `~response`, so a `204` and a JSON body are chosen the same way. |
-| `Group` | Tags and an error policy shared by a group of endpoints. |
 | `Endpoint` | Builds method, authentication, route, request decoder, body codec, response, error policy, and operation metadata into an `Endpoint.t` in one `compile` pass that yields both the Dream handler and the `Api_contract.operation`. One builder per method (`get`, `post`, `put`, `patch`, `delete`); the `~body` codec of `post`/`put`/`patch` decides whether the request must carry a body; the success representation comes from the required `~response`, so `Response.no_content ()` makes any of them a body-less `204`. Responses may declare headers and any body-capable status, and every builder accepts `~description` and `~deprecated`. |
 | `Error_policy` | How errors are answered and documented: the policy value built by `make` (error body and status functions, from which the catalogue is derived), the framework's status of every application and request error, an immutable value-based registry for application-defined errors, the exception boundary `guard`, and infrastructure-failure logging. |
 | `Request_id` | `X-Request-Id` correlation. |
@@ -363,10 +358,10 @@ let validate_item (wire : Create_item.t) =
     wire.name
 
 let request =
-  Api_codec.Request.of_module (module Create_item) ~validate:validate_item
+  Api_codec.Request.make ~decode:Create_item.of_yojson ~schema:Create_item.openapi_schema ~validate:validate_item
 
 let response =
-  Api_codec.Response.of_module (module Item_json)
+  Api_codec.Response.make ~encode:Item_json.to_yojson ~schema:Item_json.openapi_schema
   |> Api_codec.Response.contramap Item_json.of_domain
 ```
 

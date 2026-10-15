@@ -103,12 +103,6 @@ let map projection policy =
     resolve = (fun request -> App_effect.map projection (policy.resolve request));
   }
 
-let map_effect projection policy =
-  {
-    policy with
-    resolve = (fun request -> App_effect.bind (policy.resolve request) projection);
-  }
-
 let security policy = policy.security
 let resolve policy = policy.resolve
 let principal authenticated = authenticated.principal

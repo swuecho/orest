@@ -1,8 +1,6 @@
 open OUnit2
 
 module Text = struct
-  type t = string
-
   let openapi_schema = `Assoc [ ("type", `String "string") ]
   let to_yojson value = `String value
   let of_yojson = function `String value -> Ok value | _ -> Error "expected string"
@@ -10,8 +8,7 @@ end
 
 let test_codecs _ =
   let request =
-    Api_codec.Request.of_module
-      (module Text)
+    Api_codec.Request.make ~decode:Text.of_yojson ~schema:Text.openapi_schema
       ~validate:(fun value ->
         if value = "" then Validation.invalid "name" "is empty"
         else Validation.valid (String.length value))
@@ -22,7 +19,9 @@ let test_codecs _ =
   assert_bool "validation remains active"
     (Result.is_error (Api_codec.Request.validate request ""));
   assert_equal Text.openapi_schema (Api_codec.Request.schema request);
-  let wire = Api_codec.Response.of_module (module Text) in
+  let wire =
+    Api_codec.Response.make ~encode:Text.to_yojson ~schema:Text.openapi_schema
+  in
   let domain = Api_codec.Response.contramap string_of_int wire in
   assert_equal (Api_codec.Response.schema wire) (Api_codec.Response.schema domain);
   let response = Api_codec.Response.(wrap ~key:"values" (list domain)) in
@@ -46,9 +45,12 @@ let test_policy _ =
       Route.(root / "items")
       (fun _ _ _ -> App_effect.fail (App_error.Not_found "item"))
       ~auth:Authentication.public ~summary:"Test" ~operation_id:"testPolicy" ~policy
-      ~body:(Api_codec.Request.of_module (module Text) ~validate:Validation.valid)
+      ~body:
+        (Api_codec.Request.make ~decode:Text.of_yojson ~schema:Text.openapi_schema
+           ~validate:Validation.valid)
       ~response:
-        (Response.json ~description:"Text" (Api_codec.Response.of_module (module Text)))
+        (Response.json ~description:"Text"
+           (Api_codec.Response.make ~encode:Text.to_yojson ~schema:Text.openapi_schema))
   in
   let handler = Dream.router (Endpoint.dream_routes [ endpoint ]) in
   let check json status body =

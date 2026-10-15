@@ -268,44 +268,19 @@ let () =
    from the same type declaration means the encoder/decoder and the schema cannot
    drift apart. *)
 
-let module_expression ~loc ~type_name bindings =
-  let open Ast_builder.Default in
-  let declaration =
-    pstr_type ~loc Recursive
-      [
-        type_declaration ~loc ~name:{ txt = "t"; loc } ~params:[] ~cstrs:[]
-          ~kind:Ptype_abstract ~private_:Public
-          ~manifest:
-            (Some (ptyp_constr ~loc { txt = Longident.Lident type_name; loc } []));
-      ]
-  in
-  let binding (name, source) =
-    pstr_value ~loc Nonrecursive
-      [
-        value_binding ~loc ~pat:(pvar ~loc name)
-          ~expr:(pexp_ident ~loc { txt = Longident.Lident source; loc });
-      ]
-  in
-  pmod_structure ~loc (declaration :: List.map binding bindings)
-
 let response_codec_structure ~ctxt (_recursive, declarations) =
   let loc = Expansion_context.Deriver.derived_item_loc ctxt in
   let open Ast_builder.Default in
   List.map
     (fun declaration ->
       let name = declaration.ptype_name.txt in
-      let module_ =
-        module_expression ~loc ~type_name:name
-          [
-            ("to_yojson", name ^ "_to_yojson");
-            ("openapi_schema", name ^ "_openapi_schema");
-          ]
-      in
       let expr =
         pexp_apply ~loc
-          (pexp_ident ~loc
-             { txt = Longident.parse "Api_codec.Response.of_module"; loc })
-          [ (Nolabel, pexp_pack ~loc module_) ]
+          (pexp_ident ~loc { txt = Longident.parse "Api_codec.Response.make"; loc })
+          [
+            (Labelled "encode", evar ~loc (name ^ "_to_yojson"));
+            (Labelled "schema", evar ~loc (name ^ "_openapi_schema"));
+          ]
       in
       pstr_value ~loc Nonrecursive
         [ value_binding ~loc ~pat:(pvar ~loc (name ^ "_response")) ~expr ])
@@ -491,18 +466,12 @@ let request_codec_structure ~ctxt (_recursive, declarations) =
   List.map
     (fun declaration ->
       let name = declaration.ptype_name.txt in
-      let module_ =
-        module_expression ~loc ~type_name:name
-          [
-            ("of_yojson", name ^ "_of_yojson");
-            ("openapi_schema", name ^ "_openapi_schema");
-          ]
-      in
       let body =
         pexp_apply ~loc
-          (pexp_ident ~loc { txt = Longident.parse "Api_codec.Request.of_module"; loc })
+          (pexp_ident ~loc { txt = Longident.parse "Api_codec.Request.make"; loc })
           [
-            (Nolabel, pexp_pack ~loc module_);
+            (Labelled "decode", evar ~loc (name ^ "_of_yojson"));
+            (Labelled "schema", evar ~loc (name ^ "_openapi_schema"));
             ( Labelled "validate",
               checked_validator ~loc ~type_name:name
                 (match declaration.ptype_kind with

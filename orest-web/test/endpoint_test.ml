@@ -1,6 +1,7 @@
 open OUnit2
 
-let json_body ~schema decode = Api_codec.Request.identity ~schema ~decode
+let json_body ~schema decode =
+  Api_codec.Request.make ~validate:Validation.valid ~schema ~decode
 
 let json_response ?status ?headers ~description ~schema encode =
   Response.json ?status ?headers ~description (Api_codec.Response.make ~schema ~encode)
@@ -134,7 +135,7 @@ let authenticated_request encoded =
 let test_configurable_authentication_scheme _ =
   let authenticate encoded = App_effect.return encoded in
   let resolve request =
-    Authentication.required ~scheme:"Bearer" authenticate |> fun policy ->
+    (Authentication.scheme ~scheme:"Bearer" authenticate).required |> fun policy ->
     Authentication.resolve policy request |> Lwt_main.run
   in
   let bearer = Dream.request ~headers:[ ("Authorization", "Bearer credential") ] "" in
@@ -188,16 +189,6 @@ let test_projected_authentication_context _ =
     (Authentication.security projected);
   (* A failed authentication is reported before the projection runs. *)
   assert_equal (Error App_error.Missing_token) (resolve projected (Dream.request ""));
-  (* An effectful projection fails through the endpoint's error policy. *)
-  let loaded =
-    Authentication.map_effect
-      (fun authenticated ->
-        if (Authentication.principal authenticated).id = 42 then
-          App_effect.return "loaded"
-        else App_effect.fail (App_error.Not_found "user"))
-      (token authenticate).required
-  in
-  assert_equal (Ok "loaded") (resolve loaded (authenticated_request "valid-token"));
   (* A projected policy drives a controller's handler context. *)
   let response =
     json_response ~description:"test" ~schema:(`Assoc []) (fun id -> `Int id)
@@ -560,6 +551,21 @@ let test_handler_exception_uses_error_policy _ =
       assert_equal {|Failure("boom")|} diagnostic
   | _ -> assert_failure "expected the policy responder to receive the failure"
 
+(* Tags are an endpoint argument: given, they are documented as written; omitted, the
+   operation has none. *)
+let test_tags_are_documented _ =
+  let response =
+    json_response ~description:"test" ~schema:(`Assoc []) (fun () -> `Null)
+  in
+  let endpoint ?tags operation_id =
+    Endpoint.get ?tags ~auth:Authentication.public ~operation_id ~response
+      Route.(root / operation_id)
+      (fun () _ -> App_effect.return ())
+  in
+  assert_equal [ "Items"; "Admin" ]
+    (Endpoint.contract (endpoint ~tags:[ "Items"; "Admin" ] "tagged")).tags;
+  assert_equal [] (Endpoint.contract (endpoint "untagged")).tags
+
 let test_typed_route_derives_pattern_and_parameters _ =
   let id = Route.param ~name:"id" ~description:"Item" Scalar_codec.int64 in
   let note = Route.param ~name:"note" Scalar_codec.int64 in
@@ -780,7 +786,7 @@ let test_json_response_headers _ =
 
 let test_optional_request_body _ =
   let body =
-    Api_codec.Request.identity
+    Api_codec.Request.make ~validate:Validation.valid
       ~schema:(`Assoc [ ("type", `String "object") ])
       ~decode:name_of_yojson
   in
@@ -980,7 +986,7 @@ let test_response_description_defaults_to_component _ =
       ~encode:(fun value -> `String value)
   in
   let body =
-    Api_codec.Request.identity
+    Api_codec.Request.make ~validate:Validation.valid
       ~schema:(`Assoc [ ("type", `String "string") ])
       ~decode:(fun json -> Ok json)
   in
@@ -1012,6 +1018,7 @@ let suite =
          >:: test_response_description_defaults_to_component;
          "duplicate routes and operation ids are rejected"
          >:: test_duplicate_routes_and_operation_ids_are_rejected;
+         "tags are documented" >:: test_tags_are_documented;
          "typed route derives pattern and parameters"
          >:: test_typed_route_derives_pattern_and_parameters;
          "route and query errors accumulate" >:: test_route_and_query_errors_accumulate;

@@ -4,7 +4,6 @@
 (tests
  (names
   http_assert_test
-  group_test
   route_scope_test
   property_test
   codec_policy_test

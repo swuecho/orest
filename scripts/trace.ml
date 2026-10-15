@@ -138,7 +138,7 @@ let nearest_builder text limit =
     None builder_prefixes
 
 (* Skips the builder name and any labelled arguments written before the route, such as
-   [~auth ~group], so the search for the handler starts at the positional arguments. *)
+   [~auth ~tags], so the search for the handler starts at the positional arguments. *)
 let skip_leading_labels text from =
   let length = String.length text in
   let is_space c = c = ' ' || c = '\n' || c = '\t' in

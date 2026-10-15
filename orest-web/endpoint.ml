@@ -117,12 +117,10 @@ let document_body body ~policy =
   | Api_codec.Request.Optional _ -> documented false
   | Api_codec.Request.Ignored _ -> (None, [])
 
-let compile (type context output) meth ?group ?tags ?policy ?description
-    ?(deprecated = false) ?summary ~operation_id ~auth
+let compile (type context output) meth ?(tags = []) ?(policy = Error_policy.make ())
+    ?description ?(deprecated = false) ?summary ~operation_id ~auth
     ~(response : output Response.success) (operation : (context, output) operation) =
   let open Lwt.Syntax in
-  let tags = Group.Internal.tags group tags in
-  let policy = Group.Internal.policy group policy in
   let respond_error = Error_policy.respond_error policy in
   let finish request computation =
     let* result = computation in
@@ -219,46 +217,46 @@ let compile (type context output) meth ?group ?tags ?policy ?description
         guarded request);
   }
 
-let without_body meth ?group ?tags ?policy ?description ?deprecated ~auth
+let without_body meth ?tags ?policy ?description ?deprecated ~auth
     ?(request = Request_decoder.no_input) ?summary ~operation_id ~response route handler
     =
-  compile meth ?group ?tags ?policy ?description ?deprecated ?summary ~operation_id
-    ~auth ~response
+  compile meth ?tags ?policy ?description ?deprecated ?summary ~operation_id ~auth
+    ~response
     (Without_body (request, route, handler))
 
-let with_body meth ?group ?tags ?policy ?description ?deprecated ~auth
+let with_body meth ?tags ?policy ?description ?deprecated ~auth
     ?(request = Request_decoder.no_input) ?max_body_bytes ?summary ~operation_id ~body
     ~response route handler =
-  compile meth ?group ?tags ?policy ?description ?deprecated ?summary ~operation_id
-    ~auth ~response
+  compile meth ?tags ?policy ?description ?deprecated ?summary ~operation_id ~auth
+    ~response
     (With_body (request, body, max_body_bytes, route, handler))
 
 (* Each builder is eta-expanded: a partial application of [without_body] or [with_body]
    would be weakly polymorphic, fixing its handler type at the first use. *)
-let get ?group ?tags ?policy ?description ?deprecated ~auth ?request ?summary
-    ~operation_id ~response route handler =
-  without_body `GET ?group ?tags ?policy ?description ?deprecated ~auth ?request
-    ?summary ~operation_id ~response route handler
+let get ?tags ?policy ?description ?deprecated ~auth ?request ?summary ~operation_id
+    ~response route handler =
+  without_body `GET ?tags ?policy ?description ?deprecated ~auth ?request ?summary
+    ~operation_id ~response route handler
 
-let delete ?group ?tags ?policy ?description ?deprecated ~auth ?request ?summary
-    ~operation_id ~response route handler =
-  without_body `DELETE ?group ?tags ?policy ?description ?deprecated ~auth ?request
-    ?summary ~operation_id ~response route handler
+let delete ?tags ?policy ?description ?deprecated ~auth ?request ?summary ~operation_id
+    ~response route handler =
+  without_body `DELETE ?tags ?policy ?description ?deprecated ~auth ?request ?summary
+    ~operation_id ~response route handler
 
-let post ?group ?tags ?policy ?description ?deprecated ~auth ?request ?max_body_bytes
-    ?summary ~operation_id ~body ~response route handler =
-  with_body `POST ?group ?tags ?policy ?description ?deprecated ~auth ?request
-    ?max_body_bytes ?summary ~operation_id ~body ~response route handler
+let post ?tags ?policy ?description ?deprecated ~auth ?request ?max_body_bytes ?summary
+    ~operation_id ~body ~response route handler =
+  with_body `POST ?tags ?policy ?description ?deprecated ~auth ?request ?max_body_bytes
+    ?summary ~operation_id ~body ~response route handler
 
-let put ?group ?tags ?policy ?description ?deprecated ~auth ?request ?max_body_bytes
-    ?summary ~operation_id ~body ~response route handler =
-  with_body `PUT ?group ?tags ?policy ?description ?deprecated ~auth ?request
-    ?max_body_bytes ?summary ~operation_id ~body ~response route handler
+let put ?tags ?policy ?description ?deprecated ~auth ?request ?max_body_bytes ?summary
+    ~operation_id ~body ~response route handler =
+  with_body `PUT ?tags ?policy ?description ?deprecated ~auth ?request ?max_body_bytes
+    ?summary ~operation_id ~body ~response route handler
 
-let patch ?group ?tags ?policy ?description ?deprecated ~auth ?request ?max_body_bytes
-    ?summary ~operation_id ~body ~response route handler =
-  with_body `PATCH ?group ?tags ?policy ?description ?deprecated ~auth ?request
-    ?max_body_bytes ?summary ~operation_id ~body ~response route handler
+let patch ?tags ?policy ?description ?deprecated ~auth ?request ?max_body_bytes ?summary
+    ~operation_id ~body ~response route handler =
+  with_body `PATCH ?tags ?policy ?description ?deprecated ~auth ?request ?max_body_bytes
+    ?summary ~operation_id ~body ~response route handler
 
 let dream_route endpoint =
   match endpoint.contract.meth with

@@ -281,7 +281,8 @@ let activity_of (activity : Activity.t) : activity =
     created_at = activity.created_at;
   }
 
-let entry_codec = Api_codec.Response.of_module (module Entry)
+let entry_codec =
+  Api_codec.Response.make ~encode:Entry.to_yojson ~schema:Entry.openapi_schema
 
 let entry_list_codec =
   Api_codec.Response.(

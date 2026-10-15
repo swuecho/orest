@@ -57,7 +57,7 @@ let endpoint operation_id =
   let snake = snake_case operation_id in
   Printf.sprintf
     {|(* An endpoint in a feature controller. [auth] is the controller's authentication
-   policy, whose context is the acting user, and [group] carries the feature's tag. *)
+   policy, whose context is the acting user, and [tags] holds the feature's tag. *)
 
 let id =
   Route.param ~name:"id" Scalar_codec.id
@@ -71,7 +71,7 @@ let %s id actor _ =
 (* The handler is referenced from the endpoint list. The summary is derived from the
    operation id and the response description from the codec's component, so pass
    [~summary] or [~description] only when the defaults read wrong. *)
-Endpoint.get ~auth ~group
+Endpoint.get ~auth ~tags
   Route.(root / "api" / "widgets" /: id)
   %s
   ~operation_id:"%s"

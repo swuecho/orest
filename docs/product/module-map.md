@@ -87,7 +87,6 @@ is derived, and the doc comment is the reading interface.
 | orest_web | Endpoint | Type-safe HTTP endpoint construction. | orest-web/endpoint.mli |
 | orest_web | Endpoint_operation | The operation id and route template recorded on a request by the compiled endpoint | orest-web/endpoint_operation.mli |
 | orest_web | Error_policy | How errors are answered and documented: the HTTP status of every application and | orest-web/error_policy.mli |
-| orest_web | Group | Tags and an error policy shared by a group of endpoints. | orest-web/group.mli |
 | orest_web | Json_field | The tri-state PATCH field, re-exported so [open Orest_web] is enough. | orest-web/json_field.mli |
 | orest_web | Request_body | Bounded reading and decoding of JSON request bodies. | orest-web/request_body.mli |
 | orest_web | Request_decoder | Typed request extraction paired with OpenAPI parameter metadata. | orest-web/request_decoder.mli |
@@ -133,7 +132,6 @@ The suites a reviewer reads; each case is named after the behavior it pins.
 | orest-web/test | endpoint_test.ml | A principal type local to the framework tests; nothing here depends on an |
 | orest-web/test | endpoint_type_safety_test.ml |  |
 | orest-web/test | error_registry_test.ml | The application-error registry is an immutable value, so this suite can run alongside |
-| orest-web/test | group_test.ml |  |
 | orest-web/test | http_assert_test.ml |  |
 | orest-web/test | json_schema_test.ml | A float with no fractional part is an integer in JSON Schema. |
 | orest-web/test | openapi_test.ml | The default policy documents every status the shared error policy can answer with, |

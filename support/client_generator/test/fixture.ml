@@ -23,10 +23,12 @@ let json_response ?(status = `OK) ~description () =
     (Api_codec.Response.make ~schema:json_schema ~encode:(fun json -> json))
 
 let json_body =
-  Api_codec.Request.identity ~schema:json_schema ~decode:(fun json -> Ok json)
+  Api_codec.Request.make ~validate:Validation.valid ~schema:json_schema
+    ~decode:(fun json -> Ok json)
 
 let note_body =
-  Api_codec.Request.identity ~schema:note_openapi_schema ~decode:note_of_yojson
+  Api_codec.Request.make ~validate:Validation.valid ~schema:note_openapi_schema
+    ~decode:note_of_yojson
 
 let id = Route.param ~name:"id" Scalar_codec.id
 
