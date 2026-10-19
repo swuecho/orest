@@ -109,10 +109,12 @@
 
 (test
  (name openapi_schema_test)
+ (flags
+  (:standard -open Openapi))
  (modules openapi_schema_test)
  (preprocess
   (pps ppx_deriving_yojson ppx_openapi_schema))
- (libraries openapi_schema_runtime ounit2 yojson))
+ (libraries openapi ounit2 yojson))
 
 (test
  (name openapi_schema_error_test)
@@ -222,6 +224,8 @@
  (flags
   (:standard
    -open
+   Openapi
+   -open
    Orest_web_runtime
    -open
    Orest_test_support
@@ -239,27 +243,18 @@
   orest_test_support
   orest_web
   orest_web_runtime
-  openapi_document
-  api_contract
-  json_schema
+  openapi
   ounit2
   yojson))
 
 (test
  (name derived_request_test)
  (flags
-  (:standard -open Dto_support -open Validation_support))
+  (:standard -open Openapi -open Dto_support -open Validation_support))
  (modules derived_request_test)
  (preprocess
   (pps ppx_deriving_yojson ppx_openapi_schema))
- (libraries
-  ounit2
-  orest_web
-  validation_support
-  dto_support
-  openapi_schema_runtime
-  json_schema
-  yojson))
+ (libraries ounit2 orest_web validation_support dto_support openapi yojson))
 
 (test
  (name transaction_scope_test)

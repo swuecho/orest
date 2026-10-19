@@ -1,6 +1,8 @@
 (library
  (name client_generator)
+ (flags
+  (:standard -open Openapi))
  (public_name orest-web.client_generator)
  (wrapped true)
  (modules client_generator)
- (libraries api_contract yojson))
+ (libraries openapi yojson))

@@ -221,15 +221,7 @@ let application_libraries =
   ]
 
 let allowed_project_deps = function
-  | Domain ->
-      Some
-        [
-          "openapi_schema_runtime";
-          "app_kernel";
-          "validation_support";
-          "json_schema";
-          "dto_support";
-        ]
+  | Domain -> Some [ "openapi"; "app_kernel"; "validation_support"; "dto_support" ]
   | Ports -> Some [ "orest_domain"; "app_kernel"; "validation_support" ]
   | Application ->
       Some [ "app_kernel"; "orest_domain"; "orest_ports"; "validation_support" ]
@@ -254,9 +246,8 @@ let allowed_project_deps = function
           "orest_domain";
           "orest_application";
           "validation_support";
-          "openapi_schema_runtime";
+          "openapi";
           "dto_support";
-          "api_contract";
         ]
   | Framework | Support | Other -> None
 

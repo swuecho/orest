@@ -6,7 +6,7 @@
   orest-web
   orest-web.app_kernel
   orest-web.validation_support
-  orest-web.openapi_schema_runtime
+  orest-web.openapi
   dream
   lwt
   yojson))

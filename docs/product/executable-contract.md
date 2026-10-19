@@ -21,7 +21,7 @@ the payloads.
 
 ## The validator
 
-`Json_schema` (in `support/json_schema`) validates a JSON value against the
+`Json_schema` (in `support/openapi`) validates a JSON value against the
 subset of JSON Schema that `openapi_schema` and `Openapi_schema_runtime` emit:
 
 - `type` (including a list of types), `properties`, `required`,

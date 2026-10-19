@@ -29,11 +29,9 @@ let compiler_command build source =
       "ocamlfind ocamlc -c -package dream,lwt.unix,yojson";
       include_directory "orest-web/.orest_web.objs/byte";
       include_directory "support/app_kernel/.app_kernel.objs/byte";
-      include_directory "support/api_contract/.api_contract.objs/byte";
+      include_directory "support/openapi/.openapi.objs/byte";
       include_directory "support/validation/.validation_support.objs/byte";
       include_directory "support/env_config/.env_config.objs/byte";
-      include_directory "support/openapi_document/.openapi_document.objs/byte";
-      include_directory "support/openapi_schema/.openapi_schema_runtime.objs/byte";
       " -open Orest_web ";
       Filename.quote source;
       " 2>&1";

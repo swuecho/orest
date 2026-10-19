@@ -21,9 +21,8 @@ while executable HTTP and PostgreSQL adapters remain at the outside.
                                   v
                                domain
 
-web framework/endpoint ──> support/api_contract
-web framework/api_docs ──> support/openapi_document ──> support/api_contract
-feature DTO schemas ─────> support/openapi_schema
+web framework ───────────> support/openapi
+feature DTO schemas ─────> support/openapi
 schema compilation ──────> support/ppx_openapi_schema
 input validation ────────> support/validation
 ```
@@ -172,9 +171,10 @@ First-party, business-neutral packages that could be reused by another API:
   functor over any sqlc-generated query module.
 - `jwt_support`: HS256 tokens with a subject and expiry.
 - `argon2_support`: Argon2id hashing in PHC string format.
-- `api_contract`: framework-neutral HTTP operation metadata.
-- `openapi_schema`: runtime constructors used by generated schemas.
-- `openapi_document`: renders API contracts as OpenAPI documents.
+- `openapi`: the API description, framework-neutral. `Api_contract` is the HTTP
+  operation metadata, `Openapi_schema_runtime` the constructors generated schemas
+  use, `Json_schema` the validator for that schema subset, and `Openapi_document`
+  renders contracts as an OpenAPI document. Consumers add `-open Openapi`.
 - `ppx_openapi_schema`: compile-time schema derivation.
 - `validation`: framework- and domain-neutral validation composition.
 

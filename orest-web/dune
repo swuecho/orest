@@ -1,7 +1,15 @@
 (library
  (name orest_web)
  (flags
-  (:standard -open Dto_support -open App_kernel -open Validation_support))
+  (:standard
+   -open
+   Openapi
+   -open
+   Dto_support
+   -open
+   App_kernel
+   -open
+   Validation_support))
  (public_name orest-web)
  (instrumentation
   (backend mutaml))
@@ -12,10 +20,7 @@
   app_kernel
   validation_support
   dto_support
-  json_schema
-  api_contract
-  openapi_document
-  openapi_schema_runtime
+  openapi
   ptime
   dream
   lwt

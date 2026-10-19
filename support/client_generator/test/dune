@@ -5,13 +5,12 @@
  (preprocess
   (pps ppx_deriving_yojson ppx_openapi_schema))
  (flags
-  (:standard -open App_kernel -open Orest_web_runtime))
+  (:standard -open Openapi -open App_kernel -open Orest_web_runtime))
  (libraries
   orest_web
   orest_web_runtime
   app_kernel
-  api_contract
-  openapi_schema_runtime
+  openapi
   yojson
   lwt
   lwt.unix
@@ -38,14 +37,14 @@
  (name client_test)
  (modules client_test generated_fixture_client)
  (flags
-  (:standard -open App_kernel -open Orest_web))
+  (:standard -open Openapi -open App_kernel -open Orest_web))
  (libraries
   client_fixture
   client_generator
   api_client
   orest_web
   app_kernel
-  api_contract
+  openapi
   yojson
   ounit2
   lwt

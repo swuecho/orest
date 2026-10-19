@@ -17,10 +17,10 @@ is derived, and the doc comment is the reading interface.
 | client_generator | Client_generator | Generate an OCaml client module from an {!Api_contract.operation} list. | support/client_generator/client_generator.mli |
 | dto_support | Json_field | A JSON object field that may be absent, explicitly [null], or present. | support/dto_support/json_field.mli |
 | env_config | Env_config | Applicative loading of process configuration from environment variables. | support/env_config/env_config.mli |
-| json_schema | Json_schema | Validate a JSON value against the subset of JSON Schema that | support/json_schema/json_schema.mli |
 | jwt_support | Jwt_hs256 | Minimal HS256 JSON Web Tokens carrying a subject and an expiry. | support/jwt_support/jwt_hs256.mli |
 | lifecycle_support | Scoped_resource | A resource whose successful acquisition is paired with guaranteed release. | support/lifecycle/scoped_resource.mli |
 | lifecycle_support | Transaction_scope | A transaction lifecycle with explicit commit and rollback. | support/lifecycle/transaction_scope.mli |
+| openapi | Json_schema | Validate a JSON value against the subset of JSON Schema that | support/openapi/json_schema.mli |
 | orest_account_web | Account_controller | Account HTTP delivery: registration, login, and self-update. | lib/web/account/account_controller.mli |
 | orest_account_web | Account_dto | Wire types for the account request bodies. | lib/web/account/account_dto.mli |
 | orest_account_web | Api_key_controller | HTTP delivery for machine credentials. A key is owned by the authenticated user and | lib/web/account/api_key_controller.mli |

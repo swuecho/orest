@@ -1,6 +1,8 @@
 (library
  (name orest_domain)
+ (flags
+  (:standard -open Openapi))
  (wrapped true)
  (preprocess
   (pps ppx_deriving_yojson ppx_openapi_schema))
- (libraries ptime digestif yojson openapi_schema_runtime))
+ (libraries ptime digestif yojson openapi))

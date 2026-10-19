@@ -50,7 +50,7 @@ let generated_longident = function
 let runtime_apply ~loc name arguments =
   Ast_builder.Default.pexp_apply ~loc
     (Ast_builder.Default.pexp_ident ~loc
-       { txt = Longident.parse ("Openapi_schema_runtime." ^ name); loc })
+       { txt = Longident.parse ("Openapi.Openapi_schema_runtime." ^ name); loc })
     arguments
 
 let runtime_call ~loc name arguments =

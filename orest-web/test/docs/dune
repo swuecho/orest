@@ -22,7 +22,7 @@
   orest_web_testing
   app_kernel
   validation_support
-  openapi_schema_runtime
+  openapi
   dream
   yojson))
 
@@ -49,7 +49,7 @@
   app_kernel
   validation_support
   dto_support
-  openapi_schema_runtime
+  openapi
   dream
   yojson))
 
@@ -78,7 +78,7 @@
   orest_web_runtime
   app_kernel
   validation_support
-  openapi_schema_runtime
+  openapi
   dream
   lwt
   yojson))
