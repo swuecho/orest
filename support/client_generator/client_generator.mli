@@ -1,4 +1,4 @@
-(** Generate an OCaml client module from an {!Api_contract.operation} list.
+(** Generate an OCaml client module from an {!Openapi.Api_contract.operation} list.
 
     The output is a thin, typed facade over {!Api_client}: one function per operation,
     with a labelled argument for every path, query, and header parameter and for the

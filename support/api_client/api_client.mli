@@ -1,17 +1,17 @@
-(** A transport-agnostic client for a contract described by {!Api_contract}.
+(** A transport-agnostic client for a contract described by {!Openapi.Api_contract}.
 
-    The client turns one {!Api_contract.operation} plus the values for its path, query,
-    and header parameters and its JSON body into a single HTTP exchange and interprets
-    the response. A {!transport} performs the exchange; {!dream_transport} runs it
-    in-process against a Dream handler, so the same client code works in tests and can
-    be adapted to a network transport without touching the call sites.
+    The client turns one {!Openapi.Api_contract.operation} plus the values for its path,
+    query, and header parameters and its JSON body into a single HTTP exchange and
+    interprets the response. A {!transport} performs the exchange; {!dream_transport}
+    runs it in-process against a Dream handler, so the same client code works in tests
+    and can be adapted to a network transport without touching the call sites.
 
-    The client is deliberately JSON-level: an {!Api_contract.operation} carries JSON
-    Schemas, not application types, so bodies and JSON responses are [Yojson.Safe.t].
-    What the contract {i does} type is the shape of the call: the operation id, the
-    parameter names, their location, and whether each is required. Generated clients
-    (see [Client_generator]) surface those as labelled arguments, so a contract change
-    is a compile error at the call site. *)
+    The client is deliberately JSON-level: an {!Openapi.Api_contract.operation} carries
+    JSON Schemas, not application types, so bodies and JSON responses are
+    [Yojson.Safe.t]. What the contract {i does} type is the shape of the call: the
+    operation id, the parameter names, their location, and whether each is required.
+    Generated clients (see [Client_generator]) surface those as labelled arguments, so a
+    contract change is a compile error at the call site. *)
 
 type request = {
   method_ : string;  (** Upper-case HTTP method, such as ["GET"]. *)

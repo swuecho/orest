@@ -7,14 +7,14 @@ is derived, and the doc comment is the reading interface.
 
 | Library | Module | Purpose (first doc line) | Source |
 | --- | --- | --- | --- |
-| api_client | Api_client | A transport-agnostic client for a contract described by {!Api_contract}. | support/api_client/api_client.mli |
+| api_client | Api_client | A transport-agnostic client for a contract described by {!Openapi.Api_contract}. | support/api_client/api_client.mli |
 | api_client_unix | Api_client_unix | A network {!Api_client.transport} for HTTP/1.1 over a fresh TCP connection. | support/api_client_unix/api_client_unix.mli |
 | api_contract_diff | Api_contract_diff | Compare two API contracts. | support/api_contract_diff/api_contract_diff.mli |
 | app_kernel | App_effect | The asynchronous, fallible computation used at application boundaries. | support/app_kernel/app_effect.mli |
 | app_kernel | App_error | A known path was requested with a method it does not support; the list is the | support/app_kernel/app_error.mli |
 | app_kernel | App_telemetry | A minimal, dependency-free telemetry seam. | support/app_kernel/app_telemetry.mli |
 | argon2_support | Argon2id | Argon2id password hashing in the PHC string format ([$argon2id$v=19$...]). | support/argon2_support/argon2id.mli |
-| client_generator | Client_generator | Generate an OCaml client module from an {!Api_contract.operation} list. | support/client_generator/client_generator.mli |
+| client_generator | Client_generator | Generate an OCaml client module from an {!Openapi.Api_contract.operation} list. | support/client_generator/client_generator.mli |
 | dto_support | Json_field | A JSON object field that may be absent, explicitly [null], or present. | support/dto_support/json_field.mli |
 | env_config | Env_config | Applicative loading of process configuration from environment variables. | support/env_config/env_config.mli |
 | jwt_support | Jwt_hs256 | Minimal HS256 JSON Web Tokens carrying a subject and an expiry. | support/jwt_support/jwt_hs256.mli |
