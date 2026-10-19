@@ -168,7 +168,8 @@ First-party, business-neutral packages that could be reused by another API:
   `Orest_domain`.)
 - `postgres_support`: the connection pool, typed query execution, transactions,
   readiness, Caqti error classification, and stored-value decoding, as a
-  functor over any sqlc-generated query module.
+  functor over any sqlc-generated query module. Its `ppx/` directory is the
+  `ppx_stored_row` rewriter behind `[%stored_row]`.
 - `jwt_support`: HS256 tokens with a subject and expiry.
 - `argon2_support`: Argon2id hashing in PHC string format.
 - `openapi`: the API description, framework-neutral. `Api_contract` is the HTTP

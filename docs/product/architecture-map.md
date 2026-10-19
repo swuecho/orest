@@ -38,6 +38,7 @@ graph are project libraries only; external dependencies are omitted.
 | otel_telemetry | orest-web-otel | support/otel_telemetry | app_kernel, api_client, api_client_unix |
 | postgres_support |  | support/postgres_support | app_kernel, lifecycle_support, validation_support |
 | ppx_openapi_schema | orest-web.ppx_openapi_schema | support/ppx_openapi_schema |  |
+| ppx_stored_row |  | support/postgres_support/ppx |  |
 | starter |  | orest-web/examples/starter/src | orest_web, app_kernel, validation_support, openapi |
 | validation_support | orest-web.validation_support | support/validation |  |
 

@@ -1,0 +1,7 @@
+; [%stored_row] expands an explicit row mapping into fail-fast [Stored_value] parses.
+; It lives with [Stored_value], the module its expansion calls.
+
+(library
+ (name ppx_stored_row)
+ (kind ppx_rewriter)
+ (libraries ppxlib))

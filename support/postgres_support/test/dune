@@ -3,5 +3,5 @@
  (flags
   (:standard -open App_kernel))
  (preprocess
-  (pps ppx_openapi_schema))
+  (pps ppx_stored_row))
  (libraries postgres_support app_kernel ounit2))

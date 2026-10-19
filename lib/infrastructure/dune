@@ -12,7 +12,7 @@
    -open
    Orest_ports))
  (preprocess
-  (pps ppx_openapi_schema))
+  (pps ppx_stored_row))
  (libraries
   app_kernel
   orest_domain
