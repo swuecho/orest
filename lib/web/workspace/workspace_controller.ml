@@ -6,19 +6,20 @@ type authentication = User_id.t Authentication.policy
 
 let team_id =
   Route.param ~name:"team" ~description:"Team identifier"
-    Scalar_codec.(map Team_id.of_int64 (brand ~component:"TeamId" id))
+    Scalar_codec.(map Team_id.of_int64 Team_id.to_int64 (brand ~component:"TeamId" id))
 
 let project_id =
   Route.param ~name:"project" ~description:"Project identifier"
-    Scalar_codec.(map Project_id.of_int64 (brand ~component:"ProjectId" id))
+    Scalar_codec.(
+      map Project_id.of_int64 Project_id.to_int64 (brand ~component:"ProjectId" id))
 
 let member_id =
   Route.param ~name:"user" ~description:"User identifier"
-    Scalar_codec.(map User_id.of_int64 (brand ~component:"UserId" id))
+    Scalar_codec.(map User_id.of_int64 User_id.to_int64 (brand ~component:"UserId" id))
 
 let tag_name =
   Route.param ~name:"tag" ~description:"Tag name"
-    Scalar_codec.(refine Tag_name.parse string)
+    Scalar_codec.(refine Tag_name.parse Tag_name.to_string string)
 
 (* Name the two shared resource prefixes once, so routes under them omit the repeated
    collection and identifier segments and their handlers take the id first. A prefix is

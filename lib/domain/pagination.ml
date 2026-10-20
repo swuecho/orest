@@ -6,6 +6,7 @@ module Limit = struct
       Error "must be between 1 and 100"
     else Ok value
 
+  let to_int32 limit = limit
   let default = 20l
 end
 
@@ -16,6 +17,7 @@ module Offset = struct
     if Int32.compare value 0l < 0 then Error "must be greater than or equal to 0"
     else Ok value
 
+  let to_int32 offset = offset
   let zero = 0l
 end
 

@@ -92,7 +92,7 @@ is derived, and the doc comment is the reading interface.
 | orest_web | Request_decoder | Typed request extraction paired with OpenAPI parameter metadata. | orest-web/request_decoder.mli |
 | orest_web | Response | Successful and documented responses. | orest-web/response.mli |
 | orest_web | Route | Typed route patterns. | orest-web/route.mli |
-| orest_web | Scalar_codec | Scalar wire codecs: one string in, one typed value and an OpenAPI schema out. | orest-web/scalar_codec.mli |
+| orest_web | Scalar_codec | Scalar wire codecs: parse a string, print it back, and document it in OpenAPI. | orest-web/scalar_codec.mli |
 | orest_web | Validation | Accumulating validation, re-exported so [open Orest_web] is enough. | orest-web/validation.mli |
 | orest_web_env | Orest_web_env | Environment-backed server settings, split out of the framework core so [Orest_web] | orest-web/env/orest_web_env.mli |
 | orest_web_runtime | Contract_mock | A mock server generated from the contract. | orest-web/runtime/contract_mock.mli |

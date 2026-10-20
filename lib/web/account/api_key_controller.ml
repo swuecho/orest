@@ -5,7 +5,8 @@ type authentication = User_id.t Authentication.policy
 
 let key_id =
   Route.param ~name:"id" ~description:"API key identifier"
-    Scalar_codec.(map Api_key_id.of_int64 (brand ~component:"ApiKeyId" id))
+    Scalar_codec.(
+      map Api_key_id.of_int64 Api_key_id.to_int64 (brand ~component:"ApiKeyId" id))
 
 let endpoints ~(auth : authentication) (service : Api_key_service.t) =
   let tags = [ "Machine credentials" ] in

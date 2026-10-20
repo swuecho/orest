@@ -23,7 +23,7 @@ let limit_codec =
         if Int32.compare value 1l < 0 || Int32.compare value 100l > 0 then
           Error "must be between 1 and 100"
         else Ok value)
-      int32)
+      Fun.id int32)
 
 let offset_codec =
   Scalar_codec.(
@@ -31,7 +31,7 @@ let offset_codec =
       (fun value ->
         if Int32.compare value 0l < 0 then Error "must be greater than or equal to 0"
         else Ok value)
-      int32)
+      Fun.id int32)
 
 let name_of_yojson = function
   | `Assoc fields -> (
@@ -904,7 +904,11 @@ let test_codec_primitives _ =
   assert_equal (Ok Ptime.epoch) (parse Scalar_codec.date "1970-01-01");
   assert_equal (Ok Ptime.epoch) (parse Scalar_codec.date_time "1970-01-01T00:00:00Z");
   assert_bool "invalid date" (Result.is_error (parse Scalar_codec.date "1970-13-01"));
-  let kind = Scalar_codec.enumeration [ ("draft", 1); ("published", 2) ] in
+  let kind =
+    Scalar_codec.enumeration
+      ~print:(function 1 -> "draft" | _ -> "published")
+      [ 1; 2 ]
+  in
   assert_equal (Ok 1) (parse kind "draft");
   assert_bool "invalid enumeration member" (Result.is_error (parse kind "other"));
   assert_equal
@@ -915,7 +919,9 @@ let test_codec_primitives _ =
 let test_codec_or_else _ =
   let codec =
     Scalar_codec.or_else Scalar_codec.int
-      (Scalar_codec.map String.length Scalar_codec.nonempty_string)
+      (Scalar_codec.map String.length
+         (fun length -> String.make length 'x')
+         Scalar_codec.nonempty_string)
   in
   assert_equal (Ok 3) (Scalar_codec.parse codec "3");
   assert_equal (Ok 3) (Scalar_codec.parse codec "abc");

@@ -1,8 +1,9 @@
 # 0004 — A transport-neutral core with server, OpenAPI, and client interpreters
 
 **Status: proposed (2026-10-20).** The Phase 0 spike has been run, and the design below
-includes what it found (see [Phase 0 result](#phase-0-result)). Phase 1 is implemented
-(see [Phase 1 result](#phase-1-result)); Phases 2–5 are not. Each phase lands as its own pull request. When a phase lands, this record
+includes what it found (see [Phase 0 result](#phase-0-result)). Phases 1 and 2 are
+implemented (see [Phase 1 result](#phase-1-result) and
+[Phase 2 result](#phase-2-result)); Phases 3–5 are not. Each phase lands as its own pull request. When a phase lands, this record
 is updated with what shipped; if a spike disproves a step, the step is amended here
 before the code changes.
 
@@ -340,6 +341,32 @@ test per application codec through its call site. Run `make mutation` on
 `scalar_codec.ml`: a mutant that breaks `print` must be killed.
 
 **Size:** about 300 lines.
+
+#### Phase 2 result
+
+**Implemented on 2026-10-20.** `Scalar_codec` has the shape above, with `print` as a
+public accessor. The contract and the generated indices did not move.
+
+- **Call sites:** 18 in `lib/web` (`map` over five id kinds and the version number,
+  `refine` over `Tag_name`, `Entry_kind`, `Entry_status`, and `Pagination`) and 8 in
+  the framework's own tests. No application code used `enumeration`, `or_else`, or
+  `make`; the 4 `enumeration` sites counted above were all in tests.
+- **Inverses:** only `Pagination.Limit` and `Pagination.Offset` lacked one; both gained
+  `to_int32`.
+- **Canonical printing:** `float` prints the shorter of `%.15g` and `%.17g` that parses
+  back exactly. `date_time` prints UTC with the fewest of 0, 3, 6, 9, or 12 fractional
+  digits that keep the instant exact. `or_else` prints with its left codec, so the law
+  holds only when the left codec parses back what it prints for every value the right
+  one produces; the interface says so.
+- **Tests:** `orest-web/test/property_test.ml` checks the law for every built-in
+  codec, `map`, `brand`, `or_else`, and `enumeration`, at the edges (`min_int`,
+  `Ptime.max`, one picosecond past the epoch, `1. /. 3.`), and pins the canonical
+  forms. `make mutation` needs the 5.3 devcontainer, so three hand-made mutants stood
+  in for it: always printing 15 float digits, never printing fractional seconds, and a
+  constant `id` printer. Each failed the law test.
+- **Not yet covered:** a round-trip test of each application codec through its call
+  site. The codecs are private to the controllers, so it arrives with Phase 3's test
+  that `Route.format` and `Route.apply` agree for every route in the app.
 
 ### Phase 3 — Bidirectional route, inputs, and bodies
 
