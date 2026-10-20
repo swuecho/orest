@@ -1,4 +1,5 @@
 opam-version: "2.0"
+version: "0.1.0"
 synopsis: "A small typed HTTP framework over Dream"
 description: """
 orest-web is the reusable parts of the orest project. The core library owns the
@@ -16,19 +17,25 @@ optional `orest_web_env` library instead.
 maintainer: "orest maintainers"
 authors: "orest contributors"
 license: "MIT"
+homepage: "https://github.com/swuecho/orest"
+bug-reports: "https://github.com/swuecho/orest/issues"
+dev-repo: "git+https://github.com/swuecho/orest.git"
 build: [
   ["dune" "subst"] {dev}
   ["dune" "build" "-p" name "-j" jobs]
 ]
+run-test: [["dune" "runtest" "-p" name "-j" jobs]]
 depends: [
   "ocaml" {>= "5.4"}
   "dune" {>= "3.19"}
   "dream"
   "lwt"
+  "logs"
   "yojson"
   "uri"
   "ptime"
   "ppx_deriving_yojson"
   "ppxlib"
+  "ounit2" {with-test}
   "odoc" {with-doc}
 ]

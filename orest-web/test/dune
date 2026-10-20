@@ -2,6 +2,7 @@
 ; library can be exercised and moved independently.
 
 (tests
+ (package orest-web)
  (names
   http_assert_test
   route_scope_test

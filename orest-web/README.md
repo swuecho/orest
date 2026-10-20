@@ -482,3 +482,21 @@ Nothing from any application's domain, ports, or persistence, and nothing from
 and serving lives in `orest_web_runtime`. The reusable libraries are packaged
 together as `orest-web` (`orest-web.runtime` is the serving half); run
 `dune build -p orest-web` to build only them.
+
+## Using orest-web from another project
+
+The three framework packages — `orest-web`, `orest-web-client-unix`, and
+`orest-web-otel` — install from a checkout of this repository with opam pins:
+
+```sh
+opam pin add -y orest-web.0.1.0 /path/to/orest --kind=path
+opam pin add -y orest-web-client-unix.0.1.0 /path/to/orest --kind=path
+opam pin add -y orest-web-otel.0.1.0 /path/to/orest --kind=path
+```
+
+A path pin installs the working tree as it is, so after a framework change run
+`opam upgrade orest-web` (or `opam reinstall orest-web`) to rebuild the installed copy.
+The consuming project then names the public libraries in its dune files
+(`orest-web`, `orest-web.runtime`, `orest-web.testing`, …) and the ppx as
+`orest-web.ppx_openapi_schema`. `make package-check` builds and tests the packages in
+release mode, as opam does, so a dependency missing from an `.opam` file fails there.

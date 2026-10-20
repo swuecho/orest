@@ -1,4 +1,5 @@
 opam-version: "2.0"
+version: "0.1.0"
 synopsis: "OTLP/HTTP exporter for orest-web telemetry"
 description: """
 orest-web-otel turns the orest-web App_telemetry seam into an OpenTelemetry export:
@@ -9,6 +10,9 @@ not.
 maintainer: "orest maintainers"
 authors: "orest contributors"
 license: "MIT"
+homepage: "https://github.com/swuecho/orest"
+bug-reports: "https://github.com/swuecho/orest/issues"
+dev-repo: "git+https://github.com/swuecho/orest.git"
 build: [
   ["dune" "subst"] {dev}
   ["dune" "build" "-p" name "-j" jobs]

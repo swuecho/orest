@@ -18,5 +18,6 @@
   dream
   lwt
   lwt.unix
+  unix
   uri
   yojson))
