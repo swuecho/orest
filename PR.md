@@ -4,8 +4,7 @@
 # A transport-neutral core with server, OpenAPI, and client interpreters
 
 This implements [ADR 0004](docs/decisions/0004-transport-neutral-core-and-interpreters.md).
-It is stacked on #41: the base is `simplify-app-layers`, so the diff shows only this
-work. Retarget to `main` after #41 merges.
+It was built on #41, which has merged, so the diff against `main` is only this work.
 
 ## What changed
 
