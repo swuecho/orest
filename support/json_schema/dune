@@ -1,6 +1,0 @@
-(library
- (name json_schema)
- (public_name orest-web.json_schema)
- (wrapped true)
- (modules json_schema)
- (libraries yojson))

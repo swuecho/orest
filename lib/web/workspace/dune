@@ -21,6 +21,6 @@
   orest_domain
   orest_application
   validation_support
-  openapi_schema_runtime
+  openapi
   dream
   yojson))

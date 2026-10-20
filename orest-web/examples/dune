@@ -9,6 +9,6 @@
   orest_web_testing
   app_kernel
   validation_support
-  openapi_schema_runtime
+  openapi
   yojson
   dream))

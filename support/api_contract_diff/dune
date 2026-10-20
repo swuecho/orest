@@ -1,6 +1,8 @@
 (library
  (name api_contract_diff)
+ (flags
+  (:standard -open Openapi))
  (public_name orest-web.api_contract_diff)
  (wrapped true)
  (modules api_contract_diff)
- (libraries api_contract yojson))
+ (libraries openapi yojson))

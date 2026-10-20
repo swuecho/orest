@@ -1,6 +1,8 @@
 (library
  (name dto_support)
+ (flags
+  (:standard -open Openapi))
  (public_name orest-web.dto_support)
  (wrapped true)
  (modules json_field)
- (libraries yojson openapi_schema_runtime))
+ (libraries yojson openapi))

@@ -272,7 +272,7 @@ let dream_route endpoint =
 let check_unique endpoints =
   let describe (endpoint : t) =
     Printf.sprintf "%s %s (%s)"
-      (String.uppercase_ascii (Openapi_document.method_name endpoint.contract.meth))
+      (Dream.method_to_string (endpoint.contract.meth :> Dream.method_))
       endpoint.contract.path endpoint.contract.operation_id
   in
   let conflict kind endpoint previous =

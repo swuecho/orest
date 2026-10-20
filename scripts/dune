@@ -20,6 +20,8 @@
  (flags
   (:standard
    -open
+   Openapi
+   -open
    App_kernel
    -open
    Orest_test_support
@@ -36,7 +38,7 @@
   orest_web_runtime
   orest_app
   orest_test_support
-  openapi_document
+  openapi
   yojson))
 
 (executable
@@ -121,6 +123,8 @@
  (flags
   (:standard
    -open
+   Openapi
+   -open
    App_kernel
    -open
    Orest_test_support
@@ -137,7 +141,7 @@
   orest_web_runtime
   orest_app
   orest_test_support
-  api_contract
+  openapi
   unix))
 
 (executable
@@ -145,6 +149,8 @@
  (flags
   (:standard
    -open
+   Openapi
+   -open
    App_kernel
    -open
    Orest_test_support
@@ -161,7 +167,7 @@
   orest_web_runtime
   orest_app
   orest_test_support
-  api_contract
+  openapi
   unix))
 
 (executable
@@ -182,6 +188,8 @@
  (flags
   (:standard
    -open
+   Openapi
+   -open
    App_kernel
    -open
    Orest_test_support
@@ -198,7 +206,7 @@
   orest_web_runtime
   orest_app
   orest_test_support
-  openapi_document
+  openapi
   yojson
   unix))
 
@@ -219,6 +227,8 @@
  (flags
   (:standard
    -open
+   Openapi
+   -open
    App_kernel
    -open
    Orest_test_support
@@ -235,5 +245,5 @@
   orest_web_runtime
   orest_app
   orest_test_support
-  api_contract
+  openapi
   unix))

@@ -463,8 +463,9 @@ drifts from the contract, not a generated client; the app's `Harness.send` wraps
 
 ## Dependencies
 
-`app_kernel` (`App_error`, `App_effect`), `validation_support`, `api_contract`,
-`openapi_document`, `openapi_schema_runtime`, `ptime`, Dream, Lwt, and Yojson.
+`app_kernel` (`App_error`, `App_effect`), `validation_support`, `openapi` (the
+contract, schema, validator, and OpenAPI document modules), `ptime`, Dream, Lwt, and
+Yojson.
 Nothing from any application's domain, ports, or persistence, and nothing from
 `env_config`: environment parsing lives in the optional `orest_web_env` library,
 and serving lives in `orest_web_runtime`. The reusable libraries are packaged

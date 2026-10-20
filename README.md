@@ -66,12 +66,10 @@ lib/infrastructure/          PostgreSQL adapters and sqlc-generated queries
 support/app_kernel/          App_error and App_effect, shared by every layer
 support/env_config/          Applicative environment-variable loading
 support/dto_support/         Json_field and Timestamp wire types for DTOs
-support/postgres_support/    Pool, typed queries, error classification (functor over sqlc)
+support/postgres_support/    Pool, typed queries, error classification (functor over sqlc), [%stored_row] ppx
 support/jwt_support/         HS256 tokens
 support/argon2_support/      Argon2id password hashing
-support/api_contract/        Framework-neutral HTTP operation metadata
-support/openapi_schema/      Runtime support for generated JSON Schemas
-support/openapi_document/    OpenAPI renderer for API contracts
+support/openapi/             Operation contract, JSON Schema builders and validator, OpenAPI renderer
 support/ppx_openapi_schema/  Compile-time JSON Schema derivation
 support/validation/          Framework- and domain-neutral validation primitives
 db/migrations/               Ordered, transactional SQL migrations

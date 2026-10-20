@@ -107,7 +107,10 @@ constraints succeed. Generated patch types currently support monomorphic records
 The `stored_row` expression extension takes an operation expression followed by a
 record mapping. Field expressions marked `stored.parse`, `stored.optional`, or
 `stored.list` are parsed through `Stored_value`; unmarked fields are total mappings.
-The result is a fail-fast `('domain, App_error.t) result`.
+The result is a fail-fast `('domain, App_error.t) result`. The extension is the
+`ppx_stored_row` rewriter in `support/postgres_support/ppx`, beside the `Stored_value`
+module its expansion calls, so a persistence library preprocesses with
+`(pps ppx_stored_row)` and needs nothing from the OpenAPI ppx.
 
 Read the actual [account decoder](../../lib/infrastructure/postgres_account_repository.ml)
 for a production use. Its mapping converts the ID directly, parses email and

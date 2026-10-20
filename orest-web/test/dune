@@ -22,6 +22,8 @@
  (flags
   (:standard
    -open
+   Openapi
+   -open
    App_kernel
    -open
    Validation_support
@@ -39,11 +41,9 @@
   orest_web_env
   app_kernel
   env_config
-  api_contract
+  openapi
   api_contract_diff
-  json_schema
   validation_support
-  openapi_document
   ounit2
   lwt
   lwt.unix

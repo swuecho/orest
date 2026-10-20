@@ -213,9 +213,10 @@ An unwrapped library (`(wrapped false)`) makes its listed modules directly
 visible. That is convenient, but it places names into the consumer's top-level
 module namespace and therefore increases collision risk. Every library this
 repository installs is wrapped. Most have one module named after the library
-(`json_schema` exports `Json_schema`), so wrapping changes no path. The ones with
-generic module names are opened where they are listed (`-open App_kernel`,
-`-open Validation_support`, `-open Dto_support`), and `Orest_web` re-exports
+(`api_contract_diff` exports `Api_contract_diff`), so wrapping changes no path. The ones with
+generic module names, or several modules, are opened where they are listed
+(`-open App_kernel`, `-open Validation_support`, `-open Dto_support`,
+`-open Openapi`), and `Orest_web` re-exports
 `App_effect`, `App_error`, `Validation`, and `Json_field`. Only private libraries
 that are never installed, such as `postgres_support`, stay unwrapped.
 
