@@ -50,7 +50,12 @@ let humanize_operation_id operation_id =
    422; the catalogue documents each status once. *)
 let document_body body ~policy =
   let documented required =
-    ( Some { Api_contract.schema = Api_codec.Request.schema body; required },
+    ( Some
+        {
+          Api_contract.schema = Api_codec.Request.schema body;
+          required;
+          media_types = Api_codec.Request.media_types body;
+        },
       Error_policy.request_error_responses policy )
   in
   match Api_codec.Request.presence body with

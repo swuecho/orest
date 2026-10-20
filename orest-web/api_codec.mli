@@ -11,7 +11,16 @@
 module Request : sig
   type ('wire, 'domain) t
   (** A request-body codec. Every constructor except {!optional} and {!no_body} builds a
-      codec for a body the request must carry. *)
+      codec for a body the request must carry. A codec reads one media: JSON ({!make})
+      or an HTML form ({!form}). *)
+
+  (** A request body parsed from its media, before the codec decodes it. *)
+  type payload =
+    | Json of Yojson.Safe.t  (** An [application/json] body. *)
+    | Form of Form_data.t
+        (** An [application/x-www-form-urlencoded] or [multipart/form-data] body. *)
+
+  type media = [ `Json | `Form ]
 
   type 'domain presence =
     | Required  (** A request without a body is rejected. *)
@@ -26,8 +35,21 @@ module Request : sig
     validate:('wire -> 'domain Validation.t) ->
     schema:Yojson.Safe.t ->
     ('wire, 'domain) t
-  (** [decode] and [encode] are the two directions of the wire form; [encode] is a right
-      inverse of [decode] on every value [decode] produces. *)
+  (** A JSON body. [decode] and [encode] are the two directions of the wire form;
+      [encode] is a right inverse of [decode] on every value [decode] produces. *)
+
+  val form :
+    decode:(Form_data.t -> ('wire, string) result) ->
+    encode:('wire -> Form_data.t) ->
+    validate:('wire -> 'domain Validation.t) ->
+    schema:Yojson.Safe.t ->
+    ('wire, 'domain) t
+  (** An HTML form body, accepted as [application/x-www-form-urlencoded] or
+      [multipart/form-data] and documented under both with [schema] (describe a file
+      field as a string with [contentMediaType]). [decode] reads the ordered fields and
+      files, and [encode] builds the form a client sends: URL-encoded when it has no
+      files, multipart otherwise. As for {!make}, [encode] is a right inverse of
+      [decode]. A [decode] failure is answered as a malformed body. *)
 
   val optional : ('wire, 'domain) t -> ('wire option, 'domain option) t
   (** Accepts a request with no body ([None]) as well as one that carries a valid body
@@ -38,11 +60,20 @@ module Request : sig
   (** A body that is never read: the handler receives [()] and the operation documents
       no request body, as for a [POST] that only triggers an action. *)
 
-  val decode : ('wire, 'domain) t -> Yojson.Safe.t -> ('wire, string) result
+  val decode : ('wire, 'domain) t -> payload -> ('wire, string) result
+  (** A payload of the other media is an [Error]. *)
 
-  val encode : ('wire, 'domain) t -> 'wire -> Yojson.Safe.t option
+  val encode : ('wire, 'domain) t -> 'wire -> payload option
   (** The body a client sends for [wire], or [None] when it sends none: always for
       {!no_body}, and for [None] under {!optional}. *)
+
+  val media : ('wire, 'domain) t -> media
+  (** The media the codec reads. {!no_body} reports [`Json]; its body is never read. *)
+
+  val media_types : ('wire, 'domain) t -> string list
+  (** The [Content-Type]s a request may carry the body in, as documented:
+      [["application/json"]] for {!make}, the two form media types for {!form}, and none
+      for {!no_body}. *)
 
   val validate : ('wire, 'domain) t -> 'wire -> 'domain Validation.t
   val schema : ('wire, 'domain) t -> Yojson.Safe.t

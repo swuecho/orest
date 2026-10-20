@@ -2,6 +2,8 @@
 
     {!handler} mounts one route per documented operation and answers it with an example
     of the operation's first [2xx] response, generated from that response's JSON Schema.
+    An operation whose success the handler builds whole (a [default] response, see
+    [Response.http]) is answered [200] with an empty body of its first media type.
     Unmatched paths answer a JSON [404]. A consumer (the UI, or another service's tests)
     can therefore run against the contract without the real ports or database.
 

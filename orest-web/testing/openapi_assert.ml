@@ -153,13 +153,18 @@ let errors document =
     match field "requestBody" operation with
     | None -> ()
     | Some body -> (
-        match
-          Option.bind
-            (Option.bind (field "content" body) (field "application/json"))
-            (field "schema")
-        with
-        | Some _ -> ()
-        | None -> fail (where ^ ": requestBody has no application/json schema"))
+        match field "content" body with
+        | Some (`Assoc (_ :: _ as media)) ->
+            List.iter
+              (fun (media_type, entry) ->
+                match field "schema" entry with
+                | Some _ -> ()
+                | None ->
+                    fail
+                      (Printf.sprintf "%s: requestBody has no %s schema" where
+                         media_type))
+              media
+        | _ -> fail (where ^ ": requestBody has no content"))
   in
   let check_operation where ~template ~inherited operation =
     (match field "operationId" operation with
@@ -171,7 +176,9 @@ let errors document =
         if
           not
             (List.exists
-               (fun (status, _) -> String.length status > 0 && status.[0] = '2')
+               (fun (status, _) ->
+                 (String.length status > 0 && status.[0] = '2')
+                 || String.equal status "default")
                responses)
         then fail (where ^ ": no success response");
         List.iter

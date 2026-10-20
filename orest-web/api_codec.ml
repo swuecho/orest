@@ -1,9 +1,14 @@
 module Request = struct
   type 'domain presence = Required | Optional of 'domain | Ignored of 'domain
+  type payload = Json of Yojson.Safe.t | Form of Form_data.t
+  type media = [ `Json | `Form ]
 
+  (* [media] says which payload [decode] reads, so the server parses the body it
+     expects and the contract documents the matching media types. *)
   type ('wire, 'domain) t = {
-    decode : Yojson.Safe.t -> ('wire, string) result;
-    encode : 'wire -> Yojson.Safe.t option;
+    media : media;
+    decode : payload -> ('wire, string) result;
+    encode : 'wire -> payload option;
     validate : 'wire -> 'domain Validation.t;
     schema : Yojson.Safe.t;
     presence : 'domain presence;
@@ -11,8 +16,21 @@ module Request = struct
 
   let make ~decode ~encode ~validate ~schema =
     {
-      decode;
-      encode = (fun wire -> Some (encode wire));
+      media = `Json;
+      decode =
+        (function Json json -> decode json | Form _ -> Error "expected a JSON body");
+      encode = (fun wire -> Some (Json (encode wire)));
+      validate;
+      schema;
+      presence = Required;
+    }
+
+  let form ~decode ~encode ~validate ~schema =
+    {
+      media = `Form;
+      decode =
+        (function Form form -> decode form | Json _ -> Error "expected a form body");
+      encode = (fun wire -> Some (Form (encode wire)));
       validate;
       schema;
       presence = Required;
@@ -23,7 +41,8 @@ module Request = struct
     | Ignored _ -> invalid_arg "Api_codec.Request.optional: no_body has no body to omit"
     | Required | Optional _ ->
         {
-          decode = (fun json -> Result.map Option.some (codec.decode json));
+          media = codec.media;
+          decode = (fun payload -> Result.map Option.some (codec.decode payload));
           encode = (function None -> None | Some wire -> codec.encode wire);
           validate =
             (function
@@ -35,6 +54,7 @@ module Request = struct
 
   let no_body =
     {
+      media = `Json;
       decode = (fun _ -> Ok ());
       encode = (fun () -> None);
       validate = Validation.valid;
@@ -47,6 +67,13 @@ module Request = struct
   let validate codec = codec.validate
   let schema codec = codec.schema
   let presence codec = codec.presence
+  let media codec = codec.media
+
+  let media_types codec =
+    match (codec.presence, codec.media) with
+    | Ignored _, _ -> []
+    | (Required | Optional _), `Json -> Api_contract.json_media_types
+    | (Required | Optional _), `Form -> [ Form_data.urlencoded; Form_data.multipart ]
 
   let check_fields fields =
     let errors =

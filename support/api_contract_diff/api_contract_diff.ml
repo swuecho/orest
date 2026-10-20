@@ -23,10 +23,16 @@ let location_name : Api_contract.parameter_location -> string = function
 let parameter_key (parameter : Api_contract.parameter) =
   (parameter.name, parameter.location)
 
+(* A [default] response is the one a handler builds whole (Response.http): it is the
+   operation's answer, so it is compared like a [2xx]. *)
 let status_is_success status =
   match int_of_string_opt status with
   | Some status -> status >= 200 && status < 300
-  | None -> false
+  | None -> String.equal status "default"
+
+(* Media types a client must handle that it did not before, or may no longer use. *)
+let missing ~from within =
+  List.filter (fun media_type -> not (List.mem media_type within)) from
 
 (* [x-brand] and [x-component-name] annotate a scalar for the generated client. They
    change the generated types but not what a client sends or receives, so they are
@@ -121,13 +127,31 @@ let diff_body ~operation_id old current =
       (if (not old_body.required) && new_body.required then
          change Breaking "request body is now required"
        else [])
-      @
-      if schema_changed old_body.schema new_body.schema then
-        change Breaking "request body changed schema"
-      else []
+      @ (if schema_changed old_body.schema new_body.schema then
+           change Breaking "request body changed schema"
+         else [])
+      @ List.map
+          (fun media_type ->
+            {
+              severity = Breaking;
+              operation_id;
+              description =
+                Printf.sprintf "request body no longer accepts %s" media_type;
+            })
+          (missing ~from:old_body.media_types new_body.media_types)
+      @ List.map
+          (fun media_type ->
+            {
+              severity = Compatible;
+              operation_id;
+              description = Printf.sprintf "request body now accepts %s" media_type;
+            })
+          (missing ~from:new_body.media_types old_body.media_types)
 
+(* A success response that may now arrive in a media type the client never received
+   is breaking; one that no longer uses a media type is not. *)
 let diff_responses ~operation_id old current =
-  List.filter_map
+  List.concat_map
     (fun (response : Api_contract.response) ->
       match
         List.find_opt
@@ -136,27 +160,43 @@ let diff_responses ~operation_id old current =
           current
       with
       | None ->
-          Some
+          [
             {
               severity =
                 (if status_is_success response.status then Breaking else Compatible);
               operation_id;
               description = Printf.sprintf "removed response %s" response.status;
-            }
+            };
+          ]
       | Some updated ->
-          if
-            status_is_success response.status
-            && Option.map normalize_schema response.schema
+          if not (status_is_success response.status) then []
+          else
+            (if
+               Option.map normalize_schema response.schema
                <> Option.map normalize_schema updated.schema
-          then
-            Some
-              {
-                severity = Breaking;
-                operation_id;
-                description =
-                  Printf.sprintf "response %s changed schema" response.status;
-              }
-          else None)
+             then
+               [
+                 {
+                   severity = Breaking;
+                   operation_id;
+                   description =
+                     Printf.sprintf "response %s changed schema" response.status;
+                 };
+               ]
+             else [])
+            @
+            if Option.is_none response.schema || Option.is_none updated.schema then []
+            else
+              List.map
+                (fun media_type ->
+                  {
+                    severity = Breaking;
+                    operation_id;
+                    description =
+                      Printf.sprintf "response %s may now be %s" response.status
+                        media_type;
+                  })
+                (missing ~from:updated.media_types response.media_types))
     old
 
 let diff_security ~operation_id old current =
@@ -302,11 +342,42 @@ module Snapshot = struct
   let scheme_kind_to_string : Api_contract.scheme_kind -> string = function
     | Header_token -> "header_token"
     | Http_bearer -> "http_bearer"
+    | Cookie_token _ -> "cookie_token"
 
-  let scheme_kind_of_string = function
+  (* A cookie scheme also records its cookie name; the two token kinds have none. *)
+  let scheme_kind_fields : Api_contract.scheme_kind -> (string * Yojson.Safe.t) list =
+    function
+    | Header_token | Http_bearer -> []
+    | Cookie_token cookie -> [ ("cookie", `String cookie) ]
+
+  let scheme_kind_of_yojson kind json =
+    match kind with
     | "header_token" -> Ok Api_contract.Header_token
     | "http_bearer" -> Ok Api_contract.Http_bearer
+    | "cookie_token" ->
+        let* cookie = member "cookie" json in
+        let* cookie = string cookie in
+        Ok (Api_contract.Cookie_token cookie)
     | other -> Error ("unknown security scheme kind " ^ other)
+
+  (* JSON is the default media type and is not written, so a JSON-only contract's
+     baseline is unchanged by media types being recorded. *)
+  let media_types_to_yojson media_types =
+    if media_types = Api_contract.json_media_types then []
+    else [ ("mediaTypes", `List (List.map (fun media -> `String media) media_types)) ]
+
+  let media_types_of_yojson json =
+    let* media_types = optional "mediaTypes" json in
+    match media_types with
+    | None -> Ok Api_contract.json_media_types
+    | Some media_types ->
+        let* media_types = list media_types in
+        List.fold_right
+          (fun media_type acc ->
+            let* acc = acc in
+            let* media_type = string media_type in
+            Ok (media_type :: acc))
+          media_types (Ok [])
 
   let digest_schema schema =
     `String
@@ -338,13 +409,16 @@ module Snapshot = struct
         : Api_contract.parameter)
 
   let request_body_to_yojson (body : Api_contract.request_body) =
-    `Assoc [ ("required", `Bool body.required); ("schema", digest_schema body.schema) ]
+    `Assoc
+      ([ ("required", `Bool body.required); ("schema", digest_schema body.schema) ]
+      @ media_types_to_yojson body.media_types)
 
   let request_body_of_yojson json =
     let* required = member "required" json in
     let* required = bool required in
     let* schema = member "schema" json in
-    Ok ({ Api_contract.required; schema } : Api_contract.request_body)
+    let* media_types = media_types_of_yojson json in
+    Ok ({ Api_contract.required; schema; media_types } : Api_contract.request_body)
 
   (* Only a success response's schema is snapshotted: a changed error body does not
      change what an existing client must send, and the diff only reports removed
@@ -355,15 +429,16 @@ module Snapshot = struct
       @
       match response.schema with
       | Some schema when status_is_success response.status ->
-          [ ("schema", digest_schema schema) ]
+          ("schema", digest_schema schema) :: media_types_to_yojson response.media_types
       | _ -> [])
 
   let response_of_yojson json =
     let* status = member "status" json in
     let* status = string status in
     let* schema = optional "schema" json in
+    let* media_types = media_types_of_yojson json in
     Ok
-      ({ Api_contract.status; description = ""; schema; headers = [] }
+      ({ Api_contract.status; description = ""; schema; media_types; headers = [] }
         : Api_contract.response)
 
   let security_to_yojson = function
@@ -374,12 +449,15 @@ module Snapshot = struct
             ("type", `String "required");
             ( "scheme",
               `Assoc
-                [
-                  ("name", `String scheme.scheme_name);
-                  ("kind", `String (scheme_kind_to_string scheme.scheme_kind));
-                  ("header_scheme", `String scheme.header_scheme);
-                  ("description", `String scheme.description);
-                ] );
+                ([
+                   ("name", `String scheme.scheme_name);
+                   ("kind", `String (scheme_kind_to_string scheme.scheme_kind));
+                 ]
+                @ scheme_kind_fields scheme.scheme_kind
+                @ [
+                    ("header_scheme", `String scheme.header_scheme);
+                    ("description", `String scheme.description);
+                  ]) );
           ]
     | Optional_token scheme ->
         `Assoc
@@ -387,12 +465,15 @@ module Snapshot = struct
             ("type", `String "optional");
             ( "scheme",
               `Assoc
-                [
-                  ("name", `String scheme.scheme_name);
-                  ("kind", `String (scheme_kind_to_string scheme.scheme_kind));
-                  ("header_scheme", `String scheme.header_scheme);
-                  ("description", `String scheme.description);
-                ] );
+                ([
+                   ("name", `String scheme.scheme_name);
+                   ("kind", `String (scheme_kind_to_string scheme.scheme_kind));
+                 ]
+                @ scheme_kind_fields scheme.scheme_kind
+                @ [
+                    ("header_scheme", `String scheme.header_scheme);
+                    ("description", `String scheme.description);
+                  ]) );
           ]
 
   let scheme_of_yojson json =
@@ -400,7 +481,7 @@ module Snapshot = struct
     let* name = string name in
     let* kind = member "kind" json in
     let* kind = string kind in
-    let* kind = scheme_kind_of_string kind in
+    let* kind = scheme_kind_of_yojson kind json in
     let* header_scheme = member "header_scheme" json in
     let* header_scheme = string header_scheme in
     let* description = member "description" json in

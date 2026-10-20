@@ -34,7 +34,13 @@ let parameter ?(required = false) ?(location = `Query) name schema :
   { name; location; required; description = None; schema }
 
 let response status schema : Api_contract.response =
-  { status; description = ""; schema = Some schema; headers = [] }
+  {
+    status;
+    description = "";
+    schema = Some schema;
+    media_types = Api_contract.json_media_types;
+    headers = [];
+  }
 
 let base =
   operation ~meth:`GET ~path:"/entries/:id" ~operation_id:"getEntry"
@@ -180,7 +186,13 @@ let test_added_required_body _ =
   let current =
     {
       base with
-      request_body = Some { Api_contract.required = true; schema = string_schema };
+      request_body =
+        Some
+          {
+            Api_contract.required = true;
+            schema = string_schema;
+            media_types = Api_contract.json_media_types;
+          };
     }
   in
   assert_equal [ "added a request body" ] (breaking (diff [ base ] [ current ]))
@@ -231,6 +243,103 @@ let test_snapshot_detects_a_change _ =
       assert_equal [ "changed path" ]
         (breaking (diff restored (Api_contract_diff.Snapshot.digest [ current ])))
 
+let form_media_types = [ "application/x-www-form-urlencoded"; "multipart/form-data" ]
+
+let body media_types : Api_contract.request_body =
+  { required = true; schema = string_schema; media_types }
+
+(* A form endpoint's body media types are part of the contract: a client that sends a
+   media type the server stops accepting breaks, one it newly accepts does not. *)
+let test_request_media_types _ =
+  let json = { base with request_body = Some (body Api_contract.json_media_types) } in
+  let form = { base with request_body = Some (body form_media_types) } in
+  let urlencoded =
+    { base with request_body = Some (body [ "application/x-www-form-urlencoded" ]) }
+  in
+  assert_equal
+    [ "request body no longer accepts application/json" ]
+    (breaking (diff [ json ] [ form ]));
+  assert_equal
+    [ "request body no longer accepts multipart/form-data" ]
+    (breaking (diff [ form ] [ urlencoded ]));
+  assert_equal
+    [ "request body now accepts multipart/form-data" ]
+    (compatible (diff [ urlencoded ] [ form ]))
+
+(* A handler-built [default] response is the operation's success: a media type a
+   client never received is breaking, and so is removing the response. *)
+let test_default_response_media_types _ =
+  let rendered media_types =
+    {
+      base with
+      responses =
+        [ { (response "default" string_schema) with Api_contract.media_types } ];
+    }
+  in
+  let html = rendered [ "text/html" ] in
+  let with_stream = rendered [ "text/html"; "text/vnd.turbo-stream.html" ] in
+  assert_equal
+    [ "response default may now be text/vnd.turbo-stream.html" ]
+    (breaking (diff [ html ] [ with_stream ]));
+  assert_equal [] (breaking (diff [ with_stream ] [ html ]));
+  assert_equal
+    [ "removed response default" ]
+    (breaking (diff [ html ] [ { base with responses = [] } ]))
+
+(* JSON media types are the default and are not written, so an existing baseline does
+   not change; any other media types survive a round trip, as does a cookie scheme. *)
+let test_snapshot_media_types_and_cookie _ =
+  let json = { base with request_body = Some (body Api_contract.json_media_types) } in
+  let rec written = function
+    | `Assoc fields ->
+        List.mem_assoc "mediaTypes" fields
+        || List.exists (fun (_, value) -> written value) fields
+    | `List values -> List.exists written values
+    | _ -> false
+  in
+  assert_bool "JSON media types are not written"
+    (not (written (Api_contract_diff.Snapshot.to_yojson [ json ])));
+  let scheme : Api_contract.security_scheme =
+    {
+      scheme_name = "sessionAuth";
+      scheme_kind = Cookie_token "session_token";
+      header_scheme = "";
+      description = "";
+    }
+  in
+  let rendered =
+    {
+      base with
+      request_body = Some (body form_media_types);
+      responses =
+        [
+          {
+            (response "default" string_schema) with
+            Api_contract.media_types = [ "text/html" ];
+          };
+        ];
+      security = Api_contract.Required_token scheme;
+    }
+  in
+  match
+    Api_contract_diff.Snapshot.of_yojson
+      (Api_contract_diff.Snapshot.to_yojson [ rendered ])
+  with
+  | Error message -> assert_failure message
+  | Ok restored ->
+      assert_equal [] (diff (Api_contract_diff.Snapshot.digest [ rendered ]) restored);
+      let other_cookie =
+        {
+          rendered with
+          security =
+            Api_contract.Required_token
+              { scheme with scheme_kind = Cookie_token "remember_token" };
+        }
+      in
+      assert_equal
+        [ "security scheme changed from \"sessionAuth\" to \"sessionAuth\"" ]
+        (breaking (diff restored (Api_contract_diff.Snapshot.digest [ other_cookie ])))
+
 let suite =
   "contract diff"
   >::: [
@@ -255,6 +364,9 @@ let suite =
          "security now required" >:: test_security_now_required;
          "snapshot round trip" >:: test_snapshot_round_trip;
          "snapshot detects a change" >:: test_snapshot_detects_a_change;
+         "request media types" >:: test_request_media_types;
+         "default response media types" >:: test_default_response_media_types;
+         "snapshot media types and cookie" >:: test_snapshot_media_types_and_cookie;
        ]
 
 let () = run_test_tt_main suite

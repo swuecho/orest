@@ -87,22 +87,27 @@ and example_integer fields =
 
 let example schema = example_at schema
 
+(* A [default] response is one the handler builds whole; the mock answers it as a
+   [200] in its first documented media type. *)
 let success_response (operation : Api_contract.operation) =
   List.find_opt
     (fun (response : Api_contract.response) ->
       match int_of_string_opt response.status with
       | Some status -> status >= 200 && status < 300
-      | None -> false)
+      | None -> String.equal response.status "default")
     operation.responses
 
 let respond (operation : Api_contract.operation) =
   match success_response operation with
   | None -> Dream.empty `No_Content
   | Some (response : Api_contract.response) -> (
-      let code = int_of_string response.status in
-      match response.schema with
-      | Some schema -> Dream.json ~code (Yojson.Safe.to_string (example_at schema))
-      | None -> Dream.respond ~code "")
+      let code = Option.value (int_of_string_opt response.status) ~default:200 in
+      match (response.schema, response.media_types) with
+      | Some schema, "application/json" :: _ ->
+          Dream.json ~code (Yojson.Safe.to_string (example_at schema))
+      | Some _, media_type :: _ ->
+          Dream.respond ~code ~headers:[ ("Content-Type", media_type) ] ""
+      | Some _, [] | None, _ -> Dream.respond ~code "")
 
 let route (operation : Api_contract.operation) =
   let handler _request = respond operation in

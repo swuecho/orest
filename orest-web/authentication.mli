@@ -1,4 +1,9 @@
-(** Typed authentication policies for HTTP endpoints. *)
+(** Typed authentication policies for HTTP endpoints.
+
+    A policy pairs the security an operation documents with the function that resolves a
+    request into the context its handler receives. {!make} is the general constructor,
+    reading anything on the request (a cookie, a header, the peer address); {!public},
+    {!scheme}, and {!bearer} are built with it for the common token forms. *)
 
 type 'principal authenticate = string -> 'principal App_effect.t
 
@@ -32,7 +37,36 @@ module Security : sig
 
   val bearer : ?name:string -> ?description:string -> unit -> pair
   (** The documented securities of {!val:bearer}. *)
+
+  val cookie : ?name:string -> ?description:string -> cookie:string -> unit -> pair
+  (** The documented securities of a credential carried in the cookie named [cookie],
+      such as a signed session: an OpenAPI [apiKey] scheme [in: cookie]. The cookie name
+      is carried by the {!Api_contract.Cookie_token} kind; the scheme's key is [name]
+      (default [<cookie>Auth]) and its text is [description]. A policy enforcing it is
+      built with {!make}, which reads the cookie with {!Http.cookie}. *)
 end
+
+val make :
+  security:Api_contract.security ->
+  (Http.request -> 'context App_effect.t) ->
+  'context policy
+(** [make ~security resolve] is the general policy: [resolve] reads whatever the request
+    carries and returns the handler's context, or fails (typically with
+    [App_error.Missing_token] or [App_error.Unauthorized]); [security] is what the
+    contract documents for it, normally one half of a {!Security.pair}. Every other
+    constructor here is [make] with a fixed [resolve]: {!public} is
+    [make ~security:Security.public (fun _ -> App_effect.return ())]. A policy for a
+    signed session cookie is
+
+    {[
+    let session = Authentication.Security.cookie ~cookie:"session_token" ()
+
+    let signed_in =
+      Authentication.make ~security:session.required (fun request ->
+          match Http.cookie request "session_token" with
+          | None -> App_effect.fail App_error.Missing_token
+          | Some value -> verify_session value)
+    ]} *)
 
 val public : unit policy
 
@@ -58,7 +92,8 @@ val scheme :
     OpenAPI [apiKey] with the complete value) or [Http_bearer] (OpenAPI HTTP bearer, so
     generated clients format the header). The OpenAPI security scheme is derived from
     [scheme]: its key is [name] (default [<scheme>Auth]) and its text is [description]
-    (default depends on [kind]). *)
+    (default depends on [kind]). Raises [Invalid_argument] for a [Cookie_token] kind,
+    which a policy reading [Authorization] would not enforce; see {!Security.cookie}. *)
 
 val bearer :
   ?name:string ->

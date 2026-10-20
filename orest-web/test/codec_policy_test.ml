@@ -13,8 +13,8 @@ let test_codecs _ =
         if value = "" then Validation.invalid "name" "is empty"
         else Validation.valid (String.length value))
   in
-  assert_equal (Ok "abc") (Api_codec.Request.decode request (`String "abc"));
-  assert_equal (Error "expected string") (Api_codec.Request.decode request `Null);
+  assert_equal (Ok "abc") (Api_codec.Request.decode request (Json (`String "abc")));
+  assert_equal (Error "expected string") (Api_codec.Request.decode request (Json `Null));
   assert_equal (Ok 3) (Api_codec.Request.validate request "abc");
   assert_bool "validation remains active"
     (Result.is_error (Api_codec.Request.validate request ""));

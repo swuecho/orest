@@ -21,7 +21,8 @@
   json_schema_test
   conformance_test
   client_test
-  form_data_test)
+  form_data_test
+  server_rendered_test)
  (flags
   (:standard
    -open

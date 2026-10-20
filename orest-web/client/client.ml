@@ -43,15 +43,17 @@ let method_name : Api_contract.http_method -> string = function
   | `PATCH -> "PATCH"
   | `DELETE -> "DELETE"
 
-(* An operation that documents a token gets the client's, in the documented scheme; a
-   public one never sees it. *)
+(* An operation that documents a token gets the client's, in the documented scheme or
+   cookie; a public one never sees it. *)
 let authorization client (security : Api_contract.security) =
   match security with
   | No_security -> []
   | Required_token scheme | Optional_token scheme -> (
-      match client.token () with
-      | Some token -> [ ("Authorization", scheme.header_scheme ^ " " ^ token) ]
-      | None -> [])
+      match (client.token (), scheme.scheme_kind) with
+      | None, _ -> []
+      | Some token, Cookie_token cookie -> [ ("Cookie", cookie ^ "=" ^ token) ]
+      | Some token, (Header_token | Http_bearer) ->
+          [ ("Authorization", scheme.header_scheme ^ " " ^ token) ])
 
 (* The framework's default error body is [{"error", "code", ...}]; another policy's body
    is kept whole in [body]. *)
@@ -76,11 +78,14 @@ let status_error (response : Api_client.response) =
 let call client spec =
   let contract = Spec.contract spec in
   Route.format (Spec.route spec) (fun target wire ->
-      let body = Api_codec.Request.encode (Spec.body spec) wire in
-      let content_type =
-        match body with
-        | Some _ -> [ ("Content-Type", "application/json") ]
-        | None -> []
+      let content_type, body =
+        match Api_codec.Request.encode (Spec.body spec) wire with
+        | None -> ([], None)
+        | Some (Api_codec.Request.Json json) ->
+            ([ ("Content-Type", "application/json") ], Some (Yojson.Safe.to_string json))
+        | Some (Api_codec.Request.Form form) ->
+            let content_type, body = Form_data.encode form in
+            ([ ("Content-Type", content_type) ], Some body)
       in
       let request : Api_client.request =
         {
@@ -90,7 +95,7 @@ let call client spec =
             client.headers @ target.headers
             @ authorization client contract.security
             @ content_type;
-          body = Option.map Yojson.Safe.to_string body;
+          body;
         }
       in
       let+ response = client.transport request in
