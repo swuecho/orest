@@ -78,3 +78,41 @@ let guard policy ~component ~operation handler request =
           respond_error policy request
             (App_error.infrastructure_failure ~component ~operation
                ~kind:App_error.Unexpected ~diagnostic:(Printexc.to_string exn)))
+
+let method_of_string = function
+  | "GET" -> Some `GET
+  | "POST" -> Some `POST
+  | "PUT" -> Some `PUT
+  | "PATCH" -> Some `PATCH
+  | "DELETE" -> Some `DELETE
+  | "HEAD" -> Some `HEAD
+  | "OPTIONS" -> Some `OPTIONS
+  | _ -> None
+
+let transport handler (request : Api_client.request) =
+  match method_of_string request.method_ with
+  | None -> Lwt.return (Error ("unsupported method " ^ request.method_))
+  | Some method_ ->
+      let uri = Uri.of_string request.url in
+      let target = match Uri.path_and_query uri with "" -> "/" | target -> target in
+      let has_host =
+        List.exists
+          (fun (name, _) -> String.equal (String.lowercase_ascii name) "host")
+          request.headers
+      in
+      let headers =
+        if has_host then request.headers
+        else ("Host", Uri.host_with_default uri) :: request.headers
+      in
+      let* response =
+        handler
+          (Dream.request ~method_ ~target ~headers
+             (Option.value request.body ~default:""))
+      in
+      let+ body = Dream.body response in
+      Ok
+        {
+          Api_client.status = Dream.status_to_int (Dream.status response);
+          headers = Dream.all_headers response;
+          body;
+        }

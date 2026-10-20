@@ -79,4 +79,9 @@ val send :
     harness a contract-conformance test. Pass [~validate:false] only to inspect a
     deliberately non-conformant response. *)
 
+val client : ?token:string -> t -> Orest_web_client.Client.t
+(** A typed client for [Orest_web_client.Client.call], over the in-process handler. Its
+    exchanges are checked against the contract as {!send}'s are, and [token] is sent to
+    every operation that documents one. *)
+
 val json : reply -> Yojson.Safe.t

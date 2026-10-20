@@ -58,4 +58,8 @@ module Internal : sig
 
   val document : ('output, 'wire) success -> t
   (** The success response as documented in the contract. *)
+
+  val decode : ('output, 'wire) success -> string -> ('wire, string) result
+  (** A client's half of {!render}: the wire value a success body carries. A [204]
+      decodes to [()] without reading its body. *)
 end

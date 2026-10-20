@@ -100,6 +100,11 @@ val format : ('handler, 'result) t -> (target -> 'result) -> 'handler
     a router matching [target.path] against {!pattern} and {!apply} recover the
     arguments. *)
 
+val render : target -> string
+(** The request target a client sends: the path, then the query with every name and
+    value percent-encoded except RFC 3986 unreserved characters, so any server decodes
+    the same values. *)
+
 val reformat : ('handler, 'result) t -> Http.request -> (target, App_error.t) result
 (** [reformat route request] is {!apply} followed by {!format} without a handler: it
     parses every input of [request] and prints it back with the same codec. For a

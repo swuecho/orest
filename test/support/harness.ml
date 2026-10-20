@@ -191,4 +191,12 @@ let send harness ?(validate = true) ?token ?json ?headers ?method_ target =
     Http_harness.send harness.handler ~token_scheme ?token ?json ?headers ?method_
       target
 
+let client ?token harness =
+  Orest_web_client.Client.make
+    ~token:(fun () -> token)
+    ~transport:
+      (Conformance.transport harness.operations
+         (Dream_adapter.transport harness.handler))
+    ~base_url:"http://localhost" ()
+
 let json = Http_harness.json

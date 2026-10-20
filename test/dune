@@ -169,9 +169,12 @@
    -open
    Orest_ports
    -open
-   Orest_application))
+   Orest_application
+   -open
+   Orest_api))
  (libraries
   lwt
+  lwt.unix
   orest_web_testing
   orest_config
   orest_domain
@@ -181,6 +184,9 @@
   orest_web
   orest_app
   orest_test_support
+  orest_api
+  orest_web_client
+  ptime
   ounit2
   dream
   yojson))

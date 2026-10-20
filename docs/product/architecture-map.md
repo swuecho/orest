@@ -8,13 +8,11 @@ graph are project libraries only; external dependencies are omitted.
 
 | Library | Public name | Location | Depends on |
 | --- | --- | --- | --- |
-| api_client | orest-web.api_client | support/api_client | openapi, app_kernel |
+| api_client | orest-web.api_client | support/api_client |  |
 | api_client_unix | orest-web-client-unix | support/api_client_unix | api_client |
 | api_contract_diff | orest-web.api_contract_diff | support/api_contract_diff | openapi |
 | app_kernel | orest-web.app_kernel | support/app_kernel | validation_support |
 | argon2_support |  | support/argon2_support |  |
-| client_fixture |  | support/client_generator/test | orest_web, orest_web_runtime, app_kernel, openapi |
-| client_generator | orest-web.client_generator | support/client_generator | openapi |
 | dto_support | orest-web.dto_support | support/dto_support | openapi |
 | env_config | orest-web.env_config | support/env_config |  |
 | framework_readme |  | orest-web/test/docs | orest_web, orest_web_runtime, app_kernel, validation_support, openapi |
@@ -30,11 +28,12 @@ graph are project libraries only; external dependencies are omitted.
 | orest_infrastructure |  | lib/infrastructure | app_kernel, orest_domain, orest_ports, postgres_support, jwt_support, argon2_support, validation_support |
 | orest_ports |  | lib/ports | orest_domain, app_kernel, validation_support |
 | orest_registry_web |  | lib/web/registry | app_kernel, orest_api, orest_web, orest_domain, orest_application, validation_support, openapi |
-| orest_test_support |  | test/support | app_kernel, orest_config, orest_domain, orest_ports, orest_application, orest_infrastructure, orest_web, orest_web_runtime, orest_web_testing, orest_app, openapi |
+| orest_test_support |  | test/support | app_kernel, orest_config, orest_domain, orest_ports, orest_application, orest_infrastructure, orest_web, orest_web_runtime, orest_web_testing, orest_app, orest_web_client, openapi |
 | orest_web | orest-web | orest-web | app_kernel, validation_support, dto_support, openapi |
+| orest_web_client | orest-web.client | orest-web/client | orest_web, api_client, openapi |
 | orest_web_env | orest-web.env | orest-web/env | orest_web, orest_web_runtime, env_config |
-| orest_web_runtime | orest-web.runtime | orest-web/runtime | orest_web, app_kernel, openapi |
-| orest_web_testing | orest-web.testing | orest-web/testing | openapi |
+| orest_web_runtime | orest-web.runtime | orest-web/runtime | orest_web, app_kernel, api_client, openapi |
+| orest_web_testing | orest-web.testing | orest-web/testing | openapi, api_client |
 | orest_workspace_web |  | lib/web/workspace | app_kernel, orest_api, orest_web, orest_domain, orest_application, validation_support, openapi |
 | otel_telemetry | orest-web-otel | support/otel_telemetry | app_kernel, api_client, api_client_unix |
 | postgres_support |  | support/postgres_support | app_kernel, lifecycle_support, validation_support |
@@ -57,8 +56,6 @@ graph are project libraries only; external dependencies are omitted.
 | error_index | scripts | orest_web, app_kernel |
 | export_openapi | scripts | orest_config, app_kernel, orest_web, orest_web_runtime, orest_app, orest_test_support, openapi |
 | extract_doc_examples | scripts |  |
-| generate_client | scripts | orest_config, app_kernel, orest_web, orest_web_runtime, orest_app, orest_test_support, client_generator |
-| generate_fixture | support/client_generator/test | client_fixture, client_generator |
 | main | bin | app_kernel, orest_config, orest_domain, orest_ports, orest_application, orest_infrastructure, orest_web, orest_web_runtime, orest_app, lifecycle_support, otel_telemetry |
 | main | orest-web/examples/starter/bin | starter, orest_web_runtime |
 | mock_server | scripts | orest_config, app_kernel, orest_web, orest_web_runtime, orest_app, orest_test_support |
@@ -75,10 +72,11 @@ graph are project libraries only; external dependencies are omitted.
 ```mermaid
 graph LR
   api_client --> api_client_unix
+  api_client --> orest_web_client
+  api_client --> orest_web_runtime
+  api_client --> orest_web_testing
   api_client --> otel_telemetry
   api_client_unix --> otel_telemetry
-  app_kernel --> api_client
-  app_kernel --> client_fixture
   app_kernel --> framework_readme
   app_kernel --> orest_account_web
   app_kernel --> orest_api
@@ -102,10 +100,7 @@ graph LR
   env_config --> orest_web_env
   jwt_support --> orest_infrastructure
   lifecycle_support --> postgres_support
-  openapi --> api_client
   openapi --> api_contract_diff
-  openapi --> client_fixture
-  openapi --> client_generator
   openapi --> dto_support
   openapi --> framework_readme
   openapi --> orest_account_web
@@ -115,6 +110,7 @@ graph LR
   openapi --> orest_registry_web
   openapi --> orest_test_support
   openapi --> orest_web
+  openapi --> orest_web_client
   openapi --> orest_web_runtime
   openapi --> orest_web_testing
   openapi --> orest_workspace_web
@@ -148,7 +144,6 @@ graph LR
   orest_ports --> orest_infrastructure
   orest_ports --> orest_test_support
   orest_registry_web --> orest_app
-  orest_web --> client_fixture
   orest_web --> framework_readme
   orest_web --> orest_account_web
   orest_web --> orest_api
@@ -156,12 +151,13 @@ graph LR
   orest_web --> orest_config
   orest_web --> orest_registry_web
   orest_web --> orest_test_support
+  orest_web --> orest_web_client
   orest_web --> orest_web_env
   orest_web --> orest_web_runtime
   orest_web --> orest_workspace_web
   orest_web --> starter
+  orest_web_client --> orest_test_support
   orest_web_env --> orest_config
-  orest_web_runtime --> client_fixture
   orest_web_runtime --> framework_readme
   orest_web_runtime --> orest_app
   orest_web_runtime --> orest_config

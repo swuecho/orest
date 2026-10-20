@@ -52,6 +52,7 @@
   orest_web_runtime
   orest_web_testing
   orest_app
+  orest_web_client
   openapi
   dream
   caqti

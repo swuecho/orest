@@ -18,7 +18,8 @@
   rate_limit_test
   contract_mock_test
   json_schema_test
-  conformance_test)
+  conformance_test
+  client_test)
  (flags
   (:standard
    -open
@@ -32,10 +33,16 @@
    -open
    Orest_web_runtime
    -open
-   Orest_web_testing))
+   Orest_web_testing
+   -open
+   Orest_web_client))
+ (preprocess
+  (pps ppx_deriving_yojson))
  (libraries
   yojson
   orest_web
+  orest_web_client
+  api_client
   orest_web_runtime
   orest_web_testing
   orest_web_env

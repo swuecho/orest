@@ -109,3 +109,30 @@ let send handler operations ?token_scheme ?token ?json ?headers ?method_ target 
         (Printf.sprintf "contract conformance:\n%s"
            (String.concat "\n" (List.map (Format.asprintf "%a" pp_failure) failures))));
   reply
+
+let fail_on = function
+  | [] -> ()
+  | failures ->
+      failwith
+        (Printf.sprintf "contract conformance:\n%s"
+           (String.concat "\n" (List.map (Format.asprintf "%a" pp_failure) failures)))
+
+(* A client's exchange checked like [send]'s: the request body before it is sent, and
+   the response body after it arrives. *)
+let transport operations inner (request : Api_client.request) =
+  let open Lwt.Syntax in
+  let method_ = Dream.string_to_method request.method_ in
+  let target =
+    match Uri.path_and_query (Uri.of_string request.url) with
+    | "" -> "/"
+    | target -> target
+  in
+  fail_on (check_request operations ~method_ ~target ~json:request.body);
+  let+ response = inner request in
+  (match response with
+  | Ok (response : Api_client.response) ->
+      fail_on
+        (check_response operations ~method_ ~target ~status:response.status
+           ~body:response.body)
+  | Error _ -> ());
+  response

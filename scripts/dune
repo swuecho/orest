@@ -42,31 +42,6 @@
   yojson))
 
 (executable
- (name generate_client)
- (flags
-  (:standard
-   -open
-   App_kernel
-   -open
-   Orest_test_support
-   -open
-   Orest_app
-   -open
-   Orest_web
-   -open
-   Orest_web_runtime))
- (libraries
-  orest_config
-  app_kernel
-  orest_web
-  orest_web_runtime
-  orest_app
-  orest_test_support
-  client_generator
-  yojson
-  unix))
-
-(executable
  (name mock_server)
  (flags
   (:standard

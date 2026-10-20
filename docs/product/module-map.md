@@ -7,14 +7,13 @@ is derived, and the doc comment is the reading interface.
 
 | Library | Module | Purpose (first doc line) | Source |
 | --- | --- | --- | --- |
-| api_client | Api_client | A transport-agnostic client for a contract described by {!Openapi.Api_contract}. | support/api_client/api_client.mli |
+| api_client | Api_client | One HTTP exchange for a client: a request, its response, and the transport that | support/api_client/api_client.mli |
 | api_client_unix | Api_client_unix | A network {!Api_client.transport} for HTTP/1.1 over a fresh TCP connection. | support/api_client_unix/api_client_unix.mli |
 | api_contract_diff | Api_contract_diff | Compare two API contracts. | support/api_contract_diff/api_contract_diff.mli |
 | app_kernel | App_effect | The asynchronous, fallible computation used at application boundaries. | support/app_kernel/app_effect.mli |
 | app_kernel | App_error | A known path was requested with a method it does not support; the list is the | support/app_kernel/app_error.mli |
 | app_kernel | App_telemetry | A minimal, dependency-free telemetry seam. | support/app_kernel/app_telemetry.mli |
 | argon2_support | Argon2id | Argon2id password hashing in the PHC string format ([$argon2id$v=19$...]). | support/argon2_support/argon2id.mli |
-| client_generator | Client_generator | Generate an OCaml client module from an {!Openapi.Api_contract.operation} list. | support/client_generator/client_generator.mli |
 | dto_support | Json_field | A JSON object field that may be absent, explicitly [null], or present. | support/dto_support/json_field.mli |
 | env_config | Env_config | Applicative loading of process configuration from environment variables. | support/env_config/env_config.mli |
 | jwt_support | Jwt_hs256 | Minimal HS256 JSON Web Tokens carrying a subject and an expiry. | support/jwt_support/jwt_hs256.mli |
@@ -24,7 +23,7 @@ is derived, and the doc comment is the reading interface.
 | orest_account_web | Account_controller | Account HTTP delivery: registration, login, and self-update. | lib/web/account/account_controller.mli |
 | orest_account_web | Api_key_controller | HTTP delivery for machine credentials. A key is owned by the authenticated user and | lib/web/account/api_key_controller.mli |
 | orest_api | Account_api | The account wire contract: registration, login, and the current user. | lib/api/account_api.mli |
-| orest_api | Account_dto | Wire types for the account request bodies. | lib/api/account_dto.mli |
+| orest_api | Account_dto | Wire types for the account request and response bodies. | lib/api/account_dto.mli |
 | orest_api | Api_key_api | The machine-credential wire contract: minting, listing, and revoking API keys. | lib/api/api_key_api.mli |
 | orest_api | Api_security | The API's documented authentication: one bearer token scheme. | lib/api/api_security.mli |
 | orest_api | Api_specs | Every application operation's spec, for building the contract without wiring any | lib/api/api_specs.mli |
@@ -101,6 +100,7 @@ is derived, and the doc comment is the reading interface.
 | orest_web | Scalar_codec | Scalar wire codecs: parse a string, print it back, and document it in OpenAPI. | orest-web/scalar_codec.mli |
 | orest_web | Spec | An endpoint described without its handler: method, route, inputs, body, response, | orest-web/spec.mli |
 | orest_web | Validation | Accumulating validation, re-exported so [open Orest_web] is enough. | orest-web/validation.mli |
+| orest_web_client | Client | The client interpreter for endpoint specs. | orest-web/client/client.mli |
 | orest_web_env | Orest_web_env | Environment-backed server settings, split out of the framework core so [Orest_web] | orest-web/env/orest_web_env.mli |
 | orest_web_runtime | Contract_mock | A mock server generated from the contract. | orest-web/runtime/contract_mock.mli |
 | orest_web_runtime | Cors | Cross-origin policy and middleware. | orest-web/runtime/cors.mli |
@@ -136,6 +136,7 @@ The suites a reviewer reads; each case is named after the behavior it pins.
 | Directory | Test | Purpose (first comment line) |
 | --- | --- | --- |
 | orest-web/examples/starter/test | notes_test.ml | The test drives the same handler [Server.run] serves, in process and without a |
+| orest-web/test | client_test.ml | The client interpreter against the same specs the server implements, over the |
 | orest-web/test | codec_policy_test.ml |  |
 | orest-web/test | conformance_test.ml |  |
 | orest-web/test | contract_mock_test.ml |  |
@@ -154,13 +155,10 @@ The suites a reviewer reads; each case is named after the behavior it pins.
 | orest-web/test | telemetry_test.ml | A parameterized route reports its template, not the concrete path, so the attribute |
 | support/api_client_unix/test | net_test.ml | End-to-end tests for the network transport. An httpun server is started on an |
 | support/api_contract_diff/test | contract_diff_test.ml | A scalar carrying the generated-client annotations the diff must ignore. |
-| support/client_generator/test | client_test.ml | Two layers of tests: |
-| support/client_generator/test | fixture.ml | Fixture endpoints for the client generator test. They exercise every parameter |
-| support/client_generator/test | generate_fixture.ml |  |
 | support/otel_telemetry/test | otel_telemetry_test.ml |  |
 | support/postgres_support/test | derivation_test.ml |  |
 | test | account_test.ml | Account flows through the full application handler over PostgreSQL. |
-| test | api_key_test.ml | Machine-credential flows through the full application handler over PostgreSQL. |
+| test | api_key_test.ml | Machine-credential flows through the full application handler over PostgreSQL, called |
 | test | api_routes_test.ml | Every route of every spec prints its inputs canonically: a request built from a |
 | test | app_effect_test.ml | A sleep that returns at once keeps retry tests instant; a promise that never resolves |
 | test | app_telemetry_test.ml |  |

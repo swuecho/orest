@@ -33,8 +33,8 @@ naming a server where the test user may create databases.
    `docs/product/architecture-map.md`, and `docs/product/module-map.md` are generated.
    Change the source, then regenerate with the matching `*-baseline` target, and let the
    diff show what changed.
-2. **Generated output is gitignored and deterministic.** `openapi.json`,
-   `client/src/generated/`, and `client/ocaml/` are build products. Do not commit them.
+2. **Generated output is gitignored and deterministic.** `openapi.json` and
+   `client/src/generated/` are build products. Do not commit them.
 3. **One way per concept.** No alternative constructors that do the same thing, no
    second configuration path, no "just in case" variant. Delete the mechanism rather
    than document it.

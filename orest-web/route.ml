@@ -177,6 +177,16 @@ let format : type h r. (h, r) t -> (target -> r) -> h =
   in
   go route [] []
 
+let render target =
+  match target.query with
+  | [] -> target.path
+  | query ->
+      target.path ^ "?"
+      ^ String.concat "&"
+          (List.map
+             (fun (name, value) -> percent_encode name ^ "=" ^ percent_encode value)
+             query)
+
 (* [apply] followed by [format], fused so that it needs no handler: each input is parsed
    and printed back by its own codec. *)
 let reformat : type h r. (h, r) t -> Http.request -> (target, App_error.t) result =

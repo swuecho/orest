@@ -283,9 +283,15 @@ let canonical_name entries =
 
 (* External libraries a library must never list. The framework core runs endpoints over
    [Http] values only, so any server interpreter can serve it; Dream belongs to
-   [orest_web_runtime] alone, and [orest_api] stays linkable by a client
-   (docs/decisions/0004). *)
-let forbidden_external_deps = [ ("orest_web", [ "dream" ]); ("orest_api", [ "dream" ]) ]
+   [orest_web_runtime] alone, and [orest_api], the client, and its transport types stay
+   linkable by a client (docs/decisions/0004). *)
+let forbidden_external_deps =
+  [
+    ("orest_web", [ "dream" ]);
+    ("orest_api", [ "dream" ]);
+    ("orest_web_client", [ "dream" ]);
+    ("api_client", [ "dream" ]);
+  ]
 
 let external_violations entry =
   List.concat_map

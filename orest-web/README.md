@@ -151,7 +151,8 @@ The core modules are under `Orest_web`; the serving modules (`Server`,
 | `Request_trace` | The trace and span id of the current request, set by the telemetry middleware; `current` exposes it to code and the `X-Trace-Id` header returns it. |
 | `Request_log` | The access log: one aligned line per request with time, status (colored on a terminal), duration, request id, trace id, method, and target last (its length varies). |
 | `Request_body` | Bounded JSON body decoding, under the request's body limit. |
-| `Dream_adapter` | The Dream server interpreter: converts a `Dream.request` into an `Http.request`, serves `Endpoint.t` lists as Dream routes (`routes`, `handler`), and adapts the error responder, the exception boundary, and the body-limit middleware to Dream (`respond_error`, `guard`, `limit_json_body`). The only module where the two meet. |
+| `Dream_adapter` | The Dream server interpreter: converts a `Dream.request` into an `Http.request`, serves `Endpoint.t` lists as Dream routes (`routes`, `handler`), and adapts the error responder, the exception boundary, and the body-limit middleware to Dream (`respond_error`, `guard`, `limit_json_body`). The only module where the two meet. `transport` runs a client's exchange in-process against a Dream handler. |
+| `Client` (`orest-web.client`) | The client interpreter: `Client.call client spec` takes the handler's arguments minus the context, formats the route and encodes the body with the spec's codecs, sends the exchange over any `Api_client.transport`, and decodes the answer with the spec's response codec. See [the OCaml client](../docs/product/ocaml-client.md). |
 | `Request_id` | `X-Request-Id` correlation. |
 | `Endpoint_operation` | The operation id and route template `Dream_adapter.handler` records on a request for telemetry. |
 | `Cors` | The cross-origin policy and middleware. |

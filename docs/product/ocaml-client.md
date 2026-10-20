@@ -1,124 +1,55 @@
-# Generated OCaml client
+# Typed OCaml client
 
-`Api_contract.operation` is the single description of the API. The server, the
-OpenAPI document, and now an OCaml client are all derived from it. The client
-has three parts:
+An OCaml consumer calls the API through the same endpoint specs the server
+implements. Each spec in `lib/api` (see the
+[decision record](../decisions/0004-transport-neutral-core-and-interpreters.md))
+describes one operation: its route, query inputs, body codec, response codec, and
+documented security. The server attaches a handler with `Endpoint.implement`; a
+client calls the spec with `Client.call`. There is no generated code, and so no
+generated file that can fall out of date.
 
-- `orest-web.api_client` (`Api_client`) is a transport-agnostic runtime that
-  turns one operation plus its arguments into an HTTP exchange and interprets
-  the response.
-- `orest-web.client_generator` (`Client_generator`) emits an OCaml module with
-  one function per operation, calling the runtime.
-- `orest-web-client-unix` (`Api_client_unix`) is a separate package providing an
-  HTTP/1.1 network transport, for a consumer that talks to a running server over
-  a socket. Keeping it separate is deliberate: `orest-web` itself depends on no
-  HTTP client, so a server-only consumer does not install `httpun`.
+## Parts
 
-Because all three use the same contract as the server, a parameter that is
-added, renamed, made required, or removed becomes a compile error in a consumer
-rather than a runtime surprise. This is the tapir-style property: one
-description, typed clients for free. The payload is typed too: a generated
-operation takes the consumer's own decoder for the response and, when it has one,
-the consumer's own encoder for the request body, so both directions carry an
-application value rather than raw JSON.
-
-## Generate
-
-```sh
-make client-ocaml
-# or
-dune exec ./scripts/generate_client.exe -- \
-  --output client/ocaml/orest_api_client.ml
-```
-
-The default output, `client/ocaml/orest_api_client.ml`, is ignored by Git. It
-is **not** compiled into this repository; it is a starting point for an OCaml
-consumer. Generating does not require `DATABASE_URL`, a running database, or a
-listening server: the command builds the endpoints with `Harness.contract_endpoints`,
-exactly as the OpenAPI export does.
-
-The generated code references `Api_client` and `Yojson.Safe.t`, so a consumer
-library depends on `orest-web.api_client` and `yojson`. A call that you want
-typed also references the consumer's own DTO decoder (for example
-`Registry_entry.of_yojson`), which is why the generator does not need to know the
-application types.
+- `orest-web.client` (`Orest_web_client.Client`) is the client interpreter.
+  `Client.call client spec` is a function taking the handler's arguments minus the
+  authentication context: the route's path parameters and query inputs, then the
+  body.
+- `lib/api` (`orest_api`) holds the application's specs and wire types. A consumer
+  links it; it depends on no server and no adapter, and `make architecture-rules`
+  keeps it that way.
+- `orest-web.api_client` (`Api_client`) holds only the request, response, and
+  transport types the client and a transport share.
+- `orest-web-client-unix` (`Api_client_unix`) is a separate package providing a
+  network transport, so a consumer that only runs in-process does not install
+  `httpun`.
 
 ## Use
 
-Build a client from the same endpoint list that serves the API:
-
 ```ocaml
-let operations = Orest_web.Endpoint.contracts App.endpoints
 let client =
-  Api_client.make
-    ~auth:(fun () -> Some (Token_store.current ()))
-    ~transport:(Api_client.dream_transport handler)  (* in-process *)
-    ~base_url:"http://localhost:8080"
-    ~operations
-    ()
+  Client.make
+    ~token:(fun () -> Some (Token_store.current ()))
+    ~transport:(Api_client_unix.transport ~timeout:10. ())
+    ~base_url:"http://registry.internal:8080" ()
 
-let () =
-  match Api_client.call_json
-          ~operation_id:"getProjectRegistryEntry"
-          ~path:[ ("project", project); ("id", entry) ] client with
-  | Ok json -> ...
-  | Error error -> ...
+let* entry =
+  Client.call client (Registry_api.get_project_registry_entry ()) project id ()
 ```
 
-Or use the generated facade, whose labels come from the contract, and pass the
-application's decoder so the result is typed:
+`project` is a `Project_id.t` and `id` an `Entry_id.t`, exactly as the server's
+handler receives them. The trailing `()` is the body, which a `get` does not have. The
+result is `(Registry_dto.entry_detail, Client.error) result`: the wire value the spec's
+response codec decodes. A spec that changes, such as a parameter added, a body type
+changed, or a route moved, is a compile error at every call.
 
-```ocaml
-match Orest_api_client.get_project_registry_entry
-        ~project ~id ~decode:Registry_entry.of_yojson client with
-| Ok (entry : Registry_entry.t) -> ...
-| Error error -> ...
-```
-
-Pass `~decode:Api_client.json_decoder` to keep the raw `Yojson.Safe.t` result, so
-a call site can choose how much typing it wants.
-
-The generated functions make path parameters required labelled arguments, query
-and header parameters labelled arguments (`~name` when required, `?name` when
-optional), a repeated query parameter a list, the success decoder `~decode`, and,
-for an operation with a request body, the encoder `~encode` and the value `~body`
-(or `?body`). The client is the final positional argument, so the optional
-arguments work at every call site.
-
-## Typed payloads
-
-Both directions of the payload are typed by the consumer, not by the generator. A
-JSON operation takes `~decode`, and the result type is inferred from it; an
-operation with a request body takes `~encode` and `~body`:
-
-```ocaml
-match Orest_api_client.create_note
-        ~encode:Note.to_yojson ~body:{ Note.text = "hello" }
-        ~decode:Note.of_yojson client with
-| Ok (note : Note.t) -> ...
-| Error error -> ...
-```
-
-Pass `~decode:Api_client.json_decoder` and `~encode:(fun json -> json)` to keep a
-raw `Yojson.Safe.t`, so a call site chooses how much typing it wants. Request-body
-validation still runs on the server; the encoder only produces the wire value.
-
-## What the generator types, and what it does not
-
-The contract carries JSON Schemas, not application types. The generator uses
-them to infer only the outer shape of the *call*: a parameter's `integer` becomes
-`int`, `boolean` becomes `bool`, an array becomes a list, and everything else
-remains `string`.
-
-Payloads are typed by the consumer through `~decode` and `~encode`, so the
-generator never invents OCaml record and variant types from JSON Schema, which
-would duplicate the DTO modules the application already has and would be lossy
-for `oneOf`, `anyOf`, and `$ref`. The generator types the shape of the call; the
-application types the shape of the payload.
+Each argument is printed by its spec's codec, so the client sends exactly what the
+server parses: path segments and query values are percent-encoded by
+`Route.render`, and the body is encoded by the spec's request codec. The token is
+sent, in the documented scheme, only to operations whose spec documents one.
 
 ## Transports
 
-`Api_client.make` takes any `transport`:
+`Client.make` takes any `Api_client.transport`:
 
 ```ocaml
 type request = { method_ : string; url : string;
@@ -127,52 +58,35 @@ type response = { status : int; headers : (string * string) list; body : string 
 type transport = request -> (response, string) result Lwt.t
 ```
 
-`Api_client.dream_transport handler` runs the exchange in-process through a
-Dream handler, which is what the tests use and what a same-process consumer
-wants.
+- `Orest_web_runtime.Dream_adapter.transport handler` runs the exchange in-process
+  through a Dream handler. The application tests use it through `Harness.client`,
+  which also validates each exchange against the contract
+  (`Orest_web_testing.Conformance.transport`).
+- `Api_client_unix.transport` is an HTTP/1.1 client over a fresh TCP connection per
+  request. It frames the response with `httpun-lwt-unix`, and `~timeout` bounds the
+  whole exchange. Only `http://` is supported: `https://` returns a transport error
+  rather than connecting without verifying a certificate, because the `lwt_ssl`
+  binding available here offers no server-name indication. A deployment that needs
+  TLS supplies its own transport; nothing else changes.
 
-For a real socket, the separate `orest-web-client-unix` package provides
-`Api_client_unix.transport`, an HTTP/1.1 client over a fresh TCP connection per
-request:
-
-```ocaml
-let client =
-  Api_client.make
-    ~transport:(Api_client_unix.transport ~timeout:10. ())
-    ~base_url:"http://inventory.internal:8080"
-    ~operations
-    ()
-```
-
-It resolves the URL's host and port, sends the request, and frames the response
-with `httpun-lwt-unix` (`Content-Length`, chunked, or connection-close).
-`~timeout` bounds the whole exchange. Only `http://` is supported: `https://`
-returns a transport error rather than connecting without verifying a
-certificate, because the `lwt_ssl` binding available here offers no server-name
-indication. A deployment that needs TLS supplies its own {!Api_client.transport}
-through the same `~transport` argument; nothing else changes.
-
-A transport reports connection-level problems as `Error diagnostic`; an
-HTTP error status is a successful exchange that the runtime turns into
-`Unexpected_status`.
+A transport reports connection-level problems as `Error diagnostic`; an HTTP error
+status is a completed exchange that the client interprets.
 
 ## Errors
 
-`Api_client.error` distinguishes:
+`Client.error` distinguishes:
 
-- `Unknown_operation` — a hand-written call named an id not in the contract.
+- `Status` — the server answered outside `2xx`. `code` and `message` are read from
+  the framework's default error body when it has that shape, and `body` keeps the
+  whole answer.
 - `Transport` — the transport could not complete the exchange.
-- `Missing_parameter` — a parameter the contract marks required was not sent.
-- `Unexpected_status` — the response status is not a documented success.
-- `Invalid_response` — a success body did not decode as its documented schema.
+- `Invalid_response` — a `2xx` body the spec's response codec could not decode.
 
-`Api_client.pp_error` renders any of them for logs and test failures.
+`Client.pp_error` renders any of them for logs and test failures.
 
-## Tests
+## History
 
-`support/client_generator/test` is the reference. At build time a dune rule
-generates a client from a fixture contract and compiles it into the test, so a
-generator change that emits unbuildable code fails the build. The same test
-then drives the generated functions in-process against the fixture's Dream
-handler, covering path, query, and header parameters, a JSON body, JSON and
-no-content responses, authentication, and the error cases above.
+The previous OCaml client was generated from the type-erased contract and called by
+operation id; [the typed-payloads plan](../history/typed-payloads-plan.md) records
+why a codegen-free typed client was first thought impossible, and the decision
+record above records what changed.

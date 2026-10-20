@@ -109,7 +109,20 @@ let document : type output wire. (output, wire) success -> t = function
         ~headers:(List.map document_header headers)
         ~status:"204" ~description:"No content" ()
 
+(* A client's half of [render]: the wire value a success body carries. A [204] has no
+   body to read. *)
+let decode : type output wire. (output, wire) success -> string -> (wire, string) result
+    =
+ fun success body ->
+  match success with
+  | No_content _ -> Ok ()
+  | Json json -> (
+      match Yojson.Safe.from_string body with
+      | value -> Api_codec.Response.decode json.codec value
+      | exception Yojson.Json_error message -> Error message)
+
 module Internal = struct
   let render = render
   let document = document
+  let decode = decode
 end

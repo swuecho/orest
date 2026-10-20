@@ -32,7 +32,7 @@ Use these guides to work on and operate the registry API.
 - [DTO convention](dto-convention.md)
 - [Generated TypeScript client](typescript-client.md)
 - [Frontend data layer](frontend-data-layer.md)
-- [Generated OCaml client](ocaml-client.md)
+- [Typed OCaml client](ocaml-client.md)
 - [Request deadlines and telemetry](observability-and-deadlines.md)
 - [Contract checks and the mock server](contract-checks.md)
 - [The executable contract](executable-contract.md)

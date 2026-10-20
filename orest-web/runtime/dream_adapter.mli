@@ -33,3 +33,7 @@ val guard :
 val limit_json_body : max_bytes:int -> Dream.middleware
 (** Records the server's JSON body limit on every request, so it reaches each endpoint
     as {!Orest_web.Http.body_limit} without being threaded through the builders. *)
+
+val transport : Dream.handler -> Api_client.transport
+(** Runs a client's exchange in-process through a Dream handler, without a socket: the
+    transport a test or a same-process consumer gives [Orest_web_client.Client]. *)

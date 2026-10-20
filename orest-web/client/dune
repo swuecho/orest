@@ -1,0 +1,9 @@
+; The client interpreter: calls an endpoint spec over any Api_client transport. It
+; depends on the core and the transport types only, never on a server.
+
+(library
+ (name orest_web_client)
+ (public_name orest-web.client)
+ (flags
+  (:standard -open Openapi -open Orest_web))
+ (libraries orest_web api_client openapi lwt yojson))

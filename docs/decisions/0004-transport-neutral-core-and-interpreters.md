@@ -1,11 +1,9 @@
 # 0004 — A transport-neutral core with server, OpenAPI, and client interpreters
 
-**Status: proposed (2026-10-20).** The Phase 0 spike has been run, and the design below
-includes what it found (see [Phase 0 result](#phase-0-result)). Phases 1–4 are
-implemented (see the result section under each phase); Phase 5, the client
-interpreter, is not. Each phase lands as its own pull request. When a phase lands, this record
-is updated with what shipped; if a spike disproves a step, the step is amended here
-before the code changes.
+**Status: implemented (2026-10-20).** The Phase 0 spike chose the design, and Phases
+1–5 have landed. Each phase's result section records what shipped and where it
+departs from the step it implements. The plan below is kept as written, so that a
+reader can compare it with those results.
 
 ## Context
 
@@ -591,6 +589,52 @@ and converts every declaration in place, and 4b moves the application's specs in
 
    Rewrite [ocaml-client.md](../product/ocaml-client.md). The TypeScript client is
    unchanged: it is still generated from the OpenAPI document.
+
+#### Phase 5 result
+
+**Implemented on 2026-10-20.** The contract and the generated indices did not move.
+
+- `orest-web.client` (`Orest_web_client.Client`): `make ?token ?headers ~transport
+  ~base_url` and `call client spec`, which returns the handler's argument types minus
+  the context. Supporting it:
+  - `Response.Internal.decode` reads a success body back to its wire value;
+  - `Route.render` turns a target into a request URI, percent-encoding the query the
+    same way as the path, so encoding lives in one place;
+  - the token goes, in the documented scheme, only to operations that document one.
+- **Errors:** `Client.error` is `Status { status; code; message; body } | Transport |
+  Invalid_response`. `details` is not parsed; `body` keeps the whole answer instead,
+  because another error policy's body need not have the default shape.
+- **`Api_client` is now only the transport types** (`request`, `response`,
+  `transport`).
+  - The contract-level calls are gone: `make`, `call`, `call_json`, `call_decode`,
+    `call_unit`, `json_decoder`, and the error type.
+  - `dream_transport` moved to `Orest_web_runtime.Dream_adapter.transport`, so
+    `api_client` no longer depends on Dream. Layer rules now forbid `dream` in
+    `api_client` and `orest_web_client`.
+  - `otel_telemetry` used only the types and is unchanged.
+- **Deleted:** `support/client_generator` and its test, `scripts/generate_client.ml`,
+  `make client-ocaml`, and the `client/ocaml/` ignore entry. The TypeScript client and
+  `scripts/generate_client.sh` are unchanged.
+- **Contract checking for typed calls:** `Conformance.transport` wraps any transport
+  with the request and response checks `Conformance.send` makes. `Harness.client`
+  uses it, so a test's typed calls are checked against the contract like its raw
+  requests are.
+- `Account_dto`'s request records are concrete in its interface, so a client builds
+  them.
+- **The caller:** `test/api_key_test.ml` now uses typed calls throughout. The one raw
+  check left reads the listing body to prove it never carries the secret, which is a
+  property of the wire form a codec would hide. The other feature suites still send
+  raw requests; porting them is optional, not part of this plan.
+- **Tests:** `orest-web/test/client_test.ml` covers the following over the in-process
+  transport:
+  - path and query arguments, including a segment with `/`, `?`, and a space;
+  - a body, a `201`, and a `204`;
+  - `Status` errors with the default body's code;
+  - a body the codec rejects;
+  - a transport failure;
+  - the token sent only where documented.
+
+  The network transport's test now drives the transport directly.
 
 ### Not in this plan
 
