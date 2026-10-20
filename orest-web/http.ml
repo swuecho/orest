@@ -168,7 +168,13 @@ let string_body text =
         Lwt.return_unit);
   }
 
+type meth =
+  [ `GET | `POST | `PUT | `PATCH | `DELETE | `HEAD | `OPTIONS | `Other of string ]
+
 type request = {
+  meth : meth;
+  target : string;
+  client : string option;
   headers : (string * string) list;
   query : (string * string) list;
   path_params : (string * string) list;
@@ -177,18 +183,29 @@ type request = {
   body : body;
 }
 
-let request ?(headers = []) ?(query = []) ?(path_params = []) ?request_id ?body_limit
-    ?(body = string_body "") () =
-  { headers; query; path_params; request_id; body_limit; body }
+let request ?(meth = `GET) ?(target = "/") ?client ?(headers = []) ?(query = [])
+    ?(path_params = []) ?request_id ?body_limit ?(body = string_body "") () =
+  { meth; target; client; headers; query; path_params; request_id; body_limit; body }
+
+let meth request = request.meth
+let target request = request.target
+
+let path request =
+  match String.index_opt request.target '?' with
+  | Some index -> String.sub request.target 0 index
+  | None -> request.target
+
+let client request = request.client
 
 (* Header names are case-insensitive (RFC 9110 §5.1). *)
-let header request name =
+let headers request name =
   let name = String.lowercase_ascii name in
-  List.find_map
+  List.filter_map
     (fun (key, value) ->
       if String.equal (String.lowercase_ascii key) name then Some value else None)
     request.headers
 
+let header request name = List.nth_opt (headers request name) 0
 let query request name = List.assoc_opt name request.query
 
 let queries request name =
@@ -196,6 +213,24 @@ let queries request name =
     (fun (key, value) -> if String.equal key name then Some value else None)
     request.query
 
+(* RFC 6265 §4.2.1: [cookie-pair *( ";" SP cookie-pair )]. Parsing is lenient about
+   whitespace, as §5.4 user agents are not uniform, and never decodes a value: the
+   specification defines no encoding, and a signed value is verified byte for byte.
+   HTTP/2 may split the header, so every [Cookie] header contributes in order. *)
+let cookies request =
+  headers request "Cookie"
+  |> List.concat_map (String.split_on_char ';')
+  |> List.filter_map (fun pair ->
+      match String.index_opt pair '=' with
+      | None -> None
+      | Some index -> (
+          let name = String.trim (String.sub pair 0 index) in
+          let value =
+            String.trim (String.sub pair (index + 1) (String.length pair - index - 1))
+          in
+          match name with "" -> None | name -> Some (name, value)))
+
+let cookie request name = List.assoc_opt name (cookies request)
 let path_param request name = List.assoc_opt name request.path_params
 let request_id request = request.request_id
 let body_limit request = request.body_limit
@@ -203,17 +238,26 @@ let body (request : request) = request.body
 
 type response = { status : status; headers : (string * string) list; body : string }
 
-(* The JSON content type replaces any the caller passed, as Dream's [json] does. *)
-let json ?(headers = []) ~status body =
-  let headers =
-    List.filter
-      (fun (name, _) -> not (String.equal (String.lowercase_ascii name) "content-type"))
-      headers
-  in
-  {
-    status :> status;
-    headers = headers @ [ ("Content-Type", "application/json") ];
-    body;
-  }
+(* A header a builder owns replaces any of that name the caller passed, as Dream's
+   [json] does for the content type. Every other header, repeated or not, is kept in
+   order. *)
+let replacing name value headers =
+  let lowercase = String.lowercase_ascii name in
+  List.filter
+    (fun (key, _) -> not (String.equal (String.lowercase_ascii key) lowercase))
+    headers
+  @ [ (name, value) ]
+
+let bytes ?(headers = []) ~status ~content_type body =
+  { status :> status; headers = replacing "Content-Type" content_type headers; body }
+
+let json ?headers ~status body =
+  bytes ?headers ~status ~content_type:"application/json" body
+
+let html ?headers ~status body =
+  bytes ?headers ~status ~content_type:"text/html; charset=utf-8" body
+
+let redirect ?(headers = []) ?(status = `Found) location =
+  { status; headers = replacing "Location" location headers; body = "" }
 
 let empty ?(headers = []) status = { status :> status; headers; body = "" }

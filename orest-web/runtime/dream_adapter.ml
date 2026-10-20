@@ -14,14 +14,26 @@ let body request =
   let stream = Dream.body_stream request in
   { Http.read = (fun () -> Dream.read stream); close = (fun () -> Dream.close stream) }
 
+let meth request : Http.meth =
+  match Dream.method_ request with
+  | (`GET | `POST | `PUT | `PATCH | `DELETE | `HEAD | `OPTIONS) as meth -> meth
+  | (`CONNECT | `TRACE) as meth -> `Other (Dream.method_to_string meth)
+  | `Method name -> `Other name
+
 let http_request ?(path_params = []) request =
-  Http.request ~headers:(Dream.all_headers request) ~query:(Dream.all_queries request)
-    ~path_params ?request_id:(Request_id.current request)
+  Http.request ~meth:(meth request) ~target:(Dream.target request)
+    ~client:(Dream.client request) ~headers:(Dream.all_headers request)
+    ~query:(Dream.all_queries request) ~path_params
+    ?request_id:(Request_id.current request)
     ?body_limit:(Dream.field request json_body_limit)
     ~body:(body request) ()
 
+(* Every header is added, never set, so a repeated name such as [Set-Cookie] reaches
+   the client as separate header lines. *)
 let dream_response (response : Http.response) =
-  Dream.response ~status:response.status ~headers:response.headers response.body
+  let dream = Dream.response ~status:response.status response.body in
+  List.iter (fun (name, value) -> Dream.add_header dream name value) response.headers;
+  dream
 
 (* A handler called without a router has no matched parameters. Leaving one out lets the
    route report it as missing instead of Dream raising outside the endpoint's

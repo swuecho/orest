@@ -71,9 +71,17 @@ type body = { read : unit -> string option Lwt.t; close : unit -> unit Lwt.t }
 val string_body : string -> body
 (** A body delivered as one chunk. *)
 
+type meth =
+  [ `GET | `POST | `PUT | `PATCH | `DELETE | `HEAD | `OPTIONS | `Other of string ]
+(** A request method. [`Other] carries any other method name as received, such as
+    ["CONNECT"]. *)
+
 type request
 
 val request :
+  ?meth:meth ->
+  ?target:string ->
+  ?client:string ->
   ?headers:(string * string) list ->
   ?query:(string * string) list ->
   ?path_params:(string * string) list ->
@@ -82,10 +90,27 @@ val request :
   ?body:body ->
   unit ->
   request
-(** [path_params] are the values a router matched for the route's parameters.
-    [request_id] correlates log lines with the response. [body_limit] overrides the JSON
-    body limit for this request; without it the endpoint's own limit or the default
-    applies. [body] defaults to an empty body. *)
+(** [meth] defaults to [`GET] and [target] to ["/"]. [target] is the request target as
+    received, path and query; [query] is the decoded query, which the builder does not
+    derive from [target], so a test passes whichever the code under test reads. [client]
+    is the peer address, absent by default. [path_params] are the values a router
+    matched for the route's parameters. [request_id] correlates log lines with the
+    response. [body_limit] is the server's configured body limit; an endpoint's own
+    [max_body_bytes] takes precedence, and without either the default applies. [body]
+    defaults to an empty body. *)
+
+val meth : request -> meth
+
+val target : request -> string
+(** The request target as received: the path and the query string, still
+    percent-encoded, such as ["/rooms/1/messages?before=42"]. *)
+
+val path : request -> string
+(** The path part of {!target}, before any [?], still percent-encoded. *)
+
+val client : request -> string option
+(** The peer address as the server reports it, such as ["127.0.0.1:52144"]. A proxy's
+    forwarding headers are not consulted. *)
 
 val header : request -> string -> string option
 (** The first value of a header, matched case-insensitively. *)
@@ -96,16 +121,52 @@ val query : request -> string -> string option
 val queries : request -> string -> string list
 (** Every value of a query parameter, in order. *)
 
+val cookies : request -> (string * string) list
+(** The cookie pairs of every [Cookie] header, in order, as RFC 6265 §4.2.1 sends them:
+    pairs separated by [;], each split at its first [=], with surrounding whitespace
+    trimmed. A pair without [=] or with an empty name is skipped. Values are not decoded
+    in any way: RFC 6265 defines no encoding, and a Rails cookie is URL-safe base64 with
+    [--] separators that an application verifies byte for byte. A name sent twice (by
+    cookies of different paths) appears twice, the more specific first as browsers order
+    them. *)
+
+val cookie : request -> string -> string option
+(** The first value of a cookie, matched case-sensitively, from {!cookies}. *)
+
 val path_param : request -> string -> string option
 val request_id : request -> string option
 val body_limit : request -> int option
 val body : request -> body
 
 type response = { status : status; headers : (string * string) list; body : string }
+(** A complete response. [headers] keeps repeated names, such as several [Set-Cookie]
+    headers, and a server interpreter sends each entry as its own header line. *)
 
 val json : ?headers:(string * string) list -> status:[< status ] -> string -> response
 (** A JSON response: [headers] followed by [Content-Type: application/json], which
     replaces any content type in [headers]. *)
+
+val html : ?headers:(string * string) list -> status:[< status ] -> string -> response
+(** An HTML document or fragment: [headers] followed by
+    [Content-Type: text/html; charset=utf-8], which replaces any content type in
+    [headers]. *)
+
+val bytes :
+  ?headers:(string * string) list ->
+  status:[< status ] ->
+  content_type:string ->
+  string ->
+  response
+(** A body of any media type, such as an image or a [text/vnd.turbo-stream.html]
+    fragment: [headers] followed by [Content-Type: content_type], which replaces any
+    content type in [headers]. The body is sent byte for byte. *)
+
+val redirect : ?headers:(string * string) list -> ?status:status -> string -> response
+(** [redirect location] answers [status] (default [`Found], [302]) with [headers]
+    followed by [Location: location], which replaces any [Location] in [headers], and an
+    empty body. [location] is sent as given; a relative reference is allowed (RFC 9110
+    §10.2.2). Pass [`See_Other] after a form submission that must not be repeated on
+    reload. *)
 
 val empty : ?headers:(string * string) list -> [< status ] -> response
 (** A response with no body. *)
