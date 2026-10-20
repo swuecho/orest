@@ -91,9 +91,10 @@ is derived, and the doc comment is the reading interface.
 | orest_web | Authentication | Typed authentication policies for HTTP endpoints. | orest-web/authentication.mli |
 | orest_web | Endpoint | Implemented endpoints: a {!Spec}, its handler, and the authentication policy. | orest-web/endpoint.mli |
 | orest_web | Error_policy | How errors are answered and documented: the HTTP status of every application and | orest-web/error_policy.mli |
+| orest_web | Form_data | HTML form bodies: [application/x-www-form-urlencoded] and [multipart/form-data]. | orest-web/form_data.mli |
 | orest_web | Http | Transport-neutral HTTP requests and responses. | orest-web/http.mli |
 | orest_web | Json_field | The tri-state PATCH field, re-exported so [open Orest_web] is enough. | orest-web/json_field.mli |
-| orest_web | Request_body | Bounded reading and decoding of JSON request bodies. | orest-web/request_body.mli |
+| orest_web | Request_body | Bounded reading and decoding of JSON and HTML form request bodies. | orest-web/request_body.mli |
 | orest_web | Request_decoder | Typed query and header inputs, decoded for a server and encoded for a client. | orest-web/request_decoder.mli |
 | orest_web | Response | Successful and documented responses. | orest-web/response.mli |
 | orest_web | Route | Typed route patterns. | orest-web/route.mli |
@@ -141,8 +142,9 @@ The suites a reviewer reads; each case is named after the behavior it pins.
 | orest-web/test | conformance_test.ml |  |
 | orest-web/test | contract_mock_test.ml |  |
 | orest-web/test | endpoint_test.ml | A test client reads the raw JSON, so the wire type is the JSON itself. |
-| orest-web/test | endpoint_type_safety_test.ml | The snippets compile except for the one mistake each names, so a rejection is for |
+| orest-web/test | endpoint_type_safety_test.ml | The build root is the directory holding the framework's compiled interfaces. The |
 | orest-web/test | error_registry_test.ml | The application-error registry is an immutable value, so this suite can run alongside |
+| orest-web/test | form_data_test.ml | HTML form bodies as browsers send them: URL-encoded fields with repeated Rails-style |
 | orest-web/test | http_assert_test.ml |  |
 | orest-web/test | json_schema_test.ml | A float with no fractional part is an integer in JSON Schema. |
 | orest-web/test | openapi_test.ml | A test client reads the raw JSON, so the wire type is the JSON itself. |
@@ -150,6 +152,7 @@ The suites a reviewer reads; each case is named after the behavior it pins.
 | orest-web/test | rate_limit_test.ml |  |
 | orest-web/test | request_log_test.ml | Dream's logger pads a fixed-width level and source column, which leaves a wide gap; |
 | orest-web/test | route_scope_test.ml | [Route.scope] names a shared prefix route once. These tests pin the two properties a |
+| orest-web/test | server_rendered_test.ml | What a server-rendered application (ADR 0005) needs from the framework, end to end |
 | orest-web/test | server_shutdown_test.ml |  |
 | orest-web/test | server_test.ml | The standard stack assembled by Server.handler, driven in-process through |
 | orest-web/test | telemetry_test.ml | A parameterized route reports its template, not the concrete path, so the attribute |

@@ -61,7 +61,9 @@ documented in its `.mli` and tested in `orest-web/test`.
 5. **Authentication from the whole request.** `Authentication.make ~security resolve`
    is the general constructor. `public`, `scheme`, and `bearer` are special cases of it.
    `Authentication.Security.cookie` documents an OpenAPI `apiKey` scheme with
-   `in: cookie`.
+   `in: cookie`. A handler still receives only its context, so a controller that
+   needs the request's method, target, or other cookies uses a policy whose context
+   is the request itself. This adds no second way to pass the request in.
 6. **Non-JSON error answers.** `Error_policy.make ?respond ?respond_request_error` adds
    hooks that can answer an error with any `Http.response`: for example, a redirect to
    the sign-in page or an HTML `404`. The policy still logs infrastructure failures,
