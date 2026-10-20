@@ -14,6 +14,6 @@ type t = {
   created_at : Timestamp.t; [@key "createdAt"]
   updated_at : Timestamp.t; [@key "updatedAt"]
 }
-[@@deriving to_yojson, openapi_schema] [@@openapi.component "RegistryEntry"]
+[@@deriving yojson, openapi_schema] [@@openapi.component "RegistryEntry"]
 
 let openapi_schema = t_openapi_schema

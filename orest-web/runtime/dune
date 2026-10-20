@@ -9,4 +9,14 @@
   (pps ppx_deriving_yojson ppx_openapi_schema))
  (flags
   (:standard -open Openapi -open App_kernel -open Orest_web))
- (libraries orest_web app_kernel openapi ptime dream lwt lwt.unix yojson))
+ (libraries
+  orest_web
+  app_kernel
+  api_client
+  openapi
+  ptime
+  dream
+  lwt
+  lwt.unix
+  uri
+  yojson))

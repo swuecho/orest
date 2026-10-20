@@ -104,7 +104,6 @@
   uri
   lwt
   lwt.unix
-  dream
   ounit2))
 
 (test
@@ -170,9 +169,12 @@
    -open
    Orest_ports
    -open
-   Orest_application))
+   Orest_application
+   -open
+   Orest_api))
  (libraries
   lwt
+  lwt.unix
   orest_web_testing
   orest_config
   orest_domain
@@ -182,6 +184,9 @@
   orest_web
   orest_app
   orest_test_support
+  orest_api
+  orest_web_client
+  ptime
   ounit2
   dream
   yojson))
@@ -285,4 +290,32 @@
   orest_application
   orest_app
   orest_test_support
+  ounit2))
+
+(test
+ (name wire_codec_test)
+ (flags
+  (:standard -open Orest_domain))
+ (modules wire_codec_test)
+ (libraries orest_domain ounit2 ptime yojson))
+
+(test
+ (name api_routes_test)
+ (flags
+  (:standard
+   -open
+   Openapi
+   -open
+   Orest_web
+   -open
+   Orest_domain
+   -open
+   Orest_api))
+ (modules api_routes_test)
+ (libraries
+  orest_api
+  orest_web
+  orest_web_runtime
+  orest_domain
+  openapi
   ounit2))

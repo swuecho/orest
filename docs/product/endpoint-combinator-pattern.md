@@ -53,7 +53,7 @@ type ('raw, 'validated) json_body =
     body_schema : Yojson.Safe.t }
 ```
 
-`Endpoint.post` performs bounded body reading, decoding, validation,
+`Endpoint.implement` on a `Spec.post` performs bounded body reading, decoding, validation,
 service-result handling, and response encoding. The application builds one bearer
 scheme for the `Account.t` principal; each feature controller owns its path
 parameters.
@@ -62,7 +62,7 @@ parameters.
 
 ```ocaml
 (* create_request derives [create_request_codec] from
-   [@@deriving of_yojson { strict = true }, openapi_schema, request_codec]. *)
+   [@@deriving to_yojson, of_yojson { strict = true }, openapi_schema, request_codec]. *)
 let create_codec = create_request_codec ~validate:validate_create
 ```
 
@@ -96,20 +96,20 @@ repository logic.
 
 ## Adding a new endpoint
 
-Choose the builder for the route's shape and let the compiler assemble the
-stages:
+Choose the spec builder for the route's shape, implement it, and let the compiler
+assemble the stages:
 
 ```ocaml
-Endpoint.post
-  Route.(root / "api" / "projects" /: project_id / "comments")
-  (fun project actor body _ ->
-    service.create_comment ~actor ~project_id:project body)
-  ~auth:auth.required
-  ~body:Registry_dto.create_comment_body
-  ~response:
-    (Response.json ~status:`Created ~description:"Created comment"
-       Registry_dto.comment_codec)
-  ~summary:"Create a comment" ~operation_id:"createEntryComment"
+Endpoint.implement ~auth:auth.required
+  (Spec.post
+     ~security:(Authentication.security auth.required)
+     ~body:Registry_dto.create_comment_body
+     ~response:
+       (Response.json ~status:`Created ~description:"Created comment"
+          Registry_dto.comment_codec)
+     ~summary:"Create a comment" ~operation_id:"createEntryComment"
+     Route.(root / "api" / "projects" /: project_id / "comments"))
+  (fun project actor body -> service.create_comment ~actor ~project_id:project body)
 ```
 
 For a read-only public endpoint, authentication, decoding, and validation may
@@ -125,7 +125,7 @@ one when it represents repeated control flow or enforces a cross-cutting rule.
 
 ## Runtime guarantees
 
-Every endpoint constructed through `Endpoint` is wrapped in an exception
+Every endpoint built by `Endpoint.implement` is wrapped in an exception
 boundary. An exception that escapes a handler, whether
 raised synchronously or as a rejected Lwt promise, is converted into an
 `App_error.Infrastructure_failure` with component `handler`, the endpoint's
@@ -134,7 +134,7 @@ diagnostic. The endpoint's error responder then logs it and renders it in the
 same format as any other infrastructure failure, so clients never see Dream's
 default error page. Lwt cancellation is propagated unchanged.
 
-Typed builders take a `Route.t` such as
+Spec builders take a `Route.t` such as
 `Route.(root / "api" / "projects" /: project_id)`. The route's type
 lists its path parameters as leading arguments of the handler, and the Dream
 pattern, the OpenAPI parameters, and the parameter decoder are all derived from

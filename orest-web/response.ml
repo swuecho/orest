@@ -10,18 +10,18 @@ type 'output header = {
   header_value : 'output -> string;
 }
 
-type 'a json_response = {
-  codec : 'a Api_codec.Response.t;
-  response_status : Dream.status;
+type ('a, 'wire) json_response = {
+  codec : ('a, 'wire) Api_codec.Response.t;
+  response_status : Http.status;
   response_description : string;
   response_headers : 'a header list;
 }
 
 (* The two success representations are one type so an endpoint builder has a single
    [~response] argument. [No_content] is the only bodyless success. *)
-type 'output success =
-  | Json : 'output json_response -> 'output success
-  | No_content : unit header list -> unit success
+type ('output, 'wire) success =
+  | Json : ('output, 'wire) json_response -> ('output, 'wire) success
+  | No_content : unit header list -> (unit, unit) success
 
 (* A fixed header is just a header whose value ignores the output. One constructor means
    a reader never has to choose between [response_header] and [derived_response_header]. *)
@@ -48,9 +48,9 @@ let component_name schema =
   | _ -> None
 
 let json ?(status = `OK) ?(headers = []) ?description codec =
-  (* [status] is a plain Dream.status for simplicity; the two statuses that forbid a body
+  (* [status] is a plain Http.status for simplicity; the two statuses that forbid a body
      fail fast rather than emit an invalid response. *)
-  (match Dream.status_to_int status with
+  (match Http.status_to_int status with
   | 204 | 205 ->
       invalid_arg "Response.json: 204 and 205 must be built with Response.no_content"
   | _ -> ());
@@ -87,20 +87,20 @@ let emit_headers headers output =
     (fun (header : 'output header) -> (header.header_name, header.header_value output))
     headers
 
-let render : type output. output success -> output -> Dream.response Lwt.t =
+let render : type output wire. (output, wire) success -> output -> Http.response =
  fun success output ->
   match success with
   | Json json ->
-      Dream.json ~status:json.response_status
+      Http.json ~status:json.response_status
         ~headers:(emit_headers json.response_headers output)
         (Yojson.Safe.to_string (Api_codec.Response.encode json.codec output))
-  | No_content headers -> Dream.empty ~headers:(emit_headers headers output) `No_Content
+  | No_content headers -> Http.empty ~headers:(emit_headers headers output) `No_Content
 
-let document : type output. output success -> t = function
+let document : type output wire. (output, wire) success -> t = function
   | Json json ->
       documented
         ~headers:(List.map document_header json.response_headers)
-        ~status:(string_of_int (Dream.status_to_int json.response_status))
+        ~status:(string_of_int (Http.status_to_int json.response_status))
         ~description:json.response_description
         ~schema:(Api_codec.Response.schema json.codec)
         ()
@@ -109,7 +109,20 @@ let document : type output. output success -> t = function
         ~headers:(List.map document_header headers)
         ~status:"204" ~description:"No content" ()
 
+(* A client's half of [render]: the wire value a success body carries. A [204] has no
+   body to read. *)
+let decode : type output wire. (output, wire) success -> string -> (wire, string) result
+    =
+ fun success body ->
+  match success with
+  | No_content _ -> Ok ()
+  | Json json -> (
+      match Yojson.Safe.from_string body with
+      | value -> Api_codec.Response.decode json.codec value
+      | exception Yojson.Json_error message -> Error message)
+
 module Internal = struct
   let render = render
   let document = document
+  let decode = decode
 end

@@ -1,7 +1,7 @@
 (* End-to-end tests for the network transport. An httpun server is started on an
-   ephemeral loopback port and the real {!Api_client} runtime drives real TCP requests
-   through it, so request framing, the response body, and each error path are exercised
-   over a socket rather than through a stub. *)
+   ephemeral loopback port and the transport sends real TCP requests through it, so
+   request framing, the response body, and each error path are exercised over a socket
+   rather than through a stub. *)
 
 open OUnit2
 
@@ -20,78 +20,6 @@ let contains haystack needle =
     else loop (index + 1)
   in
   loop 0
-
-let json_schema = `Assoc [ ("type", `String "object") ]
-let string_schema = `Assoc [ ("type", `String "string") ]
-
-let parameter name location =
-  {
-    Api_contract.name;
-    location;
-    required = false;
-    description = None;
-    schema = string_schema;
-  }
-
-let response status =
-  {
-    Api_contract.status;
-    description = "response";
-    schema = Some json_schema;
-    headers = [];
-  }
-
-let operation ?(parameters = []) ?request_body ?(security = Api_contract.No_security)
-    ~meth ~path ~operation_id status =
-  {
-    Api_contract.meth;
-    path;
-    tags = [];
-    summary = "";
-    description = None;
-    operation_id;
-    deprecated = false;
-    parameters;
-    request_body;
-    responses = [ response status ];
-    security;
-  }
-
-let echo_operation =
-  operation ~meth:`GET ~path:"/echo" ~operation_id:"echo"
-    ~parameters:[ parameter "greeting" `Query ]
-    "200"
-
-let create_operation =
-  operation ~meth:`POST ~path:"/echo" ~operation_id:"create"
-    ~request_body:{ Api_contract.schema = json_schema; required = true }
-    "201"
-
-let missing_operation =
-  operation ~meth:`GET ~path:"/missing" ~operation_id:"missing" "200"
-
-let slow_operation = operation ~meth:`GET ~path:"/slow" ~operation_id:"slow" "200"
-
-let token_scheme : Api_contract.security_scheme =
-  {
-    scheme_name = "TokenAuth";
-    scheme_kind = Header_token;
-    header_scheme = "Token";
-    description = "test";
-  }
-
-let secret_operation =
-  operation ~meth:`GET ~path:"/echo" ~operation_id:"secret" "200"
-    ~security:(Api_contract.Required_token token_scheme)
-
-let operations =
-  [
-    echo_operation;
-    create_operation;
-    missing_operation;
-    slow_operation;
-    secret_operation;
-  ]
 
 (* The server echoes what it received so the test can assert on the request that crossed
    the socket, not only on the response. A [1s] delay on [/slow] lets the client's own
@@ -200,82 +128,67 @@ let with_server respond test =
      let base_url = Printf.sprintf "http://127.0.0.1:%d" port in
      Lwt.finalize (fun () -> test base_url) stop)
 
-let client ?(auth = fun () -> None) ?timeout base_url =
-  Api_client.make ~auth
-    ~transport:(Api_client_unix.transport ?timeout ())
-    ~base_url ~operations ()
+let exchange ?timeout ?(headers = []) ?body ~method_ base_url path =
+  Api_client_unix.transport ?timeout ()
+    { Api_client.method_; url = base_url ^ path; headers; body }
 
-let expect_ok = function
-  | Ok json -> json
-  | Error error ->
-      assert_failure (Format.asprintf "unexpected error: %a" Api_client.pp_error error)
+let expect_response = function
+  | Ok (response : Api_client.response) -> response
+  | Error diagnostic -> assert_failure ("unexpected transport error: " ^ diagnostic)
+
+let json (response : Api_client.response) = Yojson.Safe.from_string response.body
 
 let test_get _ =
   with_server respond (fun base_url ->
       let open Lwt.Syntax in
-      let* result =
-        Api_client.call_json ~operation_id:"echo"
-          ~query:[ ("greeting", "hi there") ]
-          (client base_url)
-      in
-      let json = expect_ok result in
-      assert_equal (`String "GET") (member "method" json);
-      assert_equal (`String "/echo?greeting=hi%20there") (member "target" json);
-      Lwt.return_unit)
+      let+ result = exchange ~method_:"GET" base_url "/echo?greeting=hi%20there" in
+      let response = expect_response result in
+      assert_equal 200 response.status;
+      assert_equal (`String "GET") (member "method" (json response));
+      assert_equal (`String "/echo?greeting=hi%20there")
+        (member "target" (json response)))
 
-let test_auth_header _ =
+let test_headers _ =
   with_server respond (fun base_url ->
       let open Lwt.Syntax in
-      let* result =
-        Api_client.call_json ~operation_id:"secret"
-          (client ~auth:(fun () -> Some "secret") base_url)
+      let+ result =
+        exchange ~method_:"GET"
+          ~headers:[ ("Authorization", "Token secret") ]
+          base_url "/echo"
       in
-      let json = expect_ok result in
-      assert_equal (`String "Token secret") (member "authorization" json);
-      Lwt.return_unit)
+      assert_equal (`String "Token secret")
+        (member "authorization" (json (expect_response result))))
 
 let test_post_body _ =
   with_server respond (fun base_url ->
       let open Lwt.Syntax in
-      let* result =
-        Api_client.call_json ~operation_id:"create"
-          ~body:(`Assoc [ ("name", `String "x") ])
-          (client base_url)
+      let+ result =
+        exchange ~method_:"POST"
+          ~headers:[ ("Content-Type", "application/json") ]
+          ~body:{|{"name":"x"}|} base_url "/echo"
       in
-      let json = expect_ok result in
-      assert_equal (`String "POST") (member "method" json);
-      assert_equal (`String {|{"name":"x"}|}) (member "body" json);
-      Lwt.return_unit)
+      let response = expect_response result in
+      assert_equal 201 response.status;
+      assert_equal (`String "POST") (member "method" (json response));
+      assert_equal (`String {|{"name":"x"}|}) (member "body" (json response)))
 
-let test_unexpected_status _ =
+(* An error status is a completed exchange; the client, not the transport, reads it. *)
+let test_error_status_is_a_response _ =
   with_server respond (fun base_url ->
       let open Lwt.Syntax in
-      let* result = Api_client.call ~operation_id:"missing" (client base_url) in
-      (match result with
-      | Error (Api_client.Unexpected_status { status = 404; _ }) -> ()
-      | Error error ->
-          assert_failure
-            ("expected a 404, got " ^ Format.asprintf "%a" Api_client.pp_error error)
-      | Ok _ -> assert_failure "expected a 404");
-      Lwt.return_unit)
+      let+ result = exchange ~method_:"GET" base_url "/missing" in
+      assert_equal 404 (expect_response result).status)
 
 let test_timeout _ =
   with_server respond (fun base_url ->
       let open Lwt.Syntax in
-      let* result =
-        Api_client.call ~operation_id:"slow" (client ~timeout:0.1 base_url)
-      in
-      (match result with
-      | Error (Api_client.Transport { diagnostic; _ }) ->
+      let+ result = exchange ~timeout:0.1 ~method_:"GET" base_url "/slow" in
+      match result with
+      | Error diagnostic ->
           assert_bool
             ("timeout diagnostic mentions timing out: " ^ diagnostic)
             (contains diagnostic "timed out")
-      | Error error ->
-          assert_failure
-            ("expected a transport timeout, got "
-            ^ Format.asprintf "%a" Api_client.pp_error error)
-      | Ok _ -> assert_failure "expected a transport timeout");
-      Lwt.return_unit)
+      | Ok _ -> assert_failure "expected a transport timeout")
 
 let test_https_rejected _ =
   let transport = Api_client_unix.transport () in
@@ -306,21 +219,17 @@ let test_connection_refused _ =
   in
   run (Lwt_unix.close socket);
   let base_url = Printf.sprintf "http://127.0.0.1:%d" port in
-  match run (Api_client.call ~operation_id:"echo" (client base_url)) with
-  | Error (Api_client.Transport _) -> ()
-  | Error error ->
-      assert_failure
-        ("expected a transport failure, got "
-        ^ Format.asprintf "%a" Api_client.pp_error error)
+  match run (exchange ~method_:"GET" base_url "/echo") with
+  | Error _ -> ()
   | Ok _ -> assert_failure "expected a transport failure"
 
 let suite =
   "network transport"
   >::: [
          "get with query" >:: test_get;
-         "auth header" >:: test_auth_header;
+         "headers" >:: test_headers;
          "post body" >:: test_post_body;
-         "unexpected status" >:: test_unexpected_status;
+         "error status is a response" >:: test_error_status_is_a_response;
          "timeout" >:: test_timeout;
          "https rejected" >:: test_https_rejected;
          "connection refused" >:: test_connection_refused;

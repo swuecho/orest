@@ -6,43 +6,22 @@
 type authentication = Account.t Authentication.scheme
 
 let endpoints ~(auth : authentication) (service : Account_service.t) =
-  let user_response ?status description =
-    Response.json ?status ~description Account_dto.response_codec
-  in
-  let login _ credentials _ = Account_service.login service credentials in
-  let register _ registration _ = Account_service.register service registration in
-  let current authenticated _ =
+  let login _ credentials = Account_service.login service credentials in
+  let register _ registration = Account_service.register service registration in
+  let current authenticated () =
     App_effect.return
       ( Authentication.principal authenticated,
         Authentication.encoded_token authenticated )
   in
-  let update authenticated command _ =
+  let update authenticated command =
     Account_service.update service (Authentication.principal authenticated).Account.id
       command
   in
   [
-    Endpoint.post
-      Route.(root / "api" / "users" / "login")
-      login ~tags:[ "Account" ] ~summary:"Log in" ~operation_id:"loginUser"
-      ~auth:Authentication.public ~body:Account_dto.login_codec
-      ~response:(user_response "Authenticated user");
-    Endpoint.post
-      Route.(root / "api" / "users")
-      register ~tags:[ "Account" ] ~summary:"Register a user"
-      ~operation_id:"registerUser" ~auth:Authentication.public
-      ~body:Account_dto.registration_codec
-      ~response:(user_response ~status:`Created "Registered user");
-    Endpoint.get
-      Route.(root / "api" / "user")
-      current ~tags:[ "Account" ] ~summary:"Get the current user"
-      ~operation_id:"getCurrentUser" ~auth:auth.required
-      ~response:(user_response "Current user");
-    Endpoint.put
-      Route.(root / "api" / "user")
-      update ~tags:[ "Account" ] ~summary:"Update the current user"
-      ~operation_id:"updateCurrentUser" ~auth:auth.required
-      ~body:Account_dto.update_codec
-      ~response:(user_response "Updated user");
+    Endpoint.implement ~auth:Authentication.public (Account_api.login_user ()) login;
+    Endpoint.implement ~auth:Authentication.public
+      (Account_api.register_user ())
+      register;
+    Endpoint.implement ~auth:auth.required (Account_api.get_current_user ()) current;
+    Endpoint.implement ~auth:auth.required (Account_api.update_current_user ()) update;
   ]
-
-let routes ~auth ~service = endpoints ~auth service |> Endpoint.dream_routes

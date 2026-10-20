@@ -60,7 +60,7 @@ let middleware ?(policy = Error_policy.make ())
       | Error retry_after ->
           let open Lwt.Syntax in
           let* response =
-            Error_policy.respond_error policy request App_error.Too_many_requests
+            Dream_adapter.respond_error policy request App_error.Too_many_requests
           in
           Dream.set_header response "Retry-After" (string_of_int retry_after);
           Lwt.return response)

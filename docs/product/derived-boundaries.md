@@ -24,7 +24,7 @@ type settings = {
   bio : string option; [@openapi.maxLength "100"]
   limit : int; [@openapi.min "1"] [@openapi.max "50"]
 }
-[@@deriving to_yojson, openapi_schema, response_codec, patch]
+[@@deriving yojson, openapi_schema, response_codec, patch]
 ```
 
 Supported constraints are string length (`minLength`, `maxLength`), string `enum`,
@@ -67,31 +67,34 @@ let apply (patch : settings_patch) : settings =
     | None -> current.bio
     | Some replacement -> replacement
   in
-  { title = Option.value patch.title ~default:current.title;
+  {
+    title = Option.value patch.title ~default:current.title;
     bio;
-    limit = Option.value patch.limit ~default:current.limit }
+    limit = Option.value patch.limit ~default:current.limit;
+  }
 
 let endpoint =
-  Endpoint.patch Route.(root / "settings")
-    (fun () patch _params -> App_effect.return (apply patch))
-    ~auth:Authentication.public ~operation_id:"patchExampleSettings"
-    ~summary:"Update the supplied settings fields"
-    ~body:(settings_patch_codec ~validate:Validation.valid)
-    ~response:(Response.json settings_response)
+  Endpoint.implement ~auth:Authentication.public
+    (Spec.patch ~operation_id:"patchExampleSettings"
+       ~summary:"Update the supplied settings fields"
+       ~body:(settings_patch_codec ~validate:Validation.valid)
+       ~response:(Response.json settings_response)
+       ~security:Authentication.Security.public
+       Route.(root / "settings"))
+    (fun () patch -> App_effect.return (apply patch))
 
-let handler = Dream.router (Endpoint.dream_routes [ endpoint ])
+let handler = Dream.router (Orest_web_runtime.Dream_adapter.routes [ endpoint ])
 
 let () =
-  let send json =
-    Http_harness.send handler ~method_:`PATCH ~json "/settings"
-  in
+  let send json = Http_harness.send handler ~method_:`PATCH ~json "/settings" in
   let unchanged = send "{}" in
   Http_assert.status 200 unchanged;
   Http_assert.json (settings_to_yojson current) unchanged;
   let cleared = send {|{"bio":null,"title":"New"}|} in
   Http_assert.status 200 cleared;
   Http_assert.json
-    (settings_to_yojson { current with title = "New"; bio = None }) cleared;
+    (settings_to_yojson { current with title = "New"; bio = None })
+    cleared;
   Http_assert.status 400 (send {|{"title":null}|});
   Http_assert.status 400 (send {|{"unknown":true}|});
   Http_assert.status 422 (send {|{"limit":51}|});

@@ -1,17 +1,23 @@
 open OUnit2
 
-let json_body ~schema decode =
-  Api_codec.Request.make ~validate:Validation.valid ~schema ~decode
+let json_body ~schema ~encode decode =
+  Api_codec.Request.make ~validate:Validation.valid ~schema ~decode ~encode
 
+(* A test client reads the raw JSON, so the wire type is the JSON itself. *)
 let json_response ?status ?headers ~description ~schema encode =
-  Response.json ?status ?headers ~description (Api_codec.Response.make ~schema ~encode)
+  Response.json ?status ?headers ~description
+    (Api_codec.Response.contramap encode
+       (Api_codec.Response.make ~encode:Fun.id ~decode:Result.ok ~schema))
 
 let empty_response =
   json_response ~description:"Test response" ~schema:(`Assoc []) (fun () -> `Null)
 
-let get ?policy route =
-  Endpoint.get ?policy route ~operation_id:"testOperation" ~summary:"Test operation"
-    ~auth:Authentication.public ~response:empty_response
+let get ?policy route handler =
+  Endpoint.implement ~auth:Authentication.public
+    (Spec.get ?policy ~security:Authentication.Security.public
+       ~operation_id:"testOperation" ~summary:"Test operation" ~response:empty_response
+       route)
+    handler
 
 let object_schema = `Assoc [ ("type", `String "object") ]
 
@@ -22,15 +28,18 @@ let name_of_yojson = function
       | _ -> Error "name must be a string")
   | _ -> Error "expected an object"
 
+let name_to_yojson name = `Assoc [ ("name", `String name) ]
+
 let post ?policy ~operation_id route =
-  Endpoint.post ?policy route
-    (fun _ body _ -> Lwt_result.return body)
-    ~operation_id ~summary:"Test operation" ~auth:Authentication.public
-    ~body:(json_body ~schema:object_schema name_of_yojson)
-    ~response:
-      (json_response ~status:`Created ~description:"Created"
-         ~schema:(`Assoc [ ("type", `String "string") ])
-         (fun name -> `String name))
+  Endpoint.implement ~auth:Authentication.public
+    (Spec.post ?policy ~operation_id ~summary:"Test operation"
+       ~body:(json_body ~schema:object_schema ~encode:name_to_yojson name_of_yojson)
+       ~response:
+         (json_response ~status:`Created ~description:"Created"
+            ~schema:(`Assoc [ ("type", `String "string") ])
+            (fun name -> `String name))
+       ~security:Authentication.Security.public route)
+    (fun _ body -> Lwt_result.return body)
 
 let assoc name = function
   | `Assoc fields -> List.assoc name fields
@@ -46,7 +55,7 @@ let count status statuses = List.length (List.filter (String.equal status) statu
 let test_path_and_method _ =
   let id = Route.param ~name:"id" Scalar_codec.int64 in
   let document =
-    [ get Route.(root / "items" /: id) (fun _id _ _ -> Lwt_result.return ()) ]
+    [ get Route.(root / "items" /: id) (fun _id _ () -> Lwt_result.return ()) ]
     |> Endpoint.contracts |> Openapi_document.json
   in
   let paths = assoc "paths" document in
@@ -73,7 +82,7 @@ let test_servers_and_title _ =
     Openapi_document.json ~title:"Test API"
       ~servers:[ "https://api.example.test" ]
       (Endpoint.contracts
-         [ get Route.(root / "health") (fun _ _ -> Lwt_result.return ()) ])
+         [ get Route.(root / "health") (fun _ () -> Lwt_result.return ()) ])
   in
   assert_equal
     (`List [ `Assoc [ ("url", `String "https://api.example.test") ] ])
@@ -85,11 +94,12 @@ let operation path method_ document =
 
 let test_operation_description_and_deprecated _ =
   let endpoint =
-    Endpoint.get
-      Route.(root / "items")
-      (fun _ _ -> Lwt_result.return ())
-      ~auth:Authentication.public ~summary:"Summary" ~description:"A longer description"
-      ~deprecated:true ~operation_id:"described" ~response:empty_response
+    Endpoint.implement ~auth:Authentication.public
+      (Spec.get ~summary:"Summary" ~description:"A longer description" ~deprecated:true
+         ~operation_id:"described" ~response:empty_response
+         ~security:Authentication.Security.public
+         Route.(root / "items"))
+      (fun _ () -> Lwt_result.return ())
   in
   let operation =
     operation "/items" "get" (Openapi_document.json [ Endpoint.contract endpoint ])
@@ -110,10 +120,11 @@ let test_response_headers _ =
     json_response ~headers ~description:"Items" ~schema:(`Assoc []) (fun () -> `Null)
   in
   let endpoint =
-    Endpoint.get
-      Route.(root / "items")
-      (fun _ _ -> Lwt_result.return ())
-      ~auth:Authentication.public ~summary:"Items" ~operation_id:"items" ~response
+    Endpoint.implement ~auth:Authentication.public
+      (Spec.get ~summary:"Items" ~operation_id:"items" ~response
+         ~security:Authentication.Security.public
+         Route.(root / "items"))
+      (fun _ () -> Lwt_result.return ())
   in
   let header =
     Openapi_document.json [ Endpoint.contract endpoint ]
@@ -125,13 +136,14 @@ let test_response_headers _ =
 
 let test_optional_request_body _ =
   let endpoint =
-    Endpoint.patch
-      Route.(root / "items")
-      (fun _ _ _ -> Lwt_result.return ())
-      ~auth:Authentication.public ~summary:"Patch" ~operation_id:"patchItems"
-      ~body:
-        (Api_codec.Request.optional (json_body ~schema:object_schema name_of_yojson))
-      ~response:empty_response
+    Endpoint.implement ~auth:Authentication.public
+      (Spec.patch ~summary:"Patch" ~operation_id:"patchItems"
+         ~body:
+           (Api_codec.Request.optional
+              (json_body ~schema:object_schema ~encode:name_to_yojson name_of_yojson))
+         ~response:empty_response ~security:Authentication.Security.public
+         Route.(root / "items"))
+      (fun _ _ -> Lwt_result.return ())
   in
   let body =
     Openapi_document.json [ Endpoint.contract endpoint ]
@@ -147,21 +159,26 @@ let test_typed_json_endpoint _ =
         | _ -> Error "value must be an integer")
     | _ -> Error "expected an object"
   in
-  let body = json_body ~schema:object_schema decode in
+  let body =
+    json_body ~schema:object_schema
+      ~encode:(fun value -> `Assoc [ ("value", `Int value) ])
+      decode
+  in
   let response =
     json_response ~status:`Created ~description:"Doubled" ~schema:object_schema
       (fun value -> `Assoc [ ("doubled", `Int value) ])
   in
   let endpoint =
-    Endpoint.post
-      Route.(root / "double")
-      ~summary:"Double" ~operation_id:"double" ~body ~auth:Authentication.public
-      ~response
-      (fun _ body _ -> Lwt.return (Ok (body * 2)))
+    Endpoint.implement ~auth:Authentication.public
+      (Spec.post ~summary:"Double" ~operation_id:"double" ~body ~response
+         ~security:Authentication.Security.public
+         Route.(root / "double"))
+      (fun _ body -> Lwt.return (Ok (body * 2)))
   in
   let http_response =
     Dream.request ~headers:[ ("Content-Type", "application/json") ] {|{"value":3}|}
-    |> Endpoint.handler endpoint |> Lwt_main.run
+    |> Dream_adapter.handler endpoint
+    |> Lwt_main.run
   in
   assert_equal `Created (Dream.status http_response);
   assert_equal {|{"doubled":6}|} (Lwt_main.run (Dream.body http_response));
@@ -183,6 +200,7 @@ let test_validated_json_endpoint _ =
   in
   let body =
     Api_codec.Request.make ~schema:object_schema ~validate ~decode:name_of_yojson
+      ~encode:name_to_yojson
   in
   let response =
     json_response ~description:"Name"
@@ -190,14 +208,16 @@ let test_validated_json_endpoint _ =
       (fun value -> `String value)
   in
   let endpoint =
-    Endpoint.post
-      Route.(root / "names")
-      ~summary:"Name" ~operation_id:"name" ~body ~auth:Authentication.public ~response
-      (fun _ body _ -> Lwt.return (Ok body))
+    Endpoint.implement ~auth:Authentication.public
+      (Spec.post ~summary:"Name" ~operation_id:"name" ~body ~response
+         ~security:Authentication.Security.public
+         Route.(root / "names"))
+      (fun _ body -> Lwt.return (Ok body))
   in
   let run body =
     Dream.request ~headers:[ ("Content-Type", "application/json") ] body
-    |> Endpoint.handler endpoint |> Lwt_main.run
+    |> Dream_adapter.handler endpoint
+    |> Lwt_main.run
   in
   let malformed = run {|{"name":1}|} in
   assert_equal `Bad_Request (Dream.status malformed);
@@ -214,7 +234,7 @@ let test_default_error_catalogue _ =
   let id = Route.param ~name:"id" Scalar_codec.int64 in
   let document =
     [
-      get Route.(root / "items" /: id) (fun _id _ _ -> Lwt_result.return ());
+      get Route.(root / "items" /: id) (fun _id _ () -> Lwt_result.return ());
       post ~operation_id:"create" Route.(root / "items");
     ]
     |> Endpoint.contracts |> Openapi_document.json
@@ -254,15 +274,17 @@ let test_security_schemes_are_derived _ =
     Authentication.bearer ~name:"BearerAuth" ~description:"A bearer token" authenticate
   in
   let secured ~auth ~operation_id route =
-    Endpoint.get route
-      (fun _ _ -> Lwt_result.return ())
-      ~auth ~summary:"Test" ~operation_id ~response:empty_response
+    Endpoint.implement ~auth
+      (Spec.get ~summary:"Test" ~operation_id ~response:empty_response
+         ~security:(Authentication.security auth)
+         route)
+      (fun _ () -> Lwt_result.return ())
   in
   let document =
     [
       secured ~auth:token.required ~operation_id:"a" Route.(root / "a");
       secured ~auth:bearer.optional ~operation_id:"b" Route.(root / "b");
-      get Route.(root / "c") (fun _ _ -> Lwt_result.return ());
+      get Route.(root / "c") (fun _ () -> Lwt_result.return ());
     ]
     |> Endpoint.contracts |> Openapi_document.json
   in
@@ -286,7 +308,7 @@ let test_security_schemes_are_derived _ =
     (`List [ `Assoc [ ("BearerAuth", `List []) ]; `Assoc [] ])
     (operation_security "/b");
   let public_only =
-    [ get Route.(root / "c") (fun _ _ -> Lwt_result.return ()) ]
+    [ get Route.(root / "c") (fun _ () -> Lwt_result.return ()) ]
     |> Endpoint.contracts |> Openapi_document.json
   in
   assert_equal (`Assoc []) (public_only |> assoc "components" |> assoc "securitySchemes")
@@ -294,7 +316,7 @@ let test_security_schemes_are_derived _ =
 let test_generated_document_is_structurally_valid _ =
   let document =
     [
-      get Route.(root / "items") (fun _ _ -> Lwt_result.return ());
+      get Route.(root / "items") (fun _ () -> Lwt_result.return ());
       post ~operation_id:"create" Route.(root / "items");
     ]
     |> Endpoint.contracts |> Openapi_document.json

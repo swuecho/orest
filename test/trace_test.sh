@@ -1,7 +1,7 @@
 #!/bin/sh
-# The trace reconstructs the chain from source conventions; these two operations pin the
-# two shapes it handles: a controller built through Endpoint.Controller.Make (registry)
-# and one built through Endpoint.Json directly (account).
+# The trace reconstructs the chain from source conventions: the handler passed to
+# Endpoint.implement after the operation's spec. These two operations pin a registry
+# handler and an account handler.
 set -eu
 trace=$1
 

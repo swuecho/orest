@@ -24,7 +24,7 @@ else
 TEST_COMMAND = runtest --build-dir "$(BUILD_DIR)" $(TEST_WATCH_FLAGS)
 endif
 
-.PHONY: help dev dev-ui doctor build test test-watch validate-test test-framework check check-client client client-watch client-ocaml contract-check contract-baseline routes routes-baseline schemas schemas-baseline errors errors-baseline conventions hygiene docs-check trace trace-check architecture architecture-check architecture-baseline architecture-rules module-map module-map-check module-map-baseline review new-dto new-endpoint verify docs observability-up observability-down format clean-builds watch run openapi mock seed-demo generate-queries mutation
+.PHONY: help dev dev-ui doctor build test test-watch validate-test test-framework check check-client client client-watch contract-check contract-baseline routes routes-baseline schemas schemas-baseline errors errors-baseline conventions hygiene docs-check trace trace-check architecture architecture-check architecture-baseline architecture-rules module-map module-map-check module-map-baseline review new-dto new-endpoint verify docs observability-up observability-down format clean-builds watch run openapi mock seed-demo generate-queries mutation
 
 help:
 	@echo "dev             Start the database, migrate, and restart the API on edits"
@@ -41,7 +41,6 @@ help:
 	@echo "check-client    Regenerate the OpenAPI client and build the UI (needs Node)"
 	@echo "client          Regenerate the OpenAPI document and TypeScript client (needs Node)"
 	@echo "client-watch    Regenerate the TypeScript client while the API contract changes"
-	@echo "client-ocaml    Regenerate the OCaml client from the endpoint contract"
 	@echo "contract-check  Fail if the contract breaks an existing client or an index is stale"
 	@echo "contract-baseline  Rewrite the contract baseline and the generated indices"
 	@echo "routes          Print the endpoint index with source locations (file:line)"
@@ -147,13 +146,6 @@ client:
 # in sync. Honors PORT/INTERFACE for an API that is not on the default port.
 client-watch:
 	node scripts/watch_client.mjs
-
-# Refresh the generated OCaml client from the contract. Unlike the TypeScript client it
-# is transport-agnostic and is not compiled into this repository; it is a starting point
-# for an OCaml consumer.
-client-ocaml:
-	$(DUNE) exec --build-dir "$(BUILD_DIR)" ./scripts/generate_client.exe -- \
-	  --output client/ocaml/orest_api_client.ml
 
 # Fail when the current endpoint contract would break an existing client. The baseline
 # is committed; regenerate it with `make contract-baseline` after an intended change.

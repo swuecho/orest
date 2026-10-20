@@ -12,10 +12,3 @@ val endpoints :
   Endpoint.t list
 (** Every workspace endpoint. [find_user] resolves the authenticated user's profile for
     [GET /api/me], which the account port owns. *)
-
-val routes :
-  auth:authentication ->
-  find_user:(User_id.t -> Account.t option App_effect.t) ->
-  service:Workspace_service.t ->
-  Dream.route list
-(** {!endpoints} assembled into Dream routes. *)

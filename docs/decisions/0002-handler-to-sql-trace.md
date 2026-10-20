@@ -48,7 +48,8 @@ getProjectRegistryEntry  GET /api/projects/:project/registry/entries/:id
 
 `make trace-check` (in `make check`) enforces:
 
-1. every operation declared in a feature controller resolves to a handler (an endpoint
+1. every operation whose `lib/api` spec a feature controller implements resolves to the
+   handler passed after that spec (an endpoint
    served directly from the authenticated context, such as `getCurrentUser`, has no
    service call and the trace says so);
 2. every `service.<method>` a handler calls exists in the service module;

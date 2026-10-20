@@ -28,6 +28,11 @@ type runtime = {
 val endpoints : runtime:runtime -> ports -> Endpoint.t list
 (** Every documented endpoint: health, account, workspace, and registry. *)
 
+val contracts : unit -> Openapi.Api_contract.operation list
+(** The contract of {!endpoints}, read from their specs alone: no runtime, no ports, no
+    database. The OpenAPI export, the generated indices, the mock server, and the
+    contract check use it. A test pins that it equals the contract of {!endpoints}. *)
+
 val api_title : string
 (** The title of the OpenAPI document and the documentation page. *)
 

@@ -1,9 +1,9 @@
 type login_user = { email : string; password : string }
-[@@deriving of_yojson { strict = true }, openapi_schema]
+[@@deriving to_yojson, of_yojson { strict = true }, openapi_schema]
 [@@openapi.component "LoginUser"]
 
 type login_request = { user : login_user }
-[@@deriving of_yojson { strict = true }, openapi_schema, request_codec]
+[@@deriving to_yojson, of_yojson { strict = true }, openapi_schema, request_codec]
 [@@openapi.component "LoginRequest"]
 
 let validate_login (request : login_request) =
@@ -14,10 +14,11 @@ let validate_login (request : login_request) =
   ({ email; password } : Account_input.credentials)
 
 type new_user = { username : string; email : string; password : string }
-[@@deriving of_yojson { strict = true }, openapi_schema] [@@openapi.component "NewUser"]
+[@@deriving to_yojson, of_yojson { strict = true }, openapi_schema]
+[@@openapi.component "NewUser"]
 
 type registration_request = { user : new_user }
-[@@deriving of_yojson { strict = true }, openapi_schema, request_codec]
+[@@deriving to_yojson, of_yojson { strict = true }, openapi_schema, request_codec]
 [@@openapi.component "RegistrationRequest"]
 
 let validate_registration (request : registration_request) =
@@ -43,7 +44,7 @@ type update_fields = {
 [@@deriving patch] [@@patch.component "UpdateUser"]
 
 type update_request = { user : update_fields_patch }
-[@@deriving of_yojson { strict = true }, openapi_schema, request_codec]
+[@@deriving to_yojson, of_yojson { strict = true }, openapi_schema, request_codec]
 [@@openapi.component "UpdateUserRequest"]
 
 let validate_update_fields (update : update_fields_patch) =
@@ -97,7 +98,7 @@ type user = {
   bio : string option; [@openapi.required]
   image : string option; [@openapi.required]
 }
-[@@deriving to_yojson, openapi_schema, response_codec] [@@openapi.component "User"]
+[@@deriving yojson, openapi_schema, response_codec] [@@openapi.component "User"]
 
 let user_codec =
   Api_codec.Response.contramap

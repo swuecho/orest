@@ -59,3 +59,10 @@ val send :
 (** [send handler operations ...] is {!Http_harness.send}, but the response body is
     validated against the matched operation's schema and a mismatch raises [Failure]
     with the operation id, the direction, and every violation. *)
+
+val transport :
+  Api_contract.operation list -> Api_client.transport -> Api_client.transport
+(** [transport operations inner] is [inner], with the request body and the response body
+    of every exchange validated as {!check_request} and {!check_response} do; a mismatch
+    raises [Failure] as {!send}'s does. A typed client in a test uses it, so its calls
+    are checked against the contract like {!send}'s raw requests. *)

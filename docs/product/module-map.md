@@ -7,14 +7,13 @@ is derived, and the doc comment is the reading interface.
 
 | Library | Module | Purpose (first doc line) | Source |
 | --- | --- | --- | --- |
-| api_client | Api_client | A transport-agnostic client for a contract described by {!Openapi.Api_contract}. | support/api_client/api_client.mli |
+| api_client | Api_client | One HTTP exchange for a client: a request, its response, and the transport that | support/api_client/api_client.mli |
 | api_client_unix | Api_client_unix | A network {!Api_client.transport} for HTTP/1.1 over a fresh TCP connection. | support/api_client_unix/api_client_unix.mli |
 | api_contract_diff | Api_contract_diff | Compare two API contracts. | support/api_contract_diff/api_contract_diff.mli |
 | app_kernel | App_effect | The asynchronous, fallible computation used at application boundaries. | support/app_kernel/app_effect.mli |
 | app_kernel | App_error | A known path was requested with a method it does not support; the list is the | support/app_kernel/app_error.mli |
 | app_kernel | App_telemetry | A minimal, dependency-free telemetry seam. | support/app_kernel/app_telemetry.mli |
 | argon2_support | Argon2id | Argon2id password hashing in the PHC string format ([$argon2id$v=19$...]). | support/argon2_support/argon2id.mli |
-| client_generator | Client_generator | Generate an OCaml client module from an {!Openapi.Api_contract.operation} list. | support/client_generator/client_generator.mli |
 | dto_support | Json_field | A JSON object field that may be absent, explicitly [null], or present. | support/dto_support/json_field.mli |
 | env_config | Env_config | Applicative loading of process configuration from environment variables. | support/env_config/env_config.mli |
 | jwt_support | Jwt_hs256 | Minimal HS256 JSON Web Tokens carrying a subject and an expiry. | support/jwt_support/jwt_hs256.mli |
@@ -22,8 +21,14 @@ is derived, and the doc comment is the reading interface.
 | lifecycle_support | Transaction_scope | A transaction lifecycle with explicit commit and rollback. | support/lifecycle/transaction_scope.mli |
 | openapi | Json_schema | Validate a JSON value against the subset of JSON Schema that | support/openapi/json_schema.mli |
 | orest_account_web | Account_controller | Account HTTP delivery: registration, login, and self-update. | lib/web/account/account_controller.mli |
-| orest_account_web | Account_dto | Wire types for the account request bodies. | lib/web/account/account_dto.mli |
 | orest_account_web | Api_key_controller | HTTP delivery for machine credentials. A key is owned by the authenticated user and | lib/web/account/api_key_controller.mli |
+| orest_api | Account_api | The account wire contract: registration, login, and the current user. | lib/api/account_api.mli |
+| orest_api | Account_dto | Wire types for the account request and response bodies. | lib/api/account_dto.mli |
+| orest_api | Api_key_api | The machine-credential wire contract: minting, listing, and revoking API keys. | lib/api/api_key_api.mli |
+| orest_api | Api_security | The API's documented authentication: one bearer token scheme. | lib/api/api_security.mli |
+| orest_api | Api_specs | Every application operation's spec, for building the contract without wiring any | lib/api/api_specs.mli |
+| orest_api | Registry_api | The registry wire contract: entries, versions, tags, activity, comments, owners, | lib/api/registry_api.mli |
+| orest_api | Workspace_api | The workspace wire contract: teams, projects, membership, and the tag catalogue. | lib/api/workspace_api.mli |
 | orest_app | App | Application composition shared by the executable and in-process tests. | lib/app/app.mli |
 | orest_application | Account_input | Validated inputs the account service accepts. | lib/application/account_input.mli |
 | orest_application | Account_service | Registration, login, bearer authentication, and account self-update. | lib/application/account_service.mli |
@@ -80,27 +85,31 @@ is derived, and the doc comment is the reading interface.
 | orest_ports | Transaction_port | The application-level transaction boundary. | lib/ports/transaction_port.mli |
 | orest_ports | Workspace_port | Outbound capability for teams and projects: membership, roles, project settings, and | lib/ports/workspace_port.mli |
 | orest_registry_web | Registry_controller | HTTP delivery for the registry feature. | lib/web/registry/registry_controller.mli |
-| orest_web | Api_codec | JSON conversion, domain validation, and OpenAPI schema kept in one typed value. | orest-web/api_codec.mli |
+| orest_web | Api_codec | JSON conversion, domain validation, and OpenAPI schema kept in one typed value, in | orest-web/api_codec.mli |
 | orest_web | App_effect | The effect every handler returns, re-exported so [open Orest_web] is enough. | orest-web/app_effect.mli |
 | orest_web | App_error | The application error model, re-exported so [open Orest_web] is enough. | orest-web/app_error.mli |
 | orest_web | Authentication | Typed authentication policies for HTTP endpoints. | orest-web/authentication.mli |
-| orest_web | Endpoint | Type-safe HTTP endpoint construction. | orest-web/endpoint.mli |
-| orest_web | Endpoint_operation | The operation id and route template recorded on a request by the compiled endpoint | orest-web/endpoint_operation.mli |
+| orest_web | Endpoint | Implemented endpoints: a {!Spec}, its handler, and the authentication policy. | orest-web/endpoint.mli |
 | orest_web | Error_policy | How errors are answered and documented: the HTTP status of every application and | orest-web/error_policy.mli |
+| orest_web | Http | Transport-neutral HTTP requests and responses. | orest-web/http.mli |
 | orest_web | Json_field | The tri-state PATCH field, re-exported so [open Orest_web] is enough. | orest-web/json_field.mli |
 | orest_web | Request_body | Bounded reading and decoding of JSON request bodies. | orest-web/request_body.mli |
-| orest_web | Request_decoder | Typed request extraction paired with OpenAPI parameter metadata. | orest-web/request_decoder.mli |
-| orest_web | Request_id | Request correlation via the [X-Request-Id] header. | orest-web/request_id.mli |
+| orest_web | Request_decoder | Typed query and header inputs, decoded for a server and encoded for a client. | orest-web/request_decoder.mli |
 | orest_web | Response | Successful and documented responses. | orest-web/response.mli |
 | orest_web | Route | Typed route patterns. | orest-web/route.mli |
-| orest_web | Scalar_codec | Scalar wire codecs: one string in, one typed value and an OpenAPI schema out. | orest-web/scalar_codec.mli |
+| orest_web | Scalar_codec | Scalar wire codecs: parse a string, print it back, and document it in OpenAPI. | orest-web/scalar_codec.mli |
+| orest_web | Spec | An endpoint described without its handler: method, route, inputs, body, response, | orest-web/spec.mli |
 | orest_web | Validation | Accumulating validation, re-exported so [open Orest_web] is enough. | orest-web/validation.mli |
+| orest_web_client | Client | The client interpreter for endpoint specs. | orest-web/client/client.mli |
 | orest_web_env | Orest_web_env | Environment-backed server settings, split out of the framework core so [Orest_web] | orest-web/env/orest_web_env.mli |
 | orest_web_runtime | Contract_mock | A mock server generated from the contract. | orest-web/runtime/contract_mock.mli |
 | orest_web_runtime | Cors | Cross-origin policy and middleware. | orest-web/runtime/cors.mli |
+| orest_web_runtime | Dream_adapter | The Dream interpreter for transport-neutral endpoints. | orest-web/runtime/dream_adapter.mli |
+| orest_web_runtime | Endpoint_operation | The operation id and route template that {!Dream_adapter.handler} records. | orest-web/runtime/endpoint_operation.mli |
 | orest_web_runtime | Health | Liveness and readiness probes. | orest-web/runtime/health.mli |
 | orest_web_runtime | Rate_limit | An in-memory, fixed-window rate limiter. | orest-web/runtime/rate_limit.mli |
 | orest_web_runtime | Request_deadline | A per-request deadline. | orest-web/runtime/request_deadline.mli |
+| orest_web_runtime | Request_id | Request correlation via the [X-Request-Id] header. | orest-web/runtime/request_id.mli |
 | orest_web_runtime | Request_log | The single-line request access log. | orest-web/runtime/request_log.mli |
 | orest_web_runtime | Request_telemetry | The request-level telemetry span. | orest-web/runtime/request_telemetry.mli |
 | orest_web_runtime | Request_trace | The trace id of the current request. | orest-web/runtime/request_trace.mli |
@@ -127,15 +136,16 @@ The suites a reviewer reads; each case is named after the behavior it pins.
 | Directory | Test | Purpose (first comment line) |
 | --- | --- | --- |
 | orest-web/examples/starter/test | notes_test.ml | The test drives the same handler [Server.run] serves, in process and without a |
+| orest-web/test | client_test.ml | The client interpreter against the same specs the server implements, over the |
 | orest-web/test | codec_policy_test.ml |  |
 | orest-web/test | conformance_test.ml |  |
 | orest-web/test | contract_mock_test.ml |  |
-| orest-web/test | endpoint_test.ml | A principal type local to the framework tests; nothing here depends on an |
-| orest-web/test | endpoint_type_safety_test.ml |  |
+| orest-web/test | endpoint_test.ml | A test client reads the raw JSON, so the wire type is the JSON itself. |
+| orest-web/test | endpoint_type_safety_test.ml | The snippets compile except for the one mistake each names, so a rejection is for |
 | orest-web/test | error_registry_test.ml | The application-error registry is an immutable value, so this suite can run alongside |
 | orest-web/test | http_assert_test.ml |  |
 | orest-web/test | json_schema_test.ml | A float with no fractional part is an integer in JSON Schema. |
-| orest-web/test | openapi_test.ml | The default policy documents every status the shared error policy can answer with, |
+| orest-web/test | openapi_test.ml | A test client reads the raw JSON, so the wire type is the JSON itself. |
 | orest-web/test | property_test.ml | Properties the core codecs must hold for every input, not just the examples the other |
 | orest-web/test | rate_limit_test.ml |  |
 | orest-web/test | request_log_test.ml | Dream's logger pads a fixed-width level and source column, which leaves a wide gap; |
@@ -145,18 +155,16 @@ The suites a reviewer reads; each case is named after the behavior it pins.
 | orest-web/test | telemetry_test.ml | A parameterized route reports its template, not the concrete path, so the attribute |
 | support/api_client_unix/test | net_test.ml | End-to-end tests for the network transport. An httpun server is started on an |
 | support/api_contract_diff/test | contract_diff_test.ml | A scalar carrying the generated-client annotations the diff must ignore. |
-| support/client_generator/test | client_test.ml | Two layers of tests: |
-| support/client_generator/test | fixture.ml | Fixture endpoints for the client generator test. They exercise every parameter |
-| support/client_generator/test | generate_fixture.ml |  |
 | support/otel_telemetry/test | otel_telemetry_test.ml |  |
 | support/postgres_support/test | derivation_test.ml |  |
 | test | account_test.ml | Account flows through the full application handler over PostgreSQL. |
-| test | api_key_test.ml | Machine-credential flows through the full application handler over PostgreSQL. |
+| test | api_key_test.ml | Machine-credential flows through the full application handler over PostgreSQL, called |
+| test | api_routes_test.ml | Every route of every spec prints its inputs canonically: a request built from a |
 | test | app_effect_test.ml | A sleep that returns at once keeps retry tests instant; a promise that never resolves |
 | test | app_telemetry_test.ml |  |
 | test | architecture_map_test.sh |  |
 | test | config_test.ml |  |
-| test | derived_request_test.ml |  |
+| test | derived_request_test.ml | Every derived codec works in both directions: what a client encodes, a server |
 | test | dev_workflow_test.sh |  |
 | test | doc_examples_test.sh |  |
 | test | dto_support_test.ml |  |
@@ -171,4 +179,5 @@ The suites a reviewer reads; each case is named after the behavior it pins.
 | test | security_test.ml |  |
 | test | trace_test.sh |  |
 | test | transaction_scope_test.ml |  |
+| test | wire_codec_test.ml | The domain's hand-written wire codecs keep the law every response codec relies on: |
 | test | workspace_transaction_test.ml | The workspace unit of work composes two repository writes through the transaction |

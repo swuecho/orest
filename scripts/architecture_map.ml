@@ -182,6 +182,7 @@ type zone =
   | Application
   | Infrastructure
   | Web
+  | Api
   | Framework
   | Support
   | Other
@@ -201,6 +202,7 @@ let zone_of directory =
   else if under "lib/application" then Application
   else if under "lib/infrastructure" then Infrastructure
   else if under "lib/web" then Web
+  else if under "lib/api" then Api
   else if under "orest-web" then Framework
   else if under "support" then Support
   else Other
@@ -215,6 +217,7 @@ let application_libraries =
     "orest_infrastructure";
     "orest_config";
     "orest_app";
+    "orest_api";
     "orest_account_web";
     "orest_registry_web";
     "orest_workspace_web";
@@ -243,6 +246,18 @@ let allowed_project_deps = function
           "app_kernel";
           "orest_web";
           "orest_web_runtime";
+          "orest_api";
+          "orest_domain";
+          "orest_application";
+          "validation_support";
+          "openapi";
+          "dto_support";
+        ]
+  | Api ->
+      Some
+        [
+          "app_kernel";
+          "orest_web";
           "orest_domain";
           "orest_application";
           "validation_support";
@@ -266,6 +281,27 @@ let canonical_name entries =
   in
   fun dep -> Option.value (List.assoc_opt dep aliases) ~default:dep
 
+(* External libraries a library must never list. The framework core runs endpoints over
+   [Http] values only, so any server interpreter can serve it; Dream belongs to
+   [orest_web_runtime] alone, and [orest_api], the client, and its transport types stay
+   linkable by a client (docs/decisions/0004). *)
+let forbidden_external_deps =
+  [
+    ("orest_web", [ "dream" ]);
+    ("orest_api", [ "dream" ]);
+    ("orest_web_client", [ "dream" ]);
+    ("api_client", [ "dream" ]);
+  ]
+
+let external_violations entry =
+  List.concat_map
+    (fun name ->
+      match List.assoc_opt name forbidden_external_deps with
+      | None -> []
+      | Some forbidden ->
+          List.filter (fun dep -> List.mem dep forbidden) entry.libraries)
+    entry.names
+
 let rule_violations entries =
   let canonical = canonical_name entries in
   let library_names =
@@ -280,12 +316,13 @@ let rule_violations entries =
       let deps = List.filter is_project (List.map canonical entry.libraries) in
       let zone = zone_of entry.directory in
       let bad =
-        match allowed_project_deps zone with
-        | Some allowed -> List.filter (fun dep -> not (List.mem dep allowed)) deps
-        | None ->
-            if zone = Framework || zone = Support then
-              List.filter (fun dep -> List.mem dep application_libraries) deps
-            else []
+        (match allowed_project_deps zone with
+          | Some allowed -> List.filter (fun dep -> not (List.mem dep allowed)) deps
+          | None ->
+              if zone = Framework || zone = Support then
+                List.filter (fun dep -> List.mem dep application_libraries) deps
+              else [])
+        @ external_violations entry
       in
       List.iter
         (fun dep ->

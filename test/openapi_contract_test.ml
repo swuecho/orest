@@ -3,7 +3,21 @@ open OUnit2
 (* The assembled application contract is the input to the generated TypeScript client
    and the documentation page, so its structure is verified end to end here. *)
 
-let operations () = Harness.contract_endpoints () |> Endpoint.contracts
+let operations () = App.contracts ()
+
+let by_operation_id operations =
+  List.sort
+    (fun (left : Api_contract.operation) (right : Api_contract.operation) ->
+      String.compare left.operation_id right.operation_id)
+    operations
+
+(* The tools read the contract from the specs; the server serves the implemented
+   endpoints. A spec left out of [Api_specs.all], or an endpoint implemented outside
+   it, would make the two disagree. *)
+let test_specs_match_the_served_endpoints _ =
+  assert_equal
+    (by_operation_id (Endpoint.contracts (Harness.contract_endpoints ())))
+    (by_operation_id (operations ()))
 
 let document () =
   let config = Harness.config () in
@@ -73,6 +87,7 @@ let test_contract_includes_the_documented_surface _ =
 let suite =
   "openapi-contract"
   >::: [
+         "specs match the served endpoints" >:: test_specs_match_the_served_endpoints;
          "app contract is structurally valid"
          >:: test_app_contract_is_structurally_valid;
          "mock examples satisfy the schema they were generated from"

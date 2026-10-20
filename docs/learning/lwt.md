@@ -211,7 +211,9 @@ Endpoint.post Route.(root / "api" / "users") register
   ~response:(user_response ~status:`Created "Registered user")
 ```
 
-The endpoint compiler turns that declaration into a Dream handler with the shape:
+The endpoint compiler turns that declaration into a transport-neutral handler,
+`Http.request -> Http.response Lwt.t`, and `Dream_adapter` serves it as a Dream
+handler with the shape:
 
 ```ocaml
 Dream.request -> Dream.response Lwt.t

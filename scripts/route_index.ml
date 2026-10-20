@@ -3,8 +3,8 @@
    `make routes` prints this with a Source column so a reader can jump from the contract
    surface to the declaration that produced it. `--check FILE` verifies the committed,
    source-free copy that `make contract-check` enforces, so the index cannot drift from
-   the endpoints the way a hand-written document would. The endpoints are built exactly
-   as the OpenAPI export builds them, by [Harness.contract_endpoints]. *)
+   the endpoints the way a hand-written document would. The operations come from the
+   specs, by [App.contracts], exactly as the OpenAPI export reads them. *)
 
 let read_file path =
   let channel = open_in_bin path in
@@ -197,9 +197,7 @@ let () =
   Arg.parse options
     (fun _ -> raise (Arg.Bad "unexpected positional argument"))
     "route_index [--source] [--output FILE | --check FILE | --update FILE]";
-  let operations =
-    Harness.contract_endpoints () |> Endpoint.contracts |> List.sort compare_operation
-  in
+  let operations = App.contracts () |> List.sort compare_operation in
   let source_of = index_operation_ids !root in
   match (!check, !update, !output) with
   | Some path, _, _ ->

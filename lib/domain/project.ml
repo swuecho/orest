@@ -10,6 +10,6 @@ type t = {
   created_at : Timestamp.t; [@key "createdAt"]
   archived_at : Timestamp.t option; [@key "archivedAt"]
 }
-[@@deriving to_yojson, openapi_schema] [@@openapi.component "Project"]
+[@@deriving yojson, openapi_schema] [@@openapi.component "Project"]
 
 let openapi_schema = t_openapi_schema

@@ -22,7 +22,7 @@
   dto_support
   openapi
   ptime
-  dream
+  logs
   lwt
   lwt.unix
   yojson))

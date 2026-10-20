@@ -264,9 +264,9 @@ let () =
   |> Deriving.ignore
 
 (* [response_codec] and [request_codec] emit the framework adapters for a DTO that has
-   already derived [to_yojson]/[of_yojson] and [openapi_schema]. Deriving the codec
-   from the same type declaration means the encoder/decoder and the schema cannot
-   drift apart. *)
+   already derived [to_yojson], [of_yojson], and [openapi_schema]. A codec works in both
+   directions, for a server and a client, so it needs both: deriving it from the same
+   type declaration means the encoder, the decoder, and the schema cannot drift apart. *)
 
 let response_codec_structure ~ctxt (_recursive, declarations) =
   let loc = Expansion_context.Deriver.derived_item_loc ctxt in
@@ -279,6 +279,7 @@ let response_codec_structure ~ctxt (_recursive, declarations) =
           (pexp_ident ~loc { txt = Longident.parse "Api_codec.Response.make"; loc })
           [
             (Labelled "encode", evar ~loc (name ^ "_to_yojson"));
+            (Labelled "decode", evar ~loc (name ^ "_of_yojson"));
             (Labelled "schema", evar ~loc (name ^ "_openapi_schema"));
           ]
       in
@@ -471,6 +472,7 @@ let request_codec_structure ~ctxt (_recursive, declarations) =
           (pexp_ident ~loc { txt = Longident.parse "Api_codec.Request.make"; loc })
           [
             (Labelled "decode", evar ~loc (name ^ "_of_yojson"));
+            (Labelled "encode", evar ~loc (name ^ "_to_yojson"));
             (Labelled "schema", evar ~loc (name ^ "_openapi_schema"));
             ( Labelled "validate",
               checked_validator ~loc ~type_name:name
@@ -497,6 +499,10 @@ let () =
 let decoder_expression typ =
   Ast_builder.Default.pexp_extension ~loc:typ.ptyp_loc
     ({ txt = "ppx_deriving_yojson.derive.of_yojson"; loc = typ.ptyp_loc }, PTyp typ)
+
+let encoder_expression typ =
+  Ast_builder.Default.pexp_extension ~loc:typ.ptyp_loc
+    ({ txt = "ppx_deriving_yojson.derive.to_yojson"; loc = typ.ptyp_loc }, PTyp typ)
 
 let patch_structure ~ctxt (_recursive, declarations) =
   let loc = Expansion_context.Deriver.derived_item_loc ctxt in
@@ -545,6 +551,18 @@ let patch_structure ~ctxt (_recursive, declarations) =
                    })
                 [ (Nolabel, decoder_expression item) ]
             in
+            let encoder =
+              pexp_apply ~loc
+                (pexp_ident ~loc
+                   {
+                     txt =
+                       Longident.parse
+                         (if nullable then "Json_field.to_yojson"
+                          else "Json_field.present_to_yojson");
+                     loc;
+                   })
+                [ (Nolabel, encoder_expression item) ]
+            in
             let default =
               pexp_construct ~loc
                 {
@@ -559,7 +577,7 @@ let patch_structure ~ctxt (_recursive, declarations) =
                 (fun a ->
                   not
                     (List.mem (attribute_name a)
-                       [ "default"; "openapi.required"; "of_yojson" ]))
+                       [ "default"; "openapi.required"; "of_yojson"; "to_yojson" ]))
                 field.pld_attributes
             in
             {
@@ -567,7 +585,11 @@ let patch_structure ~ctxt (_recursive, declarations) =
               pld_type = typ;
               pld_attributes =
                 (attrs
-                @ [ attribute "default" default; attribute "of_yojson" decoder ]
+                @ [
+                    attribute "default" default;
+                    attribute "of_yojson" decoder;
+                    attribute "to_yojson" encoder;
+                  ]
                 @ if nullable then [] else [ attribute "patch.non_null" (eunit ~loc) ]);
             })
           fields
@@ -576,8 +598,8 @@ let patch_structure ~ctxt (_recursive, declarations) =
         match
           Parse.implementation
             (Lexing.from_string
-               "type t = { x : int } [@@deriving of_yojson { strict = true }, \
-                openapi_schema, request_codec]")
+               "type t = { x : int } [@@deriving to_yojson, of_yojson { strict = true \
+                }, openapi_schema, request_codec]")
         with
         | [ { pstr_desc = Pstr_type (_, [ d ]); _ } ] -> d.ptype_attributes
         | _ -> Location.raise_errorf ~loc "patch: invalid internal deriving declaration"

@@ -45,7 +45,8 @@ module, it is named.
   `Api_codec.Response` encodes a domain value. See
   [JSON error policies and codec helpers](error-policies-and-codecs.md).
 - **Contract** — the client-visible description of every operation (`Api_contract`). The
-  endpoint DSL is the source; OpenAPI, the generated clients, and the indices are derived.
+  endpoint DSL is the source; OpenAPI, the generated TypeScript client, and the indices
+  are derived, and the OCaml client calls the specs directly.
 - **Operation** — one contract entry, identified by a stable lowerCamelCase
   `operation_id`.
 - **Component** — a named JSON Schema shared by operations, such as a DTO or a branded id.

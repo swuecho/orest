@@ -50,8 +50,9 @@ val ports : unit -> App.ports
     of a service rather than of the HTTP surface. *)
 
 val contract_endpoints : unit -> Endpoint.t list
-(** The application's endpoints for reading the contract only: built over adapters whose
-    connection pool never connects, since building the contract calls no port. *)
+(** The application's endpoints built over adapters whose connection pool never
+    connects, since building them calls no port. The tools read [App.contracts] instead;
+    this exists so a test can pin that the specs and the served endpoints agree. *)
 
 val request :
   ?token:string ->
@@ -77,5 +78,10 @@ val send :
     schema and a mismatch raises [Failure]; this makes every test that goes through the
     harness a contract-conformance test. Pass [~validate:false] only to inspect a
     deliberately non-conformant response. *)
+
+val client : ?token:string -> t -> Orest_web_client.Client.t
+(** A typed client for [Orest_web_client.Client.call], over the in-process handler. Its
+    exchanges are checked against the contract as {!send}'s are, and [token] is sent to
+    every operation that documents one. *)
 
 val json : reply -> Yojson.Safe.t

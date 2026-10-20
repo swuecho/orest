@@ -47,7 +47,7 @@ type item_service = { get : int64 -> Item.t App_effect.t }
 
 (* The wire type. [response_codec] emits [item_response], its typed codec. *)
 type item = { id : string; name : string }
-[@@deriving to_yojson, openapi_schema, response_codec]
+[@@deriving yojson, openapi_schema, response_codec]
 
 let item_of_item (item : Item.t) = { id = Int64.to_string item.id; name = item.name }
 let item_codec = Api_codec.Response.contramap item_of_item item_response
@@ -55,17 +55,17 @@ let id = Route.param ~name:"id" Scalar_codec.id
 
 let endpoints ~(service : item_service) =
   [
-    Endpoint.get
-      Route.(root / "items" /: id)
-      (fun id () _params -> service.get id)
-      ~auth:Authentication.public ~operation_id:"getItem"
-      ~response:(Response.json item_codec);
+    Endpoint.implement ~auth:Authentication.public
+      (Spec.get ~operation_id:"getItem" ~response:(Response.json item_codec)
+         ~security:Authentication.Security.public
+         Route.(root / "items" /: id))
+      (fun id () () -> service.get id);
   ]
 ```
 
-A handler receives the route's path parameters, then the authentication context
-(`()` for a public endpoint), then the body for `post`/`put`/`patch`, then the lazily
-decoded query and header parameters.
+A handler receives the route's path parameters and query inputs, then the
+authentication context (`()` for a public endpoint), then the body (`()` for a `get`
+or `delete`).
 
 The composition root hands the endpoints to `Server`:
 
@@ -91,12 +91,13 @@ let project route = Route.scope Route.(root / "api" / "projects" /: project_id) 
 
 (* Pattern /api/projects/:project/entries/:entry: the prefix's parameter comes first. *)
 let get_entry =
-  Endpoint.get
-    (project Route.(root / "entries" /: entry_id))
-    (fun project entry () _params ->
+  Endpoint.implement ~auth:Authentication.public
+    (Spec.get ~operation_id:"getEntry"
+       ~response:(Response.json Api_codec.Response.string)
+       ~security:Authentication.Security.public
+       (project Route.(root / "entries" /: entry_id)))
+    (fun project entry () () ->
       App_effect.return (Printf.sprintf "entry %Ld of project %Ld" entry project))
-    ~auth:Authentication.public ~operation_id:"getEntry"
-    ~response:(Response.json Api_codec.Response.string)
 ```
 
 The prefix is a function rather than a value so its route type stays polymorphic;
@@ -116,10 +117,11 @@ let scheme =
 let item_endpoints ~(service : item_service) =
   let auth = scheme.required and tags = [ "Items" ] in
   [
-    Endpoint.get ~auth ~tags
-      Route.(root / "api" / "items" /: id)
-      (fun id _user _params -> service.get id)
-      ~operation_id:"getItem" ~response:(Response.json item_codec);
+    Endpoint.implement ~auth
+      (Spec.get ~tags ~operation_id:"getItem" ~response:(Response.json item_codec)
+         ~security:(Authentication.security auth)
+         Route.(root / "api" / "items" /: id))
+      (fun id _user () -> service.get id);
   ]
 ```
 
@@ -136,18 +138,23 @@ The core modules are under `Orest_web`; the serving modules (`Server`,
 
 | Module | Owns |
 | --- | --- |
-| `Route` | Typed route patterns. `Route.(root / "items" /: id)` has a type that lists its path parameters as leading handler arguments; the Dream pattern, the OpenAPI parameters, and the decoder come from that one value. `Route.scope` prepends a shared parameterized prefix. Rejects malformed segments and repeated parameter names, within a route and across `scope`. |
-| `Scalar_codec` | The scalar wire codecs shared by path parameters and query/header inputs: `string`, `nonempty_string`, `int`, `int32`, `int64`, `id`, `float`, `bool`, `uuid`, `date`, `date_time`, `enumeration`, `or_else`, and `refine`/`map` for opaque domain types. |
-| `Request_decoder` | Query and header inputs built from `Scalar_codec`. Decoders compose applicatively: independent decoders combined with `and+` are all evaluated and their errors reported together, and `default` supplies a value for an optional parameter. Every endpoint builder's `~request` is optional and defaults to no query or header inputs through the polymorphic `Request_decoder.no_input`. |
-| `Api_codec` | Request codecs (decode plus validate plus schema) and response codecs (encode plus schema), with `Response.list` and `Response.wrap` for arrays and single-key envelopes. |
-| `Authentication` | `public`, `optional`, and `required` policies for an `Authorization` scheme. A policy's type is the context the handler receives; its security is derived into the contract and the OpenAPI security scheme. `Authentication.scheme` bundles the two authenticating policies for one scheme; `Authentication.bearer` does the same for the standard HTTP bearer form, which generated clients format themselves. A policy may accept several wire schemes (`~accept`) while documenting one. |
-| `Response` | Success responses (`json`, carrying codec, status, description, and headers in one value; `no_content`, an empty `204`), response `header`, and the metadata-only `documented` response used in catalogues. Every endpoint builder takes a required `~response`, so a `204` and a JSON body are chosen the same way. |
-| `Endpoint` | Builds method, authentication, route, request decoder, body codec, response, error policy, and operation metadata into an `Endpoint.t` in one `compile` pass that yields both the Dream handler and the `Api_contract.operation`. One builder per method (`get`, `post`, `put`, `patch`, `delete`); the `~body` codec of `post`/`put`/`patch` decides whether the request must carry a body; the success representation comes from the required `~response`, so `Response.no_content ()` makes any of them a body-less `204`. Responses may declare headers and any body-capable status, and every builder accepts `~description` and `~deprecated`. |
+| `Http` | The transport-neutral request and response the core runs over: headers, query, matched path parameters, a pull-stream body, the request id, and the JSON body limit in; status, headers, and body out. `Http.status` is structurally Dream's status type. |
+| `Route` | Typed route patterns. `Route.(root / "items" /: id)` has a type that lists its path parameters as leading handler arguments; the route pattern, the OpenAPI parameters, and the decoder come from that one value. `Route.scope` prepends a shared parameterized prefix, and `/?` adds a `Request_decoder` as one more argument for query and header inputs. `Route.format` is the client direction: from the same arguments it renders the path, query, and headers that `Route.apply` reads back. Rejects malformed segments and repeated parameter names, within a route and across `scope`. |
+| `Scalar_codec` | The scalar wire codecs shared by path parameters and query/header inputs: `string`, `nonempty_string`, `int`, `int32`, `int64`, `id`, `float`, `bool`, `uuid`, `date`, `date_time`, `enumeration`, `or_else`, and `refine`/`map` for opaque domain types. Every codec also prints: `print` is a right inverse of `parse`, so `map` and `refine` take the inverse conversion (`map Entry_id.of_int64 Entry_id.to_int64 id`) and a client renders exactly what the server parses back. |
+| `Request_decoder` | Query and header inputs built from `Scalar_codec`. Decoders compose applicatively: independent decoders combined with `and+` are all evaluated and their errors reported together, and `default` supplies a value for an optional parameter. A decoder joins a route with `Route.( /? )`, so its value is a handler argument after the path parameters. Decoders also encode: `('r, 'a) t` reads an `'a` from a request and writes an `'r` back, and `field` names the getter each input of a record encodes from. |
+| `Api_codec` | Request codecs (decode, encode, validate, and schema) and response codecs (encode, decode, and schema), with `Response.list` and `Response.wrap` for arrays and single-key envelopes. Both work in both directions: a request codec encodes the wire value a client sends, and a response codec `('domain, 'wire) t` decodes the wire value a client receives, so `contramap` needs no inverse. |
+| `Authentication` | `public`, `optional`, and `required` policies for an `Authorization` scheme. A policy's type is the context the handler receives; its security is derived into the contract and the OpenAPI security scheme. `Authentication.scheme` bundles the two authenticating policies for one scheme; `Authentication.bearer` does the same for the standard HTTP bearer form, which generated clients format themselves. A policy may accept several wire schemes (`~accept`) while documenting one. `Authentication.Security` is the documented half alone, for a spec, which needs no `authenticate` function. |
+| `Response` | Success responses (`json`, carrying codec, status, description, and headers in one value; `no_content`, an empty `204`), response `header`, and the metadata-only `documented` response used in catalogues. Every spec builder takes a required `~response`, so a `204` and a JSON body are chosen the same way. `('output, 'wire) success`: a server renders the handler's `'output`, a client decodes the `'wire`. |
+| `Spec` | An endpoint described without its handler: method, route (with its query inputs), documented security, body codec, response, error policy, and operation metadata, from which the `Api_contract.operation` is derived. One builder per method (`get`, `post`, `put`, `patch`, `delete`); the `~body` codec of `post`/`put`/`patch` decides whether the request must carry a body, and `get`/`delete` have the `unit` body. The success representation comes from the required `~response`, so `Response.no_content ()` makes any of them a body-less `204`. Every builder accepts `~description` and `~deprecated`. `Spec.any` and `Spec.contracts` build a contract from a list of specs without wiring any service; `Spec.reformat` checks a spec's route codecs. |
+| `Endpoint` | `Endpoint.implement ~auth spec handler` is the only way to build an endpoint: it attaches a handler and the authentication policy that enforces the spec's documented security (rejecting a policy that documents anything else), and compiles a transport-neutral handler (`Endpoint.handle : t -> Http.request -> Http.response Lwt.t`) with an exception boundary. |
 | `Error_policy` | How errors are answered and documented: the policy value built by `make` (error body and status functions, from which the catalogue is derived), the framework's status of every application and request error, an immutable value-based registry for application-defined errors, the exception boundary `guard`, and infrastructure-failure logging. |
-| `Request_id` | `X-Request-Id` correlation. |
 | `Request_trace` | The trace and span id of the current request, set by the telemetry middleware; `current` exposes it to code and the `X-Trace-Id` header returns it. |
 | `Request_log` | The access log: one aligned line per request with time, status (colored on a terminal), duration, request id, trace id, method, and target last (its length varies). |
-| `Request_body` | The JSON body limit middleware and bounded body decoding. |
+| `Request_body` | Bounded JSON body decoding, under the request's body limit. |
+| `Dream_adapter` | The Dream server interpreter: converts a `Dream.request` into an `Http.request`, serves `Endpoint.t` lists as Dream routes (`routes`, `handler`), and adapts the error responder, the exception boundary, and the body-limit middleware to Dream (`respond_error`, `guard`, `limit_json_body`). The only module where the two meet. `transport` runs a client's exchange in-process against a Dream handler. |
+| `Client` (`orest-web.client`) | The client interpreter: `Client.call client spec` takes the handler's arguments minus the context, formats the route and encodes the body with the spec's codecs, sends the exchange over any `Api_client.transport`, and decodes the answer with the spec's response codec. See [the OCaml client](../docs/product/ocaml-client.md). |
+| `Request_id` | `X-Request-Id` correlation. |
+| `Endpoint_operation` | The operation id and route template `Dream_adapter.handler` records on a request for telemetry. |
 | `Cors` | The cross-origin policy and middleware. |
 | `Security_headers` | Response security headers (HSTS, `nosniff`, referrer policy, frame options, CSP); applied by `Server.handler` and configurable through `Server_settings`. |
 | `Rate_limit` | An in-memory fixed-window limiter; `middleware` answers `429` with a `Retry-After` header. |
@@ -230,7 +237,7 @@ value derived from the error constructor (`not_found`, `conflict`, `invalid_inpu
 application error's name), so a generated client can branch on it rather than on
 the message. Its schema is registered as the `ErrorMessage` component, with `code`
 as a closed union. An API with its own error format supplies a policy once and
-passes it to every builder:
+passes it to every spec builder:
 
 ```ocaml
 (* An API whose error body is { "message": ... }. *)
@@ -334,19 +341,21 @@ reject the request or hide the value.
 See the [step-by-step guide](../docs/product/error-policies-and-codecs.md)
 and [runnable example](examples/codec_policy_example.ml) for a complete endpoint.
 
-For DTO modules with `type t`, `of_yojson` or `to_yojson`, and `openapi_schema`,
-construct codecs without repeating the generated function names. For a derived
+For DTO modules with `type t`, `of_yojson`, `to_yojson`, and `openapi_schema`,
+construct codecs without repeating the generated function names. A codec works in
+both directions, for a server and a client, so it takes both JSON functions. For a derived
 `type t`, expose `let openapi_schema = t_openapi_schema`:
 
 ```ocaml
 module Create_item = struct
-  type t = { name : string } [@@deriving of_yojson { strict = true }, openapi_schema]
+  type t = { name : string }
+  [@@deriving to_yojson, of_yojson { strict = true }, openapi_schema]
 
   let openapi_schema = t_openapi_schema
 end
 
 module Item_json = struct
-  type t = { id : string; name : string } [@@deriving to_yojson, openapi_schema]
+  type t = { id : string; name : string } [@@deriving yojson, openapi_schema]
 
   let openapi_schema = t_openapi_schema
   let of_domain (item : Item.t) = { id = Int64.to_string item.id; name = item.name }
@@ -358,10 +367,12 @@ let validate_item (wire : Create_item.t) =
     wire.name
 
 let request =
-  Api_codec.Request.make ~decode:Create_item.of_yojson ~schema:Create_item.openapi_schema ~validate:validate_item
+  Api_codec.Request.make ~decode:Create_item.of_yojson ~encode:Create_item.to_yojson
+    ~schema:Create_item.openapi_schema ~validate:validate_item
 
 let response =
-  Api_codec.Response.make ~encode:Item_json.to_yojson ~schema:Item_json.openapi_schema
+  Api_codec.Response.make ~encode:Item_json.to_yojson ~decode:Item_json.of_yojson
+    ~schema:Item_json.openapi_schema
   |> Api_codec.Response.contramap Item_json.of_domain
 ```
 
@@ -375,7 +386,7 @@ using `make`; they do not need adapter modules just to use these helpers.
 
 A success response is the required `~response`, a value built by
 `Response.json`. It carries the codec together with its status,
-description, and emitted headers, so a builder's success shape is one argument.
+description, and emitted headers, so a spec's success shape is one argument.
 The description defaults to the codec's registered OpenAPI component name, and
 the status defaults to `OK`. A `204` uses `No_content` on any method. Headers go
 inside `Response.json`, built with `Response.header ~name ~value:('output -> string)`
@@ -384,8 +395,8 @@ for a fixed value or one computed from the handler's output (`Location`, `ETag`,
 A body codec wrapped in `Api_codec.Request.optional` passes `None` to the handler
 when the request has no body and documents `requestBody.required` as `false`;
 `Api_codec.Request.no_body` never reads the body, passes `()`, and documents none,
-for a `POST` that only triggers an action. Every builder accepts `~description` and
-`~deprecated`, recorded on the operation. Body builders accept `~max_body_bytes`
+for a `POST` that only triggers an action. Every spec builder accepts `~description`
+and `~deprecated`, recorded on the operation. Body builders accept `~max_body_bytes`
 to override the server's `MAX_JSON_BODY_BYTES` for one endpoint, for uploads
 that are legitimately larger or for endpoints that should stay small.
 

@@ -1,7 +1,5 @@
 (test
  (name net_test)
- (flags
-  (:standard -open Openapi))
  ; The default OUnit runner forks worker processes, which does not coexist with the
  ; per-test Lwt scheduler and listening socket; run the suite in one process.
  (action
@@ -9,7 +7,6 @@
  (libraries
   api_client
   api_client_unix
-  openapi
   yojson
   ounit2
   gluten

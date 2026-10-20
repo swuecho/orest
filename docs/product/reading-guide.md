@@ -42,10 +42,12 @@ whole stack. This is the path, in order.
 1. **Contract.** [`contract/routes.md`](../../contract/routes.md) lists the operation with
    its method, path, auth, parameters, and success status. `make routes` prints the same
    row with the declaration's `file:line`.
-2. **Declaration.** `lib/web/registry/registry_controller.ml` builds the endpoint with
-   an `Endpoint` builder (with its `~auth` and `~tags`), a typed `Route` value, and a
-   `Response.json` success. Its interface is `registry_controller.mli` — read that first.
-3. **Wire shape.** `lib/web/registry/registry_dto.ml` defines the request and response
+2. **Declaration.** `lib/api/registry_api.ml` describes the operation as a spec: its
+   `~tags`, documented `~security`, typed `Route` value, and `Response.json` success.
+   `lib/web/registry/registry_controller.ml` implements it with `Endpoint.implement`
+   (with its `~auth`) and the handler. Read the interfaces first: `registry_api.mli`
+   lists every spec's type, and `registry_controller.mli` the endpoint list.
+3. **Wire shape.** `lib/api/registry_dto.ml` defines the request and response
    types with `[@@deriving …]` codecs; [`contract/schemas.md`](../../contract/schemas.md)
    indexes their fields.
 4. **Use case.** The handler calls `Entry_service` (`lib/application/entry_service.ml`),

@@ -180,8 +180,8 @@ let create (database : Database.t) : Entry_port.t =
         status = Option.map Entry_status.to_string filter.status;
         starred_by = Option.map User_id.to_int64 filter.starred_by;
         query = filter.query;
-        entry_limit = Pagination.limit filter.pagination;
-        entry_offset = Pagination.offset filter.pagination;
+        entry_limit = Pagination.Limit.to_int32 (Pagination.limit filter.pagination);
+        entry_offset = Pagination.Offset.to_int32 (Pagination.offset filter.pagination);
       }
     in
     Database.execute_list database Queries.ListRegistryEntries.query params
@@ -380,8 +380,8 @@ let create (database : Database.t) : Entry_port.t =
   in
   let list_activity project_id entry_id pagination =
     let project = Project_id.to_int64 project_id in
-    let limit = Pagination.limit pagination in
-    let offset = Pagination.offset pagination in
+    let limit = Pagination.Limit.to_int32 (Pagination.limit pagination) in
+    let offset = Pagination.Offset.to_int32 (Pagination.offset pagination) in
     match entry_id with
     | None ->
         Database.execute_list database Queries.ListProjectActivity.query

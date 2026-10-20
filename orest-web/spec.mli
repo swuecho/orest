@@ -1,0 +1,126 @@
+(** An endpoint described without its handler: method, route, inputs, body, response,
+    documented security, error policy, and documentation.
+
+    A server turns a spec into an {!Endpoint.t} with {!Endpoint.implement}, attaching a
+    handler and the authentication policy that resolves the documented security. Tools
+    read a spec's {!contract} without wiring any service. A client formats the spec's
+    route and encodes its body, so the server and its clients share one description.
+
+    [('fn, 'r, 'bw, 'b, 'out, 'ow) t] reads: the route turns ['fn] into ['r] (see
+    {!Route.t}); a client sends a ['bw] body that validates into the ['b] a handler
+    receives; a handler returns ['out] and a client decodes ['ow]. The server
+    instantiates ['r] as [context -> 'b -> 'out App_effect.t], and a client as its own
+    call type. Define a spec that both use as a [unit ->] function, so ['r] stays
+    polymorphic; a value would fix ['r] at its first use. An interface declaring the
+    spec as [unit -> ...] rejects a value definition where it is written.
+
+    Every builder takes [~security], the documented half of an authentication policy
+    ({!Authentication.Security}), so a reader sees who may call the operation where it
+    is declared. A builder without a body uses {!Api_codec.Request.no_body}, so its
+    handler receives [()] as its body. [operation_id] is required; when [summary] is
+    omitted it defaults to a humanized form of the id ([listTeamMembers] becomes
+    ["List team members"]). [tags] group the operation in the OpenAPI document, and
+    [policy] (default {!Error_policy.make}) decides how its errors are answered. Body
+    builders accept [?max_body_bytes], overriding the server's configured limit for this
+    operation.
+
+    Construction raises [Invalid_argument] if two parameters of one operation share a
+    name and location, which OpenAPI forbids and which would decode ambiguously. *)
+
+type ('fn, 'r, 'bw, 'b, 'out, 'ow) t
+
+type ('fn, 'r, 'out, 'ow) no_body = ('fn, 'r, unit, unit, 'out, 'ow) t
+(** A spec whose request carries no body: [get], [delete]. *)
+
+val get :
+  ?tags:string list ->
+  ?policy:Error_policy.t ->
+  ?description:string ->
+  ?deprecated:bool ->
+  ?summary:string ->
+  security:Api_contract.security ->
+  operation_id:string ->
+  response:('out, 'ow) Response.success ->
+  ('fn, 'r) Route.t ->
+  ('fn, 'r, 'out, 'ow) no_body
+
+val delete :
+  ?tags:string list ->
+  ?policy:Error_policy.t ->
+  ?description:string ->
+  ?deprecated:bool ->
+  ?summary:string ->
+  security:Api_contract.security ->
+  operation_id:string ->
+  response:('out, 'ow) Response.success ->
+  ('fn, 'r) Route.t ->
+  ('fn, 'r, 'out, 'ow) no_body
+
+val post :
+  ?tags:string list ->
+  ?policy:Error_policy.t ->
+  ?description:string ->
+  ?deprecated:bool ->
+  ?max_body_bytes:int ->
+  ?summary:string ->
+  security:Api_contract.security ->
+  operation_id:string ->
+  body:('bw, 'b) Api_codec.Request.t ->
+  response:('out, 'ow) Response.success ->
+  ('fn, 'r) Route.t ->
+  ('fn, 'r, 'bw, 'b, 'out, 'ow) t
+
+val put :
+  ?tags:string list ->
+  ?policy:Error_policy.t ->
+  ?description:string ->
+  ?deprecated:bool ->
+  ?max_body_bytes:int ->
+  ?summary:string ->
+  security:Api_contract.security ->
+  operation_id:string ->
+  body:('bw, 'b) Api_codec.Request.t ->
+  response:('out, 'ow) Response.success ->
+  ('fn, 'r) Route.t ->
+  ('fn, 'r, 'bw, 'b, 'out, 'ow) t
+
+val patch :
+  ?tags:string list ->
+  ?policy:Error_policy.t ->
+  ?description:string ->
+  ?deprecated:bool ->
+  ?max_body_bytes:int ->
+  ?summary:string ->
+  security:Api_contract.security ->
+  operation_id:string ->
+  body:('bw, 'b) Api_codec.Request.t ->
+  response:('out, 'ow) Response.success ->
+  ('fn, 'r) Route.t ->
+  ('fn, 'r, 'bw, 'b, 'out, 'ow) t
+
+val contract : ('fn, 'r, 'bw, 'b, 'out, 'ow) t -> Api_contract.operation
+val route : ('fn, 'r, 'bw, 'b, 'out, 'ow) t -> ('fn, 'r) Route.t
+val body : ('fn, 'r, 'bw, 'b, 'out, 'ow) t -> ('bw, 'b) Api_codec.Request.t
+val response : ('fn, 'r, 'bw, 'b, 'out, 'ow) t -> ('out, 'ow) Response.success
+val policy : ('fn, 'r, 'bw, 'b, 'out, 'ow) t -> Error_policy.t
+val max_body_bytes : ('fn, 'r, 'bw, 'b, 'out, 'ow) t -> int option
+
+(** {2 Lists of specs} *)
+
+type any =
+  | Any : ('fn, 'r, 'bw, 'b, 'out, 'ow) t -> any
+      (** A spec whose types are forgotten, for a list that tools read. *)
+
+val contracts : any list -> Api_contract.operation list
+(** Raises [Invalid_argument] if two operations share a method and path, or share an
+    [operation_id]. Both would otherwise fail silently: a shadowed route and a corrupt
+    OpenAPI document. *)
+
+val check_unique : Api_contract.operation list -> unit
+(** The uniqueness check of {!contracts}, for operations from any source. *)
+
+val reformat : any -> Http.request -> (Route.target, App_error.t) result
+(** [reformat spec request] parses the request's path parameters and query and header
+    inputs with the spec's route, and prints them back: the {!Route.target} a client
+    would send for the same arguments. It needs no argument types, so a test can check
+    every spec's route codecs for canonical printing. *)

@@ -12,11 +12,14 @@
    -open
    Orest_domain
    -open
-   Orest_application))
+   Orest_application
+   -open
+   Orest_api))
  (preprocess
   (pps ppx_deriving_yojson ppx_openapi_schema))
  (libraries
   app_kernel
+  orest_api
   orest_web
   orest_domain
   orest_application

@@ -484,8 +484,9 @@ lib/application/       workspace_service.ml
                        entry_service.ml          (extended: ~actor, ~project)
 lib/infrastructure/    postgres_workspace_repository.ml
                        postgres_entry_repository.ml (extended)
-lib/web/workspace/     workspace_dto.ml, workspace_controller.ml
-lib/web/registry/      registry_dto.ml, registry_controller.ml (new routes + alias)
+lib/api/               workspace_dto.ml, workspace_api.ml, registry_dto.ml, registry_api.ml
+lib/web/workspace/     workspace_controller.ml
+lib/web/registry/      registry_controller.ml (new routes + alias)
 db/migrations/         <ts>_workspace_and_projects.sql
 ```
 

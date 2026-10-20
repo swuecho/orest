@@ -4,35 +4,40 @@ let string_schema = `Assoc [ ("type", `String "string") ]
 
 let response =
   Response.json ~description:"Ok"
-    (Api_codec.Response.make ~schema:string_schema ~encode:Fun.id)
+    (Api_codec.Response.make ~schema:string_schema ~encode:Fun.id ~decode:Result.ok)
 
 let endpoints =
   [
-    Endpoint.get
-      Route.(root / "ping")
-      (fun _ _ -> App_effect.return (`String "pong"))
-      ~auth:Authentication.public ~summary:"Ping" ~operation_id:"ping" ~response;
-    Endpoint.get
-      Route.(root / "items" /: Route.param ~name:"id" Scalar_codec.id)
-      (fun _id _ _ -> App_effect.return (`String "item"))
-      ~auth:Authentication.public ~summary:"Item" ~operation_id:"getItem" ~response;
-    Endpoint.get
-      Route.(root / "boom")
-      (fun _ _ -> App_effect.fail (App_error.Conflict "already exists"))
-      ~auth:Authentication.public ~summary:"Boom" ~operation_id:"boom" ~response;
-    Endpoint.get
-      Route.(root / "explode")
-      (fun _ _ -> failwith "boom")
-      ~auth:Authentication.public ~summary:"Explode" ~operation_id:"explode" ~response;
-    Endpoint.get
-      Route.(root / "child")
-      (fun _ _ ->
+    Endpoint.implement ~auth:Authentication.public
+      (Spec.get ~summary:"Ping" ~operation_id:"ping" ~response
+         ~security:Authentication.Security.public
+         Route.(root / "ping"))
+      (fun _ () -> App_effect.return (`String "pong"));
+    Endpoint.implement ~auth:Authentication.public
+      (Spec.get ~summary:"Item" ~operation_id:"getItem" ~response
+         ~security:Authentication.Security.public
+         Route.(root / "items" /: Route.param ~name:"id" Scalar_codec.id))
+      (fun _id _ () -> App_effect.return (`String "item"));
+    Endpoint.implement ~auth:Authentication.public
+      (Spec.get ~summary:"Boom" ~operation_id:"boom" ~response
+         ~security:Authentication.Security.public
+         Route.(root / "boom"))
+      (fun _ () -> App_effect.fail (App_error.Conflict "already exists"));
+    Endpoint.implement ~auth:Authentication.public
+      (Spec.get ~summary:"Explode" ~operation_id:"explode" ~response
+         ~security:Authentication.Security.public
+         Route.(root / "explode"))
+      (fun _ () -> failwith "boom");
+    Endpoint.implement ~auth:Authentication.public
+      (Spec.get ~summary:"Child" ~operation_id:"child" ~response
+         ~security:Authentication.Security.public
+         Route.(root / "child"))
+      (fun _ () ->
         let span =
           App_telemetry.start ~kind:App_telemetry.Db ~name:"db child" ~attributes:[]
         in
         App_telemetry.finish span `Ok;
-        App_effect.return (`String "ok"))
-      ~auth:Authentication.public ~summary:"Child" ~operation_id:"child" ~response;
+        App_effect.return (`String "ok"));
   ]
 
 let settings : Server_settings.t =

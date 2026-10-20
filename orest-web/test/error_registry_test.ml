@@ -17,7 +17,7 @@ let test_status_and_message _ =
 
 let test_response_status _ =
   let request = Dream.request "" in
-  let response = Error_policy.respond_error policy request error |> Lwt_main.run in
+  let response = Dream_adapter.respond_error policy request error |> Lwt_main.run in
   assert_equal `Payment_Required (Dream.status response)
 
 let test_catalogue_includes_registered_status _ =
@@ -33,14 +33,15 @@ let test_endpoint_documents_registered_status _ =
     Response.json ~description:"Ok"
       (Api_codec.Response.make
          ~schema:(`Assoc [ ("type", `String "string") ])
-         ~encode:(fun value -> `String value))
+         ~encode:(fun value -> `String value)
+         ~decode:(function `String value -> Ok value | _ -> Error "expected a string"))
   in
   let endpoint =
-    Endpoint.get
-      Route.(root / "quota")
-      (fun _ _ -> Lwt_result.return "ok")
-      ~auth:Authentication.public ~policy ~summary:"Quota" ~operation_id:"getQuota"
-      ~response
+    Endpoint.implement ~auth:Authentication.public
+      (Spec.get ~policy ~summary:"Quota" ~operation_id:"getQuota" ~response
+         ~security:Authentication.Security.public
+         Route.(root / "quota"))
+      (fun _ () -> Lwt_result.return "ok")
   in
   let statuses =
     List.map
@@ -66,7 +67,7 @@ let test_error_codes_are_stable _ =
 let test_response_body_carries_code _ =
   let request = Dream.request "" in
   let body =
-    Error_policy.respond_error policy request error
+    Dream_adapter.respond_error policy request error
     |> Lwt_main.run |> Dream.body |> Lwt_main.run |> Yojson.Safe.from_string
   in
   match body with

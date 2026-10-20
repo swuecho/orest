@@ -6,6 +6,3 @@ type authentication = User_id.t Authentication.policy
 
 val endpoints : auth:authentication -> Api_key_service.t -> Endpoint.t list
 (** Every API-key endpoint. *)
-
-val routes : auth:authentication -> service:Api_key_service.t -> Dream.route list
-(** {!endpoints} assembled into Dream routes. *)

@@ -6,15 +6,14 @@ type team_member = {
   role : string; [@openapi.enum "owner,admin,member,viewer"]
   created_at : Timestamp.t; [@key "createdAt"]
 }
-[@@deriving to_yojson, openapi_schema, response_codec]
-[@@openapi.component "TeamMember"]
+[@@deriving yojson, openapi_schema, response_codec] [@@openapi.component "TeamMember"]
 
 type project_member = {
   user_id : Id.t; [@key "userId"] [@openapi.brand "UserId"]
   role : string; [@openapi.enum "owner,admin,member,viewer"]
   created_at : Timestamp.t; [@key "createdAt"]
 }
-[@@deriving to_yojson, openapi_schema, response_codec]
+[@@deriving yojson, openapi_schema, response_codec]
 [@@openapi.component "ProjectMember"]
 
 type project_tag = {
@@ -24,8 +23,7 @@ type project_tag = {
   protected : bool;
   position : int;
 }
-[@@deriving to_yojson, openapi_schema, response_codec]
-[@@openapi.component "ProjectTag"]
+[@@deriving yojson, openapi_schema, response_codec] [@@openapi.component "ProjectTag"]
 
 type me_team = {
   id : Id.t; [@openapi.brand "TeamId"]
@@ -33,7 +31,7 @@ type me_team = {
   name : string;
   role : string; [@openapi.enum "owner,admin,member,viewer"]
 }
-[@@deriving to_yojson, openapi_schema, response_codec] [@@openapi.component "MeTeam"]
+[@@deriving yojson, openapi_schema, response_codec] [@@openapi.component "MeTeam"]
 
 type me_project = {
   id : Id.t; [@openapi.brand "ProjectId"]
@@ -42,7 +40,7 @@ type me_project = {
   name : string;
   role : string option; [@openapi.enum "owner,admin,member,viewer"]
 }
-[@@deriving to_yojson, openapi_schema, response_codec] [@@openapi.component "MeProject"]
+[@@deriving yojson, openapi_schema, response_codec] [@@openapi.component "MeProject"]
 
 type me = {
   id : Id.t; [@openapi.brand "UserId"]
@@ -51,18 +49,18 @@ type me = {
   teams : me_team list;
   projects : me_project list;
 }
-[@@deriving to_yojson, openapi_schema, response_codec] [@@openapi.component "Me"]
+[@@deriving yojson, openapi_schema, response_codec] [@@openapi.component "Me"]
 
 type create_team_request = { slug : string; name : string }
-[@@deriving of_yojson { strict = true }, openapi_schema, request_codec]
+[@@deriving to_yojson, of_yojson { strict = true }, openapi_schema, request_codec]
 [@@openapi.component "CreateTeamRequest"]
 
 type update_team_request = { name : string }
-[@@deriving of_yojson { strict = true }, openapi_schema, request_codec]
+[@@deriving to_yojson, of_yojson { strict = true }, openapi_schema, request_codec]
 [@@openapi.component "UpdateTeamRequest"]
 
 type member_request = { role : string [@openapi.enum "owner,admin,member,viewer"] }
-[@@deriving of_yojson { strict = true }, openapi_schema, request_codec]
+[@@deriving to_yojson, of_yojson { strict = true }, openapi_schema, request_codec]
 [@@openapi.component "MemberRequest"]
 
 type create_project_request = {
@@ -70,14 +68,14 @@ type create_project_request = {
   name : string;
   description : string option; [@default None]
 }
-[@@deriving of_yojson { strict = true }, openapi_schema, request_codec]
+[@@deriving to_yojson, of_yojson { strict = true }, openapi_schema, request_codec]
 [@@openapi.component "CreateProjectRequest"]
 
 type update_project_request = {
   name : string;
   description : string option; [@default None]
 }
-[@@deriving of_yojson { strict = true }, openapi_schema, request_codec]
+[@@deriving to_yojson, of_yojson { strict = true }, openapi_schema, request_codec]
 [@@openapi.component "UpdateProjectRequest"]
 
 type tag_request = {
@@ -86,7 +84,7 @@ type tag_request = {
   protected : bool option; [@default None]
   position : int option; [@default None]
 }
-[@@deriving of_yojson { strict = true }, openapi_schema, request_codec]
+[@@deriving to_yojson, of_yojson { strict = true }, openapi_schema, request_codec]
 [@@openapi.component "ProjectTagRequest"]
 
 type create_team_input = { slug : Team_slug.t; name : string }
@@ -216,7 +214,8 @@ let update_project_body = update_project_request_codec ~validate:validate_update
 let tag_body = tag_request_codec ~validate:validate_tag
 
 let team_codec =
-  Api_codec.Response.make ~encode:Team.to_yojson ~schema:Team.openapi_schema
+  Api_codec.Response.make ~encode:Team.to_yojson ~decode:Team.of_yojson
+    ~schema:Team.openapi_schema
 
 let team_list_codec =
   Api_codec.Response.(wrap ~key:"teams" ~component:"TeamListResponse" (list team_codec))
@@ -228,7 +227,8 @@ let team_member_list_codec =
     wrap ~key:"members" ~component:"TeamMemberListResponse" (list team_member_codec))
 
 let project_codec =
-  Api_codec.Response.make ~encode:Project.to_yojson ~schema:Project.openapi_schema
+  Api_codec.Response.make ~encode:Project.to_yojson ~decode:Project.of_yojson
+    ~schema:Project.openapi_schema
 
 let project_list_codec =
   Api_codec.Response.(
@@ -243,7 +243,7 @@ let project_member_list_codec =
       (list project_member_codec))
 
 let user_summary_codec =
-  Api_codec.Response.make ~encode:User_summary.to_yojson
+  Api_codec.Response.make ~encode:User_summary.to_yojson ~decode:User_summary.of_yojson
     ~schema:User_summary.openapi_schema
 
 let user_directory_codec =

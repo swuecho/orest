@@ -89,14 +89,12 @@ let response renderer kind =
     App_error.infrastructure_failure ~component:"postgresql" ~operation:"articles.list"
       ~kind ~diagnostic
   in
-  let request = Dream.request "" in
-  let response = renderer request error |> Lwt_main.run in
-  let body = Dream.body response |> Lwt_main.run in
-  (Dream.status response, body, diagnostic)
+  let response : Http.response = renderer (Http.request ()) error in
+  (response.status, response.body, diagnostic)
 
 let assert_redacted_response renderer expected_status kind =
   let status, body, diagnostic = response renderer kind in
-  assert_equal (Dream.status_to_int expected_status) (Dream.status_to_int status);
+  assert_equal (Http.status_to_int expected_status) (Http.status_to_int status);
   assert_bool "the HTTP response must not expose infrastructure diagnostics"
     (not (contains ~substring:diagnostic body))
 
@@ -108,9 +106,8 @@ let test_generic_http_status_and_redaction _ =
     App_error.Unexpected
 
 let test_status_policy_is_shared _ =
-  let request = Dream.request "" in
   let status responder error =
-    responder request error |> Lwt_main.run |> Dream.status |> Dream.status_to_int
+    (responder (Http.request ()) error : Http.response).status |> Http.status_to_int
   in
   let application_errors =
     [
@@ -127,13 +124,13 @@ let test_status_policy_is_shared _ =
   in
   List.iter
     (fun error ->
-      let expected = Dream.status_to_int (Error_policy.status_of_error error) in
+      let expected = Http.status_to_int (Error_policy.status_of_error error) in
       assert_equal ~printer:string_of_int expected (status default_respond_error error))
     application_errors;
   assert_equal
     [ 422; 401; 401; 401; 403; 409; 404; 503 ]
     (List.map
-       (fun error -> Dream.status_to_int (Error_policy.status_of_error error))
+       (fun error -> Http.status_to_int (Error_policy.status_of_error error))
        application_errors);
   let request_errors =
     [
@@ -144,7 +141,7 @@ let test_status_policy_is_shared _ =
   in
   List.iter
     (fun error ->
-      let expected = Dream.status_to_int (Error_policy.status_of_request_error error) in
+      let expected = Http.status_to_int (Error_policy.status_of_request_error error) in
       assert_equal ~printer:string_of_int expected
         (status (Error_policy.respond_request_error default_policy) error))
     request_errors

@@ -37,7 +37,7 @@ let compiler_command build source =
       " 2>&1";
     ]
 
-let rejects name source expected_fragment =
+let compile name source =
   let build = find_build_root (Filename.dirname Sys.executable_name) 8 in
   let filename = Filename.temp_file ("endpoint_" ^ name) ".ml" in
   let output = open_out filename in
@@ -47,6 +47,15 @@ let rejects name source expected_fragment =
   let diagnostic = read_all channel in
   let status = Unix.close_process_in channel in
   Sys.remove filename;
+  (status, diagnostic)
+
+let accepts name source =
+  match compile name source with
+  | Unix.WEXITED 0, _ -> ()
+  | _, diagnostic -> assert_failure (name ^ " did not compile:\n" ^ diagnostic)
+
+let rejects name source expected_fragment =
+  let status, diagnostic = compile name source in
   match status with
   | Unix.WEXITED 0 -> assert_failure (name ^ " unexpectedly compiled")
   | _ ->
@@ -60,71 +69,82 @@ let rejects name source expected_fragment =
           true
         with Not_found -> false)
 
+(* The snippets compile except for the one mistake each names, so a rejection is for
+   that mistake and not for an unrelated error in the scaffolding. *)
 let prelude =
   {|
 let response =
   Response.json ~description:"test"
     (Api_codec.Response.make ~schema:(`Assoc [])
-      ~encode:(fun (_ : string) -> `String "test"))
-
-let request = Request_decoder.succeed ()
+      ~encode:(fun (_ : string) -> `String "test")
+      ~decode:(fun _ -> Ok "test"))
 |}
 
-let test_typed_get_rejects_security_override _ =
-  rejects "typed_security_override"
+let test_prelude_compiles _ =
+  accepts "prelude"
+    (prelude
+   ^ {|
+let good =
+  Endpoint.implement ~auth:Authentication.public
+    (Spec.get ~security:Authentication.Security.public ~operation_id:"good" ~response
+       Route.root)
+    (fun () () -> Lwt_result.return "good")
+|}
+    )
+
+let test_implement_rejects_security_override _ =
+  rejects "implement_security_override"
     (prelude
    ^ {|
 let bad =
-  Endpoint.get ~security:()
-    ~auth:Authentication.public ~request ~summary:"bad" ~operation_id:"bad"
-    ~response Route.root (fun _ _ -> Lwt_result.return "bad")
+  Endpoint.implement ~security:() ~auth:Authentication.public
+    (Spec.get ~security:Authentication.Security.public ~operation_id:"bad" ~response
+       Route.root)
+    (fun () () -> Lwt_result.return "bad")
 |}
     )
     "security"
 
-let test_typed_get_rejects_manual_parameters _ =
-  rejects "typed_manual_parameters"
+let test_spec_rejects_manual_parameters _ =
+  rejects "spec_manual_parameters"
     (prelude
    ^ {|
 let bad =
-  Endpoint.get ~parameters:[] ~auth:Authentication.public ~request
-    ~summary:"bad" ~operation_id:"bad" ~response Route.root
-    (fun _ _ -> Lwt_result.return "bad")
+  Spec.get ~parameters:[] ~security:Authentication.Security.public ~operation_id:"bad"
+    ~response Route.root
 |}
     )
     "parameters"
 
-let test_old_builder_is_not_exposed _ =
-  rejects "old_builder" (prelude ^ {|let bad = Endpoint.get_with_auth|}) "get_with_auth"
+let test_method_builders_are_gone _ =
+  rejects "method_builder" (prelude ^ {|let bad = Endpoint.get|}) "get"
 
-let test_existential_request_must_match_handler _ =
-  rejects "existential_request_mismatch"
-    {|
-let decoder = Request_decoder.succeed 42L
-let response =
-  Response.json ~description:"test"
-    (Api_codec.Response.make ~schema:(`Assoc [])
-      ~encode:(fun (_ : string) -> `String "test"))
+let test_query_input_must_match_handler _ =
+  rejects "query_input_mismatch"
+    (prelude
+   ^ {|
+let decoder = Request_decoder.required_query ~name:"n" Scalar_codec.int64
 
-let handler (_actor : unit) (_params : string Lazy.t) =
-  Lwt_result.return "ok"
+let handler (_params : string) (_actor : unit) () = Lwt_result.return "ok"
 
 let bad =
-  Endpoint.get ~auth:Authentication.public ~request:decoder ~summary:"bad"
-    ~operation_id:"bad" ~response Route.root handler
+  Endpoint.implement ~auth:Authentication.public
+    (Spec.get ~security:Authentication.Security.public ~operation_id:"bad" ~response
+       Route.(root /? decoder))
+    handler
 |}
+    )
     "string"
 
 let suite =
   "endpoint-type-safety"
   >::: [
-         "typed endpoint rejects security override"
-         >:: test_typed_get_rejects_security_override;
-         "typed endpoint rejects manual parameters"
-         >:: test_typed_get_rejects_manual_parameters;
-         "old builder matrix is hidden" >:: test_old_builder_is_not_exposed;
-         "existential request matches handler"
-         >:: test_existential_request_must_match_handler;
+         "the snippets' scaffolding compiles" >:: test_prelude_compiles;
+         "implement rejects a security override"
+         >:: test_implement_rejects_security_override;
+         "spec rejects manual parameters" >:: test_spec_rejects_manual_parameters;
+         "method builders are gone" >:: test_method_builders_are_gone;
+         "query input matches handler" >:: test_query_input_must_match_handler;
        ]
 
 let () = run_test_tt_main suite
