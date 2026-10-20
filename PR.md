@@ -1,83 +1,97 @@
 <!-- Pull request description. Follows .github/pull_request_template.md. The
      update-pr-body job copies this file into the pull request body on every push. -->
 
-# State each operation fewer times, and test on PostgreSQL
+# A transport-neutral core with server, OpenAPI, and client interpreters
 
-This lands #39 on `main`. #39 was based on #37 (`framework-simplify`) and merged into
-that branch after #37 had already merged, so its three commits never reached `main`.
-This PR also includes the module-map fix that turns `main`'s CI green again (below).
+This implements [ADR 0004](docs/decisions/0004-transport-neutral-core-and-interpreters.md).
+It is stacked on #41: the base is `simplify-app-layers`, so the diff shows only this
+work. Retarget to `main` after #41 merges.
 
 ## What changed
 
-Writing a feature cost more than it should because each operation was restated in many
-places. `update_team` was written in 11: the port record type in its `.ml` and `.mli`,
-the repository, the service record type in its `.ml` and `.mli`, the closure and record
-field in the service, the controller, and an in-memory fake. It is now written in 7, and
-the copy that could silently disagree with the real one (the fake) is gone. Across the
-three commits: 89 files, 1,485 lines added, 3,148 removed.
+`orest_web` describes an endpoint once and now interprets that description three
+ways: as a server (Dream), as a contract (OpenAPI and the generated indices), and as
+a typed OCaml client. One commit per phase; each phase's result, including where it
+departs from the plan, is recorded in the ADR.
 
-**`db0b43b`: framework cuts.**
-- `Group` is removed. Once #37 moved prefixes to `Route.scope`, it only carried tags and
-  a policy, and the app never set a policy. Builders take `~tags` and `~policy`.
-- `Api_codec.Request.of_module`, `Response.of_module`, and `Request.identity` are removed.
-  The `request_codec`/`response_codec` derivers now expand to `make`, so a codec is
-  either derived or built with `make`.
-- `Authentication.optional`/`required` (the fields of `scheme`) and `map_effect` (no
-  caller) are removed.
-
-**`b94f2ef`: each port and use case stated once.**
-- Ports are interface-only modules (`modules_without_implementation`); the `.ml` copies
-  of their types are deleted. `Password_hasher.create` and `Token_service.create`, which
-  only built the record, are gone.
-- A service's `t` is now the record of ports it uses, and each use case is a top-level
-  function taking it first: `Workspace_service.get_team service ~actor id`. Each use
-  case is written once in the `.ml` and once in the `.mli`.
-
-**`7a8dc2d`: application tests on PostgreSQL.**
-- `test/support/fake_ports.ml` (1,278 lines) is deleted. `Harness.create` and
-  `Harness.ports` use the real adapters on one database per test process, built from
-  the migrations, emptied before each test, and dropped at exit.
-- Rollback tests wrap the real transaction port and fail a write inside it, so the
-  database's own transaction rolls back.
-- The contract scripts use `Harness.contract_endpoints`, built over a pool that never
-  connects, so they still need no database.
-
-**`811d890`: the module map lists every test directory.**
-- `main` failed `module-map-check` in CI only. `scripts/module_map.ml`'s
-  `test_directories` replaced its result with each subdirectory's result instead of
-  adding to it, so only the last directory `readdir` visited survived. `readdir` order
-  differs between macOS and Linux, so a map generated on macOS was stale on CI. The scan
-  now keeps every result, and the regenerated map lists the `support/*/test` and starter
-  suites it had been missing.
+- **Phase 1 (`3bd452d`): the core no longer depends on Dream.** Routes, decoders,
+  bodies, authentication, responses, error policies, and endpoints run over `Http`
+  values. `Dream_adapter` in `orest-web.runtime` is the only place Dream meets the
+  core, and `make architecture-rules` fails if `orest_web` lists `dream`.
+- **Phase 2 (`57f4b36`): `Scalar_codec` prints as well as parses.** `print` is a right
+  inverse of `parse`; `map` and `refine` take the inverse conversion.
+- **Phase 3a (`c0d891b`): query inputs are part of the route** (`Route.(… /? params)`),
+  and `Route.format` renders a target from typed arguments. `?request`, `no_input`,
+  and the lazy parameter argument are gone.
+- **Phase 3b (`0217b76`): JSON codecs work in both directions.** Request codecs
+  encode; response codecs are `('domain, 'wire) t` and decode, and `contramap` still
+  needs no inverse. The derivers and every DTO derive both directions.
+- **Phase 4a (`162c4a6`): an endpoint is a `Spec` plus `Endpoint.implement`.** The
+  per-method `Endpoint` builders are gone. A spec documents its security with
+  `Authentication.Security`, and `implement` rejects a policy that documents
+  something else. `get` and `delete` handlers take `()` for their body.
+- **Phase 4b (`2c03780`): the application's specs live in `lib/api`.** That is the
+  DTOs plus 55 `unit ->` specs, with no server dependency. Controllers only attach
+  handlers. `App.contracts` builds the contract from specs alone, and every
+  contract tool reads it.
+- **Phase 5 (`16a03df`): a typed OCaml client.** `Client.call client spec` takes the
+  handler's arguments minus the context and decodes the answer with the spec's
+  codec. The generated OCaml client and `Api_client`'s string-keyed calls are
+  deleted; `Api_client` keeps only the transport types. The TypeScript client is
+  unchanged.
+- `51be69c` fixes odoc references the phases made ambiguous.
 
 ## Why
 
-The fakes hid a real discrepancy. Over the fake, a duplicate registry entry name answered
-`409`; over a database built from `db/schema.sql` it answered `500`, because
-`schema.sql` named the unique constraint differently from the migrations that the
-adapter's conflict mapping follows. Production (built by the migrations) was correct.
-The test database is now built by the migrations, and `schema.sql` names the constraint
-the same way.
+The endpoint description was compiled into a Dream handler as soon as it was
+declared, so only Dream could consume it. The OCaml client therefore called the API
+by operation id with string-keyed arguments, from generated code, and every codec
+worked in one direction only. Keeping the typed description as a value lets a
+server, the tools, and a client share it. A changed spec is now a compile error at
+every call site, on both sides of the wire.
 
 ## Contract and architecture
 
-No contract change: the baseline, route, schema, and error indices all match. The
-architecture rules hold; the module map and architecture map are regenerated.
+- **Wire API:** unchanged. `make check` reports the same 57 operations, schema index,
+  error index, and route index after every phase.
+- **Framework API: breaking, by design.**
+  - Endpoints are built only with `Endpoint.implement ~auth spec handler`.
+  - Handler arguments are path parameters, query inputs, context, then body (`()`
+    for `get` and `delete`).
+  - `Scalar_codec.map`/`refine`, `Api_codec.*.make`, and `Response.success` changed
+    shape.
+  - `Request_id`, `Endpoint_operation`, and the body-limit middleware moved to the
+    runtime.
 
-**Workflow change:** `make check`, and CI's `build-and-unit-test` job, now need
-PostgreSQL. Locally run `docker compose up -d db` (the existing development database on
-port 5439), or set `DATABASE_URL` to a server where the test user may create databases.
-CI gets a `postgres:17-alpine` service container. Without a database, a test fails with
-a message saying how to start one. `make test-framework` still needs none.
+  All four controllers, the health probes, every framework test, example, and
+  compiled document were migrated.
+- **Architecture:**
+  - new libraries `orest_api` (`lib/api`) and `orest_web_client` (`orest-web/client`);
+  - `support/client_generator` removed;
+  - layer rules now forbid `dream` in `orest_web`, `orest_api`, `orest_web_client`,
+    and `api_client`.
+
+  `docs/product/architecture-map.md` and `module-map.md` are regenerated.
 
 ## Verification
 
-- `make check` passes on each commit against the local `docker compose` database, and
-  `make docs` passes.
-- All five application suites pass on PostgreSQL. The only failure on the way was the
-  constraint drift above.
-- `make trace` follows the new call shape: `trace --check` holds for 55 operations.
-- A new endpoint test pins that `~tags` is documented, replacing coverage the deleted
-  `group_test` had.
+- `make verify` passes locally, against PostgreSQL. I ran the client stage with
+  `CLIENT_BUILD_DIR` set because a local `dune --watch` held `_build`.
+- New tests, each of which fails when its behaviour is removed:
+  - `orest-web/test/core` runs the pipeline with no server linked, and checks the
+    security mismatch, `reformat`, the query round trip (a swapped getter of the same
+    type), and that `format` and `apply` agree.
+  - `property_test` checks the codec law for every built-in codec.
+  - `test/wire_codec_test.ml` checks it for every hand-written domain codec.
+  - `test/derived_request_test.ml` checks every derived codec shape in both
+    directions.
+  - `test/api_routes_test.ml` reformats all 57 specs from canonical samples. A tag
+    printer broken on purpose failed it.
+  - `openapi_contract_test` pins that the specs' contract equals the served
+    endpoints'.
+  - `orest-web/test/client_test.ml` covers the client.
+  - `test/api_key_test.ml` now uses typed calls, checked against the contract.
+- Mutation testing (`make mutation`) needs the 5.3 devcontainer and was not run.
+  Hand-made mutants stood in for it on `Scalar_codec` and the route test.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
