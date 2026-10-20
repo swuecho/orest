@@ -20,7 +20,8 @@
   contract_mock_test
   json_schema_test
   conformance_test
-  client_test)
+  client_test
+  form_data_test)
  (flags
   (:standard
    -open
@@ -57,5 +58,6 @@
   lwt.unix
   dream
   str
+  logs
   ptime
   unix))
