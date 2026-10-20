@@ -13,8 +13,8 @@ type 'context policy
 
     An endpoint's {!Spec} carries this half, so the API description can be shared by a
     server and a client without the server's [authenticate] function. A policy built by
-    {!scheme} or {!bearer} with the same arguments documents exactly the same security,
-    and [Endpoint.implement] rejects a policy that does not. *)
+    {!val:scheme} or {!val:bearer} with the same arguments documents exactly the same
+    security, and [Endpoint.implement] rejects a policy that does not. *)
 module Security : sig
   type pair = { optional : Api_contract.security; required : Api_contract.security }
 

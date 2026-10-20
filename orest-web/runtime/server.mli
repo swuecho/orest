@@ -19,7 +19,7 @@ val handler :
     via [X-Request-Id], request logging (unless [logger] is [false]), CORS with OPTIONS
     preflight, the configured JSON body limit, the API documentation routes under
     [title], and every endpoint. Raises [Invalid_argument] on duplicate routes or
-    operation ids, as {!Orest_web.Endpoint.dream_routes} does.
+    operation ids, as {!Dream_adapter.routes} does.
 
     [policy] is the endpoint error policy (default {!val:Orest_web.Error_policy.make}).
     Its responder renders the router-level fallbacks — [404], [405], and any exception

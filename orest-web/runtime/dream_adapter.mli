@@ -1,10 +1,10 @@
 (** The Dream interpreter for transport-neutral endpoints.
 
-    The core answers an {!Orest_web.Http.request} with an {!Orest_web.Http.response} and
-    depends on no server. This module is the only place the two meet: it converts a
-    [Dream.request] (headers, query, matched path parameters, body stream, the
-    {!Request_id} and the configured JSON body limit) into an [Http.request], runs the
-    core, and copies the response back. *)
+    The core answers an {!type:Orest_web.Http.request} with an
+    {!type:Orest_web.Http.response} and depends on no server. This module is the only
+    place the two meet: it converts a [Dream.request] (headers, query, matched path
+    parameters, body stream, the {!Request_id} and the configured JSON body limit) into
+    an [Http.request], runs the core, and copies the response back. *)
 
 val routes : Endpoint.t list -> Dream.route list
 (** One Dream route per endpoint, at its contract's method and path. Raises

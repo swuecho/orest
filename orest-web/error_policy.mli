@@ -83,7 +83,7 @@ val guard :
     error index. *)
 
 val unprocessable_entity : Http.status
-(** [422], which {!Http.status} has no constructor for. *)
+(** [422], which {!type:Http.status} has no constructor for. *)
 
 val status_of_error : ?registry:registry -> App_error.t -> Http.status
 val status_of_request_error : Request_error.t -> Http.status

@@ -2,7 +2,7 @@
 
     The core decodes, authenticates, and answers endpoints over these values only, so it
     depends on no HTTP server. A server interpreter converts its own request into a
-    {!request} and the returned {!response} back; the Dream one is
+    {!type-request} and the returned {!type-response} back; the Dream one is
     [Orest_web_runtime.Dream_adapter]. A test builds a request directly with
     {!val:request}. *)
 
