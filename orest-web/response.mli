@@ -8,10 +8,6 @@
 type t = Api_contract.response
 (** A documented response: status, description, schema, and static header metadata. *)
 
-type 'output json_response
-(** A JSON success response: a codec plus its status, description, and emitted headers.
-    Built by {!json}. *)
-
 type 'output header
 (** A response header emitted at runtime and documented in OpenAPI. Build one with
     {!val:header}. *)
@@ -24,7 +20,7 @@ val json :
   ?status:Http.status ->
   ?headers:'output header list ->
   ?description:string ->
-  'output Api_codec.Response.t ->
+  ('output, 'wire) Api_codec.Response.t ->
   'output success
 (** [description] defaults to the codec's registered OpenAPI component name, or
     ["Successful response"] when it has none. [headers] are emitted on every success and

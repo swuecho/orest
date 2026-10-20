@@ -1,10 +1,13 @@
 open OUnit2
 
-let json_body ~schema decode =
-  Api_codec.Request.make ~validate:Validation.valid ~schema ~decode
+let json_body ~schema ~encode decode =
+  Api_codec.Request.make ~validate:Validation.valid ~schema ~decode ~encode
 
+(* A test client reads the raw JSON, so the wire type is the JSON itself. *)
 let json_response ?status ?headers ~description ~schema encode =
-  Response.json ?status ?headers ~description (Api_codec.Response.make ~schema ~encode)
+  Response.json ?status ?headers ~description
+    (Api_codec.Response.contramap encode
+       (Api_codec.Response.make ~encode:Fun.id ~decode:Result.ok ~schema))
 
 let assoc name = function
   | `Assoc fields -> List.assoc name fields
@@ -39,6 +42,8 @@ let name_of_yojson = function
       | Some (`String name) -> Ok name
       | _ -> Error "name must be a string")
   | _ -> Error "expected an object"
+
+let name_to_yojson name = `Assoc [ ("name", `String name) ]
 
 let validate_name name =
   let name = String.trim name in
@@ -119,8 +124,8 @@ let test_dream_body_limit _ =
   let endpoint =
     Endpoint.post ~auth:Authentication.public ~operation_id:"limited"
       ~body:
-        (Api_codec.Request.make ~decode:name_of_yojson ~validate:Validation.valid
-           ~schema:(`Assoc []))
+        (Api_codec.Request.make ~decode:name_of_yojson ~encode:name_to_yojson
+           ~validate:Validation.valid ~schema:(`Assoc []))
       ~response:(Response.no_content ())
       Route.(root / "limited")
       (fun () _name -> App_effect.return ())
@@ -253,7 +258,7 @@ let test_typed_endpoint_derives_security _ =
   assert_equal Api_contract.No_security (Endpoint.contract public_endpoint).security
 
 let test_authenticated_patch_builder _ =
-  let body = json_body ~schema:(`Assoc []) name_of_yojson in
+  let body = json_body ~schema:(`Assoc []) ~encode:name_to_yojson name_of_yojson in
   let response =
     json_response ~description:"test" ~schema:(`Assoc []) (fun name -> `String name)
   in
@@ -289,7 +294,7 @@ let test_typed_authentication_precedes_body_error _ =
   in
   let body =
     Api_codec.Request.make ~schema:(`Assoc []) ~validate:validate_name
-      ~decode:name_of_yojson
+      ~decode:name_of_yojson ~encode:name_to_yojson
   in
   let response =
     json_response ~description:"test" ~schema:(`Assoc []) (fun _ -> `Null)
@@ -440,7 +445,7 @@ let test_request_decoder_precedes_body _ =
     |> Request_decoder.validate (fun _ -> Validation.invalid "value" "is invalid")
     |> Request_decoder.field (fun () -> None)
   in
-  let body = json_body ~schema:(`Assoc []) name_of_yojson in
+  let body = json_body ~schema:(`Assoc []) ~encode:name_to_yojson name_of_yojson in
   let response =
     json_response ~description:"test" ~schema:(`Assoc []) (fun () -> `Null)
   in
@@ -462,7 +467,7 @@ let test_body_validation_precedes_operation _ =
   let operation_called = ref false in
   let body =
     Api_codec.Request.make ~schema:(`Assoc []) ~validate:validate_name
-      ~decode:name_of_yojson
+      ~decode:name_of_yojson ~encode:name_to_yojson
   in
   let response =
     json_response ~description:"test" ~schema:(`Assoc []) (fun () -> `Null)
@@ -519,7 +524,7 @@ let test_policy_drives_errors_and_documentation _ =
   assert_equal [ "200"; "418" ]
     ((Endpoint.contract endpoint).responses
     |> List.map (fun (response : Api_contract.response) -> response.status));
-  let body = json_body ~schema:(`Assoc []) name_of_yojson in
+  let body = json_body ~schema:(`Assoc []) ~encode:name_to_yojson name_of_yojson in
   let body_endpoint =
     Endpoint.post ~policy ~auth:Authentication.public ~summary:"test"
       ~operation_id:"requestPolicyTest" ~body ~response
@@ -860,7 +865,7 @@ let test_optional_request_body _ =
   let body =
     Api_codec.Request.make ~validate:Validation.valid
       ~schema:(`Assoc [ ("type", `String "object") ])
-      ~decode:name_of_yojson
+      ~decode:name_of_yojson ~encode:name_to_yojson
   in
   let response =
     json_response ~description:"Name" ~schema:(`Assoc []) (fun () -> `Null)
@@ -1006,7 +1011,7 @@ let test_derived_response_headers _ =
       Route.(root / "items")
       (fun _ body -> Lwt_result.return body)
       ~auth:Authentication.public ~summary:"Create" ~operation_id:"createItem"
-      ~body:(json_body ~schema:(`Assoc []) name_of_yojson)
+      ~body:(json_body ~schema:(`Assoc []) ~encode:name_to_yojson name_of_yojson)
       ~response
   in
   let created =
@@ -1038,6 +1043,7 @@ let test_default_summary_and_response_description _ =
              ("x-component-name", `String "Widget");
            ])
       ~encode:(fun value -> `String value)
+      ~decode:(function `String value -> Ok value | _ -> Error "expected a string")
   in
   let endpoint =
     Endpoint.get
@@ -1062,11 +1068,13 @@ let test_response_description_defaults_to_component _ =
       ~schema:
         (`Assoc [ ("type", `String "string"); ("x-component-name", `String "Widget") ])
       ~encode:(fun value -> `String value)
+      ~decode:(function `String value -> Ok value | _ -> Error "expected a string")
   in
   let body =
     Api_codec.Request.make ~validate:Validation.valid
       ~schema:(`Assoc [ ("type", `String "string") ])
       ~decode:(fun json -> Ok json)
+      ~encode:Fun.id
   in
   let endpoint =
     Endpoint.post

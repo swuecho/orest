@@ -1,10 +1,13 @@
 open OUnit2
 
-let json_body ~schema decode =
-  Api_codec.Request.make ~validate:Validation.valid ~schema ~decode
+let json_body ~schema ~encode decode =
+  Api_codec.Request.make ~validate:Validation.valid ~schema ~decode ~encode
 
+(* A test client reads the raw JSON, so the wire type is the JSON itself. *)
 let json_response ?status ?headers ~description ~schema encode =
-  Response.json ?status ?headers ~description (Api_codec.Response.make ~schema ~encode)
+  Response.json ?status ?headers ~description
+    (Api_codec.Response.contramap encode
+       (Api_codec.Response.make ~encode:Fun.id ~decode:Result.ok ~schema))
 
 let empty_response =
   json_response ~description:"Test response" ~schema:(`Assoc []) (fun () -> `Null)
@@ -22,11 +25,13 @@ let name_of_yojson = function
       | _ -> Error "name must be a string")
   | _ -> Error "expected an object"
 
+let name_to_yojson name = `Assoc [ ("name", `String name) ]
+
 let post ?policy ~operation_id route =
   Endpoint.post ?policy route
     (fun _ body -> Lwt_result.return body)
     ~operation_id ~summary:"Test operation" ~auth:Authentication.public
-    ~body:(json_body ~schema:object_schema name_of_yojson)
+    ~body:(json_body ~schema:object_schema ~encode:name_to_yojson name_of_yojson)
     ~response:
       (json_response ~status:`Created ~description:"Created"
          ~schema:(`Assoc [ ("type", `String "string") ])
@@ -130,7 +135,8 @@ let test_optional_request_body _ =
       (fun _ _ -> Lwt_result.return ())
       ~auth:Authentication.public ~summary:"Patch" ~operation_id:"patchItems"
       ~body:
-        (Api_codec.Request.optional (json_body ~schema:object_schema name_of_yojson))
+        (Api_codec.Request.optional
+           (json_body ~schema:object_schema ~encode:name_to_yojson name_of_yojson))
       ~response:empty_response
   in
   let body =
@@ -147,7 +153,11 @@ let test_typed_json_endpoint _ =
         | _ -> Error "value must be an integer")
     | _ -> Error "expected an object"
   in
-  let body = json_body ~schema:object_schema decode in
+  let body =
+    json_body ~schema:object_schema
+      ~encode:(fun value -> `Assoc [ ("value", `Int value) ])
+      decode
+  in
   let response =
     json_response ~status:`Created ~description:"Doubled" ~schema:object_schema
       (fun value -> `Assoc [ ("doubled", `Int value) ])
@@ -184,6 +194,7 @@ let test_validated_json_endpoint _ =
   in
   let body =
     Api_codec.Request.make ~schema:object_schema ~validate ~decode:name_of_yojson
+      ~encode:name_to_yojson
   in
   let response =
     json_response ~description:"Name"

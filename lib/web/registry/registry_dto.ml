@@ -10,7 +10,7 @@ type version_summary = {
   author_id : Id.t; [@key "authorId"] [@openapi.brand "UserId"]
   created_at : Timestamp.t; [@key "createdAt"]
 }
-[@@deriving to_yojson, openapi_schema, response_codec]
+[@@deriving yojson, openapi_schema, response_codec]
 [@@openapi.component "RegistryVersionSummary"]
 
 type version = {
@@ -22,7 +22,7 @@ type version = {
   author_id : Id.t; [@key "authorId"] [@openapi.brand "UserId"]
   created_at : Timestamp.t; [@key "createdAt"]
 }
-[@@deriving to_yojson, openapi_schema, response_codec]
+[@@deriving yojson, openapi_schema, response_codec]
 [@@openapi.component "RegistryVersion"]
 
 type tag_assignment = {
@@ -31,7 +31,7 @@ type tag_assignment = {
   assigned_by : Id.t; [@key "assignedBy"] [@openapi.brand "UserId"]
   assigned_at : Timestamp.t; [@key "assignedAt"]
 }
-[@@deriving to_yojson, openapi_schema, response_codec]
+[@@deriving yojson, openapi_schema, response_codec]
 [@@openapi.component "RegistryTagAssignment"]
 
 type entry_detail = {
@@ -43,7 +43,7 @@ type entry_detail = {
   starred : bool;
   comment_count : int; [@key "commentCount"]
 }
-[@@deriving to_yojson, openapi_schema, response_codec]
+[@@deriving yojson, openapi_schema, response_codec]
 [@@openapi.component "RegistryEntryDetail"]
 
 type save_response = {
@@ -53,7 +53,7 @@ type save_response = {
   content_hash : string; [@key "contentHash"]
   created_at : Timestamp.t; [@key "createdAt"]
 }
-[@@deriving to_yojson, openapi_schema, response_codec]
+[@@deriving yojson, openapi_schema, response_codec]
 [@@openapi.component "RegistrySaveResponse"]
 
 type comment = {
@@ -70,7 +70,7 @@ type comment = {
   resolved_by : Id.t option;
       [@key "resolvedBy"] [@default None] [@openapi.brand "UserId"]
 }
-[@@deriving to_yojson, openapi_schema, response_codec]
+[@@deriving yojson, openapi_schema, response_codec]
 [@@openapi.component "RegistryComment"]
 
 type activity = {
@@ -82,7 +82,7 @@ type activity = {
   summary : string;
   created_at : Timestamp.t; [@key "createdAt"]
 }
-[@@deriving to_yojson, openapi_schema, response_codec]
+[@@deriving yojson, openapi_schema, response_codec]
 [@@openapi.component "RegistryActivity"]
 
 type create_request = {
@@ -93,7 +93,7 @@ type create_request = {
   description : string option; [@default None]
   message : string option; [@default None]
 }
-[@@deriving of_yojson { strict = true }, openapi_schema, request_codec]
+[@@deriving to_yojson, of_yojson { strict = true }, openapi_schema, request_codec]
 [@@openapi.component "CreateRegistryEntryRequest"]
 
 type save_request = {
@@ -102,7 +102,7 @@ type save_request = {
   message : string option; [@default None]
   base_version : int option; [@key "baseVersion"] [@default None]
 }
-[@@deriving of_yojson { strict = true }, openapi_schema, request_codec]
+[@@deriving to_yojson, of_yojson { strict = true }, openapi_schema, request_codec]
 [@@openapi.component "SaveRegistryVersionRequest"]
 
 type create_comment_request = {
@@ -110,11 +110,11 @@ type create_comment_request = {
   version : int option; [@default None]
   parent_id : Id.t option; [@key "parentId"] [@default None] [@openapi.brand "CommentId"]
 }
-[@@deriving of_yojson { strict = true }, openapi_schema, request_codec]
+[@@deriving to_yojson, of_yojson { strict = true }, openapi_schema, request_codec]
 [@@openapi.component "CreateRegistryCommentRequest"]
 
 type update_comment_request = { body : string }
-[@@deriving of_yojson { strict = true }, openapi_schema, request_codec]
+[@@deriving to_yojson, of_yojson { strict = true }, openapi_schema, request_codec]
 [@@openapi.component "UpdateRegistryCommentRequest"]
 
 type update_request = {
@@ -122,11 +122,11 @@ type update_request = {
   visibility : string option; [@default None] [@openapi.enum "project,private"]
   status : string option; [@default None] [@openapi.enum "active,archived"]
 }
-[@@deriving of_yojson { strict = true }, openapi_schema, request_codec]
+[@@deriving to_yojson, of_yojson { strict = true }, openapi_schema, request_codec]
 [@@openapi.component "UpdateRegistryEntryRequest"]
 
 type assign_request = { version : int }
-[@@deriving of_yojson { strict = true }, openapi_schema, request_codec]
+[@@deriving to_yojson, of_yojson { strict = true }, openapi_schema, request_codec]
 [@@openapi.component "AssignRegistryTagRequest"]
 
 let validate_optional_text field value =
@@ -282,7 +282,8 @@ let activity_of (activity : Activity.t) : activity =
   }
 
 let entry_codec =
-  Api_codec.Response.make ~encode:Entry.to_yojson ~schema:Entry.openapi_schema
+  Api_codec.Response.make ~encode:Entry.to_yojson ~decode:Entry.of_yojson
+    ~schema:Entry.openapi_schema
 
 let entry_list_codec =
   Api_codec.Response.(

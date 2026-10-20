@@ -7,14 +7,14 @@ type editable = {
   count : int; [@openapi.min "0"] [@openapi.max "10"]
   tags : string list; [@openapi.maxItems "2"]
 }
-[@@deriving to_yojson, openapi_schema, response_codec, patch]
+[@@deriving yojson, openapi_schema, response_codec, patch]
 
 type request = {
   title : string; [@openapi.minLength "1"] [@openapi.maxLength "3"]
   count : int; [@openapi.min "0"] [@openapi.max "10"]
   mode : string; [@openapi.enum "a,b"]
 }
-[@@deriving of_yojson { strict = true }, openapi_schema, request_codec]
+[@@deriving to_yojson, of_yojson { strict = true }, openapi_schema, request_codec]
 
 let test_constraints _ =
   let called = ref false in
@@ -68,7 +68,50 @@ let test_patch _ =
     (Json_schema.validate ~schema:editable_patch_openapi_schema
        (`Assoc [ ("bio", `Null) ]))
 
+(* Every derived codec works in both directions: what a client encodes, a server
+   decodes back to the same value, and an absent patch field stays absent. *)
+let test_round_trips _ =
+  let request_codec = request_codec ~validate:Validation.valid in
+  let request = { title = "ab"; count = 3; mode = "a" } in
+  (match Api_codec.Request.encode request_codec request with
+  | Some json -> assert_equal (Ok request) (Api_codec.Request.decode request_codec json)
+  | None -> assert_failure "a required body is always sent");
+  let patch_codec = editable_patch_codec ~validate:Validation.valid in
+  let absent = { title = None; bio = Json_field.Absent; count = None; tags = None } in
+  List.iter
+    (fun patch ->
+      match Api_codec.Request.encode patch_codec patch with
+      | Some json -> assert_equal (Ok patch) (Api_codec.Request.decode patch_codec json)
+      | None -> assert_failure "a required body is always sent")
+    [
+      absent;
+      { absent with bio = Json_field.Null };
+      {
+        title = Some "abc";
+        bio = Json_field.Value "hi";
+        count = Some 0;
+        tags = Some [];
+      };
+    ];
+  assert_equal (Some (`Assoc [])) (Api_codec.Request.encode patch_codec absent);
+  assert_equal None
+    (Api_codec.Request.encode (Api_codec.Request.optional request_codec) None);
+  assert_equal None (Api_codec.Request.encode Api_codec.Request.no_body ());
+  let value : editable = { title = "t"; bio = None; count = 1; tags = [ "x" ] } in
+  assert_equal (Ok value)
+    (Api_codec.Response.decode editable_response
+       (Api_codec.Response.encode editable_response value));
+  let listed = Api_codec.Response.(wrap ~key:"items" (list editable_response)) in
+  assert_equal
+    (Ok [ value; value ])
+    (Api_codec.Response.decode listed
+       (Api_codec.Response.encode listed [ value; value ]))
+
 let () =
   run_test_tt_main
     ("derived requests"
-    >::: [ "constraints" >:: test_constraints; "patch" >:: test_patch ])
+    >::: [
+           "constraints" >:: test_constraints;
+           "patch" >:: test_patch;
+           "round trips" >:: test_round_trips;
+         ])

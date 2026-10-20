@@ -4,7 +4,7 @@ let string_schema = `Assoc [ ("type", `String "string") ]
 
 let response =
   Response.json ~description:"Ok"
-    (Api_codec.Response.make ~schema:string_schema ~encode:Fun.id)
+    (Api_codec.Response.make ~schema:string_schema ~encode:Fun.id ~decode:Result.ok)
 
 let endpoints =
   [

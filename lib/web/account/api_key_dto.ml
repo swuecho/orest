@@ -7,17 +7,17 @@ type api_key = {
   expires_at : Timestamp.t option; [@key "expiresAt"] [@default None]
   revoked_at : Timestamp.t option; [@key "revokedAt"] [@default None]
 }
-[@@deriving to_yojson, openapi_schema, response_codec] [@@openapi.component "ApiKey"]
+[@@deriving yojson, openapi_schema, response_codec] [@@openapi.component "ApiKey"]
 
 type create_request = {
   name : string;
   expires_at : Timestamp.t option; [@key "expiresAt"] [@default None]
 }
-[@@deriving of_yojson { strict = true }, openapi_schema, request_codec]
+[@@deriving to_yojson, of_yojson { strict = true }, openapi_schema, request_codec]
 [@@openapi.component "CreateApiKeyRequest"]
 
 type create_response = { api_key : api_key; [@key "apiKey"] secret : string }
-[@@deriving to_yojson, openapi_schema, response_codec]
+[@@deriving yojson, openapi_schema, response_codec]
 [@@openapi.component "CreatedApiKey"]
 
 let of_domain (key : Api_key.t) : api_key =

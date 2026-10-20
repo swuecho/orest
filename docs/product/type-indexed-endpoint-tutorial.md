@@ -25,7 +25,7 @@ open Orest_web
 open Orest_web_testing
 
 type greeting = { message : string }
-[@@deriving to_yojson, openapi_schema, response_codec]
+[@@deriving yojson, openapi_schema, response_codec]
 
 let name = Route.param ~name:"name" Scalar_codec.nonempty_string
 
@@ -49,7 +49,7 @@ handler receives. Here the wire record becomes a trimmed, nonempty string.
 
 ```ocaml
 type create_request = { name : string }
-[@@deriving of_yojson { strict = true }, openapi_schema, request_codec]
+[@@deriving to_yojson, of_yojson { strict = true }, openapi_schema, request_codec]
 
 let create_body =
   create_request_codec ~validate:(fun request ->

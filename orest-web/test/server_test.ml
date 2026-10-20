@@ -22,12 +22,15 @@ let name_of_yojson = function
       | _ -> Error "name must be a string")
   | _ -> Error "expected an object"
 
+let name_to_yojson name = `Assoc [ ("name", `String name) ]
 let string_schema = `Assoc [ ("type", `String "string") ]
 
 let endpoints =
   let response =
     Response.json ~description:"Pong"
-      (Api_codec.Response.make ~schema:string_schema ~encode:(fun name -> `String name))
+      (Api_codec.Response.make ~schema:string_schema
+         ~encode:(fun name -> `String name)
+         ~decode:(function `String value -> Ok value | _ -> Error "expected a string"))
   in
   [
     Endpoint.get
@@ -41,7 +44,7 @@ let endpoints =
       ~body:
         (Api_codec.Request.make ~validate:Validation.valid
            ~schema:(`Assoc [ ("type", `String "object") ])
-           ~decode:name_of_yojson)
+           ~decode:name_of_yojson ~encode:name_to_yojson)
       ~response;
   ]
 
@@ -122,7 +125,9 @@ let test_configured_body_limit _ =
 let test_per_endpoint_body_limit _ =
   let response =
     Response.json ~description:"Ok"
-      (Api_codec.Response.make ~schema:string_schema ~encode:(fun name -> `String name))
+      (Api_codec.Response.make ~schema:string_schema
+         ~encode:(fun name -> `String name)
+         ~decode:(function `String value -> Ok value | _ -> Error "expected a string"))
   in
   let strict =
     Endpoint.post
@@ -133,7 +138,7 @@ let test_per_endpoint_body_limit _ =
       ~body:
         (Api_codec.Request.make ~validate:Validation.valid
            ~schema:(`Assoc [ ("type", `String "object") ])
-           ~decode:name_of_yojson)
+           ~decode:name_of_yojson ~encode:name_to_yojson)
       ~response
   in
   let handler =
@@ -355,7 +360,7 @@ let test_documentation_can_be_disabled _ =
 let test_request_timeout _ =
   let response =
     Response.json ~description:"Slow"
-      (Api_codec.Response.make ~schema:string_schema ~encode:Fun.id)
+      (Api_codec.Response.make ~schema:string_schema ~encode:Fun.id ~decode:Result.ok)
   in
   let slow =
     Endpoint.get

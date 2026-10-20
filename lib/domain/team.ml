@@ -11,7 +11,7 @@ type t = {
   created_by : User_id.t; [@key "createdBy"]
   created_at : Timestamp.t; [@key "createdAt"]
 }
-[@@deriving to_yojson, openapi_schema] [@@openapi.component "Team"]
+[@@deriving yojson, openapi_schema] [@@openapi.component "Team"]
 
 (* [ppx_deriving_yojson] names the codec of a [type t] [to_yojson]; the schema deriver
    names it [t_openapi_schema], so this alias gives the codec the matching name. *)

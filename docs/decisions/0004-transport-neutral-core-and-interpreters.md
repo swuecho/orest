@@ -1,10 +1,10 @@
 # 0004 — A transport-neutral core with server, OpenAPI, and client interpreters
 
 **Status: proposed (2026-10-20).** The Phase 0 spike has been run, and the design below
-includes what it found (see [Phase 0 result](#phase-0-result)). Phases 1 and 2 and the
-first half of Phase 3 are implemented (see [Phase 1 result](#phase-1-result),
-[Phase 2 result](#phase-2-result), and [Phase 3a result](#phase-3a-result)); the rest
-of Phase 3 and Phases 4–5 are not. Each phase lands as its own pull request. When a phase lands, this record
+includes what it found (see [Phase 0 result](#phase-0-result)). Phases 1–3 are
+implemented (see [Phase 1 result](#phase-1-result),
+[Phase 2 result](#phase-2-result), [Phase 3a result](#phase-3a-result), and
+[Phase 3b result](#phase-3b-result)); Phases 4–5 are not. Each phase lands as its own pull request. When a phase lands, this record
 is updated with what shipped; if a spike disproves a step, the step is amended here
 before the code changes.
 
@@ -442,6 +442,37 @@ codecs in both directions).
   above also had to build its route with a `unit ->` function, because one route
   value cannot serve both `apply` and `format`: the value restriction that Phase 0
   predicted for specs.
+
+#### Phase 3b result
+
+**Implemented on 2026-10-20.** The contract and the generated indices did not move.
+
+- `Api_codec.Request.make` takes `~encode`, and `encode` returns
+  `Yojson.Safe.t option`: `None` is "send no body", for `no_body` and for `None`
+  under `optional`.
+- `Api_codec.Response.t` is `('domain, 'wire) t` with `decode`. `make` builds a
+  `('wire, 'wire) t`, and `contramap` generalized to
+  `('domain -> 'mid) -> ('mid, 'wire) t -> ('domain, 'wire) t`, so it composes without
+  an inverse. `list` and `wrap` decode too.
+- `Response.success` keeps the wire type existential, so no `Endpoint` signature
+  changed. Phase 4's specs will expose it for the client.
+- `response_codec` passes `~decode:<name>_of_yojson`, and `request_codec` passes
+  `~encode:<name>_to_yojson`. The `patch` deriver attaches `[@to_yojson]` encoders, and
+  `Json_field` gained `to_yojson` and `present_to_yojson`; an `Absent` field equals its
+  `[@default]`, so it is omitted rather than sent as `null`.
+- DTOs derive the missing direction: 16 response DTOs and 4 domain wire records
+  (`Entry`, `Project`, `Team`, `User_summary`) now derive `yojson`, and 16 request
+  DTOs plus the 2 nested account records add `to_yojson`. `Account_dto` exports its
+  `user` wire record, because `response_codec`'s type names it.
+- Test helpers that only ever encoded now contramap onto an identity JSON codec, so a
+  test client decodes raw JSON.
+- **Tests:** `test/derived_request_test.ml` checks derived request, patch (absent,
+  null, and set), optional, no-body, response, and wrapped list codecs in both
+  directions. A new `test/wire_codec_test.ml` checks the law for every hand-written
+  domain wire codec (`Id`, the five id kinds, six validated strings, four enums, and
+  `Timestamp` at microsecond precision), directly and through text. Derived records
+  inherit the law from these fields, because ppx_deriving_yojson generates both
+  directions from one declaration.
 
 ### Phase 4 — `Spec` and `Endpoint.implement`
 

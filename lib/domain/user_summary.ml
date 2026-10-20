@@ -8,6 +8,6 @@ type t = {
   email : Email.t;
   image : string option;
 }
-[@@deriving to_yojson, openapi_schema] [@@openapi.component "UserSummary"]
+[@@deriving yojson, openapi_schema] [@@openapi.component "UserSummary"]
 
 let openapi_schema = t_openapi_schema

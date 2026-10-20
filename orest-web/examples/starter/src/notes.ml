@@ -4,10 +4,10 @@ open Orest_web
    conversion, [openapi_schema] the schema, and [response_codec]/[request_codec] the
    typed codec an endpoint takes (here [note_response] and [new_note_codec]). *)
 type note = { id : int; text : string }
-[@@deriving to_yojson, openapi_schema, response_codec]
+[@@deriving yojson, openapi_schema, response_codec]
 
 type new_note = { text : string }
-[@@deriving of_yojson { strict = true }, openapi_schema, request_codec]
+[@@deriving to_yojson, of_yojson { strict = true }, openapi_schema, request_codec]
 
 type store = { notes : (int, note) Hashtbl.t; mutable next_id : int }
 

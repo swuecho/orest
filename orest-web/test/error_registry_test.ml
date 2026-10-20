@@ -33,7 +33,8 @@ let test_endpoint_documents_registered_status _ =
     Response.json ~description:"Ok"
       (Api_codec.Response.make
          ~schema:(`Assoc [ ("type", `String "string") ])
-         ~encode:(fun value -> `String value))
+         ~encode:(fun value -> `String value)
+         ~decode:(function `String value -> Ok value | _ -> Error "expected a string"))
   in
   let endpoint =
     Endpoint.get

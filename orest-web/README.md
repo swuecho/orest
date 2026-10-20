@@ -47,7 +47,7 @@ type item_service = { get : int64 -> Item.t App_effect.t }
 
 (* The wire type. [response_codec] emits [item_response], its typed codec. *)
 type item = { id : string; name : string }
-[@@deriving to_yojson, openapi_schema, response_codec]
+[@@deriving yojson, openapi_schema, response_codec]
 
 let item_of_item (item : Item.t) = { id = Int64.to_string item.id; name = item.name }
 let item_codec = Api_codec.Response.contramap item_of_item item_response
@@ -140,7 +140,7 @@ The core modules are under `Orest_web`; the serving modules (`Server`,
 | `Route` | Typed route patterns. `Route.(root / "items" /: id)` has a type that lists its path parameters as leading handler arguments; the route pattern, the OpenAPI parameters, and the decoder come from that one value. `Route.scope` prepends a shared parameterized prefix, and `/?` adds a `Request_decoder` as one more argument for query and header inputs. `Route.format` is the client direction: from the same arguments it renders the path, query, and headers that `Route.apply` reads back. Rejects malformed segments and repeated parameter names, within a route and across `scope`. |
 | `Scalar_codec` | The scalar wire codecs shared by path parameters and query/header inputs: `string`, `nonempty_string`, `int`, `int32`, `int64`, `id`, `float`, `bool`, `uuid`, `date`, `date_time`, `enumeration`, `or_else`, and `refine`/`map` for opaque domain types. Every codec also prints: `print` is a right inverse of `parse`, so `map` and `refine` take the inverse conversion (`map Entry_id.of_int64 Entry_id.to_int64 id`) and a client renders exactly what the server parses back. |
 | `Request_decoder` | Query and header inputs built from `Scalar_codec`. Decoders compose applicatively: independent decoders combined with `and+` are all evaluated and their errors reported together, and `default` supplies a value for an optional parameter. A decoder joins a route with `Route.( /? )`, so its value is a handler argument after the path parameters. Decoders also encode: `('r, 'a) t` reads an `'a` from a request and writes an `'r` back, and `field` names the getter each input of a record encodes from. |
-| `Api_codec` | Request codecs (decode plus validate plus schema) and response codecs (encode plus schema), with `Response.list` and `Response.wrap` for arrays and single-key envelopes. |
+| `Api_codec` | Request codecs (decode, encode, validate, and schema) and response codecs (encode, decode, and schema), with `Response.list` and `Response.wrap` for arrays and single-key envelopes. Both work in both directions: a request codec encodes the wire value a client sends, and a response codec `('domain, 'wire) t` decodes the wire value a client receives, so `contramap` needs no inverse. |
 | `Authentication` | `public`, `optional`, and `required` policies for an `Authorization` scheme. A policy's type is the context the handler receives; its security is derived into the contract and the OpenAPI security scheme. `Authentication.scheme` bundles the two authenticating policies for one scheme; `Authentication.bearer` does the same for the standard HTTP bearer form, which generated clients format themselves. A policy may accept several wire schemes (`~accept`) while documenting one. |
 | `Response` | Success responses (`json`, carrying codec, status, description, and headers in one value; `no_content`, an empty `204`), response `header`, and the metadata-only `documented` response used in catalogues. Every endpoint builder takes a required `~response`, so a `204` and a JSON body are chosen the same way. |
 | `Endpoint` | Builds method, authentication, route, request decoder, body codec, response, error policy, and operation metadata into an `Endpoint.t` in one `compile` pass that yields both a transport-neutral handler (`Endpoint.handle : t -> Http.request -> Http.response Lwt.t`) and the `Api_contract.operation`. One builder per method (`get`, `post`, `put`, `patch`, `delete`); the `~body` codec of `post`/`put`/`patch` decides whether the request must carry a body; the success representation comes from the required `~response`, so `Response.no_content ()` makes any of them a body-less `204`. Responses may declare headers and any body-capable status, and every builder accepts `~description` and `~deprecated`. |
@@ -337,19 +337,21 @@ reject the request or hide the value.
 See the [step-by-step guide](../docs/product/error-policies-and-codecs.md)
 and [runnable example](examples/codec_policy_example.ml) for a complete endpoint.
 
-For DTO modules with `type t`, `of_yojson` or `to_yojson`, and `openapi_schema`,
-construct codecs without repeating the generated function names. For a derived
+For DTO modules with `type t`, `of_yojson`, `to_yojson`, and `openapi_schema`,
+construct codecs without repeating the generated function names. A codec works in
+both directions, for a server and a client, so it takes both JSON functions. For a derived
 `type t`, expose `let openapi_schema = t_openapi_schema`:
 
 ```ocaml
 module Create_item = struct
-  type t = { name : string } [@@deriving of_yojson { strict = true }, openapi_schema]
+  type t = { name : string }
+  [@@deriving to_yojson, of_yojson { strict = true }, openapi_schema]
 
   let openapi_schema = t_openapi_schema
 end
 
 module Item_json = struct
-  type t = { id : string; name : string } [@@deriving to_yojson, openapi_schema]
+  type t = { id : string; name : string } [@@deriving yojson, openapi_schema]
 
   let openapi_schema = t_openapi_schema
   let of_domain (item : Item.t) = { id = Int64.to_string item.id; name = item.name }
@@ -361,10 +363,12 @@ let validate_item (wire : Create_item.t) =
     wire.name
 
 let request =
-  Api_codec.Request.make ~decode:Create_item.of_yojson ~schema:Create_item.openapi_schema ~validate:validate_item
+  Api_codec.Request.make ~decode:Create_item.of_yojson ~encode:Create_item.to_yojson
+    ~schema:Create_item.openapi_schema ~validate:validate_item
 
 let response =
-  Api_codec.Response.make ~encode:Item_json.to_yojson ~schema:Item_json.openapi_schema
+  Api_codec.Response.make ~encode:Item_json.to_yojson ~decode:Item_json.of_yojson
+    ~schema:Item_json.openapi_schema
   |> Api_codec.Response.contramap Item_json.of_domain
 ```
 

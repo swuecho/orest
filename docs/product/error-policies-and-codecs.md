@@ -6,6 +6,12 @@ metadata together. Derive a DTO's codec with `[@@deriving request_codec]` or
 `Api_codec.Response.make`. Use `Response.contramap` to convert a domain value into a
 wire value before encoding it.
 
+A codec works in both directions. A server decodes a request body and encodes a
+response; a client encodes the body and decodes the response. Each side works at the
+type it actually holds: a request codec encodes the wire value a client builds, and a
+response codec decodes the wire value a client receives, so `contramap` never needs
+an inverse.
+
 The [complete runnable example](../../orest-web/examples/codec_policy_example.ml)
 creates an endpoint and sends requests through it in-process. It needs no database
 or listening server. From the repository root, run:
@@ -23,13 +29,13 @@ malformed JSON, and an encoded collection.
 | --- | --- |
 | A request DTO record | `[@@deriving request_codec]`, then `dto_codec ~validate` |
 | A response DTO record | `[@@deriving response_codec]`, which defines `dto_response` |
-| A decoder, validator, and schema assembled by hand | `Api_codec.Request.make ~decode ~validate ~schema` (`~validate:Validation.valid` when the decoded value is already the handler value) |
-| An encoder and schema assembled by hand | `Api_codec.Response.make ~encode ~schema` |
+| A decoder, encoder, validator, and schema assembled by hand | `Api_codec.Request.make ~decode ~encode ~validate ~schema` (`~validate:Validation.valid` when the decoded value is already the handler value) |
+| An encoder, decoder, and schema assembled by hand | `Api_codec.Response.make ~encode ~decode ~schema` |
 | A domain value that must be converted to the wire value first | `Api_codec.Response.contramap f codec` |
 | An envelope body `{key: value}` | `Api_codec.Response.wrap ~key ~component codec` |
 | A collection | `Api_codec.Response.list codec` |
 | A plain string | `Api_codec.Response.string` |
-| An encoder not tied to a module | `Api_codec.Response.make ~encode ~schema` |
+| An encoder not tied to a module | `Api_codec.Response.make ~encode ~decode ~schema` |
 
 A request codec has two type parameters, `('wire, 'domain) t`, because decoding and
 validation are distinct stages with distinct error statuses: a JSON decode failure is a
@@ -42,7 +48,7 @@ the wire schema either way, so the document matches what a client sends.
 ```ocaml
 module Create_item = struct
   type t = { name : string }
-  [@@deriving of_yojson { strict = true }, openapi_schema]
+  [@@deriving to_yojson, of_yojson { strict = true }, openapi_schema]
   [@@openapi.component "ExampleCreateItem"]
 
   let openapi_schema = t_openapi_schema
@@ -54,12 +60,13 @@ module Create_item = struct
 end
 
 let request_codec =
-  Api_codec.Request.make ~decode:Create_item.of_yojson ~schema:Create_item.openapi_schema ~validate:Create_item.validate
+  Api_codec.Request.make ~decode:Create_item.of_yojson ~encode:Create_item.to_yojson
+    ~schema:Create_item.openapi_schema ~validate:Create_item.validate
 ```
 
-The module must expose `type t`, `of_yojson`, and `openapi_schema`. The schema
-PPX generates `t_openapi_schema`, so add the alias shown above. The JSON PPX
-already generates `of_yojson` for `type t`.
+The module must expose `type t`, `of_yojson`, `to_yojson`, and `openapi_schema`. The
+schema PPX generates `t_openapi_schema`, so add the alias shown above. The JSON PPX
+already generates `of_yojson` and `to_yojson` for `type t`.
 
 Decoding yields a wire record. Validation then yields a trimmed string, so the
 handler receives a string as its body argument. An invalid value
@@ -73,7 +80,7 @@ When the wire value needs no further validation or conversion, pass
 ```ocaml
 module Item = struct
   type t = { id : int; name : string }
-  [@@deriving to_yojson, openapi_schema]
+  [@@deriving yojson, openapi_schema]
   [@@openapi.component "ExampleItem"]
 
   let openapi_schema = t_openapi_schema
@@ -81,15 +88,17 @@ module Item = struct
 end
 
 let item_codec =
-  Api_codec.Response.make ~encode:Item.to_yojson ~schema:Item.openapi_schema
+  Api_codec.Response.make ~encode:Item.to_yojson ~decode:Item.of_yojson
+    ~schema:Item.openapi_schema
   |> Api_codec.Response.contramap Item.of_domain
 
 let response_codec =
   Api_codec.Response.wrap ~key:"item" ~component:"ExampleItemResponse" item_codec
 ```
 
-`item_codec` initially encodes `Item.t`. `contramap Item.of_domain` adapts it to
-encode an `int * string`, retaining the same wire schema. Encoding `(1,
+`item_codec` initially encodes and decodes `Item.t`. `contramap Item.of_domain`
+adapts it to encode an `int * string`, retaining the same wire schema; a client still
+decodes an `Item.t`. Encoding `(1,
 "Notebook")` with `response_codec` produces:
 
 ```json
@@ -177,7 +186,7 @@ and schema, so they cannot drift:
 
 ```ocaml
 type entry = { ... }
-[@@deriving to_yojson, openapi_schema, response_codec]
+[@@deriving yojson, openapi_schema, response_codec]
 
 let entry_codec = Api_codec.Response.contramap entry_of entry_response
 ```
@@ -185,7 +194,8 @@ let entry_codec = Api_codec.Response.contramap entry_of entry_response
 `request_codec` is the request counterpart and yields a function applied to the
 validator: `create_request_codec ~validate:validate_create`. The lower-level
 `Api_codec.Response.make` and `Api_codec.Request.make` remain available when a codec
-is assembled by hand, for example when the encoder is not a derived `to_yojson`. The runnable example's [Dune file](../../orest-web/examples/dune) shows
+is assembled by hand, for example when the encoder is not a derived `to_yojson`. Both
+take the two JSON directions, so a client can use the same codec. The runnable example's [Dune file](../../orest-web/examples/dune) shows
 its required libraries and PPX configuration.
 
 `Error_policy.make` is the only way to build a policy. Every response is a body

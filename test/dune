@@ -285,3 +285,10 @@
   orest_app
   orest_test_support
   ounit2))
+
+(test
+ (name wire_codec_test)
+ (flags
+  (:standard -open Orest_domain))
+ (modules wire_codec_test)
+ (libraries orest_domain ounit2 ptime yojson))

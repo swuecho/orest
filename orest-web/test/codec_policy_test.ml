@@ -8,8 +8,8 @@ end
 
 let test_codecs _ =
   let request =
-    Api_codec.Request.make ~decode:Text.of_yojson ~schema:Text.openapi_schema
-      ~validate:(fun value ->
+    Api_codec.Request.make ~decode:Text.of_yojson ~encode:Text.to_yojson
+      ~schema:Text.openapi_schema ~validate:(fun value ->
         if value = "" then Validation.invalid "name" "is empty"
         else Validation.valid (String.length value))
   in
@@ -20,7 +20,8 @@ let test_codecs _ =
     (Result.is_error (Api_codec.Request.validate request ""));
   assert_equal Text.openapi_schema (Api_codec.Request.schema request);
   let wire =
-    Api_codec.Response.make ~encode:Text.to_yojson ~schema:Text.openapi_schema
+    Api_codec.Response.make ~encode:Text.to_yojson ~decode:Text.of_yojson
+      ~schema:Text.openapi_schema
   in
   let domain = Api_codec.Response.contramap string_of_int wire in
   assert_equal (Api_codec.Response.schema wire) (Api_codec.Response.schema domain);
@@ -46,11 +47,12 @@ let test_policy _ =
       (fun _ _ -> App_effect.fail (App_error.Not_found "item"))
       ~auth:Authentication.public ~summary:"Test" ~operation_id:"testPolicy" ~policy
       ~body:
-        (Api_codec.Request.make ~decode:Text.of_yojson ~schema:Text.openapi_schema
-           ~validate:Validation.valid)
+        (Api_codec.Request.make ~decode:Text.of_yojson ~encode:Text.to_yojson
+           ~schema:Text.openapi_schema ~validate:Validation.valid)
       ~response:
         (Response.json ~description:"Text"
-           (Api_codec.Response.make ~encode:Text.to_yojson ~schema:Text.openapi_schema))
+           (Api_codec.Response.make ~encode:Text.to_yojson ~decode:Text.of_yojson
+              ~schema:Text.openapi_schema))
   in
   let handler = Dream.router (Dream_adapter.routes [ endpoint ]) in
   let check json status body =

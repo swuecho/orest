@@ -47,7 +47,7 @@ For example, the account registration endpoint derives its codec from the type:
 
 ```ocaml
 type registration_request = { user : new_user }
-[@@deriving of_yojson { strict = true }, openapi_schema, request_codec]
+[@@deriving to_yojson, of_yojson { strict = true }, openapi_schema, request_codec]
 
 let registration_codec =
   registration_request_codec ~validate:validate_registration
@@ -63,7 +63,7 @@ when it adds meaning beyond an existing domain input type.
 All request record decoders use strict mode:
 
 ```ocaml
-[@@deriving of_yojson { strict = true }, openapi_schema, request_codec]
+[@@deriving to_yojson, of_yojson { strict = true }, openapi_schema, request_codec]
 ```
 
 This rejects unknown fields and agrees with the generated
@@ -85,7 +85,7 @@ schema in a single value:
 
 ```ocaml
 type entry = { ... }
-[@@deriving to_yojson, openapi_schema, response_codec]
+[@@deriving yojson, openapi_schema, response_codec]
 
 let entry_codec = Api_codec.Response.contramap entry_of entry_response
 ```
@@ -115,7 +115,7 @@ type entry =
   { tag_list : string list [@key "tagList"];
     created_at : Timestamp.t [@key "createdAt"];
     created_by : Id.t [@key "createdBy"] }
-[@@deriving to_yojson, openapi_schema, response_codec]
+[@@deriving yojson, openapi_schema, response_codec]
 ```
 
 `Timestamp.t` (in `Orest_domain`) holds a `Ptime.t`, encodes as RFC 3339, and
@@ -139,7 +139,7 @@ Reusable records declare a stable, globally unique component name:
 
 ```ocaml
 type profile = { ... }
-[@@deriving to_yojson, openapi_schema, response_codec]
+[@@deriving yojson, openapi_schema, response_codec]
 [@@openapi.component "Profile"]
 ```
 
@@ -188,7 +188,7 @@ type t = {
   created_by : User_id.t; [@key "createdBy"]
   created_at : Timestamp.t; [@key "createdAt"]
 }
-[@@deriving to_yojson, openapi_schema] [@@openapi.component "Team"]
+[@@deriving yojson, openapi_schema] [@@openapi.component "Team"]
 
 let openapi_schema = t_openapi_schema
 ```
@@ -196,13 +196,15 @@ let openapi_schema = t_openapi_schema
 The identifier and value modules own their wire form, each with one `include`:
 `Wire.Int_id` for an opaque `int64` id, `Wire.String_value` for a validated string,
 and `Wire.String_enum` for a closed set. `Team_id` therefore exposes
-`to_yojson`/`of_yojson`/`t_openapi_schema` that emit a string and declare the
+`to_yojson`/`of_yojson`/`t_openapi_schema` that read and emit a string and declare the
 branded `TeamId` component, so `[@openapi.brand]` is not repeated on the field;
 `Team_slug` emits a plain string; `Timestamp` emits a `date-time` string. The web
 layer then has no `team` DTO and no `team_of` converter:
 
 ```ocaml
-let team_codec = Api_codec.Response.make ~encode:Team.to_yojson ~schema:Team.openapi_schema
+let team_codec =
+  Api_codec.Response.make ~encode:Team.to_yojson ~decode:Team.of_yojson
+    ~schema:Team.openapi_schema
 ```
 
 Two costs come with this shape. Wire annotations (`[@key]`,

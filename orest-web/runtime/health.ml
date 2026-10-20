@@ -1,11 +1,12 @@
 (* Probe documents are records rather than hand-built JSON so the schema derives. *)
-type response = { status : string } [@@deriving to_yojson, openapi_schema]
+type response = { status : string } [@@deriving yojson, openapi_schema]
 
 let json status = response_to_yojson { status }
 
 let status_codec status =
-  Api_codec.Response.make ~schema:response_openapi_schema ~encode:(fun () ->
-      json status)
+  Api_codec.Response.make ~schema:response_openapi_schema ~encode:response_to_yojson
+    ~decode:response_of_yojson
+  |> Api_codec.Response.contramap (fun () -> { status })
 
 (* Any readiness failure answers 503 with the same document shape as success, so probes
    need only the status code and the body stays machine-readable. *)

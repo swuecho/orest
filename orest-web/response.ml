@@ -10,8 +10,8 @@ type 'output header = {
   header_value : 'output -> string;
 }
 
-type 'a json_response = {
-  codec : 'a Api_codec.Response.t;
+type ('a, 'wire) json_response = {
+  codec : ('a, 'wire) Api_codec.Response.t;
   response_status : Http.status;
   response_description : string;
   response_headers : 'a header list;
@@ -20,7 +20,7 @@ type 'a json_response = {
 (* The two success representations are one type so an endpoint builder has a single
    [~response] argument. [No_content] is the only bodyless success. *)
 type 'output success =
-  | Json : 'output json_response -> 'output success
+  | Json : ('output, 'wire) json_response -> 'output success
   | No_content : unit header list -> unit success
 
 (* A fixed header is just a header whose value ignores the output. One constructor means

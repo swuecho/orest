@@ -16,6 +16,11 @@ val of_yojson :
 (** [null] decodes to [Null]; anything else goes through the element decoder. [Absent]
     is never produced by decoding; it is the field's default. *)
 
+val to_yojson : ('a -> Yojson.Safe.t) -> 'a t -> Yojson.Safe.t
+(** [Value v] encodes through the element encoder and [Null] as [null]. A record field
+    declared with [[@default Json_field.Absent]] omits [Absent] before this is called,
+    so an absent field stays absent on the wire. *)
+
 val openapi_schema : Yojson.Safe.t -> Yojson.Safe.t
 (** The nullable form of the element schema. *)
 
@@ -29,10 +34,15 @@ val present_of_yojson :
 (** Decoder for a generated non-nullable patch field. Omission is supplied by the record
     default [None]; explicit null is rejected and a value becomes [Some]. *)
 
+val present_to_yojson : ('a -> Yojson.Safe.t) -> 'a option -> Yojson.Safe.t
+(** Encoder for a generated non-nullable patch field. The record default [None] omits
+    the field before this is called; [Some v] encodes [v]. *)
+
 (** [string t], ready for the derivers: [Json_field.String.t] in a record field. *)
 module String : sig
   type nonrec t = string t
 
   val of_yojson : Yojson.Safe.t -> (t, string) result
+  val to_yojson : t -> Yojson.Safe.t
   val t_openapi_schema : Yojson.Safe.t
 end

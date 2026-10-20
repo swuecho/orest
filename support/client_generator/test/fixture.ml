@@ -20,15 +20,18 @@ let json_schema = `Assoc [ ("type", `String "object") ]
 
 let json_response ?(status = `OK) ~description () =
   Response.json ~status ~description
-    (Api_codec.Response.make ~schema:json_schema ~encode:(fun json -> json))
+    (Api_codec.Response.make ~schema:json_schema
+       ~encode:(fun json -> json)
+       ~decode:Result.ok)
 
 let json_body =
   Api_codec.Request.make ~validate:Validation.valid ~schema:json_schema
     ~decode:(fun json -> Ok json)
+    ~encode:Fun.id
 
 let note_body =
   Api_codec.Request.make ~validate:Validation.valid ~schema:note_openapi_schema
-    ~decode:note_of_yojson
+    ~decode:note_of_yojson ~encode:note_to_yojson
 
 let id = Route.param ~name:"id" Scalar_codec.id
 

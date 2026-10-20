@@ -28,4 +28,14 @@ val update_codec : (update_request, Account_input.update) Api_codec.Request.t
 val response_openapi_schema : Yojson.Safe.t
 val response : Account.t -> string -> Yojson.Safe.t
 val response_with_token : Account.t * string -> Yojson.Safe.t
-val response_codec : (Account.t * string) Api_codec.Response.t
+
+type user = {
+  email : string;
+  token : string;
+  username : string;
+  bio : string option;
+  image : string option;
+}
+(** The [User] wire form a client decodes from {!response_codec}. *)
+
+val response_codec : (Account.t * string, user) Api_codec.Response.t

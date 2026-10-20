@@ -11,6 +11,10 @@ let verbose =
 
 let item_codec =
   Api_codec.Response.make
+    ~decode:(function
+      | `Assoc [ ("id", `Int id); ("verbose", `Bool verbose) ] ->
+          Ok (Int64.of_int id, verbose)
+      | _ -> Error "expected an item")
     ~encode:(fun (id, verbose) ->
       `Assoc [ ("id", `Int (Int64.to_int id)); ("verbose", `Bool verbose) ])
     ~schema:(`Assoc [ ("type", `String "object") ])
@@ -25,8 +29,10 @@ let name_of_yojson = function
   | `Assoc [ ("name", `String name) ] -> Ok name
   | _ -> Error "expected {\"name\": string}"
 
+let name_to_yojson name = `Assoc [ ("name", `String name) ]
+
 let created_codec =
-  Api_codec.Response.make
+  Api_codec.Response.make ~decode:name_of_yojson
     ~encode:(fun name -> `Assoc [ ("name", `String name) ])
     ~schema:(`Assoc [ ("type", `String "object") ])
 
@@ -38,7 +44,7 @@ let scheme =
 let create_item =
   Endpoint.post ~auth:scheme.required ~operation_id:"createItem"
     ~body:
-      (Api_codec.Request.make ~decode:name_of_yojson
+      (Api_codec.Request.make ~decode:name_of_yojson ~encode:name_to_yojson
          ~validate:(fun name ->
            if String.equal name "" then Validation.invalid "name" "can't be blank"
            else Validation.valid name)

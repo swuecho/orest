@@ -4,7 +4,7 @@ open Orest_web
    deriver names the schema for [type t] [t_openapi_schema]. *)
 module Create_item = struct
   type t = { name : string }
-  [@@deriving of_yojson { strict = true }, openapi_schema]
+  [@@deriving to_yojson, of_yojson { strict = true }, openapi_schema]
   [@@openapi.component "ExampleCreateItem"]
 
   let openapi_schema = t_openapi_schema
@@ -17,7 +17,7 @@ end
 
 module Item = struct
   type t = { id : int; name : string }
-  [@@deriving to_yojson, openapi_schema] [@@openapi.component "ExampleItem"]
+  [@@deriving yojson, openapi_schema] [@@openapi.component "ExampleItem"]
 
   let openapi_schema = t_openapi_schema
   let of_domain (id, name) = { id; name }
@@ -41,11 +41,12 @@ let policy =
     ()
 
 let request_codec =
-  Api_codec.Request.make ~decode:Create_item.of_yojson
+  Api_codec.Request.make ~decode:Create_item.of_yojson ~encode:Create_item.to_yojson
     ~schema:Create_item.openapi_schema ~validate:Create_item.validate
 
 let item_codec =
-  Api_codec.Response.make ~encode:Item.to_yojson ~schema:Item.openapi_schema
+  Api_codec.Response.make ~encode:Item.to_yojson ~decode:Item.of_yojson
+    ~schema:Item.openapi_schema
   |> Api_codec.Response.contramap Item.of_domain
 
 let response_codec =

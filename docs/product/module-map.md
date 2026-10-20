@@ -80,7 +80,7 @@ is derived, and the doc comment is the reading interface.
 | orest_ports | Transaction_port | The application-level transaction boundary. | lib/ports/transaction_port.mli |
 | orest_ports | Workspace_port | Outbound capability for teams and projects: membership, roles, project settings, and | lib/ports/workspace_port.mli |
 | orest_registry_web | Registry_controller | HTTP delivery for the registry feature. | lib/web/registry/registry_controller.mli |
-| orest_web | Api_codec | JSON conversion, domain validation, and OpenAPI schema kept in one typed value. | orest-web/api_codec.mli |
+| orest_web | Api_codec | JSON conversion, domain validation, and OpenAPI schema kept in one typed value, in | orest-web/api_codec.mli |
 | orest_web | App_effect | The effect every handler returns, re-exported so [open Orest_web] is enough. | orest-web/app_effect.mli |
 | orest_web | App_error | The application error model, re-exported so [open Orest_web] is enough. | orest-web/app_error.mli |
 | orest_web | Authentication | Typed authentication policies for HTTP endpoints. | orest-web/authentication.mli |
@@ -132,12 +132,12 @@ The suites a reviewer reads; each case is named after the behavior it pins.
 | orest-web/test | codec_policy_test.ml |  |
 | orest-web/test | conformance_test.ml |  |
 | orest-web/test | contract_mock_test.ml |  |
-| orest-web/test | endpoint_test.ml | A principal type local to the framework tests; nothing here depends on an |
+| orest-web/test | endpoint_test.ml | A test client reads the raw JSON, so the wire type is the JSON itself. |
 | orest-web/test | endpoint_type_safety_test.ml |  |
 | orest-web/test | error_registry_test.ml | The application-error registry is an immutable value, so this suite can run alongside |
 | orest-web/test | http_assert_test.ml |  |
 | orest-web/test | json_schema_test.ml | A float with no fractional part is an integer in JSON Schema. |
-| orest-web/test | openapi_test.ml | The default policy documents every status the shared error policy can answer with, |
+| orest-web/test | openapi_test.ml | A test client reads the raw JSON, so the wire type is the JSON itself. |
 | orest-web/test | property_test.ml | Properties the core codecs must hold for every input, not just the examples the other |
 | orest-web/test | rate_limit_test.ml |  |
 | orest-web/test | request_log_test.ml | Dream's logger pads a fixed-width level and source column, which leaves a wide gap; |
@@ -158,7 +158,7 @@ The suites a reviewer reads; each case is named after the behavior it pins.
 | test | app_telemetry_test.ml |  |
 | test | architecture_map_test.sh |  |
 | test | config_test.ml |  |
-| test | derived_request_test.ml |  |
+| test | derived_request_test.ml | Every derived codec works in both directions: what a client encodes, a server |
 | test | dev_workflow_test.sh |  |
 | test | doc_examples_test.sh |  |
 | test | dto_support_test.ml |  |
@@ -173,4 +173,5 @@ The suites a reviewer reads; each case is named after the behavior it pins.
 | test | security_test.ml |  |
 | test | trace_test.sh |  |
 | test | transaction_scope_test.ml |  |
+| test | wire_codec_test.ml | The domain's hand-written wire codecs keep the law every response codec relies on: |
 | test | workspace_transaction_test.ml | The workspace unit of work composes two repository writes through the transaction |
