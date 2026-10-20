@@ -62,26 +62,27 @@ let endpoint operation_id =
 let id =
   Route.param ~name:"id" Scalar_codec.id
 
-(* Defined with the controller's other handlers, before the endpoint list. *)
-let %s id actor _ =
+(* Defined with the controller's other handlers, before the endpoint list. A GET has
+   no body, so its handler's last argument is [()]. *)
+let %s id actor () =
   let open App_effect.Syntax in
   let* widget = Widget_service.get service ~actor id in
   App_effect.return (Widget_service.to_dto widget)
 
-(* The handler is referenced from the endpoint list. The summary is derived from the
-   operation id and the response description from the codec's component, so pass
-   [~summary] or [~description] only when the defaults read wrong. *)
-Endpoint.get ~auth ~tags
-  Route.(root / "api" / "widgets" /: id)
+(* The spec describes the operation and the handler is passed after it. The summary is
+   derived from the operation id and the response description from the codec's
+   component, so pass [~summary] or [~description] only when the defaults read wrong. *)
+Endpoint.implement ~auth
+  (Spec.get ~security:(Authentication.security auth) ~tags ~operation_id:"%s"
+     ~response:(Response.json Widget_dto.widget_codec)
+     Route.(root / "api" / "widgets" /: id))
   %s
-  ~operation_id:"%s"
-  ~response:(Response.json Widget_dto.widget_codec)
 
 (* Next steps
    1. Add the handler with the controller's other handlers, and the element to its
       endpoint list, then add the operation to the controller's .mli.
    2. Run `make check`; contract/routes.md and the baseline are regenerated together. *)|}
-    snake snake operation_id
+    snake operation_id snake
 
 let () =
   let usage = "scaffold (dto <Name> | endpoint <operationId>)" in

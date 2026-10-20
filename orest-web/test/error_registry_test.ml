@@ -37,11 +37,11 @@ let test_endpoint_documents_registered_status _ =
          ~decode:(function `String value -> Ok value | _ -> Error "expected a string"))
   in
   let endpoint =
-    Endpoint.get
-      Route.(root / "quota")
-      (fun _ -> Lwt_result.return "ok")
-      ~auth:Authentication.public ~policy ~summary:"Quota" ~operation_id:"getQuota"
-      ~response
+    Endpoint.implement ~auth:Authentication.public
+      (Spec.get ~policy ~summary:"Quota" ~operation_id:"getQuota" ~response
+         ~security:Authentication.Security.public
+         Route.(root / "quota"))
+      (fun _ () -> Lwt_result.return "ok")
   in
   let statuses =
     List.map

@@ -25,18 +25,24 @@ let readiness_policy =
    error catalogue. *)
 let liveness_policy = Error_policy.make ~error_responses:[] ()
 
+let liveness () =
+  Spec.get ~security:Authentication.Security.public ~tags:[ "Health" ]
+    ~summary:"Liveness check" ~operation_id:"getLiveness" ~policy:liveness_policy
+    ~response:(Response.json ~description:"Process is running" (status_codec "up"))
+    Route.(root / "health" / "live")
+
+let readiness_spec () =
+  Spec.get ~security:Authentication.Security.public ~tags:[ "Health" ]
+    ~summary:"Readiness check" ~operation_id:"getReadiness" ~policy:readiness_policy
+    ~response:(Response.json ~description:"Database is ready" (status_codec "up"))
+    Route.(root / "health" / "ready")
+
+let specs () = [ Spec.Any (liveness ()); Spec.Any (readiness_spec ()) ]
+
 let endpoints ~readiness =
   [
-    Endpoint.get
-      Route.(root / "health" / "live")
-      (fun _ -> App_effect.return ())
-      ~auth:Authentication.public ~tags:[ "Health" ] ~summary:"Liveness check"
-      ~operation_id:"getLiveness" ~policy:liveness_policy
-      ~response:(Response.json ~description:"Process is running" (status_codec "up"));
-    Endpoint.get
-      Route.(root / "health" / "ready")
-      (fun _ -> readiness ())
-      ~auth:Authentication.public ~tags:[ "Health" ] ~summary:"Readiness check"
-      ~operation_id:"getReadiness" ~policy:readiness_policy
-      ~response:(Response.json ~description:"Database is ready" (status_codec "up"));
+    Endpoint.implement (liveness ()) ~auth:Authentication.public (fun () () ->
+        App_effect.return ());
+    Endpoint.implement (readiness_spec ()) ~auth:Authentication.public (fun () () ->
+        readiness ());
   ]

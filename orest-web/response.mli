@@ -12,21 +12,22 @@ type 'output header
 (** A response header emitted at runtime and documented in OpenAPI. Build one with
     {!val:header}. *)
 
-type 'output success
+type ('output, 'wire) success
 (** A success response: either a JSON body or an empty [204]. Build one with {!json} or
-    {!no_content}. *)
+    {!no_content}. A server renders the ['output] a handler returns; a client receives
+    the ['wire] value its codec decodes. *)
 
 val json :
   ?status:Http.status ->
   ?headers:'output header list ->
   ?description:string ->
   ('output, 'wire) Api_codec.Response.t ->
-  'output success
+  ('output, 'wire) success
 (** [description] defaults to the codec's registered OpenAPI component name, or
     ["Successful response"] when it has none. [headers] are emitted on every success and
     documented. [status] must not be [204] or [205]; build those with {!no_content}. *)
 
-val no_content : ?headers:unit header list -> unit -> unit success
+val no_content : ?headers:unit header list -> unit -> (unit, unit) success
 (** [no_content ()] is a [204] success with no body. [headers] are emitted and
     documented. This is the only bodyless success, so a [204] endpoint passes a response
     like every other endpoint rather than picking a separate builder. *)
@@ -52,9 +53,9 @@ val documented :
 (** A metadata-only response for an error catalogue, with static [headers]. *)
 
 module Internal : sig
-  val render : 'output success -> 'output -> Http.response
+  val render : ('output, 'wire) success -> 'output -> Http.response
   (** The HTTP response for a handler's output. *)
 
-  val document : 'output success -> t
+  val document : ('output, 'wire) success -> t
   (** The success response as documented in the contract. *)
 end

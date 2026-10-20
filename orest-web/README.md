@@ -55,17 +55,17 @@ let id = Route.param ~name:"id" Scalar_codec.id
 
 let endpoints ~(service : item_service) =
   [
-    Endpoint.get
-      Route.(root / "items" /: id)
-      (fun id () -> service.get id)
-      ~auth:Authentication.public ~operation_id:"getItem"
-      ~response:(Response.json item_codec);
+    Endpoint.implement ~auth:Authentication.public
+      (Spec.get ~operation_id:"getItem" ~response:(Response.json item_codec)
+         ~security:Authentication.Security.public
+         Route.(root / "items" /: id))
+      (fun id () () -> service.get id);
   ]
 ```
 
-A handler receives the route's path parameters, then the authentication context
-(`()` for a public endpoint), then the body for `post`/`put`/`patch`, then the lazily
-decoded query and header parameters.
+A handler receives the route's path parameters and query inputs, then the
+authentication context (`()` for a public endpoint), then the body (`()` for a `get`
+or `delete`).
 
 The composition root hands the endpoints to `Server`:
 
@@ -91,12 +91,13 @@ let project route = Route.scope Route.(root / "api" / "projects" /: project_id) 
 
 (* Pattern /api/projects/:project/entries/:entry: the prefix's parameter comes first. *)
 let get_entry =
-  Endpoint.get
-    (project Route.(root / "entries" /: entry_id))
-    (fun project entry () ->
+  Endpoint.implement ~auth:Authentication.public
+    (Spec.get ~operation_id:"getEntry"
+       ~response:(Response.json Api_codec.Response.string)
+       ~security:Authentication.Security.public
+       (project Route.(root / "entries" /: entry_id)))
+    (fun project entry () () ->
       App_effect.return (Printf.sprintf "entry %Ld of project %Ld" entry project))
-    ~auth:Authentication.public ~operation_id:"getEntry"
-    ~response:(Response.json Api_codec.Response.string)
 ```
 
 The prefix is a function rather than a value so its route type stays polymorphic;
@@ -116,10 +117,11 @@ let scheme =
 let item_endpoints ~(service : item_service) =
   let auth = scheme.required and tags = [ "Items" ] in
   [
-    Endpoint.get ~auth ~tags
-      Route.(root / "api" / "items" /: id)
-      (fun id _user -> service.get id)
-      ~operation_id:"getItem" ~response:(Response.json item_codec);
+    Endpoint.implement ~auth
+      (Spec.get ~tags ~operation_id:"getItem" ~response:(Response.json item_codec)
+         ~security:(Authentication.security auth)
+         Route.(root / "api" / "items" /: id))
+      (fun id _user () -> service.get id);
   ]
 ```
 
@@ -141,9 +143,10 @@ The core modules are under `Orest_web`; the serving modules (`Server`,
 | `Scalar_codec` | The scalar wire codecs shared by path parameters and query/header inputs: `string`, `nonempty_string`, `int`, `int32`, `int64`, `id`, `float`, `bool`, `uuid`, `date`, `date_time`, `enumeration`, `or_else`, and `refine`/`map` for opaque domain types. Every codec also prints: `print` is a right inverse of `parse`, so `map` and `refine` take the inverse conversion (`map Entry_id.of_int64 Entry_id.to_int64 id`) and a client renders exactly what the server parses back. |
 | `Request_decoder` | Query and header inputs built from `Scalar_codec`. Decoders compose applicatively: independent decoders combined with `and+` are all evaluated and their errors reported together, and `default` supplies a value for an optional parameter. A decoder joins a route with `Route.( /? )`, so its value is a handler argument after the path parameters. Decoders also encode: `('r, 'a) t` reads an `'a` from a request and writes an `'r` back, and `field` names the getter each input of a record encodes from. |
 | `Api_codec` | Request codecs (decode, encode, validate, and schema) and response codecs (encode, decode, and schema), with `Response.list` and `Response.wrap` for arrays and single-key envelopes. Both work in both directions: a request codec encodes the wire value a client sends, and a response codec `('domain, 'wire) t` decodes the wire value a client receives, so `contramap` needs no inverse. |
-| `Authentication` | `public`, `optional`, and `required` policies for an `Authorization` scheme. A policy's type is the context the handler receives; its security is derived into the contract and the OpenAPI security scheme. `Authentication.scheme` bundles the two authenticating policies for one scheme; `Authentication.bearer` does the same for the standard HTTP bearer form, which generated clients format themselves. A policy may accept several wire schemes (`~accept`) while documenting one. |
-| `Response` | Success responses (`json`, carrying codec, status, description, and headers in one value; `no_content`, an empty `204`), response `header`, and the metadata-only `documented` response used in catalogues. Every endpoint builder takes a required `~response`, so a `204` and a JSON body are chosen the same way. |
-| `Endpoint` | Builds method, authentication, route, request decoder, body codec, response, error policy, and operation metadata into an `Endpoint.t` in one `compile` pass that yields both a transport-neutral handler (`Endpoint.handle : t -> Http.request -> Http.response Lwt.t`) and the `Api_contract.operation`. One builder per method (`get`, `post`, `put`, `patch`, `delete`); the `~body` codec of `post`/`put`/`patch` decides whether the request must carry a body; the success representation comes from the required `~response`, so `Response.no_content ()` makes any of them a body-less `204`. Responses may declare headers and any body-capable status, and every builder accepts `~description` and `~deprecated`. |
+| `Authentication` | `public`, `optional`, and `required` policies for an `Authorization` scheme. A policy's type is the context the handler receives; its security is derived into the contract and the OpenAPI security scheme. `Authentication.scheme` bundles the two authenticating policies for one scheme; `Authentication.bearer` does the same for the standard HTTP bearer form, which generated clients format themselves. A policy may accept several wire schemes (`~accept`) while documenting one. `Authentication.Security` is the documented half alone, for a spec, which needs no `authenticate` function. |
+| `Response` | Success responses (`json`, carrying codec, status, description, and headers in one value; `no_content`, an empty `204`), response `header`, and the metadata-only `documented` response used in catalogues. Every spec builder takes a required `~response`, so a `204` and a JSON body are chosen the same way. `('output, 'wire) success`: a server renders the handler's `'output`, a client decodes the `'wire`. |
+| `Spec` | An endpoint described without its handler: method, route (with its query inputs), documented security, body codec, response, error policy, and operation metadata, from which the `Api_contract.operation` is derived. One builder per method (`get`, `post`, `put`, `patch`, `delete`); the `~body` codec of `post`/`put`/`patch` decides whether the request must carry a body, and `get`/`delete` have the `unit` body. The success representation comes from the required `~response`, so `Response.no_content ()` makes any of them a body-less `204`. Every builder accepts `~description` and `~deprecated`. `Spec.any` and `Spec.contracts` build a contract from a list of specs without wiring any service; `Spec.reformat` checks a spec's route codecs. |
+| `Endpoint` | `Endpoint.implement ~auth spec handler` is the only way to build an endpoint: it attaches a handler and the authentication policy that enforces the spec's documented security (rejecting a policy that documents anything else), and compiles a transport-neutral handler (`Endpoint.handle : t -> Http.request -> Http.response Lwt.t`) with an exception boundary. |
 | `Error_policy` | How errors are answered and documented: the policy value built by `make` (error body and status functions, from which the catalogue is derived), the framework's status of every application and request error, an immutable value-based registry for application-defined errors, the exception boundary `guard`, and infrastructure-failure logging. |
 | `Request_trace` | The trace and span id of the current request, set by the telemetry middleware; `current` exposes it to code and the `X-Trace-Id` header returns it. |
 | `Request_log` | The access log: one aligned line per request with time, status (colored on a terminal), duration, request id, trace id, method, and target last (its length varies). |
@@ -233,7 +236,7 @@ value derived from the error constructor (`not_found`, `conflict`, `invalid_inpu
 application error's name), so a generated client can branch on it rather than on
 the message. Its schema is registered as the `ErrorMessage` component, with `code`
 as a closed union. An API with its own error format supplies a policy once and
-passes it to every builder:
+passes it to every spec builder:
 
 ```ocaml
 (* An API whose error body is { "message": ... }. *)
@@ -382,7 +385,7 @@ using `make`; they do not need adapter modules just to use these helpers.
 
 A success response is the required `~response`, a value built by
 `Response.json`. It carries the codec together with its status,
-description, and emitted headers, so a builder's success shape is one argument.
+description, and emitted headers, so a spec's success shape is one argument.
 The description defaults to the codec's registered OpenAPI component name, and
 the status defaults to `OK`. A `204` uses `No_content` on any method. Headers go
 inside `Response.json`, built with `Response.header ~name ~value:('output -> string)`
@@ -391,8 +394,8 @@ for a fixed value or one computed from the handler's output (`Location`, `ETag`,
 A body codec wrapped in `Api_codec.Request.optional` passes `None` to the handler
 when the request has no body and documents `requestBody.required` as `false`;
 `Api_codec.Request.no_body` never reads the body, passes `()`, and documents none,
-for a `POST` that only triggers an action. Every builder accepts `~description` and
-`~deprecated`, recorded on the operation. Body builders accept `~max_body_bytes`
+for a `POST` that only triggers an action. Every spec builder accepts `~description`
+and `~deprecated`, recorded on the operation. Body builders accept `~max_body_bytes`
 to override the server's `MAX_JSON_BODY_BYTES` for one endpoint, for uploads
 that are legitimately larger or for endpoints that should stay small.
 

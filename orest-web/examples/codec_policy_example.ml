@@ -53,15 +53,16 @@ let response_codec =
   Api_codec.Response.wrap ~key:"item" ~component:"ExampleItemResponse" item_codec
 
 let endpoint =
-  Endpoint.post
-    Route.(root / "items")
+  Endpoint.implement ~auth:Authentication.public
+    (Spec.post ~policy ~summary:"Create an item" ~operation_id:"exampleCreateItem"
+       ~body:request_codec
+       ~response:
+         (Response.json ~status:`Created ~description:"Created item" response_codec)
+       ~security:Authentication.Security.public
+       Route.(root / "items"))
     (fun _actor name ->
       (* A real handler calls a service with the validated name. *)
       App_effect.return (1, name))
-    ~auth:Authentication.public ~policy ~summary:"Create an item"
-    ~operation_id:"exampleCreateItem" ~body:request_codec
-    ~response:
-      (Response.json ~status:`Created ~description:"Created item" response_codec)
 
 let () =
   let handler = Dream.router (Orest_web_runtime.Dream_adapter.routes [ endpoint ]) in

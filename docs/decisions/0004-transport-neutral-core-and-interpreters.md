@@ -1,10 +1,9 @@
 # 0004 — A transport-neutral core with server, OpenAPI, and client interpreters
 
 **Status: proposed (2026-10-20).** The Phase 0 spike has been run, and the design below
-includes what it found (see [Phase 0 result](#phase-0-result)). Phases 1–3 are
-implemented (see [Phase 1 result](#phase-1-result),
-[Phase 2 result](#phase-2-result), [Phase 3a result](#phase-3a-result), and
-[Phase 3b result](#phase-3b-result)); Phases 4–5 are not. Each phase lands as its own pull request. When a phase lands, this record
+includes what it found (see [Phase 0 result](#phase-0-result)). Phases 1–3 and the
+framework half of Phase 4 are implemented (see the result section under each phase);
+Phase 4b (the application's `lib/api`) and Phase 5 are not. Each phase lands as its own pull request. When a phase lands, this record
 is updated with what shipped; if a spike disproves a step, the step is amended here
 before the code changes.
 
@@ -497,6 +496,41 @@ codecs in both directions).
 
 **Size:** large but mechanical; most of the 55 declarations move file. Split it into
 one pull request per controller if the diff is too long to read.
+
+#### Phase 4a result
+
+**Implemented on 2026-10-20.** Phase 4 lands in two commits: 4a changes the framework
+and converts every declaration in place, and 4b moves the application's specs into
+`lib/api`. After 4a, the contract and the generated indices did not move.
+
+- `Spec` has one builder per method, `contract`, `any`, `contracts`, `check_unique`,
+  and `reformat`. The builders keep today's optional arguments, including
+  `?max_body_bytes`, so a declaration still states everything about its operation.
+  `Spec.no_body` abbreviates the `get`/`delete` shape.
+- `Endpoint.implement` is the only way to build an endpoint. `Endpoint.get`,
+  `post`, `put`, `patch`, `delete`, and the `handler`/`body_handler` types are gone.
+  The type-safety test now pins that the method builders are gone.
+- **Security is checked where the endpoint is built, not by a mode index.**
+  `Authentication.Security` is the documented half of a policy (`public`, `scheme`,
+  `bearer`), and the policies are built from it, so the two agree by construction.
+  `implement` raises `Invalid_argument` if the policy documents a different security
+  than the spec. That is stronger than the planned mode index, because it also
+  compares the scheme, but it is not a compile-time error. Every endpoint list is
+  built by the contract tests, so `make check` catches a mismatch.
+- `get` and `delete` specs have the `unit` body, so their handlers take `()` last;
+  this was the Phase 0 amendment. The 33 GET and DELETE handler definitions in
+  `lib/web` gained it.
+- `Response.success` is `('output, 'wire) success`. `Route.reformat` and
+  `Spec.reformat` parse a request's route inputs and print them back with no
+  handler and no argument types, so 4b can check every application route generically.
+- The four controllers, the health probes, and every framework test, example, and
+  compiled document were converted mechanically to
+  `Endpoint.implement ~auth (Spec.<meth> ~security:(Authentication.security auth) …
+  route) handler`.
+- `make trace` finds the handler as the first positional argument after the spec in
+  an `Endpoint.implement` call, which also covers 4b's `Api.<name> ()` specs.
+- **Tests:** the core suite checks the security mismatch and `reformat`, with no
+  server linked.
 
 ### Phase 5 — The client interpreter
 

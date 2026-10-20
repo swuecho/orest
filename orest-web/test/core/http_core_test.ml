@@ -20,10 +20,11 @@ let item_codec =
     ~schema:(`Assoc [ ("type", `String "object") ])
 
 let get_item =
-  Endpoint.get ~auth:Authentication.public ~operation_id:"getItem"
-    ~response:(Response.json item_codec)
-    Route.(root / "items" /: item_id /? verbose)
-    (fun id verbose () -> App_effect.return (id, verbose))
+  Endpoint.implement ~auth:Authentication.public
+    (Spec.get ~operation_id:"getItem" ~response:(Response.json item_codec)
+       ~security:Authentication.Security.public
+       Route.(root / "items" /: item_id /? verbose))
+    (fun id verbose () () -> App_effect.return (id, verbose))
 
 let name_of_yojson = function
   | `Assoc [ ("name", `String name) ] -> Ok name
@@ -42,22 +43,25 @@ let scheme =
       else App_effect.fail App_error.Unauthorized)
 
 let create_item =
-  Endpoint.post ~auth:scheme.required ~operation_id:"createItem"
-    ~body:
-      (Api_codec.Request.make ~decode:name_of_yojson ~encode:name_to_yojson
-         ~validate:(fun name ->
-           if String.equal name "" then Validation.invalid "name" "can't be blank"
-           else Validation.valid name)
-         ~schema:(`Assoc []))
-    ~response:(Response.json ~status:`Created created_codec)
-    Route.(root / "items")
+  Endpoint.implement ~auth:scheme.required
+    (Spec.post ~operation_id:"createItem"
+       ~body:
+         (Api_codec.Request.make ~decode:name_of_yojson ~encode:name_to_yojson
+            ~validate:(fun name ->
+              if String.equal name "" then Validation.invalid "name" "can't be blank"
+              else Validation.valid name)
+            ~schema:(`Assoc []))
+       ~response:(Response.json ~status:`Created created_codec)
+       ~security:(Authentication.security scheme.required)
+       Route.(root / "items"))
     (fun _actor name -> App_effect.return name)
 
 let failing =
-  Endpoint.get ~auth:Authentication.public ~operation_id:"failing"
-    ~response:(Response.json created_codec)
-    Route.(root / "failing")
-    (fun () -> raise Not_found)
+  Endpoint.implement ~auth:Authentication.public
+    (Spec.get ~operation_id:"failing" ~response:(Response.json created_codec)
+       ~security:Authentication.Security.public
+       Route.(root / "failing"))
+    (fun () () -> raise Not_found)
 
 let handle endpoint request : Http.response =
   Endpoint.handle endpoint request |> Lwt_main.run
@@ -251,6 +255,45 @@ let test_format_and_apply_agree _ =
   assert_equal [ ("limit", "20") ] target.query;
   assert_equal [ ("X-Trace", "9") ] target.headers
 
+(* The spec documents the security and the policy enforces it; a pair that disagree
+   would make the contract lie, so implementing one is refused. *)
+let test_security_must_match _ =
+  let spec () =
+    Spec.get ~security:Authentication.Security.public ~operation_id:"mismatch"
+      ~response:(Response.no_content ())
+      Route.(root / "mismatch")
+  in
+  assert_raises
+    (Invalid_argument
+       "endpoint mismatch: the authentication policy does not match the spec's security")
+    (fun () ->
+      Endpoint.implement (spec ()) ~auth:scheme.required (fun _ () ->
+          App_effect.return ()));
+  ignore
+    (Endpoint.implement (spec ()) ~auth:Authentication.public (fun () () ->
+         App_effect.return ()))
+
+(* [reformat] parses a request's route inputs and prints them back: the canonical form
+   a client would send, without knowing the argument types. *)
+let test_reformat _ =
+  let spec =
+    Spec.Any
+      (Spec.get ~security:Authentication.Security.public ~operation_id:"reformat"
+         ~response:(Response.no_content ())
+         Route.(root / "items" /: item_id /? verbose))
+  in
+  let reformat path_params query =
+    Spec.reformat spec (Http.request ~path_params ~query ())
+  in
+  (match reformat [ ("id", "007") ] [ ("verbose", "TRUE") ] with
+  | Ok target ->
+      assert_equal ~printer:Fun.id "/items/7" target.path;
+      assert_equal [ ("verbose", "true") ] target.query
+  | Error _ -> assert_failure "expected the request to reformat");
+  match reformat [ ("id", "x") ] [] with
+  | Error (App_error.Invalid_input [ { field = "id"; _ } ]) -> ()
+  | _ -> assert_failure "an invalid input is reported as by apply"
+
 let suite =
   "transport-neutral endpoint pipeline"
   >::: [
@@ -262,6 +305,8 @@ let suite =
          "exception boundary" >:: test_exception_boundary;
          "query round trip" >:: test_query_round_trip;
          "format and apply agree" >:: test_format_and_apply_agree;
+         "security must match" >:: test_security_must_match;
+         "reformat" >:: test_reformat;
        ]
 
 let () = run_test_tt_main suite

@@ -11,11 +11,14 @@ Nothing in that definition says where `project`, `id`, `actor`, or `body` come
 from, and the endpoint declaration below never mentions them either:
 
 ```ocaml
-Endpoint.patch ~auth ~tags
-  (project Route.(root / "entries" /: entry_id))
-  p_update ~body:Registry_dto.update_body
-  ~response:(entry_response "Updated entry")
-  ~summary:"Update an entry" ~operation_id:"updateProjectRegistryEntry"
+Endpoint.implement ~auth
+  (Spec.patch ~tags
+     ~security:(Authentication.security auth)
+     ~body:Registry_dto.update_body
+     ~response:(entry_response "Updated entry")
+     ~summary:"Update an entry" ~operation_id:"updateProjectRegistryEntry"
+     (project Route.(root / "entries" /: entry_id)))
+  p_update
 ```
 
 The arguments are not injected, and no reflection is involved. They are ordinary
@@ -78,8 +81,8 @@ fixed order:
   `unit`; a `required` policy makes it the authenticated principal, or whatever a
   projection maps it to (see [Typed authentication
   contexts](typed-authentication-contexts.md));
-- the validated request body, for `post`, `put`, and `patch`. The other builders
-  skip it, so their handlers have one argument fewer.
+- the validated request body, for `post`, `put`, and `patch`. A `get` or `delete`
+  spec has no body, so its handler receives `()` in that position.
 
 Authentication runs first, then the route's inputs are decoded, then the body is
 read. A failure at any stage answers the request without calling the handler.
@@ -88,18 +91,19 @@ A route that needs query inputs puts them in the route, and the handler receives
 them as an ordinary value:
 
 ```ocaml
-let p_resolve project id tag actor =
+let p_resolve project id tag actor () =
   Entry_service.resolve service ~actor ~project_id:project id tag
 
-Endpoint.get ~auth ~tags
-  (project Route.(root / "entries" /: entry_id / "resolve" /? resolve_request))
-  p_resolve ...
+Endpoint.implement ~auth
+  (Spec.get ~tags ~security:(Authentication.security auth) ...
+     (project Route.(root / "entries" /: entry_id / "resolve" /? resolve_request)))
+  p_resolve
 ```
 
 ## The mental model
 
 Read an endpoint declaration right to left. The route's type fixes the leading
-arguments; the builder fixes the ones that follow; the handler is an ordinary
+arguments; `Endpoint.implement` fixes the ones that follow; the handler is an ordinary
 function that happens to have exactly that arity. When the arity is wrong, the
 compiler reports a function type that does not match, not a missing key, and not
 a runtime error on the first request.

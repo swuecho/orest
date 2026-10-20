@@ -33,19 +33,21 @@ let endpoints =
          ~decode:(function `String value -> Ok value | _ -> Error "expected a string"))
   in
   [
-    Endpoint.get
-      Route.(root / "ping")
-      (fun _ -> Lwt_result.return "pong")
-      ~auth:Authentication.public ~summary:"Ping" ~operation_id:"ping" ~response;
-    Endpoint.post
-      Route.(root / "names")
-      (fun _ body -> Lwt_result.return body)
-      ~auth:Authentication.public ~summary:"Name" ~operation_id:"createName"
-      ~body:
-        (Api_codec.Request.make ~validate:Validation.valid
-           ~schema:(`Assoc [ ("type", `String "object") ])
-           ~decode:name_of_yojson ~encode:name_to_yojson)
-      ~response;
+    Endpoint.implement ~auth:Authentication.public
+      (Spec.get ~security:Authentication.Security.public ~summary:"Ping"
+         ~operation_id:"ping" ~response
+         Route.(root / "ping"))
+      (fun _ () -> Lwt_result.return "pong");
+    Endpoint.implement ~auth:Authentication.public
+      (Spec.post ~security:Authentication.Security.public ~summary:"Name"
+         ~operation_id:"createName"
+         ~body:
+           (Api_codec.Request.make ~validate:Validation.valid
+              ~schema:(`Assoc [ ("type", `String "object") ])
+              ~decode:name_of_yojson ~encode:name_to_yojson)
+         ~response
+         Route.(root / "names"))
+      (fun _ body -> Lwt_result.return body);
   ]
 
 let handler () =
@@ -130,16 +132,16 @@ let test_per_endpoint_body_limit _ =
          ~decode:(function `String value -> Ok value | _ -> Error "expected a string"))
   in
   let strict =
-    Endpoint.post
-      Route.(root / "strict")
+    Endpoint.implement ~auth:Authentication.public
+      (Spec.post ~security:Authentication.Security.public ~summary:"Strict"
+         ~operation_id:"strictName" ~max_body_bytes:16
+         ~body:
+           (Api_codec.Request.make ~validate:Validation.valid
+              ~schema:(`Assoc [ ("type", `String "object") ])
+              ~decode:name_of_yojson ~encode:name_to_yojson)
+         ~response
+         Route.(root / "strict"))
       (fun _ body -> Lwt_result.return body)
-      ~auth:Authentication.public ~summary:"Strict" ~operation_id:"strictName"
-      ~max_body_bytes:16
-      ~body:
-        (Api_codec.Request.make ~validate:Validation.valid
-           ~schema:(`Assoc [ ("type", `String "object") ])
-           ~decode:name_of_yojson ~encode:name_to_yojson)
-      ~response
   in
   let handler =
     Server.handler ~logger:false ~title:"Test API" settings
@@ -363,13 +365,14 @@ let test_request_timeout _ =
       (Api_codec.Response.make ~schema:string_schema ~encode:Fun.id ~decode:Result.ok)
   in
   let slow =
-    Endpoint.get
-      Route.(root / "slow")
-      (fun _ ->
+    Endpoint.implement ~auth:Authentication.public
+      (Spec.get ~security:Authentication.Security.public ~summary:"Slow"
+         ~operation_id:"slow" ~response
+         Route.(root / "slow"))
+      (fun _ () ->
         let open Lwt.Syntax in
         let+ () = Lwt_unix.sleep 10.0 in
         (Ok (`String "late") : (Yojson.Safe.t, App_error.t) result))
-      ~auth:Authentication.public ~summary:"Slow" ~operation_id:"slow" ~response
   in
   let handler =
     Server.handler ~logger:false ~title:"Test API"

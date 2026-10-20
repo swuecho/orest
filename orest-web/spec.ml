@@ -1,0 +1,179 @@
+(* An endpoint's description: everything [Endpoint.implement] needs except the handler
+   and the authentication policy, and everything the contract is derived from. *)
+
+type ('fn, 'r, 'bw, 'b, 'out, 'ow) t = {
+  route : ('fn, 'r) Route.t;
+  body : ('bw, 'b) Api_codec.Request.t;
+  response : ('out, 'ow) Response.success;
+  policy : Error_policy.t;
+  max_body_bytes : int option;
+  contract : Api_contract.operation;
+}
+
+type ('fn, 'r, 'out, 'ow) no_body = ('fn, 'r, unit, unit, 'out, 'ow) t
+
+let location_name = function `Path -> "path" | `Query -> "query" | `Header -> "header"
+
+(* OpenAPI requires (name, in) to be unique per operation, and two query parameters of
+   one name would be decoded twice with the second silently winning. *)
+let check_unique_parameters ~operation_id (parameters : Api_contract.parameter list) =
+  let rec loop seen = function
+    | [] -> ()
+    | (parameter : Api_contract.parameter) :: rest ->
+        let key = (parameter.name, parameter.location) in
+        if List.mem key seen then
+          invalid_arg
+            (Printf.sprintf "endpoint %s: %s parameter %S is declared twice"
+               operation_id
+               (location_name parameter.location)
+               parameter.name);
+        loop (key :: seen) rest
+  in
+  loop [] parameters
+
+(* A default summary for an operation that omits one: [listTeamMembers] reads as
+   "List team members". An explicit summary always wins. *)
+let humanize_operation_id operation_id =
+  let buffer = Buffer.create (String.length operation_id + 8) in
+  String.iteri
+    (fun index character ->
+      match character with
+      | 'A' .. 'Z' ->
+          if index > 0 then Buffer.add_char buffer ' ';
+          Buffer.add_char buffer (Char.lowercase_ascii character)
+      | character -> Buffer.add_char buffer character)
+    operation_id;
+  String.capitalize_ascii (Buffer.contents buffer)
+
+(* The request body and its error responses as documented. A request error may share a
+   status with an application error, for example when malformed JSON is answered with
+   422; the catalogue documents each status once. *)
+let document_body body ~policy =
+  let documented required =
+    ( Some { Api_contract.schema = Api_codec.Request.schema body; required },
+      Error_policy.request_error_responses policy )
+  in
+  match Api_codec.Request.presence body with
+  | Api_codec.Request.Required -> documented true
+  | Api_codec.Request.Optional _ -> documented false
+  | Api_codec.Request.Ignored _ -> (None, [])
+
+let make meth ?(tags = []) ?(policy = Error_policy.make ()) ?description
+    ?(deprecated = false) ?max_body_bytes ?summary ~security ~operation_id ~body
+    ~response route =
+  let parameters = Route.parameters route in
+  check_unique_parameters ~operation_id parameters;
+  let request_body, request_errors = document_body body ~policy in
+  (* A public operation never authenticates, so it cannot answer 401, and it has no
+     principal to refuse, so it cannot answer 403. Documenting them anyway would tell
+     clients to handle states the operation cannot produce. *)
+  let error_responses =
+    match (security : Api_contract.security) with
+    | No_security ->
+        List.filter
+          (fun (response : Response.t) ->
+            not (List.mem response.status [ "401"; "403" ]))
+          (Error_policy.error_responses policy)
+    | Required_token _ | Optional_token _ -> Error_policy.error_responses policy
+  in
+  let responses = Response.Internal.document response :: error_responses in
+  let undocumented (candidate : Response.t) =
+    not
+      (List.exists
+         (fun (response : Response.t) -> response.status = candidate.status)
+         responses)
+  in
+  let contract : Api_contract.operation =
+    {
+      meth;
+      path = Route.pattern route;
+      tags;
+      summary = Option.value summary ~default:(humanize_operation_id operation_id);
+      description;
+      operation_id;
+      deprecated;
+      parameters;
+      request_body;
+      responses = responses @ List.filter undocumented request_errors;
+      security;
+    }
+  in
+  { route; body; response; policy; max_body_bytes; contract }
+
+(* Each builder is eta-expanded: a partial application of [make] would be weakly
+   polymorphic, fixing its types at the first use. *)
+let get ?tags ?policy ?description ?deprecated ?summary ~security ~operation_id
+    ~response route =
+  make `GET ?tags ?policy ?description ?deprecated ?summary ~security ~operation_id
+    ~body:Api_codec.Request.no_body ~response route
+
+let delete ?tags ?policy ?description ?deprecated ?summary ~security ~operation_id
+    ~response route =
+  make `DELETE ?tags ?policy ?description ?deprecated ?summary ~security ~operation_id
+    ~body:Api_codec.Request.no_body ~response route
+
+let post ?tags ?policy ?description ?deprecated ?max_body_bytes ?summary ~security
+    ~operation_id ~body ~response route =
+  make `POST ?tags ?policy ?description ?deprecated ?max_body_bytes ?summary ~security
+    ~operation_id ~body ~response route
+
+let put ?tags ?policy ?description ?deprecated ?max_body_bytes ?summary ~security
+    ~operation_id ~body ~response route =
+  make `PUT ?tags ?policy ?description ?deprecated ?max_body_bytes ?summary ~security
+    ~operation_id ~body ~response route
+
+let patch ?tags ?policy ?description ?deprecated ?max_body_bytes ?summary ~security
+    ~operation_id ~body ~response route =
+  make `PATCH ?tags ?policy ?description ?deprecated ?max_body_bytes ?summary ~security
+    ~operation_id ~body ~response route
+
+let contract spec = spec.contract
+let route spec = spec.route
+let body spec = spec.body
+let response spec = spec.response
+let policy spec = spec.policy
+let max_body_bytes spec = spec.max_body_bytes
+
+type any = Any : ('fn, 'r, 'bw, 'b, 'out, 'ow) t -> any
+
+let method_name : Api_contract.http_method -> string = function
+  | `GET -> "GET"
+  | `POST -> "POST"
+  | `PUT -> "PUT"
+  | `PATCH -> "PATCH"
+  | `DELETE -> "DELETE"
+
+(* Two operations on one method and path shadow each other in the router, and two
+   sharing an operation id collide in the OpenAPI document. Both are silent at runtime,
+   so they are rejected whenever a list is assembled into routes or contracts. *)
+let check_unique (operations : Api_contract.operation list) =
+  let describe (operation : Api_contract.operation) =
+    Printf.sprintf "%s %s (%s)" (method_name operation.meth) operation.path
+      operation.operation_id
+  in
+  let conflict kind operation previous =
+    invalid_arg
+      (Printf.sprintf "duplicate %s: %s conflicts with %s" kind (describe operation)
+         (describe previous))
+  in
+  let rec loop routes operation_ids = function
+    | [] -> ()
+    | (operation : Api_contract.operation) :: rest ->
+        let route = (operation.meth, operation.path) in
+        Option.iter (conflict "route" operation) (List.assoc_opt route routes);
+        Option.iter
+          (conflict "operation id" operation)
+          (List.assoc_opt operation.operation_id operation_ids);
+        loop
+          ((route, operation) :: routes)
+          ((operation.operation_id, operation) :: operation_ids)
+          rest
+  in
+  loop [] [] operations
+
+let contracts specs =
+  let operations = List.map (fun (Any spec) -> spec.contract) specs in
+  check_unique operations;
+  operations
+
+let reformat (Any spec) request = Route.reformat spec.route request

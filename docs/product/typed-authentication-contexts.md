@@ -158,35 +158,33 @@ val resolve :
 Because both values come from one policy, runtime authentication and OpenAPI
 security cannot drift apart on a typed endpoint.
 
-## Typed endpoint builders
+## Specs and implementations
 
-Every typed builder requires an authentication policy and request decoder:
-
-```ocaml
-Endpoint.get
-Endpoint.post
-```
-
-Conceptually, the GET builder accepts:
+An endpoint's spec documents who may call it; `Endpoint.implement` takes the
+policy that enforces it:
 
 ```ocaml
-auth:'context Authentication.policy ->
-request:'request Request_decoder.t ->
-('context -> 'request -> Dream.request -> ('response, App_error.t) result Lwt.t) ->
-Endpoint.t
+val implement :
+  ('fn, 'context -> 'b -> 'out App_effect.t, 'bw, 'b, 'out, 'ow) Spec.t ->
+  auth:'context Authentication.policy ->
+  'fn ->
+  Endpoint.t
 ```
 
-The same `'context` appears in the policy and handler. Passing a required
-policy therefore forces the first handler argument to be an `authenticated`
+The same `'context` appears in the policy and the handler. Passing a required
+policy therefore forces the handler's context argument to be an `authenticated`
 value. Passing an optional policy forces it to be `authenticated option`.
 
-The builder derives the endpoint contract automatically:
+The spec's `~security` is the documented half of the policy, built with
+`Authentication.Security` so that it needs no `authenticate` function:
 
 ```ocaml
-~security:(Authentication.security auth)
+Spec.get ~security:(Authentication.Security.bearer ()).required ...
 ```
 
-Call sites no longer provide a separate `~security` argument.
+A policy built by `Authentication.bearer` documents exactly that security, and
+`implement` raises `Invalid_argument` when the two disagree. The contract a spec
+produces and the authentication a server runs therefore cannot drift apart.
 
 ## Request flow without a JSON body
 
@@ -211,9 +209,10 @@ let list (limit, offset) authenticated =
 And its endpoint declaration provides the proof:
 
 ```ocaml
-Endpoint.get Route.(root / "api" / "projects" /? pagination_request) list
-  ~auth:auth.required
-  ...
+Endpoint.implement ~auth:auth.required
+  (Spec.get ~security:(Authentication.Security.bearer ()).required ...
+     Route.(root / "api" / "projects" /? pagination_request))
+  list
 ```
 
 The handler cannot observe `None`; that state is excluded by its type.
@@ -261,9 +260,10 @@ let list params viewer =
 The route declaration determines the context type:
 
 ```ocaml
-Endpoint.get Route.(root / "api" / "projects" /? list_request) list
-  ~auth:auth.optional
-  ...
+Endpoint.implement ~auth:auth.optional
+  (Spec.get ~security:(Authentication.Security.bearer ()).optional ...
+     Route.(root / "api" / "projects" /? list_request))
+  list
 ```
 
 The controller no longer parses the header or calls the user service. It only
@@ -274,11 +274,11 @@ decides how an optional authenticated identity affects the use case.
 Public handlers receive `unit`:
 
 ```ocaml
-let list () = service.list ()
+let list () () = service.list ()
 
-Endpoint.get Route.(root / "api" / "tags") list
-  ~auth:Authentication.public
-  ...
+Endpoint.implement ~auth:Authentication.public
+  (Spec.get ~security:Authentication.Security.public ... Route.(root / "api" / "tags"))
+  list
 ```
 
 Using the public policy still matters even though its runtime context is
@@ -306,8 +306,8 @@ token is rendered as `unauthorized`.
 Authentication enters controllers only through a typed endpoint policy; there is
 no manual header parsing.
 
-Health, account, workspace, and registry routes all use the same typed builders,
-including public operations. This keeps the security contract explicit and
+Health, account, workspace, and registry routes are all specs implemented with
+`Endpoint.implement`, including public operations. This keeps the security contract explicit and
 prevents future routes from reintroducing manual token handling.
 
 ## Adding or migrating a route
@@ -317,11 +317,11 @@ For a route without a JSON body:
 1. take the context as the argument after the route's inputs;
 2. replace manual `required_user` or `optional_user` calls with context
    accessors;
-3. use `Endpoint.get` with a typed `Route.t`, joining the route's
+3. describe it with `Spec.get` and a typed `Route.t`, joining the route's
    `Request_decoder.t` with `/?` for query and header inputs;
-4. pass exactly one of `public`, `optional authenticate`, or
-   `required authenticate`;
-5. remove the separate `~security` argument.
+4. document its security with `Authentication.Security`, and implement it with
+   exactly one of `public`, `optional authenticate`, or `required authenticate`;
+5. take `()` as the handler's last argument, since a `get` has no body.
 
 For a route with a JSON body, the handler arguments are:
 
@@ -329,7 +329,7 @@ For a route with a JSON body, the handler arguments are:
 route_inputs... -> context -> validated_body -> result
 ```
 
-Use `Endpoint.post` and follow the same policy selection rules.
+Use `Spec.post` and follow the same policy selection rules.
 
 ## Testing the pattern
 
@@ -359,7 +359,7 @@ policies. The endpoint layer provides authenticated variants for:
 - JSON DELETE responses;
 - DELETE operations returning no content.
 
-Together these builders cover public, optional, and required authentication
-for both bodyless and validated-JSON request flows. New routes should use the matching
-`Json` or `No_content` builder rather than adding manual header or authentication logic
-to a controller.
+Together these cover public, optional, and required authentication for both
+bodyless and validated-JSON request flows. New routes should use the matching spec
+builder and response rather than adding manual header or authentication logic to a
+controller.

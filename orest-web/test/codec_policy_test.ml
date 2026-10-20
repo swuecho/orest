@@ -42,17 +42,18 @@ let test_policy _ =
       ()
   in
   let endpoint =
-    Endpoint.post
-      Route.(root / "items")
+    Endpoint.implement ~auth:Authentication.public
+      (Spec.post ~summary:"Test" ~operation_id:"testPolicy" ~policy
+         ~body:
+           (Api_codec.Request.make ~decode:Text.of_yojson ~encode:Text.to_yojson
+              ~schema:Text.openapi_schema ~validate:Validation.valid)
+         ~response:
+           (Response.json ~description:"Text"
+              (Api_codec.Response.make ~encode:Text.to_yojson ~decode:Text.of_yojson
+                 ~schema:Text.openapi_schema))
+         ~security:Authentication.Security.public
+         Route.(root / "items"))
       (fun _ _ -> App_effect.fail (App_error.Not_found "item"))
-      ~auth:Authentication.public ~summary:"Test" ~operation_id:"testPolicy" ~policy
-      ~body:
-        (Api_codec.Request.make ~decode:Text.of_yojson ~encode:Text.to_yojson
-           ~schema:Text.openapi_schema ~validate:Validation.valid)
-      ~response:
-        (Response.json ~description:"Text"
-           (Api_codec.Response.make ~encode:Text.to_yojson ~decode:Text.of_yojson
-              ~schema:Text.openapi_schema))
   in
   let handler = Dream.router (Dream_adapter.routes [ endpoint ]) in
   let check json status body =

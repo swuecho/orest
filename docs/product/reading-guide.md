@@ -43,8 +43,8 @@ whole stack. This is the path, in order.
    its method, path, auth, parameters, and success status. `make routes` prints the same
    row with the declaration's `file:line`.
 2. **Declaration.** `lib/web/registry/registry_controller.ml` builds the endpoint with
-   an `Endpoint` builder (with its `~auth` and `~tags`), a typed `Route` value, and a
-   `Response.json` success. Its interface is `registry_controller.mli` — read that first.
+   `Endpoint.implement` (with its `~auth`) applied to a `Spec` (with its `~tags`, typed
+   `Route` value, and `Response.json` success) and the handler. Its interface is `registry_controller.mli` — read that first.
 3. **Wire shape.** `lib/web/registry/registry_dto.ml` defines the request and response
    types with `[@@deriving …]` codecs; [`contract/schemas.md`](../../contract/schemas.md)
    indexes their fields.

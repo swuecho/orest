@@ -123,10 +123,7 @@ let binding_body text definition_line =
   Buffer.contents buffer
 
 (* The endpoint builders. *)
-let builder_prefixes =
-  [
-    "Endpoint.get"; "Endpoint.post"; "Endpoint.put"; "Endpoint.patch"; "Endpoint.delete";
-  ]
+let builder_prefixes = [ "Endpoint.implement" ]
 
 let nearest_builder text limit =
   List.fold_left
@@ -137,26 +134,73 @@ let nearest_builder text limit =
       | None -> best)
     None builder_prefixes
 
-(* Skips the builder name and any labelled arguments written before the route, such as
-   [~auth ~tags], so the search for the handler starts at the positional arguments. *)
-let skip_leading_labels text from =
-  let length = String.length text in
-  let is_space c = c = ' ' || c = '\n' || c = '\t' in
-  let rec word at =
-    if at < length && not (is_space text.[at]) then word (at + 1) else at
-  in
-  let rec spaces at =
-    if at < length && is_space text.[at] then spaces (at + 1) else at
-  in
-  let rec labels at =
-    let at = spaces at in
-    if at < length && text.[at] = '~' then labels (word at) else at
-  in
-  labels (word from)
+let is_space c = c = ' ' || c = '\n' || c = '\t' || c = '\r'
 
-(* The handler is the positional argument before the first labelled argument after the
-   route. Scanning from [~operation_id] would find a name inside [~response] or
-   [~summary] instead, so the search starts at the call. *)
+let rec skip_spaces text at =
+  if at < String.length text && is_space text.[at] then skip_spaces text (at + 1)
+  else at
+
+(* A labelled argument is one word ([~auth], [~auth:actor]) unless its value is
+   parenthesized, in which case the group is skipped with it. *)
+let rec skip_labels text at =
+  let at = skip_spaces text at in
+  if at < String.length text && text.[at] = '~' then
+    let rec word at =
+      if at < String.length text && (not (is_space text.[at])) && text.[at] <> '(' then
+        word (at + 1)
+      else at
+    in
+    let after = word at in
+    if after < String.length text && text.[after] = '(' then
+      skip_labels text (skip_group text after)
+    else skip_labels text after
+  else at
+
+(* The end of the parenthesized group starting at [at], skipping string literals. *)
+and skip_group text at =
+  let length = String.length text in
+  let rec loop at depth =
+    if at >= length then length
+    else
+      match text.[at] with
+      | '"' ->
+          let rec close at =
+            if at >= length then length
+            else if text.[at] = '\\' then close (at + 2)
+            else if text.[at] = '"' then at + 1
+            else close (at + 1)
+          in
+          loop (close (at + 1)) depth
+      | '(' -> loop (at + 1) (depth + 1)
+      | ')' -> if depth = 1 then at + 1 else loop (at + 1) (depth - 1)
+      | _ -> loop (at + 1) depth
+  in
+  loop at 0
+
+(* [Endpoint.implement ~auth (<spec>) <handler>]: the handler is the first positional
+   argument after the spec, which is either written inline or named by an API module's
+   [<name> ()] call. *)
+let handler_after_spec text call =
+  let spec = skip_labels text (call + String.length "Endpoint.implement") in
+  if spec >= String.length text || text.[spec] <> '(' then None
+  else
+    let at = skip_labels text (skip_group text spec) in
+    let stop = ref at in
+    while !stop < String.length text && is_ident_char text.[!stop] do
+      incr stop
+    done;
+    let name = String.sub text at (!stop - at) in
+    if String.equal name "" then None
+    else
+      List.fold_left
+        (fun best (binding, line) ->
+          if String.equal binding name && line <= line_of_offset text call then
+            match best with
+            | Some (_, _, best_line) when best_line > line -> best
+            | _ -> Some (name, at, line)
+          else best)
+        None (let_bindings text)
+
 let handler_for_operation text operation_id =
   let needle = "~operation_id:\"" ^ operation_id ^ "\"" in
   match find_substring_from text needle 0 with
@@ -164,19 +208,7 @@ let handler_for_operation text operation_id =
   | Some limit -> (
       match nearest_builder text limit with
       | None -> None
-      | Some api -> (
-          match find_substring_from text "~" (skip_leading_labels text api) with
-          | None -> None
-          | Some label ->
-              List.fold_left
-                (fun best (name, line) ->
-                  match last_word_offset text name label with
-                  | Some offset when offset > api -> (
-                      match best with
-                      | Some (_, best_offset, _) when best_offset > offset -> best
-                      | _ -> Some (name, offset, line))
-                  | _ -> best)
-                None (let_bindings text)))
+      | Some call -> handler_after_spec text call)
 
 (* [<receiver>.<method>] calls in the text. *)
 let calls_of text receiver =

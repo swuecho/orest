@@ -10,11 +10,11 @@ let key_id =
 
 let endpoints ~(auth : authentication) (service : Api_key_service.t) =
   let tags = [ "Machine credentials" ] in
-  let list actor = Api_key_service.list service ~actor in
+  let list actor () = Api_key_service.list service ~actor in
   let create actor (body : Api_key_dto.create_request) =
     Api_key_service.create service ~actor ~name:body.name ~expires_at:body.expires_at
   in
-  let revoke id actor =
+  let revoke id actor () =
     let open App_effect.Syntax in
     let* found = Api_key_service.revoke service ~actor id in
     match found with
@@ -22,21 +22,28 @@ let endpoints ~(auth : authentication) (service : Api_key_service.t) =
     | None -> App_effect.fail (App_error.Not_found "api_key")
   in
   [
-    Endpoint.get ~auth ~tags
-      Route.(root / "api" / "api-keys")
-      list ~summary:"List API keys" ~operation_id:"listApiKeys"
-      ~response:
-        (Response.json ~description:"The caller's API keys" Api_key_dto.list_codec);
-    Endpoint.post ~auth ~tags
-      Route.(root / "api" / "api-keys")
-      create ~summary:"Create an API key" ~operation_id:"createApiKey"
-      ~body:Api_key_dto.create_body
-      ~response:
-        (Response.json ~status:`Created
-           ~description:"Created API key and its one-time secret"
-           Api_key_dto.create_response_codec);
-    Endpoint.delete ~auth ~tags
-      Route.(root / "api" / "api-keys" /: key_id)
-      revoke ~summary:"Revoke an API key" ~operation_id:"revokeApiKey"
-      ~response:(Response.json ~description:"Revoked API key" Api_key_dto.api_key_codec);
+    Endpoint.implement ~auth
+      (Spec.get ~tags ~summary:"List API keys" ~operation_id:"listApiKeys"
+         ~response:
+           (Response.json ~description:"The caller's API keys" Api_key_dto.list_codec)
+         ~security:(Authentication.security auth)
+         Route.(root / "api" / "api-keys"))
+      list;
+    Endpoint.implement ~auth
+      (Spec.post ~tags ~summary:"Create an API key" ~operation_id:"createApiKey"
+         ~body:Api_key_dto.create_body
+         ~response:
+           (Response.json ~status:`Created
+              ~description:"Created API key and its one-time secret"
+              Api_key_dto.create_response_codec)
+         ~security:(Authentication.security auth)
+         Route.(root / "api" / "api-keys"))
+      create;
+    Endpoint.implement ~auth
+      (Spec.delete ~tags ~summary:"Revoke an API key" ~operation_id:"revokeApiKey"
+         ~response:
+           (Response.json ~description:"Revoked API key" Api_key_dto.api_key_codec)
+         ~security:(Authentication.security auth)
+         Route.(root / "api" / "api-keys" /: key_id))
+      revoke;
   ]

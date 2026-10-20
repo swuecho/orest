@@ -99,3 +99,9 @@ val format : ('handler, 'result) t -> (target -> 'result) -> 'handler
     codec and passes the rendered {!target} to [finish]. For every route and arguments,
     a router matching [target.path] against {!pattern} and {!apply} recover the
     arguments. *)
+
+val reformat : ('handler, 'result) t -> Http.request -> (target, App_error.t) result
+(** [reformat route request] is {!apply} followed by {!format} without a handler: it
+    parses every input of [request] and prints it back with the same codec. For a
+    request a client built with {!format}, the result is the same target. Invalid inputs
+    are reported together, as by {!apply}. *)

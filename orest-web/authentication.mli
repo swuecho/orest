@@ -9,6 +9,31 @@ type 'context policy
 (** An authentication policy whose type parameter is the context delivered to an
     endpoint handler. *)
 
+(** What a policy documents, without the function that resolves it.
+
+    An endpoint's {!Spec} carries this half, so the API description can be shared by a
+    server and a client without the server's [authenticate] function. A policy built by
+    {!scheme} or {!bearer} with the same arguments documents exactly the same security,
+    and [Endpoint.implement] rejects a policy that does not. *)
+module Security : sig
+  type pair = { optional : Api_contract.security; required : Api_contract.security }
+
+  val public : Api_contract.security
+
+  val scheme :
+    ?name:string ->
+    ?description:string ->
+    ?kind:Api_contract.scheme_kind ->
+    scheme:string ->
+    unit ->
+    pair
+  (** The two documented securities of one token scheme, with {!val:scheme}'s defaults.
+  *)
+
+  val bearer : ?name:string -> ?description:string -> unit -> pair
+  (** The documented securities of {!val:bearer}. *)
+end
+
 val public : unit policy
 
 type 'principal scheme = {

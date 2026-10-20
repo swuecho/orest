@@ -144,6 +144,19 @@ type target = {
   headers : (string * string) list;
 }
 
+let target_of path inputs =
+  let at location =
+    List.filter_map
+      (fun (where, name, value) ->
+        if where = location then Some (name, value) else None)
+      inputs
+  in
+  {
+    path = "/" ^ String.concat "/" (List.rev path);
+    query = at `Query;
+    headers = at `Header;
+  }
+
 (* The client direction of [apply]: a curried function with the handler's leading
    argument types that collects every argument, renders the target, and hands it to
    [finish]. *)
@@ -154,24 +167,42 @@ let format : type h r. (h, r) t -> (target -> r) -> h =
       =
    fun route path inputs ->
     match route with
-    | End ->
-        let at location =
-          List.filter_map
-            (fun (where, name, value) ->
-              if where = location then Some (name, value) else None)
-            inputs
-        in
-        finish
-          {
-            path = "/" ^ String.concat "/" (List.rev path);
-            query = at `Query;
-            headers = at `Header;
-          }
+    | End -> finish (target_of path inputs)
     | Static (segment, rest) -> go rest (segment :: path) inputs
     | Param (param, rest) ->
         fun value ->
           go rest (percent_encode (Scalar_codec.print param.codec value) :: path) inputs
     | Query (decoder, rest) ->
         fun value -> go rest path (inputs @ Request_decoder.encode decoder value)
+  in
+  go route [] []
+
+(* [apply] followed by [format], fused so that it needs no handler: each input is parsed
+   and printed back by its own codec. *)
+let reformat : type h r. (h, r) t -> Http.request -> (target, App_error.t) result =
+ fun route request ->
+  let rec go : type h.
+      (h, r) t ->
+      string list ->
+      (Request_decoder.location * string * string) list ->
+      (target, App_error.t) result =
+   fun route path inputs ->
+    match route with
+    | End -> Ok (target_of path inputs)
+    | Static (segment, rest) -> go rest (segment :: path) inputs
+    | Param (param, rest) -> (
+        match decode param request with
+        | Ok value ->
+            go rest
+              (percent_encode (Scalar_codec.print param.codec value) :: path)
+              inputs
+        | Error invalid ->
+            Error (App_error.Invalid_input (invalid @ errors rest request)))
+    | Query (decoder, rest) -> (
+        match Request_decoder.decode decoder request with
+        | Ok value -> go rest path (inputs @ Request_decoder.encode decoder value)
+        | Error (App_error.Invalid_input invalid) ->
+            Error (App_error.Invalid_input (invalid @ errors rest request))
+        | Error error -> Error error)
   in
   go route [] []

@@ -163,14 +163,14 @@ validation failures; choose a richer shared DTO if clients need field details.
 
 ```ocaml
 let endpoint =
-  Endpoint.post
-    Route.(root / "items")
+  Endpoint.implement ~auth:Authentication.public
+    (Spec.post ~policy ~summary:"Create an item" ~operation_id:"exampleCreateItem"
+       ~body:request_codec
+       ~response:
+         (Response.json ~status:`Created ~description:"Created item" response_codec)
+       ~security:Authentication.Security.public
+       Route.(root / "items"))
     (fun _actor name _params -> App_effect.return (1, name))
-    ~auth:Authentication.public ~policy ~summary:"Create an item"
-    ~operation_id:"exampleCreateItem" ~body:request_codec
-    ~response:
-      (Response.json ~status:`Created ~description:"Created item"
-         response_codec)
 ```
 
 The example handler stands in for a service returning an id and name. The

@@ -19,9 +19,9 @@ type ('a, 'wire) json_response = {
 
 (* The two success representations are one type so an endpoint builder has a single
    [~response] argument. [No_content] is the only bodyless success. *)
-type 'output success =
-  | Json : ('output, 'wire) json_response -> 'output success
-  | No_content : unit header list -> unit success
+type ('output, 'wire) success =
+  | Json : ('output, 'wire) json_response -> ('output, 'wire) success
+  | No_content : unit header list -> (unit, unit) success
 
 (* A fixed header is just a header whose value ignores the output. One constructor means
    a reader never has to choose between [response_header] and [derived_response_header]. *)
@@ -87,7 +87,7 @@ let emit_headers headers output =
     (fun (header : 'output header) -> (header.header_name, header.header_value output))
     headers
 
-let render : type output. output success -> output -> Http.response =
+let render : type output wire. (output, wire) success -> output -> Http.response =
  fun success output ->
   match success with
   | Json json ->
@@ -96,7 +96,7 @@ let render : type output. output success -> output -> Http.response =
         (Yojson.Safe.to_string (Api_codec.Response.encode json.codec output))
   | No_content headers -> Http.empty ~headers:(emit_headers headers output) `No_Content
 
-let document : type output. output success -> t = function
+let document : type output wire. (output, wire) success -> t = function
   | Json json ->
       documented
         ~headers:(List.map document_header json.response_headers)

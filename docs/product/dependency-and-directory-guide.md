@@ -111,7 +111,7 @@ The reusable framework is a top-level package, independent of this application:
   [README](../../orest-web/README.md). `Route`, `Scalar_codec`, and
   `Request_decoder` type request inputs; `Api_codec` pairs JSON conversion with
   schemas; `Authentication` derives handler contexts and security schemes;
-  `Response` holds success responses; `Endpoint` holds the builders and the single `compile` pass; `Error_policy`
+  `Response` holds success responses; `Spec` describes an endpoint and derives its contract, and `Endpoint.implement` attaches a handler; `Error_policy`
   holds the error policy value and the framework status mapping;
   `Request_body` decodes bounded JSON bodies; and `Http` is the transport-neutral
   request and response the whole core runs over. The core has no dependency on

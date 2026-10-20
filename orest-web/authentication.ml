@@ -43,11 +43,24 @@ let security_scheme ?name ?description ?(kind = Api_contract.Header_token) schem
     description = Option.value description ~default:(default_description kind scheme);
   }
 
+module Security = struct
+  type pair = { optional : Api_contract.security; required : Api_contract.security }
+
+  let public = Api_contract.No_security
+
+  let scheme ?name ?description ?kind ~scheme () =
+    let documented = security_scheme ?name ?description ?kind scheme in
+    {
+      optional = Api_contract.Optional_token documented;
+      required = Api_contract.Required_token documented;
+    }
+
+  let bearer ?name ?description () =
+    scheme ?name ?description ~kind:Api_contract.Http_bearer ~scheme:"Bearer" ()
+end
+
 let public =
-  {
-    security = Api_contract.No_security;
-    resolve = (fun _request -> App_effect.return ());
-  }
+  { security = Security.public; resolve = (fun _request -> App_effect.return ()) }
 
 let authenticate_token authenticate encoded_token =
   authenticate encoded_token
@@ -63,11 +76,7 @@ let optional ?name ?description ?kind ?accept ~scheme authenticate =
     | Some encoded_token ->
         authenticate_token authenticate encoded_token |> App_effect.map Option.some
   in
-  {
-    security =
-      Api_contract.Optional_token (security_scheme ?name ?description ?kind scheme);
-    resolve;
-  }
+  { security = (Security.scheme ?name ?description ?kind ~scheme ()).optional; resolve }
 
 let required ?name ?description ?kind ?accept ~scheme authenticate =
   let schemes = accepted ?accept scheme in
@@ -76,11 +85,7 @@ let required ?name ?description ?kind ?accept ~scheme authenticate =
     | None -> App_effect.fail App_error.Missing_token
     | Some encoded_token -> authenticate_token authenticate encoded_token
   in
-  {
-    security =
-      Api_contract.Required_token (security_scheme ?name ?description ?kind scheme);
-    resolve;
-  }
+  { security = (Security.scheme ?name ?description ?kind ~scheme ()).required; resolve }
 
 type 'principal scheme = {
   optional : 'principal authenticated option policy;

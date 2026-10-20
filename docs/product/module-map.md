@@ -84,7 +84,7 @@ is derived, and the doc comment is the reading interface.
 | orest_web | App_effect | The effect every handler returns, re-exported so [open Orest_web] is enough. | orest-web/app_effect.mli |
 | orest_web | App_error | The application error model, re-exported so [open Orest_web] is enough. | orest-web/app_error.mli |
 | orest_web | Authentication | Typed authentication policies for HTTP endpoints. | orest-web/authentication.mli |
-| orest_web | Endpoint | Type-safe HTTP endpoint construction. | orest-web/endpoint.mli |
+| orest_web | Endpoint | Implemented endpoints: a {!Spec}, its handler, and the authentication policy. | orest-web/endpoint.mli |
 | orest_web | Error_policy | How errors are answered and documented: the HTTP status of every application and | orest-web/error_policy.mli |
 | orest_web | Http | Transport-neutral HTTP requests and responses. | orest-web/http.mli |
 | orest_web | Json_field | The tri-state PATCH field, re-exported so [open Orest_web] is enough. | orest-web/json_field.mli |
@@ -93,6 +93,7 @@ is derived, and the doc comment is the reading interface.
 | orest_web | Response | Successful and documented responses. | orest-web/response.mli |
 | orest_web | Route | Typed route patterns. | orest-web/route.mli |
 | orest_web | Scalar_codec | Scalar wire codecs: parse a string, print it back, and document it in OpenAPI. | orest-web/scalar_codec.mli |
+| orest_web | Spec | An endpoint described without its handler: method, route, inputs, body, response, | orest-web/spec.mli |
 | orest_web | Validation | Accumulating validation, re-exported so [open Orest_web] is enough. | orest-web/validation.mli |
 | orest_web_env | Orest_web_env | Environment-backed server settings, split out of the framework core so [Orest_web] | orest-web/env/orest_web_env.mli |
 | orest_web_runtime | Contract_mock | A mock server generated from the contract. | orest-web/runtime/contract_mock.mli |
@@ -133,7 +134,7 @@ The suites a reviewer reads; each case is named after the behavior it pins.
 | orest-web/test | conformance_test.ml |  |
 | orest-web/test | contract_mock_test.ml |  |
 | orest-web/test | endpoint_test.ml | A test client reads the raw JSON, so the wire type is the JSON itself. |
-| orest-web/test | endpoint_type_safety_test.ml |  |
+| orest-web/test | endpoint_type_safety_test.ml | The snippets compile except for the one mistake each names, so a rejection is for |
 | orest-web/test | error_registry_test.ml | The application-error registry is an immutable value, so this suite can run alongside |
 | orest-web/test | http_assert_test.ml |  |
 | orest-web/test | json_schema_test.ml | A float with no fractional part is an integer in JSON Schema. |

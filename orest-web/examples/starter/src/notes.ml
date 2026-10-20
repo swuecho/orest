@@ -43,39 +43,46 @@ let endpoints ~token store =
   let tags = [ "Notes" ] in
   (* A handler receives the route's path parameters and query inputs, then the
      authentication context, then the validated body (for [post]/[put]/[patch]). *)
-  let list () =
+  let list () () =
     Hashtbl.to_seq_values store.notes
     |> List.of_seq
     |> List.sort (fun (a : note) b -> Int.compare a.id b.id)
     |> App_effect.return
   in
-  let get id () = find store id in
+  let get id () () = find store id in
   let create _writer text =
     let note = { id = store.next_id; text } in
     store.next_id <- store.next_id + 1;
     Hashtbl.replace store.notes note.id note;
     App_effect.return note
   in
-  let delete id _writer =
+  let delete id _writer () =
     let open App_effect.Syntax in
     let* _ = find store id in
     Hashtbl.remove store.notes id;
     App_effect.return ()
   in
   [
-    Endpoint.get ~tags
-      Route.(root / "notes")
-      list ~auth:Authentication.public ~operation_id:"listNotes"
-      ~response:(Response.json (Api_codec.Response.list note_response));
-    Endpoint.get ~tags
-      Route.(root / "notes" /: note_id)
-      get ~auth:Authentication.public ~operation_id:"getNote"
-      ~response:(Response.json note_response);
-    Endpoint.post ~tags
-      Route.(root / "notes")
-      create ~auth:writer ~operation_id:"createNote" ~body:new_note_body
-      ~response:(Response.json ~status:`Created note_response);
-    Endpoint.delete ~tags
-      Route.(root / "notes" /: note_id)
-      delete ~auth:writer ~operation_id:"deleteNote" ~response:(Response.no_content ());
+    Endpoint.implement ~auth:Authentication.public
+      (Spec.get ~tags ~operation_id:"listNotes"
+         ~response:(Response.json (Api_codec.Response.list note_response))
+         ~security:Authentication.Security.public
+         Route.(root / "notes"))
+      list;
+    Endpoint.implement ~auth:Authentication.public
+      (Spec.get ~tags ~operation_id:"getNote" ~response:(Response.json note_response)
+         ~security:Authentication.Security.public
+         Route.(root / "notes" /: note_id))
+      get;
+    Endpoint.implement ~auth:writer
+      (Spec.post ~tags ~operation_id:"createNote" ~body:new_note_body
+         ~response:(Response.json ~status:`Created note_response)
+         ~security:(Authentication.security writer)
+         Route.(root / "notes"))
+      create;
+    Endpoint.implement ~auth:writer
+      (Spec.delete ~tags ~operation_id:"deleteNote" ~response:(Response.no_content ())
+         ~security:(Authentication.security writer)
+         Route.(root / "notes" /: note_id))
+      delete;
   ]
