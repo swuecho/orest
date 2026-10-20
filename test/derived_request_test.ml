@@ -93,7 +93,9 @@ let test_round_trips _ =
         tags = Some [];
       };
     ];
-  assert_equal (Some (`Assoc [])) (Api_codec.Request.encode patch_codec absent);
+  assert_equal
+    (Some (Api_codec.Request.Json (`Assoc [])))
+    (Api_codec.Request.encode patch_codec absent);
   assert_equal None
     (Api_codec.Request.encode (Api_codec.Request.optional request_codec) None);
   assert_equal None (Api_codec.Request.encode Api_codec.Request.no_body ());

@@ -17,11 +17,15 @@ type ('a, 'wire) json_response = {
   response_headers : 'a header list;
 }
 
-(* The two success representations are one type so an endpoint builder has a single
-   [~response] argument. [No_content] is the only bodyless success. *)
+type http_response = { http_description : string; http_media_types : string list }
+
+(* The success representations are one type so an endpoint builder has a single
+   [~response] argument. [No_content] is the only bodyless success; [Http] hands the
+   whole response to the handler. *)
 type ('output, 'wire) success =
   | Json : ('output, 'wire) json_response -> ('output, 'wire) success
   | No_content : unit header list -> (unit, unit) success
+  | Http : http_response -> (Http.response, string) success
 
 (* A fixed header is just a header whose value ignores the output. One constructor means
    a reader never has to choose between [response_header] and [derived_response_header]. *)
@@ -34,8 +38,16 @@ let header ?description ?(schema = `Assoc [ ("type", `String "string") ]) ~name 
     header_value = value;
   }
 
-let documented ?headers ?schema ~status ~description () =
-  ({ status; description; schema; headers = Option.value ~default:[] headers } : t)
+let documented ?headers ?schema ?(media_types = Api_contract.json_media_types) ~status
+    ~description () =
+  ({
+     status;
+     description;
+     schema;
+     media_types;
+     headers = Option.value ~default:[] headers;
+   }
+    : t)
 
 (* The component a codec registers, if any, is a good default description for a success
    response: a DTO documented as [Team] renders as ["Team"]. *)
@@ -72,6 +84,12 @@ let json ?(status = `OK) ?(headers = []) ?description codec =
 
 let no_content ?(headers = []) () = No_content headers
 
+let http ?(description = "Response rendered by the handler") ~media_types () =
+  if media_types = [] then invalid_arg "Response.http: media_types must not be empty";
+  Http { http_description = description; http_media_types = media_types }
+
+let string_schema = `Assoc [ ("type", `String "string") ]
+
 (* The contract keeps the header's name, description, and schema; the value is only
    meaningful at runtime, so the documented copy carries an empty one. *)
 let document_header (header : 'output header) : Api_contract.response_header =
@@ -95,6 +113,7 @@ let render : type output wire. (output, wire) success -> output -> Http.response
         ~headers:(emit_headers json.response_headers output)
         (Yojson.Safe.to_string (Api_codec.Response.encode json.codec output))
   | No_content headers -> Http.empty ~headers:(emit_headers headers output) `No_Content
+  | Http _ -> output
 
 let document : type output wire. (output, wire) success -> t = function
   | Json json ->
@@ -108,6 +127,9 @@ let document : type output wire. (output, wire) success -> t = function
       documented
         ~headers:(List.map document_header headers)
         ~status:"204" ~description:"No content" ()
+  | Http http ->
+      documented ~schema:string_schema ~media_types:http.http_media_types
+        ~status:"default" ~description:http.http_description ()
 
 (* A client's half of [render]: the wire value a success body carries. A [204] has no
    body to read. *)
@@ -116,6 +138,7 @@ let decode : type output wire. (output, wire) success -> string -> (wire, string
  fun success body ->
   match success with
   | No_content _ -> Ok ()
+  | Http _ -> Ok body
   | Json json -> (
       match Yojson.Safe.from_string body with
       | value -> Api_codec.Response.decode json.codec value

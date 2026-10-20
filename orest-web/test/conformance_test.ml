@@ -26,6 +26,7 @@ let operation () : Api_contract.operation =
           Api_contract.status = "200";
           description = "";
           schema = Some response_schema;
+          media_types = Api_contract.json_media_types;
           headers = [];
         };
       ];
@@ -64,7 +65,13 @@ let test_send_rejects_extra_field _ =
         (Conformance.send (handler {|{"id":"42","extra":true}|}) operations "/items/42"))
 
 let test_check_request _ =
-  let request_body = { Api_contract.schema = response_schema; required = true } in
+  let request_body =
+    {
+      Api_contract.schema = response_schema;
+      required = true;
+      media_types = Api_contract.json_media_types;
+    }
+  in
   let operation =
     { (operation ()) with meth = `POST; request_body = Some request_body }
   in

@@ -33,9 +33,16 @@ let default_description kind scheme =
       "Standard HTTP bearer token in the Authorization header."
   | Api_contract.Header_token ->
       Printf.sprintf "Use the complete value: %s <credential>" scheme
+  | Api_contract.Cookie_token cookie -> Printf.sprintf "The %s cookie" cookie
 
+(* A token scheme reads the Authorization header, so documenting it as a cookie would
+   make the contract lie; [Security.cookie] is the cookie's documented half. *)
 let security_scheme ?name ?description ?(kind = Api_contract.Header_token) scheme :
     Api_contract.security_scheme =
+  (match kind with
+  | Api_contract.Cookie_token _ ->
+      invalid_arg "Authentication.scheme: a cookie is documented by Security.cookie"
+  | Api_contract.Header_token | Api_contract.Http_bearer -> ());
   {
     scheme_name = Option.value name ~default:(scheme ^ "Auth");
     scheme_kind = kind;
@@ -57,10 +64,28 @@ module Security = struct
 
   let bearer ?name ?description () =
     scheme ?name ?description ~kind:Api_contract.Http_bearer ~scheme:"Bearer" ()
+
+  (* The cookie name lives in the kind; [header_scheme] names an Authorization scheme,
+     which a cookie credential does not have. *)
+  let cookie ?name ?description ~cookie () =
+    let kind = Api_contract.Cookie_token cookie in
+    let documented : Api_contract.security_scheme =
+      {
+        scheme_name = Option.value name ~default:(cookie ^ "Auth");
+        scheme_kind = kind;
+        header_scheme = "";
+        description =
+          Option.value description ~default:(default_description kind cookie);
+      }
+    in
+    {
+      optional = Api_contract.Optional_token documented;
+      required = Api_contract.Required_token documented;
+    }
 end
 
-let public =
-  { security = Security.public; resolve = (fun _request -> App_effect.return ()) }
+let make ~security resolve = { security; resolve }
+let public = make ~security:Security.public (fun _request -> App_effect.return ())
 
 let authenticate_token authenticate encoded_token =
   authenticate encoded_token
@@ -76,7 +101,7 @@ let optional ?name ?description ?kind ?accept ~scheme authenticate =
     | Some encoded_token ->
         authenticate_token authenticate encoded_token |> App_effect.map Option.some
   in
-  { security = (Security.scheme ?name ?description ?kind ~scheme ()).optional; resolve }
+  make ~security:(Security.scheme ?name ?description ?kind ~scheme ()).optional resolve
 
 let required ?name ?description ?kind ?accept ~scheme authenticate =
   let schemes = accepted ?accept scheme in
@@ -85,7 +110,7 @@ let required ?name ?description ?kind ?accept ~scheme authenticate =
     | None -> App_effect.fail App_error.Missing_token
     | Some encoded_token -> authenticate_token authenticate encoded_token
   in
-  { security = (Security.scheme ?name ?description ?kind ~scheme ()).required; resolve }
+  make ~security:(Security.scheme ?name ?description ?kind ~scheme ()).required resolve
 
 type 'principal scheme = {
   optional : 'principal authenticated option policy;

@@ -25,6 +25,7 @@ let operation ~meth ~path ~operation_id ~status () : Api_contract.operation =
           Api_contract.status;
           description = "";
           schema = Some response_schema;
+          media_types = Api_contract.json_media_types;
           headers = [];
         };
       ];

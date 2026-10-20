@@ -183,7 +183,7 @@ let payload_too_large_case =
 let unsupported_media_type_case =
   {
     request_case_status = `Unsupported_Media_Type;
-    request_case_description = "Content type is not application/json";
+    request_case_description = "Content type is not supported";
   }
 
 let classify_request_error : Request_error.t -> request_error_case = function
@@ -267,7 +267,8 @@ let error_message = function
 let request_error_message = function
   | Request_error.Malformed_body message -> message
   | Request_error.Payload_too_large -> "request body is too large"
-  | Request_error.Unsupported_media_type -> "content type must be application/json"
+  | Request_error.Unsupported_media_type ->
+      "content type is not supported by this operation"
 
 let detail ({ Validation.field; message } : Validation.error) =
   `Assoc [ ("field", `String field); ("message", `String message) ]
@@ -386,7 +387,9 @@ let make ?(registry = empty_registry) ?schema
     ?(error_body = default_error_body ~registry)
     ?(error_status = status_of_error ~registry)
     ?(request_error_body = default_request_error_body)
-    ?(request_error_status = status_of_request_error) ?error_responses () =
+    ?(request_error_status = status_of_request_error) ?error_responses
+    ?(respond = fun _request _error -> None)
+    ?(respond_request_error = fun _request _error -> None) () =
   let schema =
     match schema with Some schema -> schema | None -> error_schema ~registry ()
   in
@@ -399,13 +402,19 @@ let make ?(registry = empty_registry) ?schema
     error_responses;
     request_error_responses =
       documented ~schema (request_error_catalogue ~status:request_error_status ());
+    (* The hooks answer after logging, so an HTML application that renders its own
+       500 page still records the infrastructure failure behind it. *)
     respond_error =
       (fun request error ->
         log_error request error;
-        json ~status:(error_status error) (error_body error));
+        match respond request error with
+        | Some response -> response
+        | None -> json ~status:(error_status error) (error_body error));
     respond_request_error =
-      (fun _request error ->
-        json ~status:(request_error_status error) (request_error_body error));
+      (fun request error ->
+        match respond_request_error request error with
+        | Some response -> response
+        | None -> json ~status:(request_error_status error) (request_error_body error));
   }
 
 let respond_error policy = policy.respond_error

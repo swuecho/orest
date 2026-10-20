@@ -32,8 +32,8 @@ val check_request :
   json:string option ->
   failure list
 (** Validates a JSON request body against the matched operation's documented request
-    body, when it has one. An unmatched operation or a bodyless one yields no failure.
-*)
+    body, when it has one. An unmatched operation, a bodyless one, or one whose body is
+    not JSON (a form) yields no failure. *)
 
 val check_response :
   Api_contract.operation list ->
@@ -43,8 +43,9 @@ val check_response :
   body:string ->
   failure list
 (** Validates a JSON response body against the schema documented for [status] on the
-    matched operation. An undocumented status, or an operation with no schema for it,
-    yields no failure; a documented JSON response with an empty body is a failure. *)
+    matched operation. An undocumented status, a response that is not JSON (such as a
+    handler-built [default] response), or an operation with no schema for it, yields no
+    failure; a documented JSON response with an empty body is a failure. *)
 
 val send :
   Dream.handler ->

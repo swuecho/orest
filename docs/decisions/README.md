@@ -8,6 +8,15 @@ reviewer, not the author: keep it to the context, the decision, and the conseque
 The existing product documents (`docs/product/`) are the durable reference; add a
 decision record when a change picks one direction and rejects another.
 
+## Records
+
+- [0001 — Reviewer tooling: mutation on OCaml 5.3 in a devcontainer](0001-reviewer-tooling-ocaml-version.md)
+- [0002 — A source-linked handler → service → SQL trace](0002-handler-to-sql-trace.md)
+- [0003 — Framework scope: ergonomics first](0003-framework-scope-ergonomics-first.md)
+  (amended by 0005)
+- [0004 — A transport-neutral core with interpreters](0004-transport-neutral-core-and-interpreters.md)
+- [0005 — Server-rendered applications](0005-server-rendered-applications.md)
+
 ## Template
 
 ```markdown

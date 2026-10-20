@@ -1,7 +1,9 @@
 # orest_web
 
 A small, typed HTTP framework over [Dream](https://aantron.github.io/dream/)
-for JSON APIs. The core `orest-web` library owns the typed-endpoint DSL:
+for JSON APIs and server-rendered applications (HTML pages, redirects, HTML forms,
+and cookie sessions; see [ADR 0005](../docs/decisions/0005-server-rendered-applications.md)).
+The core `orest-web` library owns the typed-endpoint DSL:
 typed routes and parameters, request decoding, authentication policies,
 endpoint compilation with an exception boundary, a shared error policy with a
 derived OpenAPI catalogue, and the success/error response values. Serving lives
@@ -128,6 +130,32 @@ let item_endpoints ~(service : item_service) =
 See the [workspace controller](../lib/web/workspace/workspace_controller.ml), which uses one
 scope per resource.
 
+`Authentication.make ~security resolve` is the general policy: `resolve` reads anything
+on the request, and `security` is what the contract documents. A signed session cookie
+is documented with `Authentication.Security.cookie` (an OpenAPI `apiKey` scheme
+`in: cookie`) and read with `Http.cookie`; verifying the signature is the
+application's code:
+
+```ocaml
+let session = Authentication.Security.cookie ~cookie:"session_token" ()
+
+(* A real application verifies the signed value and loads the user here. *)
+let signed_in =
+  Authentication.make ~security:session.required (fun request ->
+      match Http.cookie request "session_token" with
+      | None -> App_effect.fail App_error.Missing_token
+      | Some value when String.ends_with ~suffix:"--signature" value ->
+          App_effect.return "ada"
+      | Some _ -> App_effect.fail App_error.Unauthorized)
+
+(* A handler receives only its context, so a controller that reads the request's
+   method, target, peer, or other cookies takes the whole request as its context. *)
+let whole_request =
+  Authentication.make ~security:Authentication.Security.public App_effect.return
+```
+
+A typed `Client` sends its token as that cookie (`Cookie: session_token=<token>`).
+
 ## Modules
 
 The core modules are under `Orest_web`; the serving modules (`Server`,
@@ -138,19 +166,20 @@ The core modules are under `Orest_web`; the serving modules (`Server`,
 
 | Module | Owns |
 | --- | --- |
-| `Http` | The transport-neutral request and response the core runs over: headers, query, matched path parameters, a pull-stream body, the request id, and the JSON body limit in; status, headers, and body out. `Http.status` is structurally Dream's status type. |
+| `Http` | The transport-neutral request and response the core runs over: the method, the request target and path, the peer address, headers, cookies (RFC 6265 pairs, values never decoded), query, matched path parameters, a pull-stream body, the request id, and the body limit in; status, headers (repeated names such as `Set-Cookie` kept), and body out, built with `json`, `html`, `bytes`, `redirect`, or `empty`. `Http.status` is structurally Dream's status type. |
+| `Form_data` | HTML form bodies: `parse_urlencoded`, `parse_multipart ~boundary` (RFC 7578, written in the core), and `encode`. A form is ordered fields and files with repeated names allowed, so `user[ids][]=1&user[ids][]=2` arrives as two fields; nesting bracketed names is left to the application. |
 | `Route` | Typed route patterns. `Route.(root / "items" /: id)` has a type that lists its path parameters as leading handler arguments; the route pattern, the OpenAPI parameters, and the decoder come from that one value. `Route.scope` prepends a shared parameterized prefix, and `/?` adds a `Request_decoder` as one more argument for query and header inputs. `Route.format` is the client direction: from the same arguments it renders the path, query, and headers that `Route.apply` reads back. Rejects malformed segments and repeated parameter names, within a route and across `scope`. |
 | `Scalar_codec` | The scalar wire codecs shared by path parameters and query/header inputs: `string`, `nonempty_string`, `int`, `int32`, `int64`, `id`, `float`, `bool`, `uuid`, `date`, `date_time`, `enumeration`, `or_else`, and `refine`/`map` for opaque domain types. Every codec also prints: `print` is a right inverse of `parse`, so `map` and `refine` take the inverse conversion (`map Entry_id.of_int64 Entry_id.to_int64 id`) and a client renders exactly what the server parses back. |
 | `Request_decoder` | Query and header inputs built from `Scalar_codec`. Decoders compose applicatively: independent decoders combined with `and+` are all evaluated and their errors reported together, and `default` supplies a value for an optional parameter. A decoder joins a route with `Route.( /? )`, so its value is a handler argument after the path parameters. Decoders also encode: `('r, 'a) t` reads an `'a` from a request and writes an `'r` back, and `field` names the getter each input of a record encodes from. |
-| `Api_codec` | Request codecs (decode, encode, validate, and schema) and response codecs (encode, decode, and schema), with `Response.list` and `Response.wrap` for arrays and single-key envelopes. Both work in both directions: a request codec encodes the wire value a client sends, and a response codec `('domain, 'wire) t` decodes the wire value a client receives, so `contramap` needs no inverse. |
-| `Authentication` | `public`, `optional`, and `required` policies for an `Authorization` scheme. A policy's type is the context the handler receives; its security is derived into the contract and the OpenAPI security scheme. `Authentication.scheme` bundles the two authenticating policies for one scheme; `Authentication.bearer` does the same for the standard HTTP bearer form, which generated clients format themselves. A policy may accept several wire schemes (`~accept`) while documenting one. `Authentication.Security` is the documented half alone, for a spec, which needs no `authenticate` function. |
-| `Response` | Success responses (`json`, carrying codec, status, description, and headers in one value; `no_content`, an empty `204`), response `header`, and the metadata-only `documented` response used in catalogues. Every spec builder takes a required `~response`, so a `204` and a JSON body are chosen the same way. `('output, 'wire) success`: a server renders the handler's `'output`, a client decodes the `'wire`. |
+| `Api_codec` | Request codecs (decode, encode, validate, and schema; `make` for a JSON body, `form` for a URL-encoded or multipart one) and response codecs (encode, decode, and schema), with `Response.list` and `Response.wrap` for arrays and single-key envelopes. Both work in both directions: a request codec encodes the wire value a client sends, and a response codec `('domain, 'wire) t` decodes the wire value a client receives, so `contramap` needs no inverse. |
+| `Authentication` | `make ~security resolve`, the general policy over the whole request, and the policies built with it: `public`, and `optional` and `required` policies for an `Authorization` scheme. A policy's type is the context the handler receives; its security is derived into the contract and the OpenAPI security scheme. `Authentication.scheme` bundles the two authenticating policies for one scheme; `Authentication.bearer` does the same for the standard HTTP bearer form, which generated clients format themselves. A policy may accept several wire schemes (`~accept`) while documenting one. `Authentication.Security` is the documented half alone, for a spec, which needs no `authenticate` function; `Security.cookie` documents a credential carried in a cookie. |
+| `Response` | Success responses (`json`, carrying codec, status, description, and headers in one value; `no_content`, an empty `204`; `http`, a complete `Http.response` the handler builds, documented as `default`), response `header`, and the metadata-only `documented` response used in catalogues. Every spec builder takes a required `~response`, so a `204` and a JSON body are chosen the same way. `('output, 'wire) success`: a server renders the handler's `'output`, a client decodes the `'wire`. |
 | `Spec` | An endpoint described without its handler: method, route (with its query inputs), documented security, body codec, response, error policy, and operation metadata, from which the `Api_contract.operation` is derived. One builder per method (`get`, `post`, `put`, `patch`, `delete`); the `~body` codec of `post`/`put`/`patch` decides whether the request must carry a body, and `get`/`delete` have the `unit` body. The success representation comes from the required `~response`, so `Response.no_content ()` makes any of them a body-less `204`. Every builder accepts `~description` and `~deprecated`. `Spec.any` and `Spec.contracts` build a contract from a list of specs without wiring any service; `Spec.reformat` checks a spec's route codecs. |
 | `Endpoint` | `Endpoint.implement ~auth spec handler` is the only way to build an endpoint: it attaches a handler and the authentication policy that enforces the spec's documented security (rejecting a policy that documents anything else), and compiles a transport-neutral handler (`Endpoint.handle : t -> Http.request -> Http.response Lwt.t`) with an exception boundary. |
-| `Error_policy` | How errors are answered and documented: the policy value built by `make` (error body and status functions, from which the catalogue is derived), the framework's status of every application and request error, an immutable value-based registry for application-defined errors, the exception boundary `guard`, and infrastructure-failure logging. |
+| `Error_policy` | How errors are answered and documented: the policy value built by `make` (error body and status functions, from which the catalogue is derived, and optional `respond` hooks that answer an error with any response, such as an HTML page or a redirect), the framework's status of every application and request error, an immutable value-based registry for application-defined errors, the exception boundary `guard`, and infrastructure-failure logging. |
 | `Request_trace` | The trace and span id of the current request, set by the telemetry middleware; `current` exposes it to code and the `X-Trace-Id` header returns it. |
 | `Request_log` | The access log: one aligned line per request with time, status (colored on a terminal), duration, request id, trace id, method, and target last (its length varies). |
-| `Request_body` | Bounded JSON body decoding, under the request's body limit. |
+| `Request_body` | Bounded JSON and form body decoding, under the endpoint's `max_body_bytes` or else the server's body limit. |
 | `Dream_adapter` | The Dream server interpreter: converts a `Dream.request` into an `Http.request`, serves `Endpoint.t` lists as Dream routes (`routes`, `handler`), and adapts the error responder, the exception boundary, and the body-limit middleware to Dream (`respond_error`, `guard`, `limit_json_body`). The only module where the two meet. `transport` runs a client's exchange in-process against a Dream handler. |
 | `Client` (`orest-web.client`) | The client interpreter: `Client.call client spec` takes the handler's arguments minus the context, formats the route and encodes the body with the spec's codecs, sends the exchange over any `Api_client.transport`, and decodes the answer with the spec's response codec. See [the OCaml client](../docs/product/ocaml-client.md). |
 | `Request_id` | `X-Request-Id` correlation. |
@@ -159,7 +188,7 @@ The core modules are under `Orest_web`; the serving modules (`Server`,
 | `Security_headers` | Response security headers (HSTS, `nosniff`, referrer policy, frame options, CSP); applied by `Server.handler` and configurable through `Server_settings`. |
 | `Rate_limit` | An in-memory fixed-window limiter; `middleware` answers `429` with a `Retry-After` header. |
 | `Server_settings` | Plain server settings with `default` and `make`; the environment-backed specification lives in the optional `orest_web_env` library. |
-| `Router` | JSON `404`, `405`, and `HEAD` fallbacks, including the `Allow` header. |
+| `Router` | `404`, `405`, and `HEAD` fallbacks, including the `Allow` header, answered by the error policy. |
 | `Server` | `handler` (the standard stack: correlation, logging, CORS, body limit, typed endpoints, optional docs, extra routes, and a top-level exception boundary) and `run`. `handler`/`run` take `~policy` so the endpoint error policy also renders `404`, `405`, and middleware failures; `~routes` mounts extra Dream routes before the fallbacks, and `~docs:false` leaves `/openapi.json` and `/docs` unmounted. |
 | `Signals` | SIGINT/SIGTERM handling for drained shutdown. |
 | `Server_shutdown` | Tracks in-flight requests so shutdown can wait for them. |
@@ -189,11 +218,12 @@ The core modules are under `Orest_web`; the serving modules (`Server`,
   middleware and the router, so an exception outside an endpoint is rendered as
   a `server`/`middleware` infrastructure failure instead of Dream's HTML error
   page, using the error policy passed as `~policy`.
-- **Routing misses are JSON, not Dream defaults.** A path that matches no
-  endpoint answers `404`, and a known path requested with an unsupported method
-  answers `405` with an `Allow` header listing the available methods. Both use
-  the server's error responder, so clients always receive the documented error
-  shape.
+- **Routing misses use the error policy, not Dream defaults.** A path that
+  matches no endpoint answers `404`, and a known path requested with an
+  unsupported method answers `405` with an `Allow` header listing the available
+  methods. Both use the server's error responder, so clients receive the
+  documented JSON error shape, or the page an `Error_policy.make ~respond` hook
+  renders.
 - **HEAD mirrors GET.** A `HEAD` request to a `GET` endpoint runs the same
   handler and returns the same status and headers with no body. Elsewhere it
   receives the same `404`/`405` answer as any other unsupported method.
@@ -263,6 +293,24 @@ error constructors, not diagnostic text. `~error_responses` replaces the derived
 catalogue for a surface that documents its few answers in its own words, as the
 health probes do.
 
+A server-rendered application answers some errors with a page rather than a JSON
+body. `~respond` (and `~respond_request_error` for body errors) returns
+`Some response` to answer instead, or `None` to keep the JSON body. The hook runs
+after infrastructure failures are logged, and `Server.handler ~policy` uses it for
+its `404`, `405`, and escaped exceptions too:
+
+```ocaml
+let html_policy =
+  Error_policy.make
+    ~respond:(fun _request error ->
+      match error with
+      | App_error.Missing_token -> Some (Http.redirect "/session/new")
+      | App_error.Not_found _ ->
+          Some (Http.html ~status:`Not_Found "<h1>Page not found</h1>")
+      | _ -> None)
+    ()
+```
+
 ### Application-defined errors
 
 `App_error` also carries an application-defined error, and the web layer maps
@@ -318,8 +366,10 @@ The server's fallback errors share the endpoint error policy. Pass the same
 exception escaping middleware or routing.
 
 Non-contract routes are mounted with `~routes`, after the typed endpoints and
-before the JSON fallbacks, for static assets, redirects, or probes. Pass
-`~docs:false` to leave `/openapi.json` and `/docs` to those routes.
+before the fallbacks, for static assets, probes, and what the contract cannot
+describe: a WebSocket (Action Cable) or a streamed or ranged file download stays
+a plain Dream route. Pass `~docs:false` to leave `/openapi.json` and `/docs` to
+those routes.
 
 ```ocaml
 let serve_with_home ~service =
@@ -400,6 +450,57 @@ and `~deprecated`, recorded on the operation. Body builders accept `~max_body_by
 to override the server's `MAX_JSON_BODY_BYTES` for one endpoint, for uploads
 that are legitimately larger or for endpoints that should stay small.
 
+An action that chooses its answer at runtime, as a Rails controller does when it
+renders a form again on a validation failure and redirects on success, returns the
+whole `Http.response` with `Response.http ~media_types ()`. The server sends it
+unchanged, and the contract documents it as the `default` response with a string
+schema under each media type. `Http.html`, `Http.redirect` (a `302` by default),
+and `Http.bytes` build it; a response may carry several `Set-Cookie` headers.
+
+An HTML form is read with `Api_codec.Request.form`, which accepts
+`application/x-www-form-urlencoded` and `multipart/form-data`, documents both, and
+decodes the ordered `Form_data.t`. A wrong content type is a `415`, an unparseable
+body a `400`, and the body limit applies as for JSON, so a file upload raises it
+with `~max_body_bytes`:
+
+```ocaml
+type message = { body : string; attachment : Form_data.file option }
+
+let message_form =
+  Api_codec.Request.form
+    ~schema:(`Assoc [ ("type", `String "object") ])
+    ~decode:(fun (form : Form_data.t) ->
+      match List.assoc_opt "message[body]" form.fields with
+      | None -> Error "message[body] is required"
+      | Some body ->
+          Ok
+            {
+              body;
+              attachment =
+                List.find_opt
+                  (fun (file : Form_data.file) -> file.filename <> "")
+                  form.files;
+            })
+    ~encode:(fun message ->
+      {
+        Form_data.fields = [ ("message[body]", message.body) ];
+        files = Option.to_list message.attachment;
+      })
+    ~validate:Validation.valid
+
+let create_message =
+  Endpoint.implement ~auth:signed_in
+    (Spec.post ~max_body_bytes:(10 * 1024 * 1024) ~security:session.required
+       ~operation_id:"createMessage" ~body:message_form
+       ~response:(Response.http ~media_types:[ "text/html" ] ())
+       Route.(root / "rooms" / "messages"))
+    (fun _user message ->
+      App_effect.return
+        (if String.equal message.body "" then
+           Http.html ~status:Error_policy.unprocessable_entity "<form>...</form>"
+         else Http.redirect ~status:`See_Other "/rooms"))
+```
+
 ## Schema derivation
 
 `[@@deriving openapi_schema]` derives a schema for a record or for a variant.
@@ -458,7 +559,7 @@ comparison semantics.
 `Orest_web_testing.Openapi_assert` validates a generated OpenAPI document
 structurally: every `$ref` resolves, operation ids are unique, each operation
 documents a success response, path parameters match their template, security
-schemes are defined, and JSON request bodies carry a schema. `make check` runs it
+schemes are defined, and every request body media type carries a schema. `make check` runs it
 against the full application contract from `test/openapi_contract_test.ml`, and
 the framework validates its own generated documents in `test/openapi_test.ml`.
 
@@ -482,3 +583,21 @@ Nothing from any application's domain, ports, or persistence, and nothing from
 and serving lives in `orest_web_runtime`. The reusable libraries are packaged
 together as `orest-web` (`orest-web.runtime` is the serving half); run
 `dune build -p orest-web` to build only them.
+
+## Using orest-web from another project
+
+The three framework packages — `orest-web`, `orest-web-client-unix`, and
+`orest-web-otel` — install from a checkout of this repository with opam pins:
+
+```sh
+opam pin add -y orest-web.0.1.0 /path/to/orest --kind=path
+opam pin add -y orest-web-client-unix.0.1.0 /path/to/orest --kind=path
+opam pin add -y orest-web-otel.0.1.0 /path/to/orest --kind=path
+```
+
+A path pin installs the working tree as it is, so after a framework change run
+`opam upgrade orest-web` (or `opam reinstall orest-web`) to rebuild the installed copy.
+The consuming project then names the public libraries in its dune files
+(`orest-web`, `orest-web.runtime`, `orest-web.testing`, …) and the ppx as
+`orest-web.ppx_openapi_schema`. `make package-check` builds and tests the packages in
+release mode, as opam does, so a dependency missing from an `.opam` file fails there.

@@ -14,20 +14,32 @@ type t = {
    means, so one path serves required, optional, and ignored bodies. *)
 let read_body body max_bytes request =
   let open Lwt.Syntax in
-  let decode = Api_codec.Request.decode body in
+  let json value = Api_codec.Request.decode body (Api_codec.Request.Json value) in
+  let form value = Api_codec.Request.decode body (Api_codec.Request.Form value) in
   let validate raw =
     Api_codec.Request.validate body raw
     |> Result.map_error (fun errors -> `App (App_error.Invalid_input errors))
   in
+  (* The codec's media picks the reader, so a JSON endpoint and a form endpoint share
+     the limits and the error mapping. *)
+  let read_required, read_optional =
+    match Api_codec.Request.media body with
+    | `Json ->
+        ( Request_body.decode_body ?max_bytes json,
+          Request_body.decode_optional_body ?max_bytes json )
+    | `Form ->
+        ( Request_body.decode_form ?max_bytes form,
+          Request_body.decode_optional_form ?max_bytes form )
+  in
   match Api_codec.Request.presence body with
   | Api_codec.Request.Ignored value -> Lwt.return (Ok value)
   | Api_codec.Request.Required -> (
-      let+ decoded = Request_body.decode_body ?max_bytes decode request in
+      let+ decoded = read_required request in
       match decoded with
       | Error error -> Error (`Request error)
       | Ok raw -> validate raw)
   | Api_codec.Request.Optional absent -> (
-      let+ decoded = Request_body.decode_optional_body ?max_bytes decode request in
+      let+ decoded = read_optional request in
       match decoded with
       | Error error -> Error (`Request error)
       | Ok None -> Ok absent

@@ -12,6 +12,13 @@ DOCTOR_BUILD_DIR ?= _build_doctor
 # `make dev` and `make dev-ui` can run side by side.
 CLIENT_BUILD_DIR ?= _build_client
 TEST_WATCH_BUILD_DIR ?= _build_test_watch
+# The framework packages build in release mode in their own directory, so a dependency
+# missing from an .opam file or a library reaching into the application fails here.
+PACKAGE_BUILD_DIR ?= _build_package
+FRAMEWORK_PACKAGES := orest-web,orest-web-client-unix,orest-web-otel
+# The test directories the packages' run-test fields name; the application's tests are
+# not part of any framework package.
+FRAMEWORK_TEST_DIRS := orest-web support/api_contract_diff support/api_client_unix support/otel_telemetry
 TEST ?=
 
 TEST_SOURCES := $(wildcard test/*_test.ml orest-web/test/*_test.ml)
@@ -24,7 +31,7 @@ else
 TEST_COMMAND = runtest --build-dir "$(BUILD_DIR)" $(TEST_WATCH_FLAGS)
 endif
 
-.PHONY: help dev dev-ui doctor build test test-watch validate-test test-framework check check-client client client-watch contract-check contract-baseline routes routes-baseline schemas schemas-baseline errors errors-baseline conventions hygiene docs-check trace trace-check architecture architecture-check architecture-baseline architecture-rules module-map module-map-check module-map-baseline review new-dto new-endpoint verify docs observability-up observability-down format clean-builds watch run openapi mock seed-demo generate-queries mutation
+.PHONY: help dev dev-ui doctor build test test-watch validate-test test-framework package-check check check-client client client-watch contract-check contract-baseline routes routes-baseline schemas schemas-baseline errors errors-baseline conventions hygiene docs-check trace trace-check architecture architecture-check architecture-baseline architecture-rules module-map module-map-check module-map-baseline review new-dto new-endpoint verify docs observability-up observability-down format clean-builds watch run openapi mock seed-demo generate-queries mutation
 
 help:
 	@echo "dev             Start the database, migrate, and restart the API on edits"
@@ -35,6 +42,7 @@ help:
 	@echo "test-watch      Rerun tests on edits; optionally set TEST=registry_test"
 	@echo "test-transactions Run PostgreSQL transaction tests (needs DATABASE_URL)"
 	@echo "test-framework  Run only the reusable HTTP framework tests"
+	@echo "package-check   Build and test the framework opam packages on their own"
 	@echo "check           Build, test, and check formatting (same as CI)"
 	@echo "verify          check + docs + check-client; everything CI enforces"
 	@echo "review          Print the change budget, review risks, and semantic delta of the working tree"
@@ -112,8 +120,13 @@ test-watch: validate-test
 test-framework:
 	$(DUNE) runtest --build-dir "$(BUILD_DIR)" orest-web/test
 
+package-check:
+	$(DUNE) build --build-dir "$(PACKAGE_BUILD_DIR)" -p $(FRAMEWORK_PACKAGES) @install
+	$(DUNE) runtest --build-dir "$(PACKAGE_BUILD_DIR)" -p $(FRAMEWORK_PACKAGES) $(FRAMEWORK_TEST_DIRS)
+
 check:
 	$(DUNE) build --build-dir "$(BUILD_DIR)" @all @runtest @fmt
+	@$(MAKE) --no-print-directory package-check
 	@$(MAKE) --no-print-directory contract-check
 	@$(MAKE) --no-print-directory conventions
 	@$(MAKE) --no-print-directory hygiene

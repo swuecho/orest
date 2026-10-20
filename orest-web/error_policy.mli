@@ -40,6 +40,8 @@ val make :
   ?request_error_body:(Request_error.t -> Yojson.Safe.t) ->
   ?request_error_status:(Request_error.t -> Http.status) ->
   ?error_responses:Response.t list ->
+  ?respond:(Http.request -> App_error.t -> Http.response option) ->
+  ?respond_request_error:(Http.request -> Request_error.t -> Http.response option) ->
   unit ->
   t
 (** Each argument defaults to the framework's choice: the [{"error", "code"}] body (with
@@ -48,7 +50,17 @@ val make :
     them. [schema] is the documented schema of a custom body. [error_responses] replaces
     the derived application-error catalogue, for a surface such as a health probe that
     documents its few answers in its own words. Infrastructure failures are logged
-    whatever the body. *)
+    whatever the body.
+
+    [respond] and [respond_request_error] answer an error with any response instead of
+    the JSON body: when one returns [Some response], that response is sent as is. A
+    server-rendered application redirects [App_error.Missing_token] to its sign-in page
+    or renders an HTML [404], and returns [None] for everything else, such as a request
+    whose [Accept] header asks for JSON. Both default to [fun _ _ -> None]. The hook
+    runs after infrastructure-failure logging, and for every error the policy answers:
+    an endpoint's, and through [Orest_web_runtime.Server.handler] the router's [404],
+    [405] (which still adds its [Allow] header), and escaped exceptions. The documented
+    catalogue is unchanged, since a hook's answer is not known before it runs. *)
 
 val respond_error : t -> Http.request -> App_error.t -> Http.response
 (** The answer to an application error. An infrastructure failure is logged, correlated

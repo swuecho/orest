@@ -46,6 +46,10 @@ let find_operation operations ~method_ ~target =
       method_matches operation.meth method_ && path_matches operation.path target)
     operations
 
+(* Only a JSON body can be validated against a JSON Schema; an HTML page or a form
+   documented with a string schema is not checked. *)
+let is_json media_types = List.mem "application/json" media_types
+
 let response_schema (operation : Api_contract.operation) status =
   match
     List.find_opt
@@ -53,8 +57,8 @@ let response_schema (operation : Api_contract.operation) status =
         String.equal response.status (string_of_int status))
       operation.responses
   with
-  | Some response -> response.schema
-  | None -> None
+  | Some response when is_json response.media_types -> response.schema
+  | Some _ | None -> None
 
 let violation ~operation_id ~direction message =
   [ { operation_id; direction; errors = [ { Json_schema.path = "$"; message } ] } ]
@@ -75,10 +79,10 @@ let check_request operations ~method_ ~target ~json =
       | None -> []
       | Some operation -> (
           match operation.request_body with
-          | None -> []
-          | Some request_body ->
+          | Some request_body when is_json request_body.media_types ->
               validate_json request_body.schema ~operation_id:operation.operation_id
-                ~direction:`Request body))
+                ~direction:`Request body
+          | Some _ | None -> []))
 
 let check_response operations ~method_ ~target ~status ~body =
   match find_operation operations ~method_ ~target with

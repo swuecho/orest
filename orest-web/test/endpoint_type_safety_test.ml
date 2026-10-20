@@ -1,7 +1,10 @@
 open OUnit2
 
+(* The build root is the directory holding the framework's compiled interfaces. The
+   marker is the framework's own, so the search succeeds when only the orest-web package
+   is built (as opam does), without the application's directories. *)
 let rec find_build_root directory remaining =
-  let marker = Filename.concat directory "lib/web" in
+  let marker = Filename.concat directory "orest-web/.orest_web.objs/byte" in
   if Sys.file_exists marker then directory
   else if remaining = 0 then
     assert_failure "could not locate the Dune build root for compile-failure tests"

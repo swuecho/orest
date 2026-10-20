@@ -38,12 +38,19 @@ let header_json (header : Api_contract.response_header) =
        | Some description -> [ ("description", `String description) ])
     @ [ ("schema", header.header_schema) ])
 
+(* One entry per media type, each with the same schema. A JSON body therefore renders
+   exactly as it did before media types were recorded. *)
+let content_json media_types schema =
+  `Assoc
+    (List.map
+       (fun media_type -> (media_type, `Assoc [ ("schema", schema) ]))
+       media_types)
+
 let response_json (response : Api_contract.response) =
   let content =
     match response.schema with
     | None -> []
-    | Some schema ->
-        [ ("content", `Assoc [ ("application/json", `Assoc [ ("schema", schema) ]) ]) ]
+    | Some schema -> [ ("content", content_json response.media_types schema) ]
   in
   let headers =
     match response.headers with
@@ -106,6 +113,14 @@ let security_schemes (endpoints : Api_contract.operation list) =
                 ("name", `String "Authorization");
                 ("description", `String scheme.description);
               ]
+        | Api_contract.Cookie_token cookie ->
+            `Assoc
+              [
+                ("type", `String "apiKey");
+                ("in", `String "cookie");
+                ("name", `String cookie);
+                ("description", `String scheme.description);
+              ]
       in
       (name, definition))
 
@@ -119,8 +134,7 @@ let operation_json (endpoint : Api_contract.operation) =
             `Assoc
               [
                 ("required", `Bool body.required);
-                ( "content",
-                  `Assoc [ ("application/json", `Assoc [ ("schema", body.schema) ]) ] );
+                ("content", content_json body.media_types body.schema);
               ] );
         ]
   in

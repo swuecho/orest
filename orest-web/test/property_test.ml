@@ -197,7 +197,15 @@ let test_snapshot_round_trip _ =
         ];
       request_body = None;
       responses =
-        [ { status = "200"; description = ""; schema = Some schema; headers = [] } ];
+        [
+          {
+            status = "200";
+            description = "";
+            schema = Some schema;
+            media_types = Api_contract.json_media_types;
+            headers = [];
+          };
+        ];
       security = Api_contract.No_security;
     }
   in
