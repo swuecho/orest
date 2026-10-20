@@ -57,6 +57,7 @@ let endpoints ~runtime ports =
   @ Registry_controller.endpoints ~auth:actor entries
   @ Workspace_controller.endpoints ~auth:actor ~find_user:ports.accounts.by_id workspace
 
+let contracts () = Spec.contracts (Health.specs () @ Api_specs.all ())
 let api_title = "Orest registry API"
 
 (* Login and registration hash the password with Argon2id, which is deliberately

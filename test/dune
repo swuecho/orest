@@ -292,3 +292,24 @@
   (:standard -open Orest_domain))
  (modules wire_codec_test)
  (libraries orest_domain ounit2 ptime yojson))
+
+(test
+ (name api_routes_test)
+ (flags
+  (:standard
+   -open
+   Openapi
+   -open
+   Orest_web
+   -open
+   Orest_domain
+   -open
+   Orest_api))
+ (modules api_routes_test)
+ (libraries
+  orest_api
+  orest_web
+  orest_web_runtime
+  orest_domain
+  openapi
+  ounit2))

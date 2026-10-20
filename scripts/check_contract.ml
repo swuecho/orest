@@ -1,7 +1,7 @@
 (* Compare the current endpoint contract against a committed baseline snapshot, so a
-   change that would break an existing client fails CI. The endpoints come from
-   [Harness.contract_endpoints], exactly as the OpenAPI export and the client generator
-   build them; no database or listening server is needed. *)
+   change that would break an existing client fails CI. The operations come from the
+   specs, by [App.contracts], exactly as the OpenAPI export and the client generator
+   read them; no service, database, or listening server is needed. *)
 
 let read_file path =
   let channel = open_in_bin path in
@@ -29,7 +29,7 @@ let () =
   Arg.parse options
     (fun _ -> raise (Arg.Bad "unexpected positional argument"))
     "check_contract [--baseline FILE] [--update]";
-  let current = Harness.contract_endpoints () |> Endpoint.contracts in
+  let current = App.contracts () in
   if !update then begin
     let directory = Filename.dirname !baseline in
     if not (Sys.file_exists directory) then Unix.mkdir directory 0o755;

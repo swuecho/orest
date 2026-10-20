@@ -22,8 +22,14 @@ is derived, and the doc comment is the reading interface.
 | lifecycle_support | Transaction_scope | A transaction lifecycle with explicit commit and rollback. | support/lifecycle/transaction_scope.mli |
 | openapi | Json_schema | Validate a JSON value against the subset of JSON Schema that | support/openapi/json_schema.mli |
 | orest_account_web | Account_controller | Account HTTP delivery: registration, login, and self-update. | lib/web/account/account_controller.mli |
-| orest_account_web | Account_dto | Wire types for the account request bodies. | lib/web/account/account_dto.mli |
 | orest_account_web | Api_key_controller | HTTP delivery for machine credentials. A key is owned by the authenticated user and | lib/web/account/api_key_controller.mli |
+| orest_api | Account_api | The account wire contract: registration, login, and the current user. | lib/api/account_api.mli |
+| orest_api | Account_dto | Wire types for the account request bodies. | lib/api/account_dto.mli |
+| orest_api | Api_key_api | The machine-credential wire contract: minting, listing, and revoking API keys. | lib/api/api_key_api.mli |
+| orest_api | Api_security | The API's documented authentication: one bearer token scheme. | lib/api/api_security.mli |
+| orest_api | Api_specs | Every application operation's spec, for building the contract without wiring any | lib/api/api_specs.mli |
+| orest_api | Registry_api | The registry wire contract: entries, versions, tags, activity, comments, owners, | lib/api/registry_api.mli |
+| orest_api | Workspace_api | The workspace wire contract: teams, projects, membership, and the tag catalogue. | lib/api/workspace_api.mli |
 | orest_app | App | Application composition shared by the executable and in-process tests. | lib/app/app.mli |
 | orest_application | Account_input | Validated inputs the account service accepts. | lib/application/account_input.mli |
 | orest_application | Account_service | Registration, login, bearer authentication, and account self-update. | lib/application/account_service.mli |
@@ -155,6 +161,7 @@ The suites a reviewer reads; each case is named after the behavior it pins.
 | support/postgres_support/test | derivation_test.ml |  |
 | test | account_test.ml | Account flows through the full application handler over PostgreSQL. |
 | test | api_key_test.ml | Machine-credential flows through the full application handler over PostgreSQL. |
+| test | api_routes_test.ml | Every route of every spec prints its inputs canonically: a request built from a |
 | test | app_effect_test.ml | A sleep that returns at once keeps retry tests instant; a promise that never resolves |
 | test | app_telemetry_test.ml |  |
 | test | architecture_map_test.sh |  |

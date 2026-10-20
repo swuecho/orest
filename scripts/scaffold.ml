@@ -56,33 +56,37 @@ type create_%s = { name : string }
 let endpoint operation_id =
   let snake = snake_case operation_id in
   Printf.sprintf
-    {|(* An endpoint in a feature controller. [auth] is the controller's authentication
-   policy, whose context is the acting user, and [tags] holds the feature's tag. *)
+    {|(* 1. The spec, in the feature's lib/api/widget_api.ml. It describes the operation
+   for the server, the contract tools, and clients. The summary is derived from the
+   operation id and the response description from the codec's component, so pass
+   [~summary] or [~description] only when the defaults read wrong. *)
 
-let id =
-  Route.param ~name:"id" Scalar_codec.id
+let id = Route.param ~name:"id" Scalar_codec.id
 
-(* Defined with the controller's other handlers, before the endpoint list. A GET has
-   no body, so its handler's last argument is [()]. *)
+let %s () =
+  Spec.get ~tags ~security:Api_security.bearer.required ~operation_id:"%s"
+    ~response:(Response.json Widget_dto.widget_codec)
+    Route.(root / "api" / "widgets" /: id)
+
+(* 2. Its declaration in lib/api/widget_api.mli. A spec is a [unit ->] function, so
+   the server and a client can each instantiate its route's result type. *)
+
+val %s : unit -> (int64 -> 'r, 'r, Widget.t, Widget_dto.widget) Spec.no_body
+
+(* 3. The handler and the implementation, in the feature controller. A GET has no
+   body, so the handler's last argument is [()]. *)
+
 let %s id actor () =
   let open App_effect.Syntax in
   let* widget = Widget_service.get service ~actor id in
   App_effect.return (Widget_service.to_dto widget)
 
-(* The spec describes the operation and the handler is passed after it. The summary is
-   derived from the operation id and the response description from the codec's
-   component, so pass [~summary] or [~description] only when the defaults read wrong. *)
-Endpoint.implement ~auth
-  (Spec.get ~security:(Authentication.security auth) ~tags ~operation_id:"%s"
-     ~response:(Response.json Widget_dto.widget_codec)
-     Route.(root / "api" / "widgets" /: id))
-  %s
+Endpoint.implement ~auth (Widget_api.%s ()) %s
 
 (* Next steps
-   1. Add the handler with the controller's other handlers, and the element to its
-      endpoint list, then add the operation to the controller's .mli.
+   1. Add [Spec.Any (Widget_api.%s ())] to lib/api/api_specs.ml.
    2. Run `make check`; contract/routes.md and the baseline are regenerated together. *)|}
-    snake operation_id snake
+    snake operation_id snake snake snake snake snake
 
 let () =
   let usage = "scaffold (dto <Name> | endpoint <operationId>)" in

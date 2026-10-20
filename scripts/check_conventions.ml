@@ -99,7 +99,8 @@ let tokens text =
    module map groups predictably. The source scan already excludes test directories. *)
 let layer_of_suffix suffix =
   match suffix with
-  | "controller" | "dto" -> Some "lib/web"
+  | "controller" -> Some "lib/web"
+  | "dto" | "api" -> Some "lib/api"
   | "repository" -> Some "lib/infrastructure"
   | "port" -> Some "lib/ports"
   | _ -> None
@@ -119,7 +120,7 @@ let layer_violations root =
                     expected
                   :: !problems
             | _ -> ())
-        [ "controller"; "dto"; "repository"; "port" ])
+        [ "controller"; "dto"; "api"; "repository"; "port" ])
     (source_files root);
   List.rev !problems
 
@@ -147,7 +148,7 @@ let redundant_summaries root =
   List.rev !problems
 
 let () =
-  let operations = Harness.contract_endpoints () |> Endpoint.contracts in
+  let operations = App.contracts () in
   let problems = ref [] in
   let add message = problems := message :: !problems in
   List.iter

@@ -1,0 +1,32 @@
+; The application's wire contract: DTOs and one spec per operation. It depends on the
+; framework core, the domain, and the application's input and view types, but on no
+; server and no adapter, so a client can link it.
+
+(library
+ (name orest_api)
+ (wrapped true)
+ (flags
+  (:standard
+   -open
+   Dto_support
+   -open
+   App_kernel
+   -open
+   Validation_support
+   -open
+   Orest_web
+   -open
+   Orest_domain
+   -open
+   Orest_application))
+ (preprocess
+  (pps ppx_deriving_yojson ppx_openapi_schema))
+ (libraries
+  app_kernel
+  orest_web
+  orest_domain
+  orest_application
+  validation_support
+  openapi
+  dto_support
+  yojson))

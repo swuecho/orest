@@ -182,6 +182,7 @@ type zone =
   | Application
   | Infrastructure
   | Web
+  | Api
   | Framework
   | Support
   | Other
@@ -201,6 +202,7 @@ let zone_of directory =
   else if under "lib/application" then Application
   else if under "lib/infrastructure" then Infrastructure
   else if under "lib/web" then Web
+  else if under "lib/api" then Api
   else if under "orest-web" then Framework
   else if under "support" then Support
   else Other
@@ -215,6 +217,7 @@ let application_libraries =
     "orest_infrastructure";
     "orest_config";
     "orest_app";
+    "orest_api";
     "orest_account_web";
     "orest_registry_web";
     "orest_workspace_web";
@@ -243,6 +246,18 @@ let allowed_project_deps = function
           "app_kernel";
           "orest_web";
           "orest_web_runtime";
+          "orest_api";
+          "orest_domain";
+          "orest_application";
+          "validation_support";
+          "openapi";
+          "dto_support";
+        ]
+  | Api ->
+      Some
+        [
+          "app_kernel";
+          "orest_web";
           "orest_domain";
           "orest_application";
           "validation_support";
@@ -268,8 +283,9 @@ let canonical_name entries =
 
 (* External libraries a library must never list. The framework core runs endpoints over
    [Http] values only, so any server interpreter can serve it; Dream belongs to
-   [orest_web_runtime] alone (docs/decisions/0004). *)
-let forbidden_external_deps = [ ("orest_web", [ "dream" ]) ]
+   [orest_web_runtime] alone, and [orest_api] stays linkable by a client
+   (docs/decisions/0004). *)
+let forbidden_external_deps = [ ("orest_web", [ "dream" ]); ("orest_api", [ "dream" ]) ]
 
 let external_violations entry =
   List.concat_map

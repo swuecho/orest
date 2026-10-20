@@ -5,112 +5,11 @@
 
 type authentication = User_id.t Authentication.policy
 
-let entry_id =
-  Route.param ~name:"id" ~description:"Entry identifier"
-    Scalar_codec.(
-      map Entry_id.of_int64 Entry_id.to_int64 (brand ~component:"EntryId" id))
-
-let project_id =
-  Route.param ~name:"project" ~description:"Project identifier"
-    Scalar_codec.(
-      map Project_id.of_int64 Project_id.to_int64 (brand ~component:"ProjectId" id))
-
-let version_number =
-  Route.param ~name:"number" ~description:"Version number"
-    Scalar_codec.(map Int32.to_int Int32.of_int int32)
-
-let tag_name =
-  Route.param ~name:"tag" ~description:"Tag name"
-    Scalar_codec.(refine Tag_name.parse Tag_name.to_string string)
-
-let comment_id =
-  Route.param ~name:"comment" ~description:"Comment identifier"
-    Scalar_codec.(brand ~component:"CommentId" id)
-
-let owner_id =
-  Route.param ~name:"user" ~description:"User identifier"
-    Scalar_codec.(map User_id.of_int64 User_id.to_int64 (brand ~component:"UserId" id))
-
-type list_params = {
-  kind : Entry_kind.t option;
-  tag : Tag_name.t option;
-  status : Entry_status.t option;
-  starred : bool option;
-  query : string option;
-  pagination : Pagination.t;
-}
-
-let list_request =
-  let open Request_decoder.Syntax in
-  let+ kind =
-    Request_decoder.optional_query ~name:"kind" ~description:"Filter by kind"
-      Scalar_codec.(refine Entry_kind.of_string Entry_kind.to_string string)
-    |> Request_decoder.field (fun (p : list_params) -> p.kind)
-  and+ tag =
-    Request_decoder.optional_query ~name:"tag" ~description:"Filter by tag"
-      Scalar_codec.(refine Tag_name.parse Tag_name.to_string string)
-    |> Request_decoder.field (fun (p : list_params) -> p.tag)
-  and+ status =
-    Request_decoder.optional_query ~name:"status" ~description:"Filter by status"
-      Scalar_codec.(refine Entry_status.of_string Entry_status.to_string string)
-    |> Request_decoder.field (fun (p : list_params) -> p.status)
-  and+ starred =
-    Request_decoder.optional_query ~name:"starred"
-      ~description:"Only entries the caller has starred (true)" Scalar_codec.bool
-    |> Request_decoder.field (fun (p : list_params) -> p.starred)
-  and+ query =
-    Request_decoder.optional_query ~name:"q" ~description:"Filter by name"
-      Scalar_codec.string
-    |> Request_decoder.field (fun (p : list_params) -> p.query)
-  and+ limit =
-    Request_decoder.default Pagination.Limit.default
-      (Request_decoder.optional_query ~name:"limit"
-         ~description:"Maximum number of entries (1-100)"
-         Scalar_codec.(refine Pagination.Limit.of_int32 Pagination.Limit.to_int32 int32))
-    |> Request_decoder.field (fun (p : list_params) -> Pagination.limit p.pagination)
-  and+ offset =
-    Request_decoder.default Pagination.Offset.zero
-      (Request_decoder.optional_query ~name:"offset"
-         ~description:"Number of entries to skip"
-         Scalar_codec.(
-           refine Pagination.Offset.of_int32 Pagination.Offset.to_int32 int32))
-    |> Request_decoder.field (fun (p : list_params) -> Pagination.offset p.pagination)
-  in
-  ({ kind; tag; status; starred; query; pagination = Pagination.make ~limit ~offset }
-    : list_params)
-
-let resolve_request =
-  Request_decoder.optional_query ~name:"tag" ~description:"Tag to resolve"
-    Scalar_codec.(refine Tag_name.parse Tag_name.to_string string)
-
-let activity_request =
-  let open Request_decoder.Syntax in
-  let+ limit =
-    Request_decoder.default Pagination.Limit.default
-      (Request_decoder.optional_query ~name:"limit"
-         ~description:"Maximum number of events (1-100)"
-         Scalar_codec.(refine Pagination.Limit.of_int32 Pagination.Limit.to_int32 int32))
-    |> Request_decoder.field Pagination.limit
-  and+ offset =
-    Request_decoder.default Pagination.Offset.zero
-      (Request_decoder.optional_query ~name:"offset"
-         ~description:"Number of events to skip"
-         Scalar_codec.(
-           refine Pagination.Offset.of_int32 Pagination.Offset.to_int32 int32))
-    |> Request_decoder.field Pagination.offset
-  in
-  Pagination.make ~limit ~offset
-
-(* Every registry route is project-scoped. Naming the prefix once keeps the
-   [/api/projects/:project] segment out of every endpoint and turns its parameter into
-   each handler's leading argument. A prefix is a function, not a value; {!Route.scope}
-   documents why. *)
-let project route = Route.scope Route.(root / "api" / "projects" /: project_id) route
-
-let starred_by_of params actor =
+let starred_by_of (params : Registry_api.list_params) actor =
   match params.starred with Some true -> Some actor | Some false | None -> None
 
-let filter_of ~starred_by project_id (params : list_params) : Entry_filter.t =
+let filter_of ~starred_by project_id (params : Registry_api.list_params) :
+    Entry_filter.t =
   {
     Entry_filter.project_id;
     kind = params.kind;
@@ -122,7 +21,6 @@ let filter_of ~starred_by project_id (params : list_params) : Entry_filter.t =
   }
 
 let endpoints ~(auth : authentication) (service : Entry_service.t) =
-  let tags = [ "Registry" ] in
   let p_list project params actor () =
     Entry_service.list service ~actor
       (filter_of ~starred_by:(starred_by_of params actor) project params)
@@ -215,202 +113,43 @@ let endpoints ~(auth : authentication) (service : Entry_service.t) =
     and_get project id actor
       (Entry_service.unstar service ~actor ~project_id:project id)
   in
-  let entry_response ?status description =
-    Response.json ?status ~description Registry_dto.entry_codec
-  in
-  let entry_detail_response ?status description =
-    Response.json ?status ~description Registry_dto.entry_detail_codec
-  in
   let scoped =
     [
+      Endpoint.implement ~auth (Registry_api.list_project_registry_entries ()) p_list;
+      Endpoint.implement ~auth (Registry_api.create_project_registry_entry ()) p_create;
+      Endpoint.implement ~auth (Registry_api.get_project_registry_entry ()) p_get;
+      Endpoint.implement ~auth (Registry_api.update_project_registry_entry ()) p_update;
+      Endpoint.implement ~auth (Registry_api.delete_project_registry_entry ()) p_delete;
       Endpoint.implement ~auth
-        (Spec.get ~tags
-           ~response:
-             (Response.json ~description:"Registry entries"
-                Registry_dto.entry_list_codec)
-           ~summary:"List entries" ~operation_id:"listProjectRegistryEntries"
-           ~security:(Authentication.security auth)
-           (project Route.(root / "entries" /? list_request)))
-        p_list;
-      Endpoint.implement ~auth
-        (Spec.post ~tags ~body:Registry_dto.create_body
-           ~response:(entry_detail_response ~status:`Created "Created entry")
-           ~summary:"Create an entry" ~operation_id:"createProjectRegistryEntry"
-           ~security:(Authentication.security auth)
-           (project Route.(root / "entries")))
-        p_create;
-      Endpoint.implement ~auth
-        (Spec.get ~tags
-           ~response:(entry_detail_response "Entry")
-           ~summary:"Get an entry" ~operation_id:"getProjectRegistryEntry"
-           ~security:(Authentication.security auth)
-           (project Route.(root / "entries" /: entry_id)))
-        p_get;
-      Endpoint.implement ~auth
-        (Spec.patch ~tags ~body:Registry_dto.update_body
-           ~response:(entry_response "Updated entry")
-           ~summary:"Update an entry" ~operation_id:"updateProjectRegistryEntry"
-           ~security:(Authentication.security auth)
-           (project Route.(root / "entries" /: entry_id)))
-        p_update;
-      Endpoint.implement ~auth
-        (Spec.delete ~tags ~response:(Response.no_content ()) ~summary:"Delete an entry"
-           ~operation_id:"deleteProjectRegistryEntry"
-           ~security:(Authentication.security auth)
-           (project Route.(root / "entries" /: entry_id)))
-        p_delete;
-      Endpoint.implement ~auth
-        (Spec.get ~tags
-           ~response:
-             (Response.json ~description:"Versions" Registry_dto.version_list_codec)
-           ~summary:"List versions" ~operation_id:"listProjectRegistryVersions"
-           ~security:(Authentication.security auth)
-           (project Route.(root / "entries" /: entry_id / "versions")))
+        (Registry_api.list_project_registry_versions ())
         p_list_versions;
+      Endpoint.implement ~auth (Registry_api.save_project_registry_version ()) p_save;
       Endpoint.implement ~auth
-        (Spec.post ~tags ~body:Registry_dto.save_body
-           ~response:
-             (Response.json ~description:"Saved version"
-                Registry_dto.save_response_codec)
-           ~summary:"Save a version" ~operation_id:"saveProjectRegistryVersion"
-           ~security:(Authentication.security auth)
-           (project Route.(root / "entries" /: entry_id / "versions")))
-        p_save;
-      Endpoint.implement ~auth
-        (Spec.get ~tags
-           ~response:(Response.json ~description:"Version" Registry_dto.version_codec)
-           ~summary:"Get a version" ~operation_id:"getProjectRegistryVersion"
-           ~security:(Authentication.security auth)
-           (project Route.(root / "entries" /: entry_id / "versions" /: version_number)))
+        (Registry_api.get_project_registry_version ())
         p_get_version;
       Endpoint.implement ~auth
-        (Spec.get ~tags
-           ~response:
-             (Response.json ~description:"Resolved version" Registry_dto.version_codec)
-           ~summary:"Resolve an entry" ~operation_id:"resolveProjectRegistryEntry"
-           ~security:(Authentication.security auth)
-           (project Route.(root / "entries" /: entry_id / "resolve" /? resolve_request)))
+        (Registry_api.resolve_project_registry_entry ())
         p_resolve;
+      Endpoint.implement ~auth (Registry_api.assign_project_registry_tag ()) p_assign;
       Endpoint.implement ~auth
-        (Spec.put ~tags ~body:Registry_dto.assign_body
-           ~response:(entry_detail_response "Assigned tag")
-           ~summary:"Assign a tag" ~operation_id:"assignProjectRegistryTag"
-           ~security:(Authentication.security auth)
-           (project Route.(root / "entries" /: entry_id / "tags" /: tag_name)))
-        p_assign;
-      Endpoint.implement ~auth
-        (Spec.delete ~tags
-           ~response:(entry_detail_response "Unassigned tag")
-           ~summary:"Unassign a tag" ~operation_id:"unassignProjectRegistryTag"
-           ~security:(Authentication.security auth)
-           (project Route.(root / "entries" /: entry_id / "tags" /: tag_name)))
+        (Registry_api.unassign_project_registry_tag ())
         p_unassign;
+      Endpoint.implement ~auth (Registry_api.list_project_activity ()) p_list_activity;
+      Endpoint.implement ~auth (Registry_api.list_entry_activity ()) p_entry_activity;
+      Endpoint.implement ~auth (Registry_api.list_entry_comments ()) p_list_comments;
+      Endpoint.implement ~auth (Registry_api.create_entry_comment ()) p_create_comment;
+      Endpoint.implement ~auth (Registry_api.update_entry_comment ()) p_update_comment;
+      Endpoint.implement ~auth (Registry_api.delete_entry_comment ()) p_delete_comment;
+      Endpoint.implement ~auth (Registry_api.resolve_entry_comment ()) p_resolve_comment;
       Endpoint.implement ~auth
-        (Spec.get ~tags
-           ~response:
-             (Response.json ~description:"Activity" Registry_dto.activity_list_codec)
-           ~summary:"Project activity" ~operation_id:"listProjectActivity"
-           ~security:(Authentication.security auth)
-           (project Route.(root / "activity" /? activity_request)))
-        p_list_activity;
-      Endpoint.implement ~auth
-        (Spec.get ~tags
-           ~response:
-             (Response.json ~description:"Activity" Registry_dto.activity_list_codec)
-           ~summary:"Entry activity" ~operation_id:"listEntryActivity"
-           ~security:(Authentication.security auth)
-           (project
-              Route.(root / "entries" /: entry_id / "activity" /? activity_request)))
-        p_entry_activity;
-      Endpoint.implement ~auth
-        (Spec.get ~tags
-           ~response:
-             (Response.json ~description:"Comments" Registry_dto.comment_list_codec)
-           ~summary:"List comments" ~operation_id:"listEntryComments"
-           ~security:(Authentication.security auth)
-           (project Route.(root / "entries" /: entry_id / "comments")))
-        p_list_comments;
-      Endpoint.implement ~auth
-        (Spec.post ~tags ~body:Registry_dto.create_comment_body
-           ~response:
-             (Response.json ~status:`Created ~description:"Created comment"
-                Registry_dto.comment_codec)
-           ~summary:"Create a comment" ~operation_id:"createEntryComment"
-           ~security:(Authentication.security auth)
-           (project Route.(root / "entries" /: entry_id / "comments")))
-        p_create_comment;
-      Endpoint.implement ~auth
-        (Spec.patch ~tags ~body:Registry_dto.update_comment_body
-           ~response:
-             (Response.json ~description:"Updated comment" Registry_dto.comment_codec)
-           ~summary:"Update a comment" ~operation_id:"updateEntryComment"
-           ~security:(Authentication.security auth)
-           (project Route.(root / "comments" /: comment_id)))
-        p_update_comment;
-      Endpoint.implement ~auth
-        (Spec.delete ~tags ~response:(Response.no_content ())
-           ~summary:"Delete a comment" ~operation_id:"deleteEntryComment"
-           ~security:(Authentication.security auth)
-           (project Route.(root / "comments" /: comment_id)))
-        p_delete_comment;
-      Endpoint.implement ~auth
-        (Spec.post ~tags ~body:Api_codec.Request.no_body
-           ~response:
-             (Response.json ~description:"Resolved comment" Registry_dto.comment_codec)
-           ~summary:"Resolve a comment" ~operation_id:"resolveEntryComment"
-           ~security:(Authentication.security auth)
-           (project Route.(root / "comments" /: comment_id / "resolve")))
-        p_resolve_comment;
-      Endpoint.implement ~auth
-        (Spec.post ~tags ~body:Api_codec.Request.no_body
-           ~response:
-             (Response.json ~description:"Unresolved comment" Registry_dto.comment_codec)
-           ~summary:"Unresolve a comment" ~operation_id:"unresolveEntryComment"
-           ~security:(Authentication.security auth)
-           (project Route.(root / "comments" /: comment_id / "unresolve")))
+        (Registry_api.unresolve_entry_comment ())
         p_unresolve_comment;
-      Endpoint.implement ~auth
-        (Spec.post ~tags ~body:Api_codec.Request.no_body
-           ~response:(entry_detail_response "Added owner")
-           ~summary:"Add an owner" ~operation_id:"addEntryOwner"
-           ~security:(Authentication.security auth)
-           (project Route.(root / "entries" /: entry_id / "owners" /: owner_id)))
-        p_add_owner;
-      Endpoint.implement ~auth
-        (Spec.delete ~tags
-           ~response:(entry_detail_response "Removed owner")
-           ~summary:"Remove an owner" ~operation_id:"removeEntryOwner"
-           ~security:(Authentication.security auth)
-           (project Route.(root / "entries" /: entry_id / "owners" /: owner_id)))
-        p_remove_owner;
-      Endpoint.implement ~auth
-        (Spec.post ~tags ~body:Api_codec.Request.no_body
-           ~response:(entry_detail_response "Watching")
-           ~summary:"Watch an entry" ~operation_id:"watchEntry"
-           ~security:(Authentication.security auth)
-           (project Route.(root / "entries" /: entry_id / "watch")))
-        p_watch;
-      Endpoint.implement ~auth
-        (Spec.delete ~tags
-           ~response:(entry_detail_response "Not watching")
-           ~summary:"Unwatch an entry" ~operation_id:"unwatchEntry"
-           ~security:(Authentication.security auth)
-           (project Route.(root / "entries" /: entry_id / "watch")))
-        p_unwatch;
-      Endpoint.implement ~auth
-        (Spec.post ~tags ~body:Api_codec.Request.no_body
-           ~response:(entry_detail_response "Starred")
-           ~summary:"Star an entry" ~operation_id:"starEntry"
-           ~security:(Authentication.security auth)
-           (project Route.(root / "entries" /: entry_id / "star")))
-        p_star;
-      Endpoint.implement ~auth
-        (Spec.delete ~tags
-           ~response:(entry_detail_response "Unstarred")
-           ~summary:"Unstar an entry" ~operation_id:"unstarEntry"
-           ~security:(Authentication.security auth)
-           (project Route.(root / "entries" /: entry_id / "star")))
-        p_unstar;
+      Endpoint.implement ~auth (Registry_api.add_entry_owner ()) p_add_owner;
+      Endpoint.implement ~auth (Registry_api.remove_entry_owner ()) p_remove_owner;
+      Endpoint.implement ~auth (Registry_api.watch_entry ()) p_watch;
+      Endpoint.implement ~auth (Registry_api.unwatch_entry ()) p_unwatch;
+      Endpoint.implement ~auth (Registry_api.star_entry ()) p_star;
+      Endpoint.implement ~auth (Registry_api.unstar_entry ()) p_unstar;
     ]
   in
   scoped

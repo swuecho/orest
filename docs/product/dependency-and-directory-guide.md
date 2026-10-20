@@ -133,14 +133,23 @@ The reusable framework is a top-level package, independent of this application:
   against any Dream handler for test suites; the application harness under
   `test/support` builds on it.
 
+### `lib/api` (the wire contract)
+
+`orest_api` holds the application's DTOs and one spec per operation
+(`Account_api`, `Api_key_api`, `Registry_api`, `Workspace_api`), with
+`Api_specs.all` listing them and `Api_security` documenting the bearer scheme. It
+depends on the framework core, the domain, and the application's input and view
+types, and on no server or adapter (`make architecture-rules` fails if it lists
+`dream`), so a client can link it. `App.contracts` builds the contract from these
+specs alone.
+
 ### `lib/web` (feature libraries)
 
-Dream-specific delivery code for this application:
+The controllers that implement those specs:
 
-- `orest_account_web` owns account DTOs and controllers.
-- `orest_workspace_web` owns team, project, membership, and tag DTOs and
-  controllers.
-- `orest_registry_web` owns registry entry DTOs and controllers.
+- `orest_account_web` implements the account and API-key specs.
+- `orest_workspace_web` implements the team, project, membership, and tag specs.
+- `orest_registry_web` implements the registry entry specs.
 
 This split is enforced by Dune: the framework cannot import a feature module,
 while each feature explicitly depends on the framework. In particular,
@@ -218,7 +227,8 @@ Business value or invariant?             → lib/domain
 Use case or business validation?          → lib/application
 Interface needed by a use case?           → lib/ports
 PostgreSQL/Caqti implementation?          → lib/infrastructure
-JSON, Dream, routing, or HTTP behavior?    → lib/web
+Wire type, route, or operation spec?      → lib/api
+Handler for an operation?                 → lib/web
 Reusable first-party technical package?   → support
 Externally maintained copied source?       → vendor
 Process construction or startup?           → bin

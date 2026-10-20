@@ -201,14 +201,11 @@ let handler_after_spec text call =
           else best)
         None (let_bindings text)
 
-let handler_for_operation text operation_id =
-  let needle = "~operation_id:\"" ^ operation_id ^ "\"" in
-  match find_substring_from text needle 0 with
+(* The [Endpoint.implement] call that passes the spec at [offset]. *)
+let handler_for_spec text offset =
+  match nearest_builder text offset with
   | None -> None
-  | Some limit -> (
-      match nearest_builder text limit with
-      | None -> None
-      | Some call -> handler_after_spec text call)
+  | Some call -> handler_after_spec text call
 
 (* [<receiver>.<method>] calls in the text. *)
 let calls_of text receiver =
@@ -432,6 +429,8 @@ type chain = {
   path : string;
   controller : string;
   controller_line : int;
+  spec_file : string;
+  spec_line : int;
   handler : string;
   handler_line : int;
   service_methods : string list;
@@ -450,7 +449,7 @@ let method_name : Api_contract.http_method -> string = function
   | `DELETE -> "DELETE"
 
 let operations () =
-  Harness.contract_endpoints () |> Endpoint.contracts
+  App.contracts ()
   |> List.sort (fun (left : Api_contract.operation) (right : Api_contract.operation) ->
       String.compare left.operation_id right.operation_id)
 
@@ -461,17 +460,64 @@ let controller_files () =
   |> List.filter (fun path -> not (Filename.check_suffix path ".mli"))
   |> List.sort String.compare
 
-let controller_site operation_id =
+let api_files () =
+  files_with_suffix "lib/api" "_api.ml"
+  |> List.filter (fun path -> not (Filename.check_suffix path ".mli"))
+  |> List.sort String.compare
+
+type spec_site = { spec_file : string; spec_line : int; reference : string }
+
+(* The spec declaring [operation_id]: the [let <name> () =] binding of an API module
+   that contains its [~operation_id], referenced from a controller as
+   [<Module>.<name> ()]. *)
+let spec_site operation_id =
   let needle = "~operation_id:\"" ^ operation_id ^ "\"" in
   let rec find = function
     | [] -> None
     | path :: rest -> (
         let text = read_file path in
         match find_substring_from text needle 0 with
-        | Some offset -> Some (path, text, offset)
-        | None -> find rest)
+        | None -> find rest
+        | Some offset ->
+            let line = line_of_offset text offset in
+            let binding =
+              List.fold_left
+                (fun best (name, binding_line) ->
+                  if binding_line <= line then
+                    match best with
+                    | Some (_, best_line) when best_line > binding_line -> best
+                    | _ -> Some (name, binding_line)
+                  else best)
+                None (let_bindings text)
+            in
+            Option.map
+              (fun (name, spec_line) ->
+                let module_name =
+                  String.capitalize_ascii
+                    (Filename.remove_extension (Filename.basename path))
+                in
+                {
+                  spec_file = path;
+                  spec_line;
+                  reference = module_name ^ "." ^ name ^ " ()";
+                })
+              binding)
   in
-  find (controller_files ())
+  find (api_files ())
+
+let controller_site operation_id =
+  match spec_site operation_id with
+  | None -> None
+  | Some site ->
+      let rec find = function
+        | [] -> None
+        | path :: rest -> (
+            let text = read_file path in
+            match find_substring_from text site.reference 0 with
+            | Some offset -> Some (site, path, text, offset)
+            | None -> find rest)
+      in
+      find (controller_files ())
 
 let service_module_of controller_text =
   match find_substring_from controller_text "service : " 0 with
@@ -502,8 +548,8 @@ let queries_of port_methods =
 let chain_of (operation : Api_contract.operation) =
   match controller_site operation.operation_id with
   | None -> None
-  | Some (controller, controller_text, offset) -> (
-      match handler_for_operation controller_text operation.operation_id with
+  | Some (site, controller, controller_text, offset) -> (
+      match handler_for_spec controller_text offset with
       | None -> None
       | Some (handler, _, handler_line) ->
           let service_module = service_module_of controller_text in
@@ -526,6 +572,8 @@ let chain_of (operation : Api_contract.operation) =
               path = operation.path;
               controller;
               controller_line = line_of_offset controller_text offset;
+              spec_file = site.spec_file;
+              spec_line = site.spec_line;
               handler;
               handler_line;
               service_methods = direct;
@@ -599,7 +647,8 @@ let check operations chains =
 
 let print_chain chain =
   Printf.printf "%s  %s %s\n" chain.operation_id chain.meth chain.path;
-  Printf.printf "  route      %s:%d\n" chain.controller chain.controller_line;
+  Printf.printf "  spec       %s:%d\n" chain.spec_file chain.spec_line;
+  Printf.printf "  implement  %s:%d\n" chain.controller chain.controller_line;
   Printf.printf "  handler    %s (%s:%d)\n" chain.handler chain.controller
     chain.handler_line;
   Printf.printf "  calls      %s.%s\n" chain.service_module

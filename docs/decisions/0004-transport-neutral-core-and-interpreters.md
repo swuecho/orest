@@ -1,9 +1,9 @@
 # 0004 — A transport-neutral core with server, OpenAPI, and client interpreters
 
 **Status: proposed (2026-10-20).** The Phase 0 spike has been run, and the design below
-includes what it found (see [Phase 0 result](#phase-0-result)). Phases 1–3 and the
-framework half of Phase 4 are implemented (see the result section under each phase);
-Phase 4b (the application's `lib/api`) and Phase 5 are not. Each phase lands as its own pull request. When a phase lands, this record
+includes what it found (see [Phase 0 result](#phase-0-result)). Phases 1–4 are
+implemented (see the result section under each phase); Phase 5, the client
+interpreter, is not. Each phase lands as its own pull request. When a phase lands, this record
 is updated with what shipped; if a spike disproves a step, the step is amended here
 before the code changes.
 
@@ -531,6 +531,44 @@ and converts every declaration in place, and 4b moves the application's specs in
   an `Endpoint.implement` call, which also covers 4b's `Api.<name> ()` specs.
 - **Tests:** the core suite checks the security mismatch and `reformat`, with no
   server linked.
+
+#### Phase 4b result
+
+**Implemented on 2026-10-20.** The contract and the generated indices did not move.
+
+- **`lib/api` (`orest_api`) holds the wire contract:**
+  - the four DTO modules, moved from `lib/web`;
+  - four spec modules (`Account_api`, `Api_key_api`, `Registry_api`,
+    `Workspace_api`) with 55 specs, each a `unit ->` function declared that way in its
+    `.mli`, with its summary as the doc comment;
+  - `Api_security.bearer`, the documented scheme;
+  - `Api_specs.all`.
+
+  The route parameters, prefixes, query decoders, tags, and response helpers moved
+  with the specs. `Registry_api` exports `list_params`, which its handler reads.
+- **Amendment:** `lib/api` also depends on `orest_application`, not only on the core,
+  the domain, and DTO support. The DTOs validate into application input types
+  (`Entry_service.create_input`) and contramap from application views, and the specs
+  carry those codecs. The application layer is pure, so a client still links no
+  server and no adapter. A new `Api` zone in `make architecture-rules` states what
+  `lib/api` may depend on, and `orest_api`, like `orest_web`, may not list `dream`.
+- Controllers now only implement:
+  `Endpoint.implement ~auth (Registry_api.get_project_registry_entry ()) p_get`.
+- `App.contracts` builds the contract from `Health.specs () @ Api_specs.all ()`. The
+  OpenAPI export, the route, schema, and error indices, the contract and convention
+  checks, the trace, the mock server, and the client generator all read it.
+- **Amendment:** `Harness.contract_endpoints` is not deleted. It remains for one test,
+  which pins that the specs' contract equals the served endpoints' contract, so a
+  spec missing from `Api_specs.all` fails `make check`.
+- `make trace` prints the spec's `file:line` and the controller's `implement` line,
+  and the route index's Source column now points at the specs. The conventions check
+  places `*_dto` and `*_api` modules under `lib/api` and `*_controller` modules under
+  `lib/web`.
+- **Tests:** `test/api_routes_test.ml` reformats every one of the 57 specs from
+  canonical samples of its path parameters and query inputs, and expects the samples
+  back; a parameter with no sample fails the test. This closes the gap left open by
+  Phases 2 and 3a: every application codec is now checked at its call site. A
+  hand-made mutant (a tag printer that appends a character) failed it.
 
 ### Phase 5 — The client interpreter
 

@@ -14,7 +14,7 @@ let () =
     "export_openapi [--output FILE] [--server-url URL]";
   let config = Harness.config ~env:[ ("PUBLIC_API_URL", !server_url) ] () in
   let document =
-    Harness.contract_endpoints () |> Endpoint.contracts
+    App.contracts ()
     |> Openapi_document.json ~title:App.api_title
          ~servers:[ Orest_config.Config.Public_url.to_string config.public_api_url ]
   in
