@@ -17,6 +17,7 @@ build: [
   ["dune" "subst"] {dev}
   ["dune" "build" "-p" name "-j" jobs]
 ]
+run-test: [["dune" "runtest" "-p" name "-j" jobs "support/api_client_unix"]]
 depends: [
   "ocaml" {>= "5.4"}
   "dune" {>= "3.19"}
@@ -26,4 +27,6 @@ depends: [
   "httpun"
   "httpun-lwt-unix"
   "bigstringaf"
+  "ounit2" {with-test}
+  "gluten" {with-test}
 ]

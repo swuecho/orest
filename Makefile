@@ -16,6 +16,9 @@ TEST_WATCH_BUILD_DIR ?= _build_test_watch
 # missing from an .opam file or a library reaching into the application fails here.
 PACKAGE_BUILD_DIR ?= _build_package
 FRAMEWORK_PACKAGES := orest-web,orest-web-client-unix,orest-web-otel
+# The test directories the packages' run-test fields name; the application's tests are
+# not part of any framework package.
+FRAMEWORK_TEST_DIRS := orest-web support/api_contract_diff support/api_client_unix support/otel_telemetry
 TEST ?=
 
 TEST_SOURCES := $(wildcard test/*_test.ml orest-web/test/*_test.ml)
@@ -118,7 +121,8 @@ test-framework:
 	$(DUNE) runtest --build-dir "$(BUILD_DIR)" orest-web/test
 
 package-check:
-	$(DUNE) build --build-dir "$(PACKAGE_BUILD_DIR)" -p $(FRAMEWORK_PACKAGES) @install @runtest
+	$(DUNE) build --build-dir "$(PACKAGE_BUILD_DIR)" -p $(FRAMEWORK_PACKAGES) @install
+	$(DUNE) runtest --build-dir "$(PACKAGE_BUILD_DIR)" -p $(FRAMEWORK_PACKAGES) $(FRAMEWORK_TEST_DIRS)
 
 check:
 	$(DUNE) build --build-dir "$(BUILD_DIR)" @all @runtest @fmt
