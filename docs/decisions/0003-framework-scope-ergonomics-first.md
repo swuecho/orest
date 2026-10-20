@@ -1,5 +1,9 @@
 # Framework scope: ergonomics for the registry API, not REST feature completeness
 
+**Status: amended by [ADR 0005](0005-server-rendered-applications.md) (2026-10-20).** A
+second consumer, a Campfire port, revives the deferred HTML, redirect, form-body, and
+cookie items. The rest of the gap list stays deferred under the rule below.
+
 ## Context
 
 `orest_web` is a reusable library, and a survey of it against what a general REST
