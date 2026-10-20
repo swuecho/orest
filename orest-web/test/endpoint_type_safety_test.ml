@@ -66,8 +66,6 @@ let response =
   Response.json ~description:"test"
     (Api_codec.Response.make ~schema:(`Assoc [])
       ~encode:(fun (_ : string) -> `String "test"))
-
-let request = Request_decoder.succeed ()
 |}
 
 let test_typed_get_rejects_security_override _ =
@@ -76,8 +74,8 @@ let test_typed_get_rejects_security_override _ =
    ^ {|
 let bad =
   Endpoint.get ~security:()
-    ~auth:Authentication.public ~request ~summary:"bad" ~operation_id:"bad"
-    ~response Route.root (fun _ _ -> Lwt_result.return "bad")
+    ~auth:Authentication.public ~summary:"bad" ~operation_id:"bad"
+    ~response Route.root (fun _ -> Lwt_result.return "bad")
 |}
     )
     "security"
@@ -87,9 +85,9 @@ let test_typed_get_rejects_manual_parameters _ =
     (prelude
    ^ {|
 let bad =
-  Endpoint.get ~parameters:[] ~auth:Authentication.public ~request
+  Endpoint.get ~parameters:[] ~auth:Authentication.public
     ~summary:"bad" ~operation_id:"bad" ~response Route.root
-    (fun _ _ -> Lwt_result.return "bad")
+    (fun _ -> Lwt_result.return "bad")
 |}
     )
     "parameters"
@@ -97,21 +95,21 @@ let bad =
 let test_old_builder_is_not_exposed _ =
   rejects "old_builder" (prelude ^ {|let bad = Endpoint.get_with_auth|}) "get_with_auth"
 
-let test_existential_request_must_match_handler _ =
-  rejects "existential_request_mismatch"
+let test_query_input_must_match_handler _ =
+  rejects "query_input_mismatch"
     {|
-let decoder = Request_decoder.succeed 42L
+let decoder = Request_decoder.required_query ~name:"n" Scalar_codec.int64
 let response =
   Response.json ~description:"test"
     (Api_codec.Response.make ~schema:(`Assoc [])
       ~encode:(fun (_ : string) -> `String "test"))
 
-let handler (_actor : unit) (_params : string Lazy.t) =
+let handler (_params : string) (_actor : unit) =
   Lwt_result.return "ok"
 
 let bad =
-  Endpoint.get ~auth:Authentication.public ~request:decoder ~summary:"bad"
-    ~operation_id:"bad" ~response Route.root handler
+  Endpoint.get ~auth:Authentication.public ~summary:"bad"
+    ~operation_id:"bad" ~response Route.(root /? decoder) handler
 |}
     "string"
 
@@ -123,8 +121,7 @@ let suite =
          "typed endpoint rejects manual parameters"
          >:: test_typed_get_rejects_manual_parameters;
          "old builder matrix is hidden" >:: test_old_builder_is_not_exposed;
-         "existential request matches handler"
-         >:: test_existential_request_must_match_handler;
+         "query input matches handler" >:: test_query_input_must_match_handler;
        ]
 
 let () = run_test_tt_main suite

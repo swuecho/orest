@@ -32,7 +32,7 @@ let name = Route.param ~name:"name" Scalar_codec.nonempty_string
 let get_greeting =
   Endpoint.get
     Route.(root / "greetings" /: name)
-    (fun name _actor _params -> App_effect.return { message = "Hello, " ^ name })
+    (fun name _actor -> App_effect.return { message = "Hello, " ^ name })
     ~auth:Authentication.public ~operation_id:"getGreeting"
     ~summary:"Greet a visitor by name"
     ~response:(Response.json greeting_response)
@@ -67,7 +67,7 @@ let auth =
 let create_greeting =
   Endpoint.post
     Route.(root / "greetings")
-    (fun authenticated name _params ->
+    (fun authenticated name ->
       let actor = Authentication.principal authenticated in
       App_effect.return { message = actor ^ " greets " ^ name })
     ~auth:auth.required ~operation_id:"createGreeting"
@@ -83,8 +83,10 @@ supplies an optional authenticated principal. Access the principal through
 ## Decode query parameters
 
 Independent inputs compose applicatively. The decoder below defaults `limit` to
-10 and collects repeated `tag` parameters into a list. The handler forces the
-result from its last argument.
+10 and collects repeated `tag` parameters into a list. It joins the route with
+`/?`, so the decoded pair is the handler's argument after the path parameters.
+Each input names its getter with `Request_decoder.field`, so the same decoder
+can also encode a pair back into a query string for a client.
 
 ```ocaml
 let list_request =
@@ -92,19 +94,20 @@ let list_request =
   let+ limit =
     Request_decoder.default 10
       (Request_decoder.optional_query ~name:"limit" Scalar_codec.int)
+    |> Request_decoder.field fst
   and+ tags =
     Request_decoder.repeated_query ~name:"tag" Scalar_codec.nonempty_string
+    |> Request_decoder.field snd
   in
   (limit, tags)
 
 let list_greetings =
   Endpoint.get
-    Route.(root / "greetings")
-    (fun _actor params ->
-      let limit, tags = Lazy.force params in
+    Route.(root / "greetings" /? list_request)
+    (fun (limit, tags) _actor ->
       App_effect.return
         { message = Printf.sprintf "%d:%s" limit (String.concat "," tags) })
-    ~auth:Authentication.public ~request:list_request ~operation_id:"listGreetings"
+    ~auth:Authentication.public ~operation_id:"listGreetings"
     ~summary:"Describe the requested greeting filters"
     ~response:(Response.json greeting_response)
 ```
@@ -119,7 +122,7 @@ This example acknowledges a deletion without storing any data.
 let delete_greeting =
   Endpoint.delete
     Route.(root / "greetings" /: name)
-    (fun _name _actor _params -> App_effect.return ())
+    (fun _name _actor -> App_effect.return ())
     ~auth:auth.required ~operation_id:"deleteGreeting"
     ~summary:"Acknowledge removal of a greeting" ~response:(Response.no_content ())
 ```
@@ -196,8 +199,8 @@ assertion also demonstrates that authentication runs before body decoding.
 | POST/PUT/PATCH with an optional JSON body | `~body:(Api_codec.Request.optional codec)` |
 
 Every builder takes `~response`. Body builders take a request codec through
-`~body`; optional-body builders pass `None` when the request has no body. Omit
-`~request` when there are no query or header inputs.
+`~body`; optional-body builders pass `None` when the request has no body. Query
+and header inputs join the route with `/?`.
 
 ## Reading compiler errors
 

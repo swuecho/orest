@@ -1,9 +1,10 @@
 # 0004 — A transport-neutral core with server, OpenAPI, and client interpreters
 
 **Status: proposed (2026-10-20).** The Phase 0 spike has been run, and the design below
-includes what it found (see [Phase 0 result](#phase-0-result)). Phases 1 and 2 are
-implemented (see [Phase 1 result](#phase-1-result) and
-[Phase 2 result](#phase-2-result)); Phases 3–5 are not. Each phase lands as its own pull request. When a phase lands, this record
+includes what it found (see [Phase 0 result](#phase-0-result)). Phases 1 and 2 and the
+first half of Phase 3 are implemented (see [Phase 1 result](#phase-1-result),
+[Phase 2 result](#phase-2-result), and [Phase 3a result](#phase-3a-result)); the rest
+of Phase 3 and Phases 4–5 are not. Each phase lands as its own pull request. When a phase lands, this record
 is updated with what shipped; if a spike disproves a step, the step is amended here
 before the code changes.
 
@@ -406,7 +407,41 @@ public accessor. The contract and the generated indices did not move.
 - an encode/decode round-trip for every multi-field request decoder. This catches a
   getter attached to the wrong field of the same type, which the type checker cannot.
 
-**Size:** about 800 lines, mostly derivations and DTO attributes.
+**Size:** about 800 lines, mostly derivations and DTO attributes. It lands in two
+commits: 3a (items 1–2: the route and its query inputs) and 3b (items 3–4: JSON
+codecs in both directions).
+
+#### Phase 3a result
+
+**Implemented on 2026-10-20.** The contract and the generated indices did not move.
+
+- `Request_decoder.t` is `('r, 'a) t`, with `encode`, `field`, and the `location` of
+  each encoded input. `validate` needs no inverse after all: encoding reads the
+  record `'r`, which `validate` leaves alone, and a route-ready decoder gets back to
+  `('a, 'a) t` through a `field` getter.
+- `Route` gained the `Query` constructor, `( /? )`, `format`, and `target`. Path
+  segments are percent-encoded except for RFC 3986 unreserved characters.
+- `?request`, `no_input`, `decode_lazy`, and `Lazy.t` are gone. The handler types are
+  `('context, 'output) handler` and `('context, 'input, 'output) body_handler`, and
+  the argument order is path parameters, query inputs, context, body.
+- In `lib/web`, 50 handler definitions lost their trailing `_`, and the 4 that took query inputs
+  now take them after their path parameters (`listProjectRegistryEntries`,
+  `resolveProjectRegistryEntry`, `listProjectActivity`, `listEntryActivity`).
+  `Pagination.limit` and `offset` now return `Limit.t` and `Offset.t`, so a getter has
+  an exact inverse; the repository converts with `to_int32`.
+- The application's two multi-field decoders have a different type for every field,
+  so a swapped getter there is a type error. The framework's round-trip test covers
+  the case where two fields share a type, and shows that it catches the swap.
+- **Tests:** `orest-web/test/core` checks the query round trip and that `format` and
+  `apply` agree, with no server linked, on a scoped route with a header input, `/`,
+  `?`, `#`, `%`, and UTF-8 in a segment. `endpoint_test` sends formatted targets
+  through Dream's router and gets the same arguments back. The type-safety test now
+  checks that a query input's type must match the handler.
+- **Still open:** the round trip for every route in the app. Before Phase 4,
+  `Endpoint.t` erases its route, so only the fixtures exercise `format`. The test
+  above also had to build its route with a `unit ->` function, because one route
+  value cannot serve both `apply` and `format`: the value restriction that Phase 0
+  predicted for specs.
 
 ### Phase 4 — `Spec` and `Endpoint.implement`
 

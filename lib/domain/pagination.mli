@@ -20,5 +20,5 @@ type t
 
 val make : limit:Limit.t -> offset:Offset.t -> t
 val default : t
-val limit : t -> int32
-val offset : t -> int32
+val limit : t -> Limit.t
+val offset : t -> Offset.t

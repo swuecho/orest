@@ -43,7 +43,7 @@ let test_policy _ =
   let endpoint =
     Endpoint.post
       Route.(root / "items")
-      (fun _ _ _ -> App_effect.fail (App_error.Not_found "item"))
+      (fun _ _ -> App_effect.fail (App_error.Not_found "item"))
       ~auth:Authentication.public ~summary:"Test" ~operation_id:"testPolicy" ~policy
       ~body:
         (Api_codec.Request.make ~decode:Text.of_yojson ~schema:Text.openapi_schema

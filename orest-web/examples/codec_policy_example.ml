@@ -54,7 +54,7 @@ let response_codec =
 let endpoint =
   Endpoint.post
     Route.(root / "items")
-    (fun _actor name _params ->
+    (fun _actor name ->
       (* A real handler calls a service with the validated name. *)
       App_effect.return (1, name))
     ~auth:Authentication.public ~policy ~summary:"Create an item"

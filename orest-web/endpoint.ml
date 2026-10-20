@@ -2,21 +2,14 @@
    pass that turns a route, decoders, a handler, and a response into a transport-neutral
    handler plus an OpenAPI operation.
 
-   A handler receives its inputs as curried arguments: the authentication context first,
-   then the validated body when the endpoint declares one, then the decoded query and
-   header parameters. The route's path parameters are applied ahead of all of them.
+   A handler receives its inputs as curried arguments: the route's path parameters and
+   query inputs in route order, then the authentication context, then the validated
+   body when the endpoint declares one. *)
 
-   Parameters arrive as a [Lazy.t]. They are parsed and validated before the handler
-   runs, and only the successful value is deferred. The deferral is what lets an endpoint
-   that declares no [~request] omit it entirely: the builder's default is the polymorphic
-   {!Request_decoder.no_input}, which has no value to produce, and a handler that ignores
-   the argument never asks for one. *)
+type ('context, 'output) handler = 'context -> 'output App_effect.t
 
-type ('context, 'request, 'output) handler =
-  'context -> 'request Lazy.t -> 'output App_effect.t
-
-type ('context, 'request, 'input, 'output) body_handler =
-  'context -> 'input -> 'request Lazy.t -> 'output App_effect.t
+type ('context, 'input, 'output) body_handler =
+  'context -> 'input -> 'output App_effect.t
 
 type t = {
   contract : Api_contract.operation;
@@ -28,15 +21,12 @@ type t = {
    by which builder constructs the operation. *)
 type (_, _) operation =
   | Without_body :
-      'request Request_decoder.t
-      * ('route, ('context, 'request, 'output) handler) Route.t
-      * 'route
+      ('route, ('context, 'output) handler) Route.t * 'route
       -> ('context, 'output) operation
   | With_body :
-      'request Request_decoder.t
-      * ('raw, 'input) Api_codec.Request.t
+      ('raw, 'input) Api_codec.Request.t
       * int option
-      * ('route, ('context, 'request, 'input, 'output) body_handler) Route.t
+      * ('route, ('context, 'input, 'output) body_handler) Route.t
       * 'route
       -> ('context, 'output) operation
 
@@ -72,17 +62,6 @@ let humanize_operation_id operation_id =
       | character -> Buffer.add_char buffer character)
     operation_id;
   String.capitalize_ascii (Buffer.contents buffer)
-
-(* Path parameters and query/header parameters are decoded independently so that a
-   request with several invalid inputs reports all of them in one response. *)
-let decode_inputs route decoder handler request =
-  match
-    (Route.apply route request handler, Request_decoder.decode_lazy decoder request)
-  with
-  | Ok applied, Ok decoded -> Ok (applied, decoded)
-  | Error (App_error.Invalid_input left), Error (App_error.Invalid_input right) ->
-      Error (App_error.Invalid_input (left @ right))
-  | Error error, _ | _, Error error -> Error error
 
 (* The codec's presence decides whether the body is read at all and what an absent body
    means, so one path serves required, optional, and ignored bodies. *)
@@ -134,43 +113,43 @@ let compile (type context output) meth ?(tags = []) ?(policy = Error_policy.make
     | Error error -> Error_policy.respond_error policy request error
   in
   (* Authentication runs first, then path and query decoding; the first failure is
-     answered and the handler never runs. *)
-  let prepare route decoder handler request =
+     answered and the handler never runs. Every invalid path and query input is
+     reported together. *)
+  let prepare route handler request =
     let+ context = Authentication.resolve auth request in
     Result.bind context (fun context ->
-        decode_inputs route decoder handler request
-        |> Result.map (fun (applied, decoded) -> (context, applied, decoded)))
+        Route.apply route request handler
+        |> Result.map (fun applied -> (context, applied)))
   in
   let path, parameters, request_body, request_errors, handler =
     match operation with
-    | Without_body (decoder, route, handler) ->
+    | Without_body (route, handler) ->
         ( Route.pattern route,
-          Route.parameters route @ Request_decoder.parameters decoder,
+          Route.parameters route,
           None,
           [],
           fun request ->
-            let* prepared = prepare route decoder handler request in
+            let* prepared = prepare route handler request in
             match prepared with
             | Error error -> respond_error request error
-            | Ok (context, applied, decoded) -> finish request (applied context decoded)
-        )
-    | With_body (decoder, body, max_bytes, route, handler) -> (
+            | Ok (context, applied) -> finish request (applied context) )
+    | With_body (body, max_bytes, route, handler) -> (
         let request_body, request_errors = document_body body ~policy in
         ( Route.pattern route,
-          Route.parameters route @ Request_decoder.parameters decoder,
+          Route.parameters route,
           request_body,
           request_errors,
           fun request ->
-            let* prepared = prepare route decoder handler request in
+            let* prepared = prepare route handler request in
             match prepared with
             | Error error -> respond_error request error
-            | Ok (context, applied, decoded) -> (
+            | Ok (context, applied) -> (
                 let* input = read_body body max_bytes request in
                 match input with
                 | Error (`Request error) ->
                     Lwt.return (Error_policy.respond_request_error policy request error)
                 | Error (`App error) -> respond_error request error
-                | Ok input -> finish request (applied context input decoded)) ))
+                | Ok input -> finish request (applied context input)) ))
   in
   check_unique_parameters ~operation_id parameters;
   let security = Authentication.security auth in
@@ -217,46 +196,44 @@ let compile (type context output) meth ?(tags = []) ?(policy = Error_policy.make
       Error_policy.guard policy ~component:"handler" ~operation:operation_id handler;
   }
 
-let without_body meth ?tags ?policy ?description ?deprecated ~auth
-    ?(request = Request_decoder.no_input) ?summary ~operation_id ~response route handler
-    =
+let without_body meth ?tags ?policy ?description ?deprecated ~auth ?summary
+    ~operation_id ~response route handler =
   compile meth ?tags ?policy ?description ?deprecated ?summary ~operation_id ~auth
     ~response
-    (Without_body (request, route, handler))
+    (Without_body (route, handler))
 
-let with_body meth ?tags ?policy ?description ?deprecated ~auth
-    ?(request = Request_decoder.no_input) ?max_body_bytes ?summary ~operation_id ~body
-    ~response route handler =
+let with_body meth ?tags ?policy ?description ?deprecated ~auth ?max_body_bytes ?summary
+    ~operation_id ~body ~response route handler =
   compile meth ?tags ?policy ?description ?deprecated ?summary ~operation_id ~auth
     ~response
-    (With_body (request, body, max_body_bytes, route, handler))
+    (With_body (body, max_body_bytes, route, handler))
 
 (* Each builder is eta-expanded: a partial application of [without_body] or [with_body]
    would be weakly polymorphic, fixing its handler type at the first use. *)
-let get ?tags ?policy ?description ?deprecated ~auth ?request ?summary ~operation_id
-    ~response route handler =
-  without_body `GET ?tags ?policy ?description ?deprecated ~auth ?request ?summary
+let get ?tags ?policy ?description ?deprecated ~auth ?summary ~operation_id ~response
+    route handler =
+  without_body `GET ?tags ?policy ?description ?deprecated ~auth ?summary ~operation_id
+    ~response route handler
+
+let delete ?tags ?policy ?description ?deprecated ~auth ?summary ~operation_id ~response
+    route handler =
+  without_body `DELETE ?tags ?policy ?description ?deprecated ~auth ?summary
     ~operation_id ~response route handler
 
-let delete ?tags ?policy ?description ?deprecated ~auth ?request ?summary ~operation_id
-    ~response route handler =
-  without_body `DELETE ?tags ?policy ?description ?deprecated ~auth ?request ?summary
-    ~operation_id ~response route handler
-
-let post ?tags ?policy ?description ?deprecated ~auth ?request ?max_body_bytes ?summary
+let post ?tags ?policy ?description ?deprecated ~auth ?max_body_bytes ?summary
     ~operation_id ~body ~response route handler =
-  with_body `POST ?tags ?policy ?description ?deprecated ~auth ?request ?max_body_bytes
-    ?summary ~operation_id ~body ~response route handler
+  with_body `POST ?tags ?policy ?description ?deprecated ~auth ?max_body_bytes ?summary
+    ~operation_id ~body ~response route handler
 
-let put ?tags ?policy ?description ?deprecated ~auth ?request ?max_body_bytes ?summary
+let put ?tags ?policy ?description ?deprecated ~auth ?max_body_bytes ?summary
     ~operation_id ~body ~response route handler =
-  with_body `PUT ?tags ?policy ?description ?deprecated ~auth ?request ?max_body_bytes
-    ?summary ~operation_id ~body ~response route handler
+  with_body `PUT ?tags ?policy ?description ?deprecated ~auth ?max_body_bytes ?summary
+    ~operation_id ~body ~response route handler
 
-let patch ?tags ?policy ?description ?deprecated ~auth ?request ?max_body_bytes ?summary
+let patch ?tags ?policy ?description ?deprecated ~auth ?max_body_bytes ?summary
     ~operation_id ~body ~response route handler =
-  with_body `PATCH ?tags ?policy ?description ?deprecated ~auth ?request ?max_body_bytes
-    ?summary ~operation_id ~body ~response route handler
+  with_body `PATCH ?tags ?policy ?description ?deprecated ~auth ?max_body_bytes ?summary
+    ~operation_id ~body ~response route handler
 
 (* Two endpoints on one method and path shadow each other in the router, and two sharing
    an operation id collide in the OpenAPI document. Both are silent at runtime, so they

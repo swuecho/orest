@@ -23,7 +23,7 @@ let test_prefix_parameter_leads_handler _ =
   let endpoint =
     Endpoint.get
       (scope Route.(root / "items" /: item_id))
-      (fun project id _ _ -> App_effect.return (Printf.sprintf "%Ld/%Ld" project id))
+      (fun project id _ -> App_effect.return (Printf.sprintf "%Ld/%Ld" project id))
       ~auth:Authentication.public ~summary:"Get" ~operation_id:"getItem" ~response
   in
   assert_equal "/:project/items/:id" (Endpoint.contract endpoint).path;

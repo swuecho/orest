@@ -196,27 +196,23 @@ For a typed GET endpoint, processing is:
 HTTP request
   -> resolve authentication policy
   -> authentication error response, or typed context
-  -> invoke handler with typed context and request
+  -> decode the route's path parameters and query inputs
+  -> invoke handler with the route's inputs and the typed context
   -> encode success or application error
 ```
 
 A required handler is consequently concise:
 
 ```ocaml
-let list authenticated request =
-  let open Lwt_result.Syntax in
-  let* limit, offset = Request_decoder.decode (pagination request) in
-  service.list
-    ~actor:(account_id authenticated)
-    ~limit ~offset
+let list (limit, offset) authenticated =
+  service.list ~actor:(account_id authenticated) ~limit ~offset
 ```
 
 And its endpoint declaration provides the proof:
 
 ```ocaml
-Endpoint.get Route.(root / "api" / "projects") list
+Endpoint.get Route.(root / "api" / "projects" /? pagination_request) list
   ~auth:auth.required
-  ~request:pagination_request
   ...
 ```
 
@@ -232,7 +228,7 @@ HTTP request
   -> resolve authentication policy
   -> decode JSON body
   -> validate decoded input
-  -> invoke handler with typed context, validated input, and request
+  -> invoke handler with the route's inputs, typed context, and validated input
   -> encode response
 ```
 
@@ -244,7 +240,7 @@ public login and registration routes proceed directly to body decoding.
 The resulting handler shape is:
 
 ```ocaml
-let create authenticated command _request =
+let create authenticated command =
   service.create
     ~author_id:(account_id authenticated)
     command
@@ -258,20 +254,15 @@ authentication, and error rendering remain in the endpoint layer.
 An optional route receives an already-resolved context:
 
 ```ocaml
-let list viewer request =
-  let open Lwt_result.Syntax in
-  let* limit, offset = Request_decoder.decode (pagination request) in
-  service.list
-    ~viewer_id:(optional_account_id viewer)
-    { ... }
+let list params viewer =
+  service.list ~viewer_id:(optional_account_id viewer) params
 ```
 
 The route declaration determines the context type:
 
 ```ocaml
-Endpoint.get Route.(root / "api" / "projects") list
+Endpoint.get Route.(root / "api" / "projects" /? list_request) list
   ~auth:auth.optional
-  ~request:list_request
   ...
 ```
 
@@ -283,7 +274,7 @@ decides how an optional authenticated identity affects the use case.
 Public handlers receive `unit`:
 
 ```ocaml
-let list () () _request = service.list ()
+let list () = service.list ()
 
 Endpoint.get Route.(root / "api" / "tags") list
   ~auth:Authentication.public
@@ -323,11 +314,11 @@ prevents future routes from reintroducing manual token handling.
 
 For a route without a JSON body:
 
-1. add a context argument before the Dream request argument;
+1. take the context as the argument after the route's inputs;
 2. replace manual `required_user` or `optional_user` calls with context
    accessors;
-3. use `Endpoint.get` with a typed `Route.t` and the route's `Request_decoder.t`
-   for query and header inputs;
+3. use `Endpoint.get` with a typed `Route.t`, joining the route's
+   `Request_decoder.t` with `/?` for query and header inputs;
 4. pass exactly one of `public`, `optional authenticate`, or
    `required authenticate`;
 5. remove the separate `~security` argument.
@@ -335,11 +326,10 @@ For a route without a JSON body:
 For a route with a JSON body, the handler arguments are:
 
 ```ocaml
-context -> decoded_request -> validated_body -> Dream.request -> result
+route_inputs... -> context -> validated_body -> result
 ```
 
-Use `Endpoint.post` and follow the same policy selection rules. Omit
-`~request` when the route has no decoded query or header input.
+Use `Endpoint.post` and follow the same policy selection rules.
 
 ## Testing the pattern
 

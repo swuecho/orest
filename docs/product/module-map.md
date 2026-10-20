@@ -89,7 +89,7 @@ is derived, and the doc comment is the reading interface.
 | orest_web | Http | Transport-neutral HTTP requests and responses. | orest-web/http.mli |
 | orest_web | Json_field | The tri-state PATCH field, re-exported so [open Orest_web] is enough. | orest-web/json_field.mli |
 | orest_web | Request_body | Bounded reading and decoding of JSON request bodies. | orest-web/request_body.mli |
-| orest_web | Request_decoder | Typed request extraction paired with OpenAPI parameter metadata. | orest-web/request_decoder.mli |
+| orest_web | Request_decoder | Typed query and header inputs, decoded for a server and encoded for a client. | orest-web/request_decoder.mli |
 | orest_web | Response | Successful and documented responses. | orest-web/response.mli |
 | orest_web | Route | Typed route patterns. | orest-web/route.mli |
 | orest_web | Scalar_codec | Scalar wire codecs: parse a string, print it back, and document it in OpenAPI. | orest-web/scalar_codec.mli |

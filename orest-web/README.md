@@ -57,7 +57,7 @@ let endpoints ~(service : item_service) =
   [
     Endpoint.get
       Route.(root / "items" /: id)
-      (fun id () _params -> service.get id)
+      (fun id () -> service.get id)
       ~auth:Authentication.public ~operation_id:"getItem"
       ~response:(Response.json item_codec);
   ]
@@ -93,7 +93,7 @@ let project route = Route.scope Route.(root / "api" / "projects" /: project_id) 
 let get_entry =
   Endpoint.get
     (project Route.(root / "entries" /: entry_id))
-    (fun project entry () _params ->
+    (fun project entry () ->
       App_effect.return (Printf.sprintf "entry %Ld of project %Ld" entry project))
     ~auth:Authentication.public ~operation_id:"getEntry"
     ~response:(Response.json Api_codec.Response.string)
@@ -118,7 +118,7 @@ let item_endpoints ~(service : item_service) =
   [
     Endpoint.get ~auth ~tags
       Route.(root / "api" / "items" /: id)
-      (fun id _user _params -> service.get id)
+      (fun id _user -> service.get id)
       ~operation_id:"getItem" ~response:(Response.json item_codec);
   ]
 ```
@@ -137,9 +137,9 @@ The core modules are under `Orest_web`; the serving modules (`Server`,
 | Module | Owns |
 | --- | --- |
 | `Http` | The transport-neutral request and response the core runs over: headers, query, matched path parameters, a pull-stream body, the request id, and the JSON body limit in; status, headers, and body out. `Http.status` is structurally Dream's status type. |
-| `Route` | Typed route patterns. `Route.(root / "items" /: id)` has a type that lists its path parameters as leading handler arguments; the route pattern, the OpenAPI parameters, and the decoder come from that one value. `Route.scope` prepends a shared parameterized prefix. Rejects malformed segments and repeated parameter names, within a route and across `scope`. |
+| `Route` | Typed route patterns. `Route.(root / "items" /: id)` has a type that lists its path parameters as leading handler arguments; the route pattern, the OpenAPI parameters, and the decoder come from that one value. `Route.scope` prepends a shared parameterized prefix, and `/?` adds a `Request_decoder` as one more argument for query and header inputs. `Route.format` is the client direction: from the same arguments it renders the path, query, and headers that `Route.apply` reads back. Rejects malformed segments and repeated parameter names, within a route and across `scope`. |
 | `Scalar_codec` | The scalar wire codecs shared by path parameters and query/header inputs: `string`, `nonempty_string`, `int`, `int32`, `int64`, `id`, `float`, `bool`, `uuid`, `date`, `date_time`, `enumeration`, `or_else`, and `refine`/`map` for opaque domain types. Every codec also prints: `print` is a right inverse of `parse`, so `map` and `refine` take the inverse conversion (`map Entry_id.of_int64 Entry_id.to_int64 id`) and a client renders exactly what the server parses back. |
-| `Request_decoder` | Query and header inputs built from `Scalar_codec`. Decoders compose applicatively: independent decoders combined with `and+` are all evaluated and their errors reported together, and `default` supplies a value for an optional parameter. Every endpoint builder's `~request` is optional and defaults to no query or header inputs through the polymorphic `Request_decoder.no_input`. |
+| `Request_decoder` | Query and header inputs built from `Scalar_codec`. Decoders compose applicatively: independent decoders combined with `and+` are all evaluated and their errors reported together, and `default` supplies a value for an optional parameter. A decoder joins a route with `Route.( /? )`, so its value is a handler argument after the path parameters. Decoders also encode: `('r, 'a) t` reads an `'a` from a request and writes an `'r` back, and `field` names the getter each input of a record encodes from. |
 | `Api_codec` | Request codecs (decode plus validate plus schema) and response codecs (encode plus schema), with `Response.list` and `Response.wrap` for arrays and single-key envelopes. |
 | `Authentication` | `public`, `optional`, and `required` policies for an `Authorization` scheme. A policy's type is the context the handler receives; its security is derived into the contract and the OpenAPI security scheme. `Authentication.scheme` bundles the two authenticating policies for one scheme; `Authentication.bearer` does the same for the standard HTTP bearer form, which generated clients format themselves. A policy may accept several wire schemes (`~accept`) while documenting one. |
 | `Response` | Success responses (`json`, carrying codec, status, description, and headers in one value; `no_content`, an empty `204`), response `header`, and the metadata-only `documented` response used in catalogues. Every endpoint builder takes a required `~response`, so a `204` and a JSON body are chosen the same way. |
