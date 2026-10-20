@@ -21,7 +21,7 @@ type registry
 val empty_registry : registry
 
 val register :
-  registry -> name:string -> status:Dream.status -> description:string -> registry
+  registry -> name:string -> status:Http.status -> description:string -> registry
 (** [register registry ~name ~status ~description] returns [registry] with [name] mapped
     to the response it produces. Pass the result to {!make} before endpoints are
     compiled, so the generated OpenAPI document includes the status. The same [name] may
@@ -36,9 +36,9 @@ val make :
   ?registry:registry ->
   ?schema:Yojson.Safe.t ->
   ?error_body:(App_error.t -> Yojson.Safe.t) ->
-  ?error_status:(App_error.t -> Dream.status) ->
+  ?error_status:(App_error.t -> Http.status) ->
   ?request_error_body:(Request_error.t -> Yojson.Safe.t) ->
-  ?request_error_status:(Request_error.t -> Dream.status) ->
+  ?request_error_status:(Request_error.t -> Http.status) ->
   ?error_responses:Response.t list ->
   unit ->
   t
@@ -50,12 +50,12 @@ val make :
     documents its few answers in its own words. Infrastructure failures are logged
     whatever the body. *)
 
-val respond_error : t -> Dream.request -> App_error.t -> Dream.response Lwt.t
-(** The answer to an application error. {!Orest_web_runtime.Server.handler} also uses it
-    for its router-level fallbacks. *)
+val respond_error : t -> Http.request -> App_error.t -> Http.response
+(** The answer to an application error. An infrastructure failure is logged, correlated
+    by the request's {!val:Http.request_id}. {!Orest_web_runtime.Server.handler} also
+    uses it, through [Dream_adapter.respond_error], for its router-level fallbacks. *)
 
-val respond_request_error :
-  t -> Dream.request -> Request_error.t -> Dream.response Lwt.t
+val respond_request_error : t -> Http.request -> Request_error.t -> Http.response
 (** The answer to a malformed, oversized, or mistyped request body. *)
 
 val error_responses : t -> Response.t list
@@ -64,23 +64,29 @@ val error_responses : t -> Response.t list
 val request_error_responses : t -> Response.t list
 (** The documented request-error responses, for endpoints that read a body. *)
 
-val guard : t -> component:string -> operation:string -> Dream.handler -> Dream.handler
+val guard :
+  t ->
+  component:string ->
+  operation:string ->
+  (Http.request -> Http.response Lwt.t) ->
+  Http.request ->
+  Http.response Lwt.t
 (** [guard policy ~component ~operation handler] catches exceptions escaping [handler]
     and answers them through [policy] as an unexpected infrastructure failure labelled
     with [component] and [operation]. [Lwt.Canceled] propagates unchanged. Endpoints
-    wrap their handlers with this to label failures with the operation id; the server
-    wraps the whole route stack with a ["server"/"middleware"] label. *)
+    wrap their handlers with this to label failures with the operation id; the Dream
+    server wraps its whole route stack the same way through [Dream_adapter.guard]. *)
 
 (** {2 The framework's mapping}
 
     For a custom body or status that starts from the framework's, and for the generated
     error index. *)
 
-val unprocessable_entity : Dream.status
-(** [422], which [Dream.status] has no constructor for. *)
+val unprocessable_entity : Http.status
+(** [422], which {!Http.status} has no constructor for. *)
 
-val status_of_error : ?registry:registry -> App_error.t -> Dream.status
-val status_of_request_error : Request_error.t -> Dream.status
+val status_of_error : ?registry:registry -> App_error.t -> Http.status
+val status_of_request_error : Request_error.t -> Http.status
 
 val error_code : ?registry:registry -> App_error.t -> string
 (** The stable [code] rendered in the default error body for an application error. It is
@@ -101,9 +107,9 @@ val error_schema : ?registry:registry -> unit -> Yojson.Safe.t
 
 val error_catalogue :
   ?registry:registry ->
-  ?status:(App_error.t -> Dream.status) ->
+  ?status:(App_error.t -> Http.status) ->
   unit ->
-  (Dream.status * string) list
+  (Http.status * string) list
 (** Every distinct status an application error can produce under [status] (default
     {!status_of_error} under [registry]), with its documented description, ordered by
     status code. Derived from the same cases the server answers, so the two cannot

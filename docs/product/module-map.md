@@ -85,12 +85,11 @@ is derived, and the doc comment is the reading interface.
 | orest_web | App_error | The application error model, re-exported so [open Orest_web] is enough. | orest-web/app_error.mli |
 | orest_web | Authentication | Typed authentication policies for HTTP endpoints. | orest-web/authentication.mli |
 | orest_web | Endpoint | Type-safe HTTP endpoint construction. | orest-web/endpoint.mli |
-| orest_web | Endpoint_operation | The operation id and route template recorded on a request by the compiled endpoint | orest-web/endpoint_operation.mli |
 | orest_web | Error_policy | How errors are answered and documented: the HTTP status of every application and | orest-web/error_policy.mli |
+| orest_web | Http | Transport-neutral HTTP requests and responses. | orest-web/http.mli |
 | orest_web | Json_field | The tri-state PATCH field, re-exported so [open Orest_web] is enough. | orest-web/json_field.mli |
 | orest_web | Request_body | Bounded reading and decoding of JSON request bodies. | orest-web/request_body.mli |
 | orest_web | Request_decoder | Typed request extraction paired with OpenAPI parameter metadata. | orest-web/request_decoder.mli |
-| orest_web | Request_id | Request correlation via the [X-Request-Id] header. | orest-web/request_id.mli |
 | orest_web | Response | Successful and documented responses. | orest-web/response.mli |
 | orest_web | Route | Typed route patterns. | orest-web/route.mli |
 | orest_web | Scalar_codec | Scalar wire codecs: one string in, one typed value and an OpenAPI schema out. | orest-web/scalar_codec.mli |
@@ -98,9 +97,12 @@ is derived, and the doc comment is the reading interface.
 | orest_web_env | Orest_web_env | Environment-backed server settings, split out of the framework core so [Orest_web] | orest-web/env/orest_web_env.mli |
 | orest_web_runtime | Contract_mock | A mock server generated from the contract. | orest-web/runtime/contract_mock.mli |
 | orest_web_runtime | Cors | Cross-origin policy and middleware. | orest-web/runtime/cors.mli |
+| orest_web_runtime | Dream_adapter | The Dream interpreter for transport-neutral endpoints. | orest-web/runtime/dream_adapter.mli |
+| orest_web_runtime | Endpoint_operation | The operation id and route template that {!Dream_adapter.handler} records. | orest-web/runtime/endpoint_operation.mli |
 | orest_web_runtime | Health | Liveness and readiness probes. | orest-web/runtime/health.mli |
 | orest_web_runtime | Rate_limit | An in-memory, fixed-window rate limiter. | orest-web/runtime/rate_limit.mli |
 | orest_web_runtime | Request_deadline | A per-request deadline. | orest-web/runtime/request_deadline.mli |
+| orest_web_runtime | Request_id | Request correlation via the [X-Request-Id] header. | orest-web/runtime/request_id.mli |
 | orest_web_runtime | Request_log | The single-line request access log. | orest-web/runtime/request_log.mli |
 | orest_web_runtime | Request_telemetry | The request-level telemetry span. | orest-web/runtime/request_telemetry.mli |
 | orest_web_runtime | Request_trace | The trace id of the current request. | orest-web/runtime/request_trace.mli |

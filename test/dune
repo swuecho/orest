@@ -104,7 +104,6 @@
   uri
   lwt
   lwt.unix
-  dream
   ounit2))
 
 (test

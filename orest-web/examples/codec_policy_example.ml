@@ -63,7 +63,7 @@ let endpoint =
       (Response.json ~status:`Created ~description:"Created item" response_codec)
 
 let () =
-  let handler = Dream.router (Endpoint.dream_routes [ endpoint ]) in
+  let handler = Dream.router (Orest_web_runtime.Dream_adapter.routes [ endpoint ]) in
   List.iter
     (fun (label, json) ->
       let reply =

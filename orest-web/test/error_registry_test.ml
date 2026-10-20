@@ -17,7 +17,7 @@ let test_status_and_message _ =
 
 let test_response_status _ =
   let request = Dream.request "" in
-  let response = Error_policy.respond_error policy request error |> Lwt_main.run in
+  let response = Dream_adapter.respond_error policy request error |> Lwt_main.run in
   assert_equal `Payment_Required (Dream.status response)
 
 let test_catalogue_includes_registered_status _ =
@@ -66,7 +66,7 @@ let test_error_codes_are_stable _ =
 let test_response_body_carries_code _ =
   let request = Dream.request "" in
   let body =
-    Error_policy.respond_error policy request error
+    Dream_adapter.respond_error policy request error
     |> Lwt_main.run |> Dream.body |> Lwt_main.run |> Yojson.Safe.from_string
   in
   match body with

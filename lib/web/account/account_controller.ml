@@ -44,5 +44,3 @@ let endpoints ~(auth : authentication) (service : Account_service.t) =
       ~body:Account_dto.update_codec
       ~response:(user_response "Updated user");
   ]
-
-let routes ~auth ~service = endpoints ~auth service |> Endpoint.dream_routes

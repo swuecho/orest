@@ -51,6 +51,6 @@ val map : ('context -> 'projected) -> 'context policy -> 'projected policy
     type [User_id.t policy] — rather than unwrapping the principal in every handler. *)
 
 val security : 'context policy -> Api_contract.security
-val resolve : 'context policy -> Dream.request -> 'context App_effect.t
+val resolve : 'context policy -> Http.request -> 'context App_effect.t
 val principal : 'principal authenticated -> 'principal
 val encoded_token : 'principal authenticated -> string

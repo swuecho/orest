@@ -222,8 +222,8 @@ Server_shutdown.middleware shutdown
 @@ cors ~allow_origin (* private to Server.handler *)
 @@ strip_head_body (* private to Server.handler *)
 @@ Dream.logger
-@@ Error_policy.guard ~component:"server" ~operation:"middleware"
-@@ Request_body.limit_json_body ~max_bytes
+@@ Dream_adapter.guard ~component:"server" ~operation:"middleware"
+@@ Dream_adapter.limit_json_body ~max_bytes
 @@ Dream.router routes
 ```
 

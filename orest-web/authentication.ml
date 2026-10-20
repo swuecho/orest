@@ -3,7 +3,7 @@ type 'principal authenticated = { principal : 'principal; encoded_token : string
 
 type 'context policy = {
   security : Api_contract.security;
-  resolve : Dream.request -> 'context App_effect.t;
+  resolve : Http.request -> 'context App_effect.t;
 }
 
 (* RFC 7235 makes the auth-scheme token case-insensitive and allows more than one space
@@ -11,7 +11,7 @@ type 'context policy = {
    credential, which lets a new standard scheme be introduced without breaking clients
    that still send the old one. *)
 let request_token ~schemes request =
-  match Dream.header request "Authorization" with
+  match Http.header request "Authorization" with
   | None -> None
   | Some value -> (
       match String.index_opt value ' ' with

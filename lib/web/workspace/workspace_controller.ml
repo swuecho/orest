@@ -218,6 +218,3 @@ let endpoints ~(auth : authentication)
       delete_project_tag ~response:(Response.no_content ())
       ~summary:"Delete a project tag" ~operation_id:"deleteProjectTag";
   ]
-
-let routes ~auth ~find_user ~service =
-  endpoints ~auth ~find_user service |> Endpoint.dream_routes

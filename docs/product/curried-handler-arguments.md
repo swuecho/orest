@@ -48,7 +48,7 @@ type.
 
 ```ocaml
 val apply :
-  ('handler, 'result) t -> Dream.request -> 'handler -> ('result, App_error.t) result
+  ('handler, 'result) t -> Http.request -> 'handler -> ('result, App_error.t) result
 ```
 
 `apply` parses each parameter from the matched request and applies them in order.

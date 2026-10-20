@@ -1,6 +1,6 @@
 (* Type-safe endpoint construction: one builder per method, and the single [compile]
-   pass that turns a route, decoders, a handler, and a response into a Dream handler plus
-   an OpenAPI operation.
+   pass that turns a route, decoders, a handler, and a response into a transport-neutral
+   handler plus an OpenAPI operation.
 
    A handler receives its inputs as curried arguments: the authentication context first,
    then the validated body when the endpoint declares one, then the decoded query and
@@ -18,10 +18,13 @@ type ('context, 'request, 'output) handler =
 type ('context, 'request, 'input, 'output) body_handler =
   'context -> 'input -> 'request Lazy.t -> 'output App_effect.t
 
-type t = { contract : Api_contract.operation; handler : Dream.handler }
+type t = {
+  contract : Api_contract.operation;
+  handle : Http.request -> Http.response Lwt.t;
+}
 
 (* The route, its handler, and the decoders that feed it. The route type is existential:
-   only the compiled Dream handler escapes. Whether a method may carry a body is decided
+   only the compiled handler escapes. Whether a method may carry a body is decided
    by which builder constructs the operation. *)
 type (_, _) operation =
   | Without_body :
@@ -121,12 +124,14 @@ let compile (type context output) meth ?(tags = []) ?(policy = Error_policy.make
     ?description ?(deprecated = false) ?summary ~operation_id ~auth
     ~(response : output Response.success) (operation : (context, output) operation) =
   let open Lwt.Syntax in
-  let respond_error = Error_policy.respond_error policy in
+  let respond_error request error =
+    Lwt.return (Error_policy.respond_error policy request error)
+  in
   let finish request computation =
-    let* result = computation in
+    let+ result = computation in
     match result with
     | Ok output -> Response.Internal.render response output
-    | Error error -> respond_error request error
+    | Error error -> Error_policy.respond_error policy request error
   in
   (* Authentication runs first, then path and query decoding; the first failure is
      answered and the handler never runs. *)
@@ -163,7 +168,7 @@ let compile (type context output) meth ?(tags = []) ?(policy = Error_policy.make
                 let* input = read_body body max_bytes request in
                 match input with
                 | Error (`Request error) ->
-                    Error_policy.respond_request_error policy request error
+                    Lwt.return (Error_policy.respond_request_error policy request error)
                 | Error (`App error) -> respond_error request error
                 | Ok input -> finish request (applied context input decoded)) ))
   in
@@ -203,18 +208,13 @@ let compile (type context output) meth ?(tags = []) ?(policy = Error_policy.make
       security;
     }
   in
-  (* Exceptions escaping a handler never reach Dream's default error page. They are
+  (* Exceptions escaping a handler never reach a server's default error page. They are
      rendered by the endpoint's own error responder as an unexpected infrastructure
      failure labelled with the operation id. Lwt cancellation is propagated unchanged. *)
-  let guarded =
-    Error_policy.guard policy ~component:"handler" ~operation:operation_id handler
-  in
   {
     contract;
-    handler =
-      (fun request ->
-        Endpoint_operation.set request ~operation_id ~route:path;
-        guarded request);
+    handle =
+      Error_policy.guard policy ~component:"handler" ~operation:operation_id handler;
   }
 
 let without_body meth ?tags ?policy ?description ?deprecated ~auth
@@ -258,21 +258,20 @@ let patch ?tags ?policy ?description ?deprecated ~auth ?request ?max_body_bytes 
   with_body `PATCH ?tags ?policy ?description ?deprecated ~auth ?request ?max_body_bytes
     ?summary ~operation_id ~body ~response route handler
 
-let dream_route endpoint =
-  match endpoint.contract.meth with
-  | `GET -> Dream.get endpoint.contract.path endpoint.handler
-  | `POST -> Dream.post endpoint.contract.path endpoint.handler
-  | `PUT -> Dream.put endpoint.contract.path endpoint.handler
-  | `PATCH -> Dream.patch endpoint.contract.path endpoint.handler
-  | `DELETE -> Dream.delete endpoint.contract.path endpoint.handler
-
 (* Two endpoints on one method and path shadow each other in the router, and two sharing
    an operation id collide in the OpenAPI document. Both are silent at runtime, so they
    are rejected whenever an endpoint list is assembled into routes or contracts. *)
+let method_name : Api_contract.http_method -> string = function
+  | `GET -> "GET"
+  | `POST -> "POST"
+  | `PUT -> "PUT"
+  | `PATCH -> "PATCH"
+  | `DELETE -> "DELETE"
+
 let check_unique endpoints =
   let describe (endpoint : t) =
     Printf.sprintf "%s %s (%s)"
-      (Dream.method_to_string (endpoint.contract.meth :> Dream.method_))
+      (method_name endpoint.contract.meth)
       endpoint.contract.path endpoint.contract.operation_id
   in
   let conflict kind endpoint previous =
@@ -294,14 +293,10 @@ let check_unique endpoints =
   in
   loop [] [] endpoints
 
-let dream_routes endpoints =
-  check_unique endpoints;
-  List.map dream_route endpoints
-
 let contract endpoint = endpoint.contract
 
 let contracts endpoints =
   check_unique endpoints;
   List.map contract endpoints
 
-let handler endpoint = endpoint.handler
+let handle endpoint = endpoint.handle

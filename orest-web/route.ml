@@ -35,7 +35,7 @@ let rec parameter_names : type h r. (h, r) t -> string list = function
 (* [scope outer inner] prepends [outer] to [inner], so a shared prefix such as
    [/: project_id] is named once and reused by every route under it. The prefix's path
    parameters become the handler's leading arguments; a parameter declared on both
-   sides would resolve to the same Dream.param value, so the combination is rejected. *)
+   sides would resolve to the same path parameter value, so the combination is rejected. *)
 let scope : type a b c. (a, b) t -> (b, c) t -> (a, c) t =
  fun outer inner ->
   let names = parameter_names outer in
@@ -49,7 +49,7 @@ let scope : type a b c. (a, b) t -> (b, c) t -> (a, c) t =
   check (parameter_names inner);
   concat outer inner
 
-(* Two parameters with one name would resolve to the same Dream.param value, so the
+(* Two parameters with one name would resolve to the same path parameter value, so the
    second silently receives the first's segment. *)
 let ( /: ) route param =
   if List.mem param.name (parameter_names route) then
@@ -77,10 +77,12 @@ let rec parameters : type h r. (h, r) t -> Api_contract.parameter list = functio
       :: parameters rest
 
 let decode param request =
-  Scalar_codec.parse param.codec (Dream.param request param.name)
+  (match Http.path_param request param.name with
+    | Some value -> Scalar_codec.parse param.codec value
+    | None -> Error "is required")
   |> Result.map_error (fun message -> [ { Validation.field = param.name; message } ])
 
-let rec errors : type h r. (h, r) t -> Dream.request -> Validation.error list =
+let rec errors : type h r. (h, r) t -> Http.request -> Validation.error list =
  fun route request ->
   match route with
   | End -> []
@@ -89,7 +91,7 @@ let rec errors : type h r. (h, r) t -> Dream.request -> Validation.error list =
       (match decode param request with Ok _ -> [] | Error invalid -> invalid)
       @ errors rest request
 
-let rec apply : type h r. (h, r) t -> Dream.request -> h -> (r, App_error.t) result =
+let rec apply : type h r. (h, r) t -> Http.request -> h -> (r, App_error.t) result =
  fun route request handler ->
   match route with
   | End -> Ok handler

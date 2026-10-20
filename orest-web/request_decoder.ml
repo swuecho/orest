@@ -4,7 +4,7 @@
    default for endpoints that declare no query or header inputs. *)
 type 'a t = {
   parameters : Api_contract.parameter list;
-  decode_lazy : Dream.request -> ('a Lazy.t, App_error.t) result;
+  decode_lazy : Http.request -> ('a Lazy.t, App_error.t) result;
 }
 
 let parameters decoder = decoder.parameters
@@ -38,14 +38,14 @@ let descriptor ?description ~required ~location ~name ~schema decode =
 let required_query ?description ~name codec =
   descriptor ?description ~required:true ~location:`Query ~name
     ~schema:(Scalar_codec.schema codec) (fun request ->
-      match Dream.query request name with
+      match Http.query request name with
       | None -> Error (App_error.invalid name "is required")
       | Some value -> parse ~name codec value)
 
 let optional_query ?description ~name codec =
   descriptor ?description ~required:false ~location:`Query ~name
     ~schema:(Scalar_codec.schema codec) (fun request ->
-      match Dream.query request name with
+      match Http.query request name with
       | None -> Ok None
       | Some value -> parse ~name codec value |> Result.map Option.some)
 
@@ -54,19 +54,19 @@ let repeated_query ?description ~name codec =
     `Assoc [ ("type", `String "array"); ("items", Scalar_codec.schema codec) ]
   in
   descriptor ?description ~required:false ~location:`Query ~name ~schema (fun request ->
-      Dream.queries request name |> Validation.traverse (parse ~name codec))
+      Http.queries request name |> Validation.traverse (parse ~name codec))
 
 let required_header ?description ~name codec =
   descriptor ?description ~required:true ~location:`Header ~name
     ~schema:(Scalar_codec.schema codec) (fun request ->
-      match Dream.header request name with
+      match Http.header request name with
       | None -> Error (App_error.invalid name "is required")
       | Some value -> parse ~name codec value)
 
 let optional_header ?description ~name codec =
   descriptor ?description ~required:false ~location:`Header ~name
     ~schema:(Scalar_codec.schema codec) (fun request ->
-      match Dream.header request name with
+      match Http.header request name with
       | None -> Ok None
       | Some value -> parse ~name codec value |> Result.map Option.some)
 

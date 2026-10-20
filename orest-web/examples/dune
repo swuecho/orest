@@ -6,6 +6,7 @@
   (pps ppx_deriving_yojson ppx_openapi_schema))
  (libraries
   orest_web
+  orest_web_runtime
   orest_web_testing
   app_kernel
   validation_support

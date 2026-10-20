@@ -1,5 +1,5 @@
-let json ~status value = Dream.json ~status (Yojson.Safe.to_string value)
-let unprocessable_entity = Dream.int_to_status 422
+let json ~status value = Http.json ~status (Yojson.Safe.to_string value)
+let unprocessable_entity = Http.int_to_status 422
 
 let infrastructure_failure kind =
   App_error.infrastructure_failure ~component:"" ~operation:"" ~kind ~diagnostic:""
@@ -12,7 +12,7 @@ let infrastructure_failure kind =
    [Method_not_allowed] is a server-level routing outcome rather than an operation
    outcome, so the router answers it directly and it is deliberately absent from the
    per-operation catalogue. *)
-type error_case = { case_status : Dream.status; case_description : string }
+type error_case = { case_status : Http.status; case_description : string }
 
 let invalid_input_case =
   { case_status = unprocessable_entity; case_description = "Request validation failed" }
@@ -49,7 +49,7 @@ let internal_error_case =
 (* Application-defined errors are described by an immutable value rather than by
    process-global state, so two APIs in one process cannot observe each other's
    registrations and a test needs no separate executable to avoid leaking one. *)
-type registry = (string * Dream.status * string) list
+type registry = (string * Http.status * string) list
 
 let empty_registry : registry = []
 
@@ -118,7 +118,7 @@ let register registry ~name ~status ~description =
   match find name registry with
   | None -> registry @ [ (name, status, description) ]
   | Some (_, existing_status, existing_description)
-    when Dream.status_to_int existing_status = Dream.status_to_int status
+    when Http.status_to_int existing_status = Http.status_to_int status
          && String.equal existing_description description ->
       registry
   | Some _ ->
@@ -128,7 +128,7 @@ let register registry ~name ~status ~description =
 let by_status entries =
   entries
   |> List.sort_uniq (fun (left, _) (right, _) ->
-      compare (Dream.status_to_int left) (Dream.status_to_int right))
+      compare (Http.status_to_int left) (Http.status_to_int right))
 
 (* One representative per case. Statuses and descriptions are not repeated here: they
    come from [classify], so the catalogue is derived from the same decision the server
@@ -164,7 +164,7 @@ let error_catalogue ?(registry = empty_registry) ?status () =
 (* A request error's status is also a framework decision; the case holds the description
    documented for it. *)
 type request_error_case = {
-  request_case_status : Dream.status;
+  request_case_status : Http.status;
   request_case_description : string;
 }
 
@@ -222,12 +222,18 @@ let request_error_catalogue ?status () =
       (status, description))
   |> by_status
 
+(* The core logs through its own source; a server's reporter (Dream's, in the runtime)
+   prints it with everything else. *)
+let log_source = Logs.Src.create "orest.web" ~doc:"orest-web endpoint failures"
+
+module Log = (val Logs.src_log log_source : Logs.LOG)
+
 let log_infrastructure_failure request (failure : App_error.infrastructure_failure) =
   let correlation =
-    match Request_id.current request with Some id -> "[" ^ id ^ "] " | None -> ""
+    match Http.request_id request with Some id -> "[" ^ id ^ "] " | None -> ""
   in
-  Dream.error (fun log ->
-      log ~request "%s%s operation %s failed (%s): %s" correlation failure.component
+  Log.err (fun log ->
+      log "%s%s operation %s failed (%s): %s" correlation failure.component
         failure.operation
         (App_error.infrastructure_kind_name failure.kind)
         failure.diagnostic)
@@ -362,7 +368,7 @@ let documented ~schema catalogue =
   List.map
     (fun (status, description) ->
       Response.documented ~schema
-        ~status:(string_of_int (Dream.status_to_int status))
+        ~status:(string_of_int (Http.status_to_int status))
         ~description ())
     catalogue
 
@@ -372,8 +378,8 @@ let documented ~schema catalogue =
 type t = {
   error_responses : Response.t list;
   request_error_responses : Response.t list;
-  respond_error : Dream.request -> App_error.t -> Dream.response Lwt.t;
-  respond_request_error : Dream.request -> Request_error.t -> Dream.response Lwt.t;
+  respond_error : Http.request -> App_error.t -> Http.response;
+  respond_request_error : Http.request -> Request_error.t -> Http.response;
 }
 
 let make ?(registry = empty_registry) ?schema
@@ -407,17 +413,18 @@ let respond_request_error policy = policy.respond_request_error
 let error_responses policy = policy.error_responses
 let request_error_responses policy = policy.request_error_responses
 
-(* [guard policy handler] is an exception boundary: an exception escaping any handler,
-   middleware, or route is logged and rendered by [policy] as an unexpected
-   infrastructure failure, so Dream's default error page is never shown. [Lwt.Canceled]
-   is not an application failure and propagates unchanged. Endpoints wrap their own
-   handlers to label failures with the operation id; the server wraps the whole stack. *)
+(* [guard policy handler] is an exception boundary: an exception escaping the handler is
+   logged and rendered by [policy] as an unexpected infrastructure failure, so no
+   server's default error page is ever shown. [Lwt.Canceled] is not an application
+   failure and propagates unchanged. Endpoints wrap their own handlers to label failures
+   with the operation id; a server interpreter wraps its whole stack the same way. *)
 let guard policy ~component ~operation handler request =
   Lwt.catch
     (fun () -> handler request)
     (function
       | Lwt.Canceled -> raise Lwt.Canceled
       | exn ->
-          policy.respond_error request
-            (App_error.infrastructure_failure ~component ~operation
-               ~kind:App_error.Unexpected ~diagnostic:(Printexc.to_string exn)))
+          Lwt.return
+            (policy.respond_error request
+               (App_error.infrastructure_failure ~component ~operation
+                  ~kind:App_error.Unexpected ~diagnostic:(Printexc.to_string exn))))

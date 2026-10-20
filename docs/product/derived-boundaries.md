@@ -79,7 +79,7 @@ let endpoint =
     ~body:(settings_patch_codec ~validate:Validation.valid)
     ~response:(Response.json settings_response)
 
-let handler = Dream.router (Endpoint.dream_routes [ endpoint ])
+let handler = Dream.router (Orest_web_runtime.Dream_adapter.routes [ endpoint ])
 
 let () =
   let send json =

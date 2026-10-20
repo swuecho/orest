@@ -27,7 +27,7 @@ let test_prefix_parameter_leads_handler _ =
       ~auth:Authentication.public ~summary:"Get" ~operation_id:"getItem" ~response
   in
   assert_equal "/:project/items/:id" (Endpoint.contract endpoint).path;
-  let handler = Dream.router (Endpoint.dream_routes [ endpoint ]) in
+  let handler = Dream.router (Dream_adapter.routes [ endpoint ]) in
   let reply = Http_harness.send handler "/7/items/42" in
   assert_equal 200 reply.status;
   assert_equal (`String "7/42") (Http_harness.json reply)

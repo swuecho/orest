@@ -3,13 +3,17 @@
     Every endpoint built by this module has an exception boundary: an exception escaping
     the handler is rendered by the endpoint's error responder as an unexpected
     infrastructure failure, so it is logged and answered in the endpoint's documented
-    error format rather than by Dream's default error page. Lwt cancellation is
+    error format rather than by a server's default error page. Lwt cancellation is
     propagated unchanged.
+
+    An endpoint is transport-neutral: {!handle} answers an {!Http.request}. A server
+    interpreter serves a list of them; the Dream one is
+    [Orest_web_runtime.Dream_adapter].
 
     Builders take a {!Route.t} rather than a path string. The route's type lists its
     path parameters as leading curried arguments of the handler, so a route such as
     [Route.(root / "api" / "articles" /: slug)] requires a handler
-    [fun slug actor _params -> ...]; the Dream pattern, the OpenAPI parameters, and the
+    [fun slug actor _params -> ...]; the route pattern, the OpenAPI parameters, and the
     decoder all come from that one value, so they cannot disagree. Query and header
     inputs arrive as the handler's last argument, forced with [Lazy.force].
 
@@ -136,13 +140,14 @@ val delete :
 
 val contract : t -> Api_contract.operation
 
-val dream_routes : t list -> Dream.route list
+val check_unique : t list -> unit
 (** Raises [Invalid_argument] if two endpoints share a method and path, or share an
     [operation_id]. Both would otherwise fail silently: a shadowed route and a corrupt
-    OpenAPI document. *)
+    OpenAPI document. A server interpreter calls it before routing a list. *)
 
 val contracts : t list -> Api_contract.operation list
-(** Performs the same uniqueness check as [dream_routes]. *)
+(** Performs the same uniqueness check as {!check_unique}. *)
 
-val handler : t -> Dream.handler
-(** The compiled handler alone, for exercising one endpoint without a router. *)
+val handle : t -> Http.request -> Http.response Lwt.t
+(** The compiled handler. The request's {!val:Http.path_param}s are the values a router
+    matched for the route's parameters. *)

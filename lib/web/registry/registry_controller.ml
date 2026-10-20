@@ -351,5 +351,3 @@ let endpoints ~(auth : authentication) (service : Entry_service.t) =
     ]
   in
   scoped
-
-let routes ~auth ~service = endpoints ~auth service |> Endpoint.dream_routes

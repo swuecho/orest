@@ -39,5 +39,3 @@ let endpoints ~(auth : authentication) (service : Api_key_service.t) =
       revoke ~summary:"Revoke an API key" ~operation_id:"revokeApiKey"
       ~response:(Response.json ~description:"Revoked API key" Api_key_dto.api_key_codec);
   ]
-
-let routes ~auth ~service = endpoints ~auth service |> Endpoint.dream_routes

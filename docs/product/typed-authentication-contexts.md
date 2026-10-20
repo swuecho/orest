@@ -136,7 +136,7 @@ The concrete policy is a typed record:
 type 'context policy = {
   security : Api_contract.security;
   resolve :
-    Dream.request -> ('context, App_error.t) result Lwt.t;
+    Http.request -> ('context, App_error.t) result Lwt.t;
 }
 ```
 
@@ -151,7 +151,7 @@ val security : 'context policy -> Api_contract.security
 
 val resolve :
   'context policy ->
-  Dream.request ->
+  Http.request ->
   ('context, App_error.t) result Lwt.t
 ```
 

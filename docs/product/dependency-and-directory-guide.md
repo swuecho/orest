@@ -113,15 +113,19 @@ The reusable framework is a top-level package, independent of this application:
   schemas; `Authentication` derives handler contexts and security schemes;
   `Response` holds success responses; `Endpoint` holds the builders and the single `compile` pass; `Error_policy`
   holds the error policy value and the framework status mapping;
-  `Request_id` and `Request_body` hold correlation
-  and body limits. The core has no dependency on serving.
+  `Request_body` decodes bounded JSON bodies; and `Http` is the transport-neutral
+  request and response the whole core runs over. The core has no dependency on
+  serving, and `make architecture-rules` fails if it lists `dream`.
 - `orest_web_runtime` is the serving half, packaged as `orest-web.runtime`.
   `Server`, `Server_settings`, `Server_shutdown`, and `Signals` own the listening
   socket, plain settings, and drained shutdown on `SIGINT`/`SIGTERM`; `Cors`,
   `Security_headers`, `Rate_limit`, `Request_log`, `Request_telemetry`,
   `Request_trace`, and `Request_deadline` own the middleware; `Router` supplies
   the `404`/`405`/`HEAD` fallbacks; `Health`, `Api_docs`, and `Contract_mock`
-  supply probes, documentation, and the mock server.
+  supply probes, documentation, and the mock server. `Dream_adapter` is the Dream
+  interpreter for the core's `Http` values, and `Request_id` and
+  `Endpoint_operation` carry correlation and the matched operation on a Dream
+  request.
 - `orest_web_env` is the optional environment-backed settings helper. It is the
   only part of the framework that depends on `env_config`, so the core
   `orest_web` can be embedded with programmatic `Server_settings`.

@@ -1,8 +1,8 @@
 # 0004 — A transport-neutral core with server, OpenAPI, and client interpreters
 
 **Status: proposed (2026-10-20).** The Phase 0 spike has been run, and the design below
-includes what it found (see [Phase 0 result](#phase-0-result)). Phases 1–5 are not
-implemented. Each phase lands as its own pull request. When a phase lands, this record
+includes what it found (see [Phase 0 result](#phase-0-result)). Phase 1 is implemented
+(see [Phase 1 result](#phase-1-result)); Phases 2–5 are not. Each phase lands as its own pull request. When a phase lands, this record
 is updated with what shipped; if a spike disproves a step, the step is amended here
 before the code changes.
 
@@ -283,6 +283,40 @@ The spike also confirmed three smaller points:
 without Dream. The existing app and conformance tests must pass unchanged.
 
 **Size:** about 10 core modules plus the runtime adapter; roughly 600–900 changed lines.
+
+#### Phase 1 result
+
+**Implemented on 2026-10-20.** `orest_web` no longer lists `dream`, and
+`make architecture-rules` fails if it does again. The contract and the generated
+indices did not move. `orest-web/test/core/` runs the endpoint pipeline over literal
+`Http.request` values in a test stanza that links no server.
+
+Where it departs from the steps above:
+
+- **`Http.status` is Dream's status type, structurally.** It is the same closed
+  polymorphic variant, with `Http.status_to_int` and `Http.int_to_status`, rather
+  than an int with named constants. Every existing `~status:` argument compiles
+  unchanged, and the adapter passes a status through with no conversion.
+- **`Http.request` carries only what the core reads**: headers, query, matched path
+  parameters, a pull-stream body, the request id, and an optional body limit. There
+  is no method or path; nothing in the core asks for them.
+- **`Error_policy.respond_error` is pure** (`t -> Http.request -> App_error.t ->
+  Http.response`). It logs infrastructure failures through a `Logs` source,
+  `orest.web`, which Dream's reporter prints. The log line keeps its `[X-Request-Id]`
+  prefix but loses the tag Dream added for its own internal request number.
+- **`Dream_adapter` has five functions**: `routes`, `handler`, `respond_error`,
+  `guard`, and `limit_json_body`. The runtime's router fallbacks, rate limiter, and
+  deadline middleware answer through `Dream_adapter.respond_error`.
+- **`Endpoint.check_unique` is public**, so that the adapter rejects duplicate
+  routes before routing, as `dream_routes` did.
+- **The four controller `routes` helpers were deleted**, not updated. Nothing called
+  them, since the server takes endpoint lists, and with them gone `lib/web` names no
+  Dream type.
+- **A path parameter the request lacks is reported as `is required` (422).** This
+  happens only when a handler is called without a router. Before, `Dream.param` raised
+  inside the endpoint's exception boundary and the answer was a 500.
+- `test/error_model_test.ml` now drives the core responder directly and no longer
+  links Dream.
 
 ### Phase 2 — Bidirectional `Scalar_codec`
 

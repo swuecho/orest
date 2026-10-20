@@ -2,23 +2,14 @@ open Lwt.Syntax
 
 let default_max_json_body_bytes = 1_048_576
 
-let json_body_limit : int Dream.field =
-  Dream.new_field ~name:"json_body_limit" ~show_value:string_of_int ()
-
-(* Installed once in the composition root, so the configured limit reaches every endpoint
-   without being threaded through each builder. Endpoints built without it fall back to
+(* The server's configured limit arrives on the request, so it reaches every endpoint
+   without being threaded through each builder. A request without one falls back to
    [default_max_json_body_bytes]. *)
-let limit_json_body ~max_bytes inner request =
-  Dream.set_field request json_body_limit max_bytes;
-  inner request
-
 let json_body_limit_for request =
-  Option.value
-    (Dream.field request json_body_limit)
-    ~default:default_max_json_body_bytes
+  Option.value (Http.body_limit request) ~default:default_max_json_body_bytes
 
 let is_json_content_type request =
-  match Dream.header request "Content-Type" with
+  match Http.header request "Content-Type" with
   | None -> false
   | Some value ->
       value |> String.split_on_char ';' |> List.hd |> String.trim
@@ -26,7 +17,7 @@ let is_json_content_type request =
       |> String.equal "application/json"
 
 let content_length_exceeds ~max_bytes request =
-  match Dream.header request "Content-Length" with
+  match Http.header request "Content-Length" with
   | Some value -> (
       match int_of_string_opt value with
       | Some length -> length > max_bytes
@@ -34,16 +25,16 @@ let content_length_exceeds ~max_bytes request =
   | None -> false
 
 let read_body ~max_bytes request =
-  let stream = Dream.body_stream request in
+  let stream = Http.body request in
   let buffer = Buffer.create (min max_bytes 4096) in
   let rec read size =
-    let* chunk = Dream.read stream in
+    let* chunk = stream.read () in
     match chunk with
     | None -> Lwt.return (Ok (Buffer.contents buffer))
     | Some chunk ->
         let size = size + String.length chunk in
         if size > max_bytes then
-          let* () = Dream.close stream in
+          let* () = stream.close () in
           Lwt.return (Error Request_error.Payload_too_large)
         else begin
           Buffer.add_string buffer chunk;
@@ -76,9 +67,9 @@ let decode_body ?max_bytes decoder request =
    body rather than an unsupported media type. An empty body with a JSON content type is
    also treated as absent, so [{}] and no body can be distinguished from malformed JSON. *)
 let body_is_absent request =
-  match Dream.header request "Content-Length" with
+  match Http.header request "Content-Length" with
   | Some length -> String.equal (String.trim length) "0"
-  | None -> Option.is_none (Dream.header request "Transfer-Encoding")
+  | None -> Option.is_none (Http.header request "Transfer-Encoding")
 
 let decode_optional_body ?max_bytes decoder request =
   let max_bytes =

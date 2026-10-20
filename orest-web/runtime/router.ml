@@ -69,7 +69,7 @@ let head_routes endpoints =
     (fun endpoint ->
       let operation = Endpoint.contract endpoint in
       if operation.meth = `GET then
-        Some (Dream.head operation.path (Endpoint.handler endpoint))
+        Some (Dream.head operation.path (Dream_adapter.handler endpoint))
       else None)
     endpoints
 

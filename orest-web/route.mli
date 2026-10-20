@@ -9,7 +9,7 @@
       Route.(root / "api" / "tags")             : ('r, 'r) Route.t
     ]}
 
-    One value therefore provides the Dream pattern, the OpenAPI parameter metadata, and
+    One value therefore provides the route pattern, the OpenAPI parameter metadata, and
     the decoder that applies parsed parameters to a handler, so the three can never
     disagree. *)
 
@@ -58,16 +58,17 @@ val scope : ('handler, 'mid) t -> ('mid, 'result) t -> ('handler, 'result) t
     one, and the second fails to typecheck. Eta-expanding generalizes it, which is why a
     shared prefix is written as a one-argument function rather than a value. Raises
     [Invalid_argument] if the two routes declare a parameter of the same name, which
-    would otherwise resolve to a single [Dream.param] value. *)
+    would otherwise resolve to a single path parameter value. *)
 
 val pattern : ('handler, 'result) t -> string
-(** The Dream route pattern, such as ["/api/articles/:slug"]. *)
+(** The route pattern, such as ["/api/articles/:slug"], in the [:name] syntax a router
+    matches. *)
 
 val parameters : ('handler, 'result) t -> Api_contract.parameter list
 (** OpenAPI path parameters in route order. *)
 
 val apply :
-  ('handler, 'result) t -> Dream.request -> 'handler -> ('result, App_error.t) result
+  ('handler, 'result) t -> Http.request -> 'handler -> ('result, App_error.t) result
 (** [apply route request handler] parses every parameter from a request matched by
     [pattern route] and applies them to [handler]. All invalid parameters are reported
     together as one [App_error.Invalid_input], labelled with their names. *)

@@ -52,7 +52,7 @@ let test_policy _ =
         (Response.json ~description:"Text"
            (Api_codec.Response.make ~encode:Text.to_yojson ~schema:Text.openapi_schema))
   in
-  let handler = Dream.router (Endpoint.dream_routes [ endpoint ]) in
+  let handler = Dream.router (Dream_adapter.routes [ endpoint ]) in
   let check json status body =
     let reply = Http_harness.send handler ~method_:`POST ~json "/items" in
     assert_equal status reply.status;

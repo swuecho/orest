@@ -12,7 +12,7 @@ type 'output header = {
 
 type 'a json_response = {
   codec : 'a Api_codec.Response.t;
-  response_status : Dream.status;
+  response_status : Http.status;
   response_description : string;
   response_headers : 'a header list;
 }
@@ -48,9 +48,9 @@ let component_name schema =
   | _ -> None
 
 let json ?(status = `OK) ?(headers = []) ?description codec =
-  (* [status] is a plain Dream.status for simplicity; the two statuses that forbid a body
+  (* [status] is a plain Http.status for simplicity; the two statuses that forbid a body
      fail fast rather than emit an invalid response. *)
-  (match Dream.status_to_int status with
+  (match Http.status_to_int status with
   | 204 | 205 ->
       invalid_arg "Response.json: 204 and 205 must be built with Response.no_content"
   | _ -> ());
@@ -87,20 +87,20 @@ let emit_headers headers output =
     (fun (header : 'output header) -> (header.header_name, header.header_value output))
     headers
 
-let render : type output. output success -> output -> Dream.response Lwt.t =
+let render : type output. output success -> output -> Http.response =
  fun success output ->
   match success with
   | Json json ->
-      Dream.json ~status:json.response_status
+      Http.json ~status:json.response_status
         ~headers:(emit_headers json.response_headers output)
         (Yojson.Safe.to_string (Api_codec.Response.encode json.codec output))
-  | No_content headers -> Dream.empty ~headers:(emit_headers headers output) `No_Content
+  | No_content headers -> Http.empty ~headers:(emit_headers headers output) `No_Content
 
 let document : type output. output success -> t = function
   | Json json ->
       documented
         ~headers:(List.map document_header json.response_headers)
-        ~status:(string_of_int (Dream.status_to_int json.response_status))
+        ~status:(string_of_int (Http.status_to_int json.response_status))
         ~description:json.response_description
         ~schema:(Api_codec.Response.schema json.codec)
         ()

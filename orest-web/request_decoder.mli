@@ -8,12 +8,12 @@ type 'a t
 
 val parameters : 'a t -> Api_contract.parameter list
 
-val decode : 'a t -> Dream.request -> ('a, App_error.t) result
+val decode : 'a t -> Http.request -> ('a, App_error.t) result
 (** [decode decoder request] synchronously extracts and validates request metadata.
     Reading a request body and performing authentication remain asynchronous endpoint
     concerns. *)
 
-val decode_lazy : 'a t -> Dream.request -> ('a Lazy.t, App_error.t) result
+val decode_lazy : 'a t -> Http.request -> ('a Lazy.t, App_error.t) result
 (** [decode_lazy decoder request] is {!decode} without forcing the decoded value. The
     parameter is still parsed and validated eagerly, so errors are reported before the
     handler runs; only the successful value is deferred. The endpoint compiler uses this

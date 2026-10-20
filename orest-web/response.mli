@@ -21,7 +21,7 @@ type 'output success
     {!no_content}. *)
 
 val json :
-  ?status:Dream.status ->
+  ?status:Http.status ->
   ?headers:'output header list ->
   ?description:string ->
   'output Api_codec.Response.t ->
@@ -56,7 +56,7 @@ val documented :
 (** A metadata-only response for an error catalogue, with static [headers]. *)
 
 module Internal : sig
-  val render : 'output success -> 'output -> Dream.response Lwt.t
+  val render : 'output success -> 'output -> Http.response
   (** The HTTP response for a handler's output. *)
 
   val document : 'output success -> t
