@@ -71,7 +71,7 @@ val documented :
   unit ->
   t
 (** A metadata-only response for an error catalogue, with static [headers]. [schema] is
-    documented under each of [media_types] (default {!Api_contract.json_media_types}).
+    documented under each of [media_types] (default {!Openapi.Api_contract.json_media_types}).
 *)
 
 module Internal : sig

@@ -3,7 +3,7 @@
     A policy pairs the security an operation documents with the function that resolves a
     request into the context its handler receives. {!make} is the general constructor,
     reading anything on the request (a cookie, a header, the peer address); {!public},
-    {!scheme}, and {!bearer} are built with it for the common token forms. *)
+    {!val:scheme}, and {!bearer} are built with it for the common token forms. *)
 
 type 'principal authenticate = string -> 'principal App_effect.t
 
@@ -41,7 +41,7 @@ module Security : sig
   val cookie : ?name:string -> ?description:string -> cookie:string -> unit -> pair
   (** The documented securities of a credential carried in the cookie named [cookie],
       such as a signed session: an OpenAPI [apiKey] scheme [in: cookie]. The cookie name
-      is carried by the {!Api_contract.Cookie_token} kind; the scheme's key is [name]
+      is carried by the {!Openapi.Api_contract.Cookie_token} kind; the scheme's key is [name]
       (default [<cookie>Auth]) and its text is [description]. A policy enforcing it is
       built with {!make}, which reads the cookie with {!Http.cookie}. *)
 end

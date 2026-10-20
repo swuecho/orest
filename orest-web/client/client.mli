@@ -28,7 +28,7 @@ val make :
     call; the client sends it to every operation that documents a token, in the
     [Authorization] header formatted with the documented scheme, or as the documented
     cookie ([Cookie: <name>=<token>]). [headers] are added to every request. A JSON body
-    is sent as [application/json] and a form body as the {!Form_data.encode} encoding:
+    is sent as [application/json] and a form body as the {!Orest_web.Form_data.encode} encoding:
     URL-encoded, or multipart when it carries a file. *)
 
 type error =
