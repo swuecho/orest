@@ -24,6 +24,7 @@ Use these guides to work on and operate the registry API.
 - [Consuming the registry API](consuming-the-registry-api.md)
 - [Framework README (`orest_web`)](../../orest-web/README.md)
 - [Framework scope: ergonomics first](../decisions/0003-framework-scope-ergonomics-first.md)
+- [Proposed: a transport-neutral core with interpreters](../decisions/0004-transport-neutral-core-and-interpreters.md)
 - [Endpoint combinator pattern](endpoint-combinator-pattern.md)
 - [Type-indexed endpoint tutorial](type-indexed-endpoint-tutorial.md)
 - [Typed authentication contexts](typed-authentication-contexts.md)
