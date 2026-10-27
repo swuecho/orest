@@ -61,6 +61,37 @@ let describe = function
 Named polymorphic-variant abbreviations and `#type_name` patterns can compose
 related rows without creating one global variant.
 
+## Yojson and Dream values are polymorphic variants
+
+Most backticks in this repository come from libraries rather than its own
+types. `Yojson.Safe.t` is a closed polymorphic variant (`` `Assoc ``,
+`` `String ``, `` `List ``, `` `Null ``, ...), and Dream uses them for methods
+and statuses (`` `POST ``, `` `Created ``).
+
+Because a tag needs no declaration, a misspelling is not an "unknown
+constructor" error. It is a new tag, and the error appears later, where the
+value meets the closed type:
+
+```ocaml
+let json = `Assoc [ ("tags", `Lsit [ `String "a" ]) ]
+let text = Yojson.Safe.to_string json
+(* Error: The value json has type
+            [> `Assoc of (string * [> `Lsit of ... | `String of string ]) list ]
+          but an expression was expected of type Yojson.Safe.t = ... *)
+```
+
+Annotating the value with its closed type moves the error to the misspelled
+tag and names it:
+
+```ocaml
+let json : Yojson.Safe.t = `Assoc [ ("tags", `Lsit [ `String "a" ]) ]
+(* Error: This constructor has type [> `Lsit of [> `String of string ] list ]
+          but an expression was expected of type Yojson.Safe.t
+          The second variant type does not allow tag(s) `Lsit *)
+```
+
+Annotate JSON literals that are built in one place and used in another.
+
 ## Comparison with this repository
 
 The project uses the ordinary variant `App_error.t`. That is a good choice for
