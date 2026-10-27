@@ -209,6 +209,179 @@ exists but cannot assume which type it is.
 | Universal | Caller | The implementation works for every type |
 | Existential | Constructor or producer | The package contains one hidden type |
 
+## The producer chooses, the consumer cannot know
+
+A smaller package makes the two roles easy to see:
+
+```ocaml
+type shown = Shown : { value : 'a; show : 'a -> string } -> shown
+```
+
+`'a` appears in the argument but not in the result `shown`, so it is
+existential.
+
+### The producer chooses one type
+
+Each producer picks a concrete `'a` when it applies the constructor:
+
+```ocaml
+let from_int = Shown { value = 42; show = string_of_int }
+
+let from_list =
+  Shown
+    {
+      value = [ 1; 2 ];
+      show = (fun xs -> String.concat "," (List.map string_of_int xs));
+    }
+```
+
+`from_int` chose `int` and `from_list` chose `int list`. The compiler checks
+each choice when the value is built: `value` and `show` must agree on it. After
+that, both values have the same type, `shown`, and the choice is no longer
+written anywhere a consumer can see.
+
+### The consumer must work for any type
+
+A consumer matches the package and gets `value` and `show` at a type it cannot
+name. OCaml prints that type as `$a`. The consumer may only use the operations
+packaged with the value:
+
+```ocaml
+let print (Shown { value; show }) = print_endline (show value)
+```
+
+`print` works because `show` accepts exactly the `$a` that `value` has. The
+consumer never learns that `$a` was `int` or `int list`.
+
+Assuming a concrete type is rejected, even for a package that really holds an
+`int`:
+
+```ocaml
+let add_one (Shown { value; _ }) = value + 1
+(* Error: The value value has type $a but an expression was expected of type int
+          Hint: $a is an existential type bound by the constructor Shown. *)
+```
+
+Returning the hidden value is rejected, because the result type would have to
+name `$a` outside the match:
+
+```ocaml
+let get (Shown { value; _ }) = value
+(* Error: The value value has type $a but an expression was expected of type 'a
+          The type constructor $a would escape its scope *)
+```
+
+Two packages hide two unrelated types, even if both producers chose `int`:
+
+```ocaml
+let mix (Shown a) (Shown b) = a.show b.value
+(* Error: The field access b.value has type $a1
+          but an expression was expected of type $a
+          Hint: $a and $a1 are existential types bound by the constructor Shown. *)
+```
+
+### The mirror image of a polymorphic field
+
+[Higher-rank polymorphism](higher-rank-polymorphism.md) has the opposite
+arrangement:
+
+| | Who picks the type | Who must work for every type |
+| --- | --- | --- |
+| Polymorphic field `{ apply : 'a. 'a -> 'a }` | The consumer, at each use | The producer |
+| Existential `Shown : { value : 'a; ... } -> shown` | The producer, once | The consumer |
+
+The two are connected. Consuming a `shown` means writing code that works for
+every possible hidden type, which is a rank-2 obligation. A polymorphic record
+field can state that obligation directly:
+
+```ocaml
+type 'r consumer = { consume : 'a. 'a -> ('a -> string) -> 'r }
+
+let open_shown (Shown { value; show }) consumer = consumer.consume value show
+```
+
+`open_shown` accepts only consumers whose `consume` works for every `'a`. That
+is exactly what `print` is: it never looks at the hidden type.
+
+## How `exists` and `forall` are related
+
+Both quantifiers state the same rule from opposite sides: one side picks the
+type, and the other side must work without knowing it. The implementer of a
+polymorphic function is as blind as the consumer of a package:
+
+```ocaml
+let identity : type a. a -> a = fun x -> x + 0
+(* Error: The value x has type a but an expression was expected of type int *)
+```
+
+### The swap law
+
+A function that takes an existential is a function that works for every type:
+
+```text
+(exists a. T a) -> R    is equivalent to    forall a. (T a -> R)
+```
+
+The consumer cannot know which `a` it will receive, so it must handle all of
+them. That is why `print` above has to be generic.
+
+### Encoding `exists` with `forall`
+
+Applying the swap law gives an encoding that uses no existential at all:
+
+```text
+exists a. T a    is equivalent to    forall r. (forall a. T a -> r) -> r
+```
+
+A package is equivalent to a function that runs any consumer that works for
+every `a`. In OCaml, two polymorphic record fields express it, and conversions
+in both directions type-check:
+
+```ocaml
+type 'r consumer = { consume : 'a. 'a -> ('a -> string) -> 'r }
+type encoded = { open_with : 'r. 'r consumer -> 'r }
+
+let encode (Shown { value; show }) =
+  { open_with = (fun consumer -> consumer.consume value show) }
+
+let decode encoded =
+  encoded.open_with { consume = (fun value show -> Shown { value; show }) }
+```
+
+`encode : shown -> encoded` and `decode : encoded -> shown` show that the two
+forms carry the same information. The inner `forall` is rank 2, so an
+existential is a rank-2 universal in another form. The GADT constructor is
+usually the clearer way to write it.
+
+### Abstract module types are existentials
+
+An abstract type in a signature is the same idea at module level:
+
+```ocaml
+module type SHOWN = sig
+  type t
+  val value : t
+  val show : t -> string
+end
+
+let as_module : (module SHOWN) =
+  (module struct
+    type t = int
+    let value = 42
+    let show = string_of_int
+  end)
+
+let print_module (module M : SHOWN) = print_endline (M.show M.value)
+```
+
+The implementation chose `int`, and `print_module` sees only `M.t`. Every
+`type t` in this repository's `.mli` files, such as
+[`email.mli`](../../lib/domain/email.mli), works the same way: the `.ml` file is
+the producer that chooses the representation, and every other module is a
+consumer that cannot rely on it. Functors are the universal counterpart:
+[`String_value.Make`](../../lib/domain/string_value.mli) must work for any
+`Rules` module its caller supplies.
+
 ## Identify existential variables in a GADT constructor
 
 Consider a GADT with several visible indices:
