@@ -90,6 +90,27 @@ cannot be mixed.
 The repository achieves similar separation with individual abstract modules
 such as `User_id`, `Article_id`, and `Comment_id`, without using functors.
 
+[`String_value.Make`](../../lib/domain/string_value.mli) is an ordinary
+applicative functor, and the argument decides whether two results share a
+type. Two applications to the same module path share their abstract type:
+
+```ocaml
+module R = struct
+  let trim = false
+  let minimum_length = 1
+end
+
+module A = String_value.Make (R)
+module B = String_value.Make (R)
+(* A.t = B.t *)
+```
+
+[`password.ml`](../../lib/domain/password.ml) and
+[`new_password.ml`](../../lib/domain/new_password.ml) instead apply it to an
+anonymous `struct ... end`. An anonymous structure has no path, so each
+application has its own `t`, even when the rules are identical. Both modules
+also hide `t` behind their own `.mli`.
+
 ## Functors, first-class modules, and records
 
 | Mechanism | Level | Best fit |

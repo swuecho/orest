@@ -23,6 +23,11 @@ signature and normally re-exports them.
 Use qualified names by default, local `open` for readability, and `include`
 when intentionally building a larger API from another one.
 
+The repository's `include` idioms, such as including a functor application,
+`type nonrec`, and re-exporting a signature with
+`module type of struct include M end`, have their own chapter:
+[`include`, `type nonrec`, and signature re-exports](include-nonrec-and-signature-reexports.md).
+
 ## Signature inclusion
 
 ```ocaml

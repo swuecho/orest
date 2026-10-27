@@ -9,6 +9,13 @@ programs rather than isolated syntax.
 
 Be comfortable with ordinary variants and records, pattern matching, modules,
 curried functions, labeled arguments, and `result`/`option` before beginning.
+Two short chapters cover the parts of that ground this repository leans on most:
+
+- [Labeled and optional arguments](labeled-and-optional-arguments.md)
+- [Operators and local open](operators-and-local-open.md)
+
+To read the repository's code before working through the stages, start with
+[hard OCaml features in orest](hard-features-in-orest.md).
 
 ## Stage 1: inference and abstraction
 
@@ -24,7 +31,8 @@ main examples for this stage.
 1. [First-class modules](first-class-modules.md)
 2. [Functors and module-type constraints](functors-and-module-types.md)
 3. [Recursive, included, and extensible modules](recursive-and-extensible-modules.md)
-4. [Polymorphic variants and row types](polymorphic-variants-and-row-types.md)
+4. [`include`, `type nonrec`, and signature re-exports](include-nonrec-and-signature-reexports.md)
+5. [Polymorphic variants and row types](polymorphic-variants-and-row-types.md)
 
 These guides distinguish three common ways to package behavior: records,
 modules, and first-class modules.
