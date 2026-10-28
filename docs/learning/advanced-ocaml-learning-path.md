@@ -44,6 +44,7 @@ modules, and first-class modules.
 3. [Advanced GADT programming](advanced-gadt-programming.md)
 4. [Higher-rank polymorphism](higher-rank-polymorphism.md)
 5. [Type-safe state machines](type-safe-state-machines.md)
+6. [Patterns behind `forall` and `exists`](patterns-behind-forall-and-exists.md)
 
 The endpoint operation and typed query cardinality descriptors are the central
 repository examples.
