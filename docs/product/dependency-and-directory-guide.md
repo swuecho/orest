@@ -208,8 +208,8 @@ keep reusable policy and request handling in their owning libraries.
 
 ### `db`
 
-`schema.sql` is the sqlc schema snapshot, `queries.sql` defines generated query
-inputs, `migrations/` contains immutable runtime database changes, and `seed/`
+`schema.sql` is the sqlc schema snapshot, `queries/` holds the generated queries'
+SQL (one file per repository), `migrations/` contains immutable runtime database changes, and `seed/`
 holds idempotent development data applied with `make seed-demo`.
 
 ### `test`

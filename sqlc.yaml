@@ -7,9 +7,10 @@ plugins:
 sql:
   - engine: postgresql
     schema: db/schema.sql
-    queries: db/queries.sql
+    queries: db/queries
     codegen:
       - plugin: ocaml
         out: lib/infrastructure
         options:
           filename: queries
+          split_by_file: true

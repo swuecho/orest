@@ -72,7 +72,12 @@ is derived, and the doc comment is the reading interface.
 | orest_infrastructure | Postgres_entry_repository | PostgreSQL adapter for the registry aggregate. | lib/infrastructure/postgres_entry_repository.mli |
 | orest_infrastructure | Postgres_transaction | The PostgreSQL adapter for {!Transaction_port}: the scoped-database transaction | lib/infrastructure/postgres_transaction.mli |
 | orest_infrastructure | Postgres_workspace_repository | PostgreSQL adapter for the workspace port. | lib/infrastructure/postgres_workspace_repository.mli |
-| orest_infrastructure | Queries | Query [CreateAppUser] (returns exactly one row). | lib/infrastructure/queries.mli |
+| orest_infrastructure | Queries | Every generated query and the shared types, in one module. | lib/infrastructure/queries.mli |
+| orest_infrastructure | Queries_accounts | Queries from [accounts.sql]. | lib/infrastructure/queries_accounts.mli |
+| orest_infrastructure | Queries_api_keys | Queries from [api_keys.sql]. | lib/infrastructure/queries_api_keys.mli |
+| orest_infrastructure | Queries_entries | Queries from [entries.sql]. | lib/infrastructure/queries_entries.mli |
+| orest_infrastructure | Queries_types | Types shared by the generated query modules; included in {!Queries}. | lib/infrastructure/queries_types.mli |
+| orest_infrastructure | Queries_workspaces | Queries from [workspaces.sql]. | lib/infrastructure/queries_workspaces.mli |
 | orest_infrastructure | Random_api_key_secret | The production machine-credential generator. | lib/infrastructure/random_api_key_secret.mli |
 | orest_infrastructure | Sqlc_runtime | (no doc comment) | lib/infrastructure/sqlc_runtime.mli |
 | orest_ports | Account_port | Persistence for the application's accounts. | lib/ports/account_port.mli |

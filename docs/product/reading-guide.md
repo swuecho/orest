@@ -29,7 +29,7 @@ getProjectRegistryEntry  GET /api/projects/:project/entries/:id
   ports      Entry_port.find, Entry_port.list_versions, …
   adapters   lib/infrastructure/postgres_entry_repository.ml, …
   queries    GetRegistryEntry, ListRegistryEntryVersions, …
-  sql        db/queries.sql (68 names)
+  sql        db/queries/entries.sql, db/queries/workspaces.sql
 ```
 
 The conventions it relies on are recorded in
@@ -56,7 +56,8 @@ whole stack. This is the path, in order.
 5. **Outbound interface.** `lib/ports/entry_port.mli` is the interface the application
    requires; it knows nothing of SQL or HTTP.
 6. **Adapter.** `lib/infrastructure/postgres_entry_repository.ml` implements the port over
-   `lib/infrastructure/queries.ml`, which is generated from `db/queries.sql`. Row
+   the generated `Queries` module; its entry queries are in
+   `lib/infrastructure/queries_entries.ml`, generated from `db/queries/entries.sql`. Row
    decoding is described in [Database decoding combinators](database-decoding-combinators.md).
 7. **Composition.** `lib/app/app.ml` concatenates the controllers into one handler;
    `orest-web/runtime/server.ml` runs the middleware stack and the socket.

@@ -81,7 +81,7 @@ help:
 	@echo "run             Start the API using environment configuration"
 	@echo "openapi         Export the API contract without starting the server"
 	@echo "mock            Serve the contract as a mock on :8080 without a database"
-	@echo "generate-queries Regenerate lib/infrastructure/queries.ml with sqlc-ocaml"
+	@echo "generate-queries Regenerate lib/infrastructure/queries*.ml with sqlc-ocaml"
 	@echo "seed-demo       Load registry demo data (idempotent)"
 	@echo "Set BUILD_DIR=_build_check to work alongside a running watcher."
 	@echo "Set CLIENT_BUILD_DIR to move the client export off its own build directory."
@@ -318,7 +318,7 @@ openapi:
 mock:
 	$(DUNE) exec --build-dir "$(BUILD_DIR)" ./scripts/mock_server.exe -- --port 8080
 
-# Regenerate the sqlc-ocaml query modules from db/schema.sql and db/queries.sql.
+# Regenerate the sqlc-ocaml query modules from db/schema.sql and db/queries/*.sql.
 # Requires the sqlc CLI and a built plugin (see sqlc.yaml); see
 # docs/product/sqlc-generation.md.
 generate-queries:
