@@ -5,7 +5,7 @@
    names the service module, the service's [create] signature names the ports it needs,
    each port is implemented by the infrastructure module whose `.mli` returns its type,
    the adapter names the [Queries.*] it runs, and each query name is a [`-- name:`] in
-   [db/queries.sql]. This reads those conventions back, following the service's local
+   a [db/queries/*.sql] file. This reads those conventions back, following the service's local
    helpers so the port methods (and therefore the queries) are the ones the operation
    actually reaches. `--check` verifies the conventions so a rename fails the build
    rather than printing a wrong chain. See docs/decisions/0002-handler-to-sql-trace.md. *)
@@ -405,22 +405,27 @@ let query_names text =
   scan 0;
   List.rev !names |> List.sort_uniq String.compare
 
+(* Each [-- name:] in the query files sqlc reads ([queries: db/queries] in sqlc.yaml),
+   with the file it is in. *)
 let sql_names () =
   let names = ref [] in
   let needle = "-- name: " in
   List.iter
-    (fun line ->
-      match find_substring_from line needle 0 with
-      | None -> ()
-      | Some at ->
-          let start = at + String.length needle in
-          let stop = ref start in
-          while !stop < String.length line && is_ident_char line.[!stop] do
-            incr stop
-          done;
-          let name = String.sub line start (!stop - start) in
-          if String.length name > 0 then names := name :: !names)
-    (lines_of (read_file "db/queries.sql"));
+    (fun file ->
+      List.iter
+        (fun line ->
+          match find_substring_from line needle 0 with
+          | None -> ()
+          | Some at ->
+              let start = at + String.length needle in
+              let stop = ref start in
+              while !stop < String.length line && is_ident_char line.[!stop] do
+                incr stop
+              done;
+              let name = String.sub line start (!stop - start) in
+              if String.length name > 0 then names := (name, file) :: !names)
+        (lines_of (read_file file)))
+    (files_with_suffix "db/queries" ".sql");
   List.rev !names
 
 type chain = {
@@ -588,6 +593,7 @@ let check operations chains =
   let problems = ref [] in
   let add message = problems := message :: !problems in
   let sql = sql_names () in
+  if sql = [] then add "no `-- name:` found in db/queries/*.sql";
   let chain_ids = List.map (fun chain -> chain.operation_id) chains in
   let infrastructure = ref 0 in
   List.iter
@@ -637,9 +643,9 @@ let check operations chains =
         chain.port_methods;
       List.iter
         (fun query ->
-          if not (List.mem query sql) then
+          if not (List.mem_assoc query sql) then
             add
-              (Printf.sprintf "%s: Queries.%s has no `-- name: %s` in db/queries.sql"
+              (Printf.sprintf "%s: Queries.%s has no `-- name: %s` in db/queries/*.sql"
                  chain.operation_id query query))
         chain.queries)
     chains;
@@ -668,7 +674,13 @@ let print_chain chain =
     | adapters -> String.concat ", " adapters);
   Printf.printf "  queries    %s\n"
     (match chain.queries with [] -> "(none)" | queries -> String.concat ", " queries);
-  Printf.printf "  sql        db/queries.sql (%d names)\n" (List.length (sql_names ()))
+  let files =
+    sql_names ()
+    |> List.filter (fun (name, _) -> List.mem name chain.queries)
+    |> List.map snd |> List.sort_uniq String.compare
+  in
+  Printf.printf "  sql        %s\n"
+    (match files with [] -> "(none)" | files -> String.concat ", " files)
 
 let () =
   let check_mode = ref false in

@@ -352,12 +352,14 @@ for the AST-level model.
 ## External code generation
 
 sqlc generation is different from PPX preprocessing. [`sqlc.yaml`](../../sqlc.yaml)
-reads `db/schema.sql` and `db/queries.sql`, invokes the sibling SQLC OCaml
-plugin, and writes:
+reads `db/schema.sql` and the query files in `db/queries/`, invokes the sibling
+SQLC OCaml plugin, and writes one module per query file plus the shared types and
+an index that aliases every query:
 
 ```text
-lib/infrastructure/queries.ml
-lib/infrastructure/queries.mli
+lib/infrastructure/queries.ml           (and .mli)
+lib/infrastructure/queries_types.ml     (and .mli)
+lib/infrastructure/queries_<file>.ml    (and .mli), one per db/queries/<file>.sql
 ```
 
 Those files are committed generated source. There is currently no Dune rule

@@ -214,13 +214,13 @@ transaction.
 
 ## Adding or changing a query
 
-1. Choose the correct annotation in `db/queries.sql`.
+1. Choose the correct annotation in the query's file in `db/queries/`.
 2. Run `sqlc generate`.
 3. Use the generated `Queries.<Name>.query` descriptor with the matching
    database helper.
 4. Compile and run the tests.
 
-Do not edit `queries.ml` or `queries.mli` manually. The cardinality constructor
+Do not edit the generated `queries*.ml` or `queries*.mli` files manually. The cardinality constructor
 and signature are emitted by `sqlc-gen-ocaml`. Changing an annotation and
 regenerating changes the descriptor type, so incompatible repository code is
 identified during compilation.
@@ -234,7 +234,7 @@ was therefore implicit in function shapes and documentation.
 
 The GADT retains the source-level contract explicitly. This gives the codebase:
 
-- a single source of truth in `db/queries.sql`;
+- a single source of truth in `db/queries/`;
 - generated evidence instead of handwritten cardinality labels;
 - clearer database-helper signatures;
 - compile-time rejection of incompatible helpers;

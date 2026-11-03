@@ -181,7 +181,7 @@ database — and, optionally, the observability stack — in Compose. See
 ## Regenerate database queries
 
 The sibling `sqlc-ocaml` checkout also provides `bin/sqlc-gen-ocaml`, which is
-expected by `sqlc.yaml`. After changing `db/schema.sql` or `db/queries.sql`,
+expected by `sqlc.yaml`. After changing `db/schema.sql` or a file in `db/queries/`,
 regenerate the checked-in query modules with:
 
 ```sh

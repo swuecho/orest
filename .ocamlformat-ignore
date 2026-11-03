@@ -1,5 +1,5 @@
 vendor/**
-lib/infrastructure/queries.ml
-lib/infrastructure/queries.mli
+lib/infrastructure/queries*.ml
+lib/infrastructure/queries*.mli
 lib/infrastructure/sqlc_runtime.ml
 lib/infrastructure/sqlc_runtime.mli
