@@ -109,6 +109,128 @@ let test_round_trips _ =
     (Api_codec.Response.decode listed
        (Api_codec.Response.encode listed [ value; value ]))
 
+(* [request_decoder] reads one input per field and attaches each to its own field's
+   getter, so encoding and decoding agree by construction. *)
+type color = Red | Blue
+
+let color_codec =
+  Scalar_codec.enumeration
+    ~print:(function Red -> "red" | Blue -> "blue")
+    [ Red; Blue ]
+
+type page = { size : int; [@default 20] skip : int [@default 0] }
+[@@deriving request_decoder]
+
+type search = {
+  owner : string option; [@openapi.description "Owner name"]
+  label : string option;
+  query : string option; [@key "q"]
+  limit : int; [@default 20]
+  color : color; [@codec color_codec]
+  tags : string list; [@key "tag"]
+  tenant : string; [@header "X-Tenant"]
+  page : page; [@decoder page_decoder]
+}
+[@@deriving request_decoder]
+
+let test_query_parameters _ =
+  assert_equal ~printer:(String.concat ", ")
+    [
+      "owner query optional Owner name";
+      "label query optional";
+      "q query optional";
+      "limit query optional";
+      "color query required";
+      "tag query optional";
+      "X-Tenant header required";
+      "size query optional";
+      "skip query optional";
+    ]
+    (List.map
+       (fun (parameter : Api_contract.parameter) ->
+         String.concat " "
+           ([
+              parameter.name;
+              (match parameter.location with
+              | `Query -> "query"
+              | `Header -> "header"
+              | `Path -> "path");
+              (if parameter.required then "required" else "optional");
+            ]
+           @ Option.to_list parameter.description))
+       (Request_decoder.parameters search_decoder))
+
+let test_query_decoding _ =
+  let decode ?(headers = [ ("X-Tenant", "acme") ]) query =
+    Request_decoder.decode search_decoder (Http.request ~query ~headers ())
+  in
+  assert_equal
+    (Ok
+       {
+         owner = Some "ada";
+         label = None;
+         query = Some "draft";
+         limit = 20;
+         color = Blue;
+         tags = [ "a"; "b" ];
+         tenant = "acme";
+         page = { size = 5; skip = 0 };
+       })
+    (decode
+       [
+         ("owner", "ada");
+         ("q", "draft");
+         ("color", "blue");
+         ("tag", "a");
+         ("tag", "b");
+         ("size", "5");
+       ]);
+  assert_bool "a missing required query parameter is rejected"
+    (Result.is_error (decode []));
+  assert_bool "a missing required header is rejected"
+    (Result.is_error (decode ~headers:[] [ ("color", "red") ]));
+  assert_bool "a value its codec cannot parse is rejected"
+    (Result.is_error (decode [ ("color", "green") ]))
+
+(* Two fields share a type, so only a round trip can tell their getters apart; the
+   derived decoder cannot attach one to the wrong field. *)
+let test_query_round_trip _ =
+  let round_trip value =
+    let inputs = Request_decoder.encode search_decoder value in
+    let at location =
+      List.filter_map
+        (fun (where, name, value) ->
+          if where = location then Some (name, value) else None)
+        inputs
+    in
+    Request_decoder.decode search_decoder
+      (Http.request ~query:(at `Query) ~headers:(at `Header) ())
+  in
+  List.iter
+    (fun value -> assert_equal (Ok value) (round_trip value))
+    [
+      {
+        owner = None;
+        label = None;
+        query = None;
+        limit = 20;
+        color = Red;
+        tags = [];
+        tenant = "t";
+        page = { size = 20; skip = 0 };
+      };
+      {
+        owner = Some "ada";
+        label = Some "a b&c=d";
+        query = Some "";
+        limit = 1;
+        color = Blue;
+        tags = [ "x"; "y" ];
+        tenant = "acme";
+        page = { size = 3; skip = 9 };
+      };
+    ]
+
 let () =
   run_test_tt_main
     ("derived requests"
@@ -116,4 +238,7 @@ let () =
            "constraints" >:: test_constraints;
            "patch" >:: test_patch;
            "round trips" >:: test_round_trips;
+           "query parameters" >:: test_query_parameters;
+           "query decoding" >:: test_query_decoding;
+           "query round trip" >:: test_query_round_trip;
          ])

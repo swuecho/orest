@@ -22,6 +22,18 @@ let string_attribute name attributes =
   in
   List.find_map extract attributes
 
+let expression_attribute name attributes =
+  List.find_map
+    (fun attribute ->
+      if String.equal (attribute_name attribute) name then
+        match attribute.attr_payload with
+        | PStr [ { pstr_desc = Pstr_eval (expression, _); _ } ] -> Some expression
+        | _ ->
+            Location.raise_errorf ~loc:attribute.attr_loc "[@%s] takes an expression"
+              name
+      else None)
+    attributes
+
 let has_attribute names attributes =
   List.exists (fun attribute -> List.mem (attribute_name attribute) names) attributes
 
@@ -673,4 +685,192 @@ let patch_structure ~ctxt (_recursive, declarations) =
 
 let () =
   Deriving.add "patch" ~str_type_decl:(Deriving.Generator.V2.make_noarg patch_structure)
+  |> Deriving.ignore
+
+(* [request_decoder] derives a query and header decoder from a record, one input per
+   field, each attached to its own field's getter, so the decoder round-trips by
+   construction: the hand-written [let+ … and+] form needs a test to catch a getter
+   attached to another field of the same type.
+
+   A field's shape picks the input: [t option] is optional, [t list] is a repeated query
+   parameter, [t [@default e]] is optional with a fallback, and plain [t] is required.
+   [@key "name"] renames it on the wire, [@header "Name"] reads a header instead of the
+   query, and [@openapi.description] documents it. [@codec e] is its [Scalar_codec.t],
+   inferred for [string], [int], [int32], [int64], [float], and [bool]. [@decoder e]
+   reads the field with a whole [('a, 'a) Request_decoder.t] instead, to compose a value
+   that spans several inputs. *)
+
+let decoder_ident ~loc name =
+  Ast_builder.Default.pexp_ident ~loc
+    { txt = Ldot (Lident "Request_decoder", name); loc }
+
+let scalar_codec ~loc field core_type =
+  match expression_attribute "codec" field.pld_attributes with
+  | Some codec -> codec
+  | None -> (
+      match core_type.ptyp_desc with
+      | Ptyp_constr
+          ( {
+              txt =
+                Lident
+                  (("string" | "int" | "int32" | "int64" | "float" | "bool") as name);
+              _;
+            },
+            [] ) ->
+          Ast_builder.Default.pexp_ident ~loc
+            { txt = Ldot (Lident "Scalar_codec", name); loc }
+      | _ ->
+          Location.raise_errorf ~loc:field.pld_loc
+            "request_decoder: field %s needs [@codec <Scalar_codec.t>]; only string, \
+             int, int32, int64, float, and bool are inferred"
+            field.pld_name.txt)
+
+let field_input ~loc field =
+  let open Ast_builder.Default in
+  let attributes = field.pld_attributes in
+  let reject_with what =
+    List.iter (fun name ->
+        if has_attribute [ name ] attributes then
+          Location.raise_errorf ~loc:field.pld_loc
+            "request_decoder: field %s has [@%s] and [@%s]; a whole decoder names its \
+             own inputs"
+            field.pld_name.txt what name)
+  in
+  match expression_attribute "decoder" attributes with
+  | Some decoder ->
+      reject_with "decoder"
+        [ "codec"; "key"; "header"; "default"; "openapi.description" ];
+      decoder
+  | None -> (
+      let header =
+        if has_attribute [ "header" ] attributes then
+          match string_attribute "header" attributes with
+          | Some name -> Some name
+          | None ->
+              Location.raise_errorf ~loc:field.pld_loc
+                "request_decoder: [@header] takes the header name, as [@header \
+                 \"X-Name\"]"
+        else None
+      in
+      let name =
+        match header with
+        | Some name -> name
+        | None ->
+            Option.value ~default:field.pld_name.txt (string_attribute "key" attributes)
+      in
+      if Option.is_some header && has_attribute [ "key" ] attributes then
+        Location.raise_errorf ~loc:field.pld_loc
+          "request_decoder: field %s names its header in [@header]; drop [@key]"
+          field.pld_name.txt;
+      let location = if Option.is_some header then "header" else "query" in
+      let input kind core_type =
+        pexp_apply ~loc
+          (decoder_ident ~loc (kind ^ "_" ^ location))
+          ((match string_attribute "openapi.description" attributes with
+             | None -> []
+             | Some description ->
+                 [ (Labelled "description", estring ~loc description) ])
+          @ [
+              (Labelled "name", estring ~loc name);
+              (Nolabel, scalar_codec ~loc field core_type);
+            ])
+      in
+      let default = expression_attribute "default" attributes in
+      let no_default shape =
+        if Option.is_some default then
+          Location.raise_errorf ~loc:field.pld_loc
+            "request_decoder: field %s is %s, so [@default] has no effect"
+            field.pld_name.txt shape
+      in
+      match field.pld_type.ptyp_desc with
+      | Ptyp_constr ({ txt = Lident "option"; _ }, [ item ]) ->
+          no_default "an option";
+          input "optional" item
+      | Ptyp_constr ({ txt = Lident "list"; _ }, [ item ]) ->
+          no_default "a list";
+          if Option.is_some header then
+            Location.raise_errorf ~loc:field.pld_loc
+              "request_decoder: a repeated header is not supported";
+          input "repeated" item
+      | _ -> (
+          match default with
+          | None -> input "required" field.pld_type
+          | Some fallback ->
+              pexp_apply ~loc
+                (decoder_ident ~loc "default")
+                [ (Nolabel, fallback); (Nolabel, input "optional" field.pld_type) ]))
+
+let request_decoder_expression ~loc ~type_name fields =
+  let open Ast_builder.Default in
+  let record_type = ptyp_constr ~loc { txt = Lident type_name; loc } [] in
+  let syntax name =
+    pexp_ident ~loc
+      { txt = Ldot (Ldot (Lident "Request_decoder", "Syntax"), name); loc }
+  in
+  let variable field = "field_" ^ field.pld_name.txt in
+  let fielded field =
+    let getter =
+      pexp_fun ~loc Nolabel None
+        (ppat_constraint ~loc (pvar ~loc "value") record_type)
+        (pexp_field ~loc (evar ~loc "value") { txt = Lident field.pld_name.txt; loc })
+    in
+    pexp_apply ~loc (decoder_ident ~loc "field")
+      [ (Nolabel, getter); (Nolabel, field_input ~loc field) ]
+  in
+  match fields with
+  | [] -> Location.raise_errorf ~loc "request_decoder: expected a record with fields"
+  | first :: rest ->
+      let combined, pattern =
+        List.fold_left
+          (fun (decoder, pattern) field ->
+            ( pexp_apply ~loc (syntax "and+")
+                [ (Nolabel, decoder); (Nolabel, fielded field) ],
+              ppat_tuple ~loc [ pattern; pvar ~loc (variable field) ] ))
+          (fielded first, pvar ~loc (variable first))
+          rest
+      in
+      let record =
+        pexp_constraint ~loc
+          (pexp_record ~loc
+             (List.map
+                (fun field ->
+                  ({ txt = Lident field.pld_name.txt; loc }, evar ~loc (variable field)))
+                fields)
+             None)
+          record_type
+      in
+      pexp_constraint ~loc
+        (pexp_apply ~loc (syntax "let+")
+           [ (Nolabel, combined); (Nolabel, pexp_fun ~loc Nolabel None pattern record) ])
+        (ptyp_constr ~loc
+           { txt = Ldot (Lident "Request_decoder", "t"); loc }
+           [ record_type; record_type ])
+
+let request_decoder_structure ~ctxt (_recursive, declarations) =
+  let loc = Expansion_context.Deriver.derived_item_loc ctxt in
+  let open Ast_builder.Default in
+  List.map
+    (fun declaration ->
+      let type_name = declaration.ptype_name.txt in
+      if declaration.ptype_params <> [] then
+        Location.raise_errorf ~loc:declaration.ptype_loc
+          "request_decoder: type parameters are not supported";
+      let fields =
+        match declaration.ptype_kind with
+        | Ptype_record fields -> fields
+        | _ ->
+            Location.raise_errorf ~loc:declaration.ptype_loc
+              "request_decoder: expected a record of query and header inputs"
+      in
+      pstr_value ~loc Nonrecursive
+        [
+          value_binding ~loc
+            ~pat:(pvar ~loc (type_name ^ "_decoder"))
+            ~expr:(request_decoder_expression ~loc ~type_name fields);
+        ])
+    declarations
+
+let () =
+  Deriving.add "request_decoder"
+    ~str_type_decl:(Deriving.Generator.V2.make_noarg request_decoder_structure)
   |> Deriving.ignore

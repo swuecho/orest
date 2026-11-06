@@ -16,9 +16,8 @@ let version_number =
   Route.param ~name:"number" ~description:"Version number"
     Scalar_codec.(map Int32.to_int Int32.of_int int32)
 
-let tag_name =
-  Route.param ~name:"tag" ~description:"Tag name"
-    Scalar_codec.(refine Tag_name.parse Tag_name.to_string string)
+let tag_codec = Scalar_codec.(refine Tag_name.parse Tag_name.to_string string)
+let tag_name = Route.param ~name:"tag" ~description:"Tag name" tag_codec
 
 let comment_id =
   Route.param ~name:"comment" ~description:"Comment identifier"
@@ -28,75 +27,47 @@ let owner_id =
   Route.param ~name:"user" ~description:"User identifier"
     Scalar_codec.(map User_id.of_int64 User_id.to_int64 (brand ~component:"UserId" id))
 
-type list_params = {
-  kind : Entry_kind.t option;
-  tag : Tag_name.t option;
-  status : Entry_status.t option;
-  starred : bool option;
-  query : string option;
-  pagination : Pagination.t;
-}
-
-let list_request =
-  let open Request_decoder.Syntax in
-  let+ kind =
-    Request_decoder.optional_query ~name:"kind" ~description:"Filter by kind"
-      Scalar_codec.(refine Entry_kind.of_string Entry_kind.to_string string)
-    |> Request_decoder.field (fun (p : list_params) -> p.kind)
-  and+ tag =
-    Request_decoder.optional_query ~name:"tag" ~description:"Filter by tag"
-      Scalar_codec.(refine Tag_name.parse Tag_name.to_string string)
-    |> Request_decoder.field (fun (p : list_params) -> p.tag)
-  and+ status =
-    Request_decoder.optional_query ~name:"status" ~description:"Filter by status"
-      Scalar_codec.(refine Entry_status.of_string Entry_status.to_string string)
-    |> Request_decoder.field (fun (p : list_params) -> p.status)
-  and+ starred =
-    Request_decoder.optional_query ~name:"starred"
-      ~description:"Only entries the caller has starred (true)" Scalar_codec.bool
-    |> Request_decoder.field (fun (p : list_params) -> p.starred)
-  and+ query =
-    Request_decoder.optional_query ~name:"q" ~description:"Filter by name"
-      Scalar_codec.string
-    |> Request_decoder.field (fun (p : list_params) -> p.query)
-  and+ limit =
-    Request_decoder.default Pagination.Limit.default
-      (Request_decoder.optional_query ~name:"limit"
-         ~description:"Maximum number of entries (1-100)"
-         Scalar_codec.(refine Pagination.Limit.of_int32 Pagination.Limit.to_int32 int32))
-    |> Request_decoder.field (fun (p : list_params) -> Pagination.limit p.pagination)
-  and+ offset =
-    Request_decoder.default Pagination.Offset.zero
-      (Request_decoder.optional_query ~name:"offset"
-         ~description:"Number of entries to skip"
-         Scalar_codec.(
-           refine Pagination.Offset.of_int32 Pagination.Offset.to_int32 int32))
-    |> Request_decoder.field (fun (p : list_params) -> Pagination.offset p.pagination)
-  in
-  ({ kind; tag; status; starred; query; pagination = Pagination.make ~limit ~offset }
-    : list_params)
-
-let resolve_request =
-  Request_decoder.optional_query ~name:"tag" ~description:"Tag to resolve"
-    Scalar_codec.(refine Tag_name.parse Tag_name.to_string string)
-
-let activity_request =
+(* A page of a listing, documented in terms of the [items] it lists. *)
+let pagination ~items =
   let open Request_decoder.Syntax in
   let+ limit =
     Request_decoder.default Pagination.Limit.default
       (Request_decoder.optional_query ~name:"limit"
-         ~description:"Maximum number of events (1-100)"
+         ~description:(Printf.sprintf "Maximum number of %s (1-100)" items)
          Scalar_codec.(refine Pagination.Limit.of_int32 Pagination.Limit.to_int32 int32))
     |> Request_decoder.field Pagination.limit
   and+ offset =
     Request_decoder.default Pagination.Offset.zero
       (Request_decoder.optional_query ~name:"offset"
-         ~description:"Number of events to skip"
+         ~description:(Printf.sprintf "Number of %s to skip" items)
          Scalar_codec.(
            refine Pagination.Offset.of_int32 Pagination.Offset.to_int32 int32))
     |> Request_decoder.field Pagination.offset
   in
   Pagination.make ~limit ~offset
+
+let kind_codec = Scalar_codec.(refine Entry_kind.of_string Entry_kind.to_string string)
+
+let status_codec =
+  Scalar_codec.(refine Entry_status.of_string Entry_status.to_string string)
+
+type list_params = {
+  kind : Entry_kind.t option;
+      [@codec kind_codec] [@openapi.description "Filter by kind"]
+  tag : Tag_name.t option; [@codec tag_codec] [@openapi.description "Filter by tag"]
+  status : Entry_status.t option;
+      [@codec status_codec] [@openapi.description "Filter by status"]
+  starred : bool option;
+      [@openapi.description "Only entries the caller has starred (true)"]
+  query : string option; [@key "q"] [@openapi.description "Filter by name"]
+  pagination : Pagination.t; [@decoder pagination ~items:"entries"]
+}
+[@@deriving request_decoder]
+
+let resolve_request =
+  Request_decoder.optional_query ~name:"tag" ~description:"Tag to resolve" tag_codec
+
+let activity_request = pagination ~items:"events"
 
 (* Every registry route is project-scoped. Naming the prefix once keeps the
    [/api/projects/:project] segment out of every endpoint and turns its parameter into
@@ -117,7 +88,7 @@ let list_project_registry_entries () =
       (Response.json ~description:"Registry entries" Registry_dto.entry_list_codec)
     ~summary:"List entries" ~operation_id:"listProjectRegistryEntries"
     ~security:Api_security.bearer.required
-    (project Route.(root / "entries" /? list_request))
+    (project Route.(root / "entries" /? list_params_decoder))
 
 let create_project_registry_entry () =
   Spec.post ~tags ~body:Registry_dto.create_body
