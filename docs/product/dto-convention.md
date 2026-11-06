@@ -69,6 +69,13 @@ All request record decoders use strict mode:
 This rejects unknown fields and agrees with the generated
 `additionalProperties: false` schema.
 
+When a request field becomes a domain type, write the record the handler receives
+and mark each field with `[@parse Team_slug.parse]` or `[@validate validate_name]`.
+`request_codec` then generates the string-typed wire record, so there is no separate
+wire type or field-by-field conversion function to keep in step with it. The
+[workspace DTO](../../lib/api/workspace_dto.ml) uses this form. See
+[Parse fields into domain types](derived-boundaries.md#parse-fields-into-domain-types).
+
 ## Response flow
 
 ```text

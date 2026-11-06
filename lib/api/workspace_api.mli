@@ -12,7 +12,7 @@ val create_team :
   unit ->
   ( 'r,
     'r,
-    Workspace_dto.create_team_request,
+    Workspace_dto.create_team_input_wire,
     Workspace_dto.create_team_input,
     Team.t,
     Team.t )
@@ -26,7 +26,7 @@ val update_team :
   unit ->
   ( Team_id.t -> 'r,
     'r,
-    Workspace_dto.update_team_request,
+    Workspace_dto.update_team_input_wire,
     Workspace_dto.update_team_input,
     Team.t,
     Team.t )
@@ -47,7 +47,7 @@ val upsert_team_member :
   unit ->
   ( Team_id.t -> User_id.t -> 'r,
     'r,
-    Workspace_dto.member_request,
+    Workspace_dto.member_input_wire,
     Workspace_dto.member_input,
     Team_member.t list,
     Workspace_dto.team_member list )
@@ -65,7 +65,7 @@ val create_project :
   unit ->
   ( Team_id.t -> 'r,
     'r,
-    Workspace_dto.create_project_request,
+    Workspace_dto.create_project_input_wire,
     Workspace_dto.create_project_input,
     Project.t,
     Project.t )
@@ -81,7 +81,7 @@ val update_project :
   unit ->
   ( Project_id.t -> 'r,
     'r,
-    Workspace_dto.update_project_request,
+    Workspace_dto.update_project_input_wire,
     Workspace_dto.update_project_input,
     Project.t,
     Project.t )
@@ -107,7 +107,7 @@ val upsert_project_member :
   unit ->
   ( Project_id.t -> User_id.t -> 'r,
     'r,
-    Workspace_dto.member_request,
+    Workspace_dto.member_input_wire,
     Workspace_dto.member_input,
     Project_member.t list,
     Workspace_dto.project_member list )

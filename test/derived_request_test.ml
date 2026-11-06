@@ -231,6 +231,102 @@ let test_query_round_trip _ =
       };
     ]
 
+(* A request record with [@parse] and [@validate] fields is what the handler receives;
+   its string-typed wire record is generated, and the conversion runs as validation. *)
+type slug = Slug of string
+
+let parse_slug value =
+  if value <> "" && String.for_all (fun c -> c >= 'a' && c <= 'z') value then
+    Ok (Slug value)
+  else Error "must be lowercase letters"
+
+let blank_checked ~field value =
+  Validation.string ~field [ (Validation.nonempty, "can't be blank") ] value
+
+type create = {
+  slug : slug; [@parse parse_slug] [@key "handle"]
+  title : string; [@validate blank_checked]
+  note : string option; [@validate blank_checked] [@default None]
+  aliases : slug list; [@parse parse_slug] [@default []]
+  count : int; [@openapi.min "0"]
+}
+[@@deriving request_codec] [@@openapi.component "CreateThing"]
+
+let create_codec_checked ?(validate = Validation.valid) () = create_codec ~validate
+
+let decode_and_validate ?validate json =
+  let codec = create_codec_checked ?validate () in
+  match
+    Api_codec.Request.decode codec
+      (Api_codec.Request.Json (Yojson.Safe.from_string json))
+  with
+  | Error message -> `Malformed message
+  | Ok wire -> (
+      match Api_codec.Request.validate codec wire with
+      | Ok value -> `Valid value
+      | Error errors ->
+          `Invalid (List.map (fun (error : Validation.error) -> error.field) errors))
+
+let test_parsed_fields _ =
+  (match
+     decode_and_validate
+       {|{"handle":"abc","title":"  Hello ","note":"n","aliases":["x","y"],"count":1}|}
+   with
+  | `Valid value ->
+      assert_equal (Slug "abc") value.slug;
+      assert_equal "Hello" value.title ~msg:"a field rule may normalize";
+      assert_equal (Some "n") value.note;
+      assert_equal [ Slug "x"; Slug "y" ] value.aliases;
+      assert_equal 1 value.count ~msg:"an unconverted field is copied"
+  | _ -> assert_failure "a valid body was rejected");
+  (match decode_and_validate {|{"handle":"abc","title":"t","count":0}|} with
+  | `Valid value ->
+      assert_equal None value.note;
+      assert_equal [] value.aliases
+  | _ -> assert_failure "defaults were not applied");
+  assert_equal
+    (`Invalid [ "handle"; "title"; "aliases[1]" ])
+    (decode_and_validate {|{"handle":"Bad","title":" ","aliases":["ok","X"],"count":0}|})
+    ~msg:"independent field errors accumulate, named by wire key";
+  assert_equal (`Invalid [ "note" ])
+    (decode_and_validate {|{"handle":"a","title":"t","note":"","count":0}|});
+  assert_equal (`Invalid [ "count" ])
+    (decode_and_validate {|{"handle":"Bad","title":"t","count":-1}|})
+    ~msg:"declared constraints are checked before conversion";
+  (match decode_and_validate {|{"handle":"a","title":5,"count":0}|} with
+  | `Malformed _ -> ()
+  | _ -> assert_failure "a wrong JSON type is a structural error");
+  (match decode_and_validate {|{"handle":"a","title":"t","count":0,"extra":1}|} with
+  | `Malformed _ -> ()
+  | _ -> assert_failure "the wire record is strict");
+  let seen = ref None in
+  ignore
+    (decode_and_validate
+       ~validate:(fun value ->
+         seen := Some value.slug;
+         Ok value)
+       {|{"handle":"abc","title":"t","count":0}|});
+  assert_equal (Some (Slug "abc")) !seen ~msg:"~validate receives the converted record"
+
+let test_parsed_wire _ =
+  let schema = create_wire_openapi_schema in
+  let member keys json =
+    List.fold_left (fun json key -> Yojson.Safe.Util.member key json) json keys
+  in
+  assert_equal (`String "string") (member [ "properties"; "handle"; "type" ] schema);
+  assert_equal (`String "CreateThing") (member [ "x-component-name" ] schema);
+  assert_equal (Ok ())
+    (Json_schema.validate ~schema
+       (Yojson.Safe.from_string {|{"handle":"Bad","title":"","count":0}|}))
+    ~msg:"the schema documents strings, so parsing stays a validation error";
+  let codec = create_codec ~validate:Validation.valid in
+  let wire : create_wire =
+    { slug = "abc"; title = "t"; note = Some "n"; aliases = [ "x" ]; count = 2 }
+  in
+  match Api_codec.Request.encode codec wire with
+  | Some payload -> assert_equal (Ok wire) (Api_codec.Request.decode codec payload)
+  | None -> assert_failure "a required body is always sent"
+
 let () =
   run_test_tt_main
     ("derived requests"
@@ -241,4 +337,6 @@ let () =
            "query parameters" >:: test_query_parameters;
            "query decoding" >:: test_query_decoding;
            "query round trip" >:: test_query_round_trip;
+           "parsed fields" >:: test_parsed_fields;
+           "parsed wire" >:: test_parsed_wire;
          ])

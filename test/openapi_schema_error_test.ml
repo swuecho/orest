@@ -75,6 +75,39 @@ let test_request_decoder _ =
   assert_bool "inferred and explicit codecs are accepted"
     (not (rejects "type t = { a : int64; b : Kind.t [@codec kind]; c : bool option }"))
 
+let test_parsed_fields _ =
+  let rejects source =
+    match Ppxlib.Parse.implementation (Lexing.from_string source) with
+    | [
+     {
+       pstr_desc =
+         Ppxlib.Pstr_type (_, [ { ptype_kind = Ppxlib.Ptype_record fields; _ } ]);
+       _;
+     };
+    ] -> (
+        try
+          ignore
+            (Ppx_openapi_schema.conversion_function ~loc:Ppxlib.Location.none
+               ~type_name:"t" ~wire_name:"t_wire" fields);
+          false
+        with Ppxlib.Location.Error _ -> true)
+    | _ -> assert_failure "invalid test declaration"
+  in
+  List.iter
+    (fun source -> assert_bool source (rejects source))
+    [
+      "type t = { n : Slug.t [@parse Slug.parse] [@validate check] }";
+      "type t = { n : string list [@validate check] }";
+      "type t = { n : Slug.t array [@parse Slug.parse] }";
+      "type t = { n : Slug.t Json_field.t [@parse Slug.parse] }";
+      "type t = { n : Slug.t [@parse] }";
+    ];
+  assert_bool "parsed values, options, and lists are accepted"
+    (not
+       (rejects
+          "type t = { a : Slug.t [@parse Slug.parse]; b : string option [@validate \
+           check]; c : Slug.t list [@parse Slug.parse]; d : int }"))
+
 let suite =
   "openapi-schema-errors"
   >::: [
@@ -82,6 +115,7 @@ let suite =
          "tuple type" >:: test_tuple_type;
          "invalid constraints" >:: test_constraints;
          "request decoder errors" >:: test_request_decoder;
+         "parsed field errors" >:: test_parsed_fields;
        ]
 
 let () = run_test_tt_main suite
