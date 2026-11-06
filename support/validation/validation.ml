@@ -53,3 +53,13 @@ let parsed_list ~field parse values =
   List.mapi (fun index value -> (index, value)) values
   |> traverse (fun (index, value) ->
       parsed ~field:(Printf.sprintf "%s[%d]" field index) parse value)
+
+module Syntax = struct
+  let ( let+ ) result f = Result.map f result
+
+  let ( and+ ) left right =
+    match (left, right) with
+    | Ok left, Ok right -> Ok (left, right)
+    | Error left, Error right -> Error (left @ right)
+    | Error errors, Ok _ | Ok _, Error errors -> Error errors
+end

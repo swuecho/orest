@@ -51,33 +51,6 @@ type me = {
 }
 [@@deriving yojson, openapi_schema, response_codec] [@@openapi.component "Me"]
 
-type create_team_request = { slug : string; name : string }
-[@@deriving to_yojson, of_yojson { strict = true }, openapi_schema, request_codec]
-[@@openapi.component "CreateTeamRequest"]
-
-type update_team_request = { name : string }
-[@@deriving to_yojson, of_yojson { strict = true }, openapi_schema, request_codec]
-[@@openapi.component "UpdateTeamRequest"]
-
-type member_request = { role : string [@openapi.enum "owner,admin,member,viewer"] }
-[@@deriving to_yojson, of_yojson { strict = true }, openapi_schema, request_codec]
-[@@openapi.component "MemberRequest"]
-
-type create_project_request = {
-  slug : string;
-  name : string;
-  description : string option; [@default None]
-}
-[@@deriving to_yojson, of_yojson { strict = true }, openapi_schema, request_codec]
-[@@openapi.component "CreateProjectRequest"]
-
-type update_project_request = {
-  name : string;
-  description : string option; [@default None]
-}
-[@@deriving to_yojson, of_yojson { strict = true }, openapi_schema, request_codec]
-[@@openapi.component "UpdateProjectRequest"]
-
 type tag_request = {
   display_name : string option; [@key "displayName"] [@default None]
   color : string option; [@default None]
@@ -87,19 +60,7 @@ type tag_request = {
 [@@deriving to_yojson, of_yojson { strict = true }, openapi_schema, request_codec]
 [@@openapi.component "ProjectTagRequest"]
 
-type create_team_input = { slug : Team_slug.t; name : string }
-type update_team_input = { name : string }
-type member_input = { role : Team_role.t }
-
-type create_project_input = {
-  slug : Project_slug.t;
-  name : string;
-  description : string option;
-}
-
-type update_project_input = { name : string; description : string option }
-
-let validate_name field value =
+let validate_name ~field value =
   Validation.string ~field
     [
       (Validation.nonempty, "can't be blank");
@@ -107,39 +68,42 @@ let validate_name field value =
     ]
     value
 
+let validate_text ~field value =
+  Validation.string ~field [ (Validation.maximum_length 4096, "is too long") ] value
+
 let validate_optional_text field value =
-  Validation.optional
-    (Validation.string ~field [ (Validation.maximum_length 4096, "is too long") ])
-    value
+  Validation.optional (validate_text ~field) value
 
-let validate_create_team (request : create_team_request) =
-  let open Result.Syntax in
-  let+ slug = Validation.parsed ~field:"slug" Team_slug.parse request.slug
-  and+ name = validate_name "name" request.name in
-  ({ slug; name } : create_team_input)
+(* The request bodies the handlers receive. [request_codec] generates each one's
+   string-typed wire record, [<name>_wire], which is what the contract documents and a
+   client sends; [@parse] and [@validate] convert it, field by field. *)
+type create_team_input = {
+  slug : Team_slug.t; [@parse Team_slug.parse]
+  name : string; [@validate validate_name]
+}
+[@@deriving request_codec] [@@openapi.component "CreateTeamRequest"]
 
-let validate_update_team (request : update_team_request) =
-  let open Result.Syntax in
-  let+ name = validate_name "name" request.name in
-  ({ name } : update_team_input)
+type update_team_input = { name : string [@validate validate_name] }
+[@@deriving request_codec] [@@openapi.component "UpdateTeamRequest"]
 
-let validate_member (request : member_request) =
-  let open Result.Syntax in
-  let+ role = Validation.parsed ~field:"role" Team_role.of_string request.role in
-  ({ role } : member_input)
+type member_input = {
+  role : Team_role.t;
+      [@parse Team_role.of_string] [@openapi.enum "owner,admin,member,viewer"]
+}
+[@@deriving request_codec] [@@openapi.component "MemberRequest"]
 
-let validate_create_project (request : create_project_request) =
-  let open Result.Syntax in
-  let+ slug = Validation.parsed ~field:"slug" Project_slug.parse request.slug
-  and+ name = validate_name "name" request.name
-  and+ description = validate_optional_text "description" request.description in
-  ({ slug; name; description } : create_project_input)
+type create_project_input = {
+  slug : Project_slug.t; [@parse Project_slug.parse]
+  name : string; [@validate validate_name]
+  description : string option; [@validate validate_text] [@default None]
+}
+[@@deriving request_codec] [@@openapi.component "CreateProjectRequest"]
 
-let validate_update_project (request : update_project_request) =
-  let open Result.Syntax in
-  let+ name = validate_name "name" request.name
-  and+ description = validate_optional_text "description" request.description in
-  ({ name; description } : update_project_input)
+type update_project_input = {
+  name : string; [@validate validate_name]
+  description : string option; [@validate validate_text] [@default None]
+}
+[@@deriving request_codec] [@@openapi.component "UpdateProjectRequest"]
 
 let validate_tag (request : tag_request) =
   let open Result.Syntax in
@@ -206,11 +170,11 @@ let me_of ~user_id ~username ~email (view : Workspace_service.me) : me =
         view.projects;
   }
 
-let create_team_body = create_team_request_codec ~validate:validate_create_team
-let update_team_body = update_team_request_codec ~validate:validate_update_team
-let member_body = member_request_codec ~validate:validate_member
-let create_project_body = create_project_request_codec ~validate:validate_create_project
-let update_project_body = update_project_request_codec ~validate:validate_update_project
+let create_team_body = create_team_input_codec ~validate:Validation.valid
+let update_team_body = update_team_input_codec ~validate:Validation.valid
+let member_body = member_input_codec ~validate:Validation.valid
+let create_project_body = create_project_input_codec ~validate:Validation.valid
+let update_project_body = update_project_input_codec ~validate:Validation.valid
 let tag_body = tag_request_codec ~validate:validate_tag
 
 let team_codec =

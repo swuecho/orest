@@ -156,6 +156,44 @@ let whole_request =
 
 A typed `Client` sends its token as that cookie (`Cookie: session_token=<token>`).
 
+## Query and header inputs
+
+A record of query and header inputs derives its decoder with
+`[@@deriving request_decoder]`, which defines `<type>_decoder`. Each field is one
+input, and its type chooses which kind: `t option` is optional, `t list` is a repeated
+query parameter, `t [@default e]` is optional with a fallback, and a plain `t` is
+required. `[@key "q"]` renames a field on the wire, `[@header "X-Name"]` reads a
+header instead of the query, and `[@openapi.description]` documents the field.
+`[@codec e]` gives the field's `Scalar_codec.t`. It can be left out for `string`,
+`int`, `int32`, `int64`, `float`, and `bool`. Every field encodes from its own getter,
+so the client direction round-trips by construction:
+
+```ocaml
+let status_codec = Scalar_codec.enumeration ~print:Fun.id [ "open"; "closed" ]
+
+type item_filter = {
+  status : string option; [@codec status_codec] [@openapi.description "Filter by status"]
+  search : string option; [@key "q"]
+  limit : int; [@default 20]
+  tenant : string; [@header "X-Tenant"]
+}
+[@@deriving request_decoder]
+
+(* The decoded record is one more handler argument, after the path parameters. *)
+let list_items =
+  Endpoint.implement ~auth:Authentication.public
+    (Spec.get ~operation_id:"listItems"
+       ~response:(Response.json (Api_codec.Response.list item_codec))
+       ~security:Authentication.Security.public
+       Route.(root / "items" /? item_filter_decoder))
+    (fun (_ : item_filter) () () -> App_effect.return [])
+```
+
+`[@decoder e]` reads a field with a whole `Request_decoder.t` instead. This is how a
+value that spans several inputs, such as a page built from `limit` and `offset`, joins
+the record. A decoder for a type the record cannot describe is written by hand with
+`Request_decoder`'s applicative syntax.
+
 ## Modules
 
 The core modules are under `Orest_web`; the serving modules (`Server`,
@@ -170,7 +208,7 @@ The core modules are under `Orest_web`; the serving modules (`Server`,
 | `Form_data` | HTML form bodies: `parse_urlencoded`, `parse_multipart ~boundary` (RFC 7578, written in the core), and `encode`. A form is ordered fields and files with repeated names allowed, so `user[ids][]=1&user[ids][]=2` arrives as two fields; nesting bracketed names is left to the application. |
 | `Route` | Typed route patterns. `Route.(root / "items" /: id)` has a type that lists its path parameters as leading handler arguments; the route pattern, the OpenAPI parameters, and the decoder come from that one value. `Route.scope` prepends a shared parameterized prefix, and `/?` adds a `Request_decoder` as one more argument for query and header inputs. `Route.format` is the client direction: from the same arguments it renders the path, query, and headers that `Route.apply` reads back. Rejects malformed segments and repeated parameter names, within a route and across `scope`. |
 | `Scalar_codec` | The scalar wire codecs shared by path parameters and query/header inputs: `string`, `nonempty_string`, `int`, `int32`, `int64`, `id`, `float`, `bool`, `uuid`, `date`, `date_time`, `enumeration`, `or_else`, and `refine`/`map` for opaque domain types. Every codec also prints: `print` is a right inverse of `parse`, so `map` and `refine` take the inverse conversion (`map Entry_id.of_int64 Entry_id.to_int64 id`) and a client renders exactly what the server parses back. |
-| `Request_decoder` | Query and header inputs built from `Scalar_codec`. Decoders compose applicatively: independent decoders combined with `and+` are all evaluated and their errors reported together, and `default` supplies a value for an optional parameter. A decoder joins a route with `Route.( /? )`, so its value is a handler argument after the path parameters. Decoders also encode: `('r, 'a) t` reads an `'a` from a request and writes an `'r` back, and `field` names the getter each input of a record encodes from. |
+| `Request_decoder` | Query and header inputs built from `Scalar_codec`. Decoders compose applicatively: independent decoders combined with `and+` are all evaluated and their errors reported together, and `default` supplies a value for an optional parameter. A decoder joins a route with `Route.( /? )`, so its value is a handler argument after the path parameters. `[@@deriving request_decoder]` builds one from a record, one field per input. Decoders also encode: `('r, 'a) t` reads an `'a` from a request and writes an `'r` back, and `field` names the getter each input of a record encodes from. |
 | `Api_codec` | Request codecs (decode, encode, validate, and schema; `make` for a JSON body, `form` for a URL-encoded or multipart one) and response codecs (encode, decode, and schema), with `Response.list` and `Response.wrap` for arrays and single-key envelopes. Both work in both directions: a request codec encodes the wire value a client sends, and a response codec `('domain, 'wire) t` decodes the wire value a client receives, so `contramap` needs no inverse. |
 | `Authentication` | `make ~security resolve`, the general policy over the whole request, and the policies built with it: `public`, and `optional` and `required` policies for an `Authorization` scheme. A policy's type is the context the handler receives; its security is derived into the contract and the OpenAPI security scheme. `Authentication.scheme` bundles the two authenticating policies for one scheme; `Authentication.bearer` does the same for the standard HTTP bearer form, which generated clients format themselves. A policy may accept several wire schemes (`~accept`) while documenting one. `Authentication.Security` is the documented half alone, for a spec, which needs no `authenticate` function; `Security.cookie` documents a credential carried in a cookie. |
 | `Response` | Success responses (`json`, carrying codec, status, description, and headers in one value; `no_content`, an empty `204`; `http`, a complete `Http.response` the handler builds, documented as `default`), response `header`, and the metadata-only `documented` response used in catalogues. Every spec builder takes a required `~response`, so a `204` and a JSON body are chosen the same way. `('output, 'wire) success`: a server renders the handler's `'output`, a client decodes the `'wire`. |

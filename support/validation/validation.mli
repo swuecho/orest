@@ -32,3 +32,11 @@ val traverse : ('a -> ('b, 'e) result) -> 'a list -> ('b list, 'e) result
     It stops at the first [Error] and returns it unchanged; an empty list is [Ok []].
     The error type is unconstrained so the same helper serves validation, request
     parameter, and stored-value decoding. *)
+
+(** Independent validations combined with [and+] are all evaluated, and their errors
+    accumulate in declaration order. The standard library's [Result.Syntax] stops at the
+    first error instead. *)
+module Syntax : sig
+  val ( let+ ) : 'a t -> ('a -> 'b) -> 'b t
+  val ( and+ ) : 'a t -> 'b t -> ('a * 'b) t
+end

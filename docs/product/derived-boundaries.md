@@ -38,6 +38,70 @@ this does not recursively generate validators for nested named DTOs. Formats are
 schema annotations. A `pattern` on a derived request is rejected until a compatible
 runtime implementation exists; use an explicit domain parser for that validation.
 
+## Parse fields into domain types
+
+A field the handler receives as a domain type is marked with how it is read:
+`[@parse f]` takes a domain parser, `f : string -> ('a, string) result`, and
+`[@validate f]` takes a field rule that names its own errors,
+`f : field:string -> string -> 'a Validation.t`, such as one built with
+`Validation.string`. Under an `option`, either one applies to a supplied value. Under
+a `list`, `[@parse]` applies to each element, and its errors are named `field[i]`.
+
+The record is then the value the handler receives. `request_codec` generates its wire
+form, `<name>_wire`: the same record, with `[@key]`, `[@default]`, and the `openapi.*`
+attributes, and each parsed or validated field a `string` on the wire. The contract
+documents that wire record and a client sends it. A body whose JSON does not match the
+wire record is a `400`. Field constraints are checked next. Then every field is
+converted, and a field that does not parse is a `422` naming it. Independent field
+errors accumulate. `~validate` then receives the converted record, for rules that span
+fields or for conversion to an application type.
+
+```ocaml
+type role = Admin | Member
+
+let parse_role = function
+  | "admin" -> Ok Admin
+  | "member" -> Ok Member
+  | _ -> Error "must be admin or member"
+
+let validate_name ~field value =
+  Validation.string ~field [ (Validation.nonempty, "can't be blank") ] value
+
+type invite = {
+  role : role; [@parse parse_role]
+  name : string; [@validate validate_name]
+  note : string option; [@validate validate_name] [@default None]
+}
+[@@deriving request_codec] [@@openapi.component "Invite"]
+
+let invite_endpoint =
+  Endpoint.implement ~auth:Authentication.public
+    (Spec.post ~operation_id:"createInvite"
+       ~body:(invite_codec ~validate:Validation.valid)
+       ~response:(Response.json Api_codec.Response.string)
+       ~security:Authentication.Security.public
+       Route.(root / "invites"))
+    (fun () invite ->
+      let role = match invite.role with Admin -> "admin" | Member -> "member" in
+      App_effect.return (String.concat " " ([ role; invite.name ] @ Option.to_list invite.note)))
+
+let () =
+  let handler = Dream.router (Orest_web_runtime.Dream_adapter.routes [ invite_endpoint ]) in
+  let send json = Http_harness.send handler ~method_:`POST ~json "/invites" in
+  Http_assert.json (`String "admin Ada") (send {|{"role":"admin","name":" Ada "}|});
+  let invalid = send {|{"role":"owner","name":"","note":""}|} in
+  Http_assert.status 422 invalid;
+  Http_assert.validation ~field:"role" "must be admin or member" invalid;
+  Http_assert.validation ~field:"name" "can't be blank" invalid;
+  Http_assert.validation ~field:"note" "can't be blank" invalid;
+  Http_assert.status 400 (send {|{"role":"admin","name":1}|})
+```
+
+A parsed field is a string on the wire. A field whose wire form is anything else is
+decoded by its JSON type and checked in `~validate`. A record with no parsed or
+validated field is its own wire form, and derives its JSON conversion and schema
+itself, as in the section above.
+
 ## Generate a patch DTO
 
 `patch` derives `settings_patch`, its strict JSON decoder, OpenAPI schema, and
