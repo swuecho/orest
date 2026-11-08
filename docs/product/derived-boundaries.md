@@ -10,8 +10,8 @@ and `make check` compile and run them directly from this Markdown.
 
 ## Shared field constraints
 
-`request_codec` checks supported `openapi.*` field constraints before calling its
-explicit `~validate` domain conversion. The same attributes describe OpenAPI and
+`request_codec` checks supported `openapi.*` field constraints before any domain
+conversion added with `Api_codec.Request.and_then`. The same attributes describe OpenAPI and
 therefore the generated client schemas. Errors accumulate across constrained
 fields and are rendered as the normal `422` validation response.
 
@@ -53,8 +53,9 @@ attributes, and each parsed or validated field a `string` on the wire. The contr
 documents that wire record and a client sends it. A body whose JSON does not match the
 wire record is a `400`. Field constraints are checked next. Then every field is
 converted, and a field that does not parse is a `422` naming it. Independent field
-errors accumulate. `~validate` then receives the converted record, for rules that span
-fields or for conversion to an application type.
+errors accumulate. `<name>_codec` is then ready to use as a body. A rule that spans
+fields, or a conversion to an application type, is added with
+`Api_codec.Request.and_then`, which receives the converted record.
 
 ```ocaml
 type role = Admin | Member
@@ -77,7 +78,7 @@ type invite = {
 let invite_endpoint =
   Endpoint.implement ~auth:Authentication.public
     (Spec.post ~operation_id:"createInvite"
-       ~body:(invite_codec ~validate:Validation.valid)
+       ~body:invite_codec
        ~response:(Response.json Api_codec.Response.string)
        ~security:Authentication.Security.public
        Route.(root / "invites"))
@@ -98,7 +99,7 @@ let () =
 ```
 
 A parsed field is a string on the wire. A field whose wire form is anything else is
-decoded by its JSON type and checked in `~validate`. A record with no parsed or
+decoded by its JSON type and checked with `Api_codec.Request.and_then`. A record with no parsed or
 validated field is its own wire form, and derives its JSON conversion and schema
 itself, as in the section above.
 
@@ -141,7 +142,7 @@ let endpoint =
   Endpoint.implement ~auth:Authentication.public
     (Spec.patch ~operation_id:"patchExampleSettings"
        ~summary:"Update the supplied settings fields"
-       ~body:(settings_patch_codec ~validate:Validation.valid)
+       ~body:settings_patch_codec
        ~response:(Response.json settings_response)
        ~security:Authentication.Security.public
        Route.(root / "settings"))
@@ -165,8 +166,8 @@ let () =
   Http_assert.status 422 (send {|{"title":""}|})
 ```
 
-An empty patch is structurally valid. Use `~validate` to reject empty updates if
-that is the application's policy. Domain conversion runs after structural
+An empty patch is structurally valid. Use `Api_codec.Request.and_then` to reject empty
+updates if that is the application's policy. Domain conversion runs after structural
 constraints succeed. Generated patch types currently support monomorphic records.
 
 ## Derive a row decoder from an explicit mapping

@@ -1,3 +1,5 @@
+(* Request and response codecs, [Api_codec.Request.and_then], and error policies. *)
+
 open OUnit2
 
 module Text = struct
@@ -74,6 +76,50 @@ let test_policy _ =
       assert_equal (Some schema) response.schema)
     [ "422"; "404"; "413"; "415" ]
 
+(* [and_then] adds a check after a codec's own validation and leaves the wire side
+   alone. *)
+let test_and_then _ =
+  let text =
+    Api_codec.Request.make ~decode:Text.of_yojson ~encode:Text.to_yojson
+      ~schema:Text.openapi_schema ~validate:(fun value ->
+        if value = "" then Validation.invalid "name" "is empty"
+        else Validation.valid value)
+  in
+  let calls = ref 0 in
+  let length =
+    text
+    |> Api_codec.Request.and_then (fun value ->
+        incr calls;
+        if String.length value > 3 then Validation.invalid "name" "is too long"
+        else Validation.valid (String.length value))
+  in
+  assert_equal (Ok 3) (Api_codec.Request.validate length "abc");
+  assert_equal
+    (Error [ { Validation.field = "name"; message = "is too long" } ])
+    (Api_codec.Request.validate length "abcd");
+  calls := 0;
+  assert_equal
+    (Error [ { Validation.field = "name"; message = "is empty" } ])
+    (Api_codec.Request.validate length "");
+  assert_equal 0 !calls ~msg:"the check runs only after the codec's own validation";
+  assert_equal Text.openapi_schema (Api_codec.Request.schema length);
+  assert_equal (Ok "abc") (Api_codec.Request.decode length (Json (`String "abc")));
+  assert_equal
+    (Api_codec.Request.encode text "abc")
+    (Api_codec.Request.encode length "abc");
+  let rejects codec =
+    match Api_codec.Request.and_then Validation.valid codec with
+    | _ -> false
+    | exception Invalid_argument _ -> true
+  in
+  assert_bool "an optional body is rejected" (rejects (Api_codec.Request.optional text));
+  assert_bool "no_body is rejected" (rejects Api_codec.Request.no_body)
+
 let () =
   run_test_tt_main
-    ("codec_policy" >::: [ "codecs" >:: test_codecs; "policy" >:: test_policy ])
+    ("codec_policy"
+    >::: [
+           "codecs" >:: test_codecs;
+           "and_then" >:: test_and_then;
+           "policy" >:: test_policy;
+         ])

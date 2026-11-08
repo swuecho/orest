@@ -85,14 +85,18 @@ let validate_update_fields (update : update_fields_patch) =
        }
         : Account_input.update))
 
-let update_fields_codec = update_fields_patch_codec ~validate:validate_update_fields
+let update_fields_codec =
+  update_fields_patch_codec |> Api_codec.Request.and_then validate_update_fields
 
 let validate_update (request : update_request) =
   Api_codec.Request.validate update_fields_codec request.user
 
-let login_codec = login_request_codec ~validate:validate_login
-let registration_codec = registration_request_codec ~validate:validate_registration
-let update_codec = update_request_codec ~validate:validate_update
+let login_codec = login_request_codec |> Api_codec.Request.and_then validate_login
+
+let registration_codec =
+  registration_request_codec |> Api_codec.Request.and_then validate_registration
+
+let update_codec = update_request_codec |> Api_codec.Request.and_then validate_update
 
 type user = {
   email : string;

@@ -49,7 +49,7 @@ let say_hello =
 let create_greeting =
   Endpoint.implement ~auth:Authentication.public
     (Spec.post ~operation_id:"createGreeting" ~security:Authentication.Security.public
-       ~body:(greeting_request_codec ~validate:Validation.valid)
+       ~body:greeting_request_codec
        ~response:(Response.json ~status:`Created greeting_response)
        Route.(root / "greetings"))
     (fun () { name } -> App_effect.return { message = "Hello, " ^ name })
@@ -586,7 +586,9 @@ let response =
 ```
 
 Validation stays explicit; use `~validate:Validation.valid` for a wire value that
-needs no domain conversion. `Response.contramap` preserves the schema and also
+needs no domain conversion. A derived `request_codec` is already a codec value; add a
+rule that spans fields, or a conversion, with
+`codec |> Api_codec.Request.and_then check`. `Response.contramap` preserves the schema and also
 works with codecs constructed using `make`. Compose it with `list` and `wrap`
 for collections and envelopes. Existing DTOs with named record types can keep
 using `make`; they do not need adapter modules just to use these helpers.

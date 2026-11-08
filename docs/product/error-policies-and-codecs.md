@@ -27,7 +27,7 @@ malformed JSON, and an encoded collection.
 
 | You have | Use |
 | --- | --- |
-| A request DTO record | `[@@deriving request_codec]`, then `dto_codec ~validate` |
+| A request DTO record | `[@@deriving request_codec]`, which defines `dto_codec`; add a whole-record rule with `Api_codec.Request.and_then` |
 | A response DTO record | `[@@deriving response_codec]`, which defines `dto_response` |
 | A decoder, encoder, validator, and schema assembled by hand | `Api_codec.Request.make ~decode ~encode ~validate ~schema` (`~validate:Validation.valid` when the decoded value is already the handler value) |
 | An encoder, decoder, and schema assembled by hand | `Api_codec.Response.make ~encode ~decode ~schema` |
@@ -191,8 +191,9 @@ type entry = { ... }
 let entry_codec = Api_codec.Response.contramap entry_of entry_response
 ```
 
-`request_codec` is the request counterpart and yields a function applied to the
-validator: `create_request_codec ~validate:validate_create`. The lower-level
+`request_codec` is the request counterpart. It yields a ready codec value, and a
+validator that spans fields or converts to an application type is added after it:
+`create_request_codec |> Api_codec.Request.and_then validate_create`. The lower-level
 `Api_codec.Response.make` and `Api_codec.Request.make` remain available when a codec
 is assembled by hand, for example when the encoder is not a derived `to_yojson`. Both
 take the two JSON directions, so a client can use the same codec. The runnable example's [Dune file](../../orest-web/examples/dune) shows

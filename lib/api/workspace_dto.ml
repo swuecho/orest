@@ -170,12 +170,12 @@ let me_of ~user_id ~username ~email (view : Workspace_service.me) : me =
         view.projects;
   }
 
-let create_team_body = create_team_input_codec ~validate:Validation.valid
-let update_team_body = update_team_input_codec ~validate:Validation.valid
-let member_body = member_input_codec ~validate:Validation.valid
-let create_project_body = create_project_input_codec ~validate:Validation.valid
-let update_project_body = update_project_input_codec ~validate:Validation.valid
-let tag_body = tag_request_codec ~validate:validate_tag
+let create_team_body = create_team_input_codec
+let update_team_body = update_team_input_codec
+let member_body = member_input_codec
+let create_project_body = create_project_input_codec
+let update_project_body = update_project_input_codec
+let tag_body = tag_request_codec |> Api_codec.Request.and_then validate_tag
 
 let team_codec =
   Api_codec.Response.make ~encode:Team.to_yojson ~decode:Team.of_yojson
