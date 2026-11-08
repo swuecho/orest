@@ -319,3 +319,18 @@
   orest_domain
   openapi
   ounit2))
+
+(test
+ (name dto_validation_test)
+ (flags
+  (:standard -open Dto_support -open Validation_support))
+ (modules dto_validation_test)
+ (libraries
+  ounit2
+  orest_api
+  orest_web
+  orest_application
+  orest_domain
+  app_kernel
+  dto_support
+  validation_support))

@@ -7,7 +7,7 @@ type login_request = { user : login_user }
 [@@openapi.component "LoginRequest"]
 
 let validate_login (request : login_request) =
-  let open Result.Syntax in
+  let open Validation.Syntax in
   let user = request.user in
   let+ email = Validation.parsed ~field:"email" Email.parse user.email
   and+ password = Validation.parsed ~field:"password" Password.parse user.password in
@@ -22,7 +22,7 @@ type registration_request = { user : new_user }
 [@@openapi.component "RegistrationRequest"]
 
 let validate_registration (request : registration_request) =
-  let open Result.Syntax in
+  let open Validation.Syntax in
   let user = request.user in
   let+ email = Validation.parsed ~field:"email" Email.parse user.email
   and+ username = Validation.parsed ~field:"username" Username.parse user.username
@@ -48,7 +48,7 @@ type update_request = { user : update_fields_patch }
 [@@openapi.component "UpdateUserRequest"]
 
 let validate_update_fields (update : update_fields_patch) =
-  let open Result.Syntax in
+  let open Validation.Syntax in
   let unchanged_if_null value = Option.join (Json_field.to_option value) in
   let email = unchanged_if_null update.email in
   let username = unchanged_if_null update.username in
@@ -58,29 +58,32 @@ let validate_update_fields (update : update_fields_patch) =
     | Json_field.Null | Json_field.Value "" -> Some None
     | Json_field.Value value -> Some (Some value)
   in
-  let* () =
-    Validation.require_any ~field:"user"
-      [
-        Option.is_some email;
-        Option.is_some username;
-        Option.is_some password;
-        update.bio <> Json_field.Absent;
-        update.image <> Json_field.Absent;
-      ]
-  in
-  let+ email = Validation.optional_parsed ~field:"email" Email.parse email
-  and+ username = Validation.optional_parsed ~field:"username" Username.parse username
-  and+ password =
-    Validation.optional_parsed ~field:"password" New_password.parse password
-  in
-  ({
-     email;
-     username;
-     password;
-     bio = nullable update.bio;
-     image = nullable update.image;
-   }
-    : Account_input.update)
+  (* An empty update is rejected before any field is checked; the field checks are
+     independent, so their errors accumulate. *)
+  Result.bind
+    (Validation.require_any ~field:"user"
+       [
+         Option.is_some email;
+         Option.is_some username;
+         Option.is_some password;
+         update.bio <> Json_field.Absent;
+         update.image <> Json_field.Absent;
+       ])
+    (fun () ->
+      let+ email = Validation.optional_parsed ~field:"email" Email.parse email
+      and+ username =
+        Validation.optional_parsed ~field:"username" Username.parse username
+      and+ password =
+        Validation.optional_parsed ~field:"password" New_password.parse password
+      in
+      ({
+         email;
+         username;
+         password;
+         bio = nullable update.bio;
+         image = nullable update.image;
+       }
+        : Account_input.update))
 
 let update_fields_codec = update_fields_patch_codec ~validate:validate_update_fields
 

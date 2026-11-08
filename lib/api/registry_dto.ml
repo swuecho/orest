@@ -135,7 +135,7 @@ let validate_optional_text field value =
     value
 
 let validate_create (request : create_request) =
-  let open Result.Syntax in
+  let open Validation.Syntax in
   let+ kind = Validation.parsed ~field:"kind" Entry_kind.of_string request.kind
   and+ name = Validation.parsed ~field:"name" Entry_name.parse request.name
   and+ content = Validation.parsed ~field:"content" Entry_content.parse request.content
@@ -145,7 +145,7 @@ let validate_create (request : create_request) =
   ({ kind; name; content; format; message; description } : Entry_service.create_input)
 
 let validate_save (request : save_request) =
-  let open Result.Syntax in
+  let open Validation.Syntax in
   let+ content = Validation.parsed ~field:"content" Entry_content.parse request.content
   and+ format = Validation.parsed ~field:"format" Entry_format.of_string request.format
   and+ message = validate_optional_text "message" request.message in
@@ -153,7 +153,7 @@ let validate_save (request : save_request) =
     : Entry_service.save_input)
 
 let validate_update (request : update_request) =
-  let open Result.Syntax in
+  let open Validation.Syntax in
   let+ description = validate_optional_text "description" request.description
   and+ visibility =
     Validation.optional_parsed ~field:"visibility" Entry_visibility.of_string
@@ -180,7 +180,7 @@ let validate_body value =
     value
 
 let validate_create_comment (request : create_comment_request) =
-  let open Result.Syntax in
+  let open Validation.Syntax in
   let+ body = validate_body request.body
   and+ version_number =
     Validation.optional_parsed ~field:"version"
@@ -191,7 +191,7 @@ let validate_create_comment (request : create_comment_request) =
   ({ body; version_number; parent_id = request.parent_id } : create_comment_input)
 
 let validate_update_comment (request : update_comment_request) =
-  let open Result.Syntax in
+  let open Validation.Syntax in
   let+ body = validate_body request.body in
   ({ body } : update_comment_input)
 

@@ -106,7 +106,7 @@ type update_project_input = {
 [@@deriving request_codec] [@@openapi.component "UpdateProjectRequest"]
 
 let validate_tag (request : tag_request) =
-  let open Result.Syntax in
+  let open Validation.Syntax in
   let+ display_name = validate_optional_text "displayName" request.display_name
   and+ color = validate_optional_text "color" request.color in
   ({
