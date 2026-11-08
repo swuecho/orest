@@ -30,6 +30,23 @@ let test_statement_timeout _context =
         [ "DATABASE_STATEMENT_TIMEOUT_MS" ]
         (List.map (fun (error : Config.error) -> error.variable) errors)
 
+let test_trusted_proxies _context =
+  let load values = Config.load_from (lookup values) in
+  (match load [] with
+  | Ok config -> assert_equal [] config.trusted_proxies
+  | Error _ -> assert_failure "expected no trusted proxies by default");
+  (match load [ ("TRUSTED_PROXIES", "127.0.0.1, ::1") ] with
+  | Ok config ->
+      assert_equal
+        (List.map Unix.inet_addr_of_string [ "127.0.0.1"; "::1" ])
+        config.trusted_proxies
+  | Error _ -> assert_failure "expected IPv4 and IPv6 addresses to parse");
+  match load [ ("TRUSTED_PROXIES", "127.0.0.1,proxy.internal") ] with
+  | Ok _ -> assert_failure "expected a host name to be rejected"
+  | Error errors ->
+      assert_equal [ "TRUSTED_PROXIES" ]
+        (List.map (fun (error : Config.error) -> error.variable) errors)
+
 let test_accumulates_errors _context =
   let values =
     [
@@ -61,5 +78,6 @@ let () =
     >::: [
            "defaults" >:: test_defaults;
            "statement timeout" >:: test_statement_timeout;
+           "trusted proxies" >:: test_trusted_proxies;
            "accumulates errors" >:: test_accumulates_errors;
          ])

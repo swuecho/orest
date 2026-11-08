@@ -52,6 +52,23 @@ module Otel_endpoint = struct
         | _ -> Error "must be an absolute HTTP or HTTPS URL, or empty to disable")
 end
 
+module Trusted_proxies = struct
+  (* Exact IPv4 or IPv6 addresses, comma-separated; empty trusts no proxy. *)
+  let address text =
+    match Unix.inet_addr_of_string text with
+    | address -> Some address
+    | exception Failure _ -> None
+
+  let parse value =
+    Result.bind (Env_config.Parse.comma_separated value) (fun entries ->
+        match List.find_opt (fun text -> Option.is_none (address text)) entries with
+        | Some text ->
+            Error
+              (Printf.sprintf "must be a comma-separated list of IP addresses (got %S)"
+                 text)
+        | None -> Ok (List.filter_map address entries))
+end
+
 type error = Env_config.error = { variable : string; message : string }
 
 type t = {
@@ -62,6 +79,7 @@ type t = {
   database_statement_timeout_ms : int option;
   otel_exporter_otlp_endpoint : string option;
   otel_service_name : string;
+  trusted_proxies : Unix.inet_addr list;
   server : Orest_web_runtime.Server_settings.t;
 }
 
@@ -93,6 +111,8 @@ let specification =
         match String.trim value with
         | "" -> Error "must not be empty"
         | value -> Ok value)
+  and+ trusted_proxies =
+    Env_config.variable "TRUSTED_PROXIES" ~default:"" Trusted_proxies.parse
   and+ server = Orest_web_env.settings in
   {
     database_url;
@@ -102,6 +122,7 @@ let specification =
     database_statement_timeout_ms;
     otel_exporter_otlp_endpoint;
     otel_service_name;
+    trusted_proxies;
     server;
   }
 

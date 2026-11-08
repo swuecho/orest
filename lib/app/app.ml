@@ -71,12 +71,12 @@ let request_path request =
   | Some index -> String.sub target 0 index
   | None -> target
 
-let auth_rate_limit limiter =
+let auth_rate_limit ~trusted_proxies limiter =
   Rate_limit.middleware
     ~key:(fun request ->
       match Dream.method_ request with
       | `POST when List.mem (request_path request) credential_paths ->
-          Some ("auth:" ^ Rate_limit.client_address request)
+          Some ("auth:" ^ Rate_limit.client_address ~trusted_proxies request)
       | _ -> None)
     limiter
 

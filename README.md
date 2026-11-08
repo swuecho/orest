@@ -122,6 +122,10 @@ The application recognizes these environment variables:
   as a retryable timeout, and database queries run under the remaining budget)
 - `SHUTDOWN_TIMEOUT_SECONDS` (defaults to 30; longest wait for in-flight
   requests before the database pool is released)
+- `TRUSTED_PROXIES` (comma-separated IP addresses; empty by default. Set it to
+  the address of the reverse proxy in front of the API, such as `127.0.0.1` for
+  the Caddy deployment, so the rate limiter reads the client from
+  `X-Forwarded-For` instead of seeing every request as the proxy's)
 
 Invalid values for any of these are reported together at startup and the
 process exits with status 2.
@@ -132,7 +136,8 @@ process exits with status 2.
   is deliberately expensive, `POST /api/users` (registration) and
   `POST /api/users/login` are rate-limited by client address (ten attempts per
   minute); the limiter answers `429` with a `Retry-After` header before the
-  password is hashed.
+  password is hashed. Behind a reverse proxy, list the proxy in
+  `TRUSTED_PROXIES`, or every client shares the proxy's single allowance.
 - Every response carries HSTS, `X-Content-Type-Options: nosniff`, a referrer
   policy, `X-Frame-Options: DENY`, and `Content-Security-Policy: frame-ancestors
   'none'`. Set `SECURITY_HEADERS=false` when these are set at the edge.

@@ -154,7 +154,7 @@ The suites a reviewer reads; each case is named after the behavior it pins.
 | orest-web/test | json_schema_test.ml | A float with no fractional part is an integer in JSON Schema. |
 | orest-web/test | openapi_test.ml | A test client reads the raw JSON, so the wire type is the JSON itself. |
 | orest-web/test | property_test.ml | Properties the core codecs must hold for every input, not just the examples the other |
-| orest-web/test | rate_limit_test.ml |  |
+| orest-web/test | rate_limit_test.ml | The fixed-window limiter, and how it finds the client behind a trusted proxy. |
 | orest-web/test | request_log_test.ml | Dream's logger pads a fixed-width level and source column, which leaves a wide gap; |
 | orest-web/test | route_scope_test.ml | [Route.scope] names a shared prefix route once. These tests pin the two properties a |
 | orest-web/test | server_rendered_test.ml | What a server-rendered application (ADR 0005) needs from the framework, end to end |
