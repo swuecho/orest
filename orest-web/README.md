@@ -84,7 +84,9 @@ curl -X POST localhost:8080/greetings -H 'Content-Type: application/json' -d '{"
 open http://localhost:8080/docs
 ```
 
-The last `POST` answers `422` and names the `name` field. The sections below add
+The last `POST` answers `422` and names the `name` field. `make check` builds this
+file with this stanza exactly as written (`make quickstart-check`), so neither can
+drift. The sections below add
 authentication, query parameters, shared route prefixes, and custom errors. For a
 project laid out with a library, an entry point, and an in-process test, copy the
 [starter](examples/starter/README.md).

@@ -3,6 +3,8 @@ _build_*/
 *.install
 hurl_*.deb
 openapi.json
+# Created and removed by `make quickstart-check`.
+quickstart_check/
 client/src/generated/
 client/node_modules/
 ui/node_modules/
