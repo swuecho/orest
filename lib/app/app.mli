@@ -36,11 +36,14 @@ val contracts : unit -> Openapi.Api_contract.operation list
 val api_title : string
 (** The title of the OpenAPI document and the documentation page. *)
 
-val auth_rate_limit : Rate_limit.t -> Dream.middleware
-(** [auth_rate_limit t] limits the credential endpoints ([POST /api/users] and
-    [POST /api/users/login]) by client address, so repeated password hashing cannot be
-    used to exhaust the process. Pass it to {!Orest_web_runtime.Server.run}
-    [~middleware]. *)
+val auth_rate_limit :
+  trusted_proxies:Unix.inet_addr list -> Rate_limit.t -> Dream.middleware
+(** [auth_rate_limit ~trusted_proxies t] limits the credential endpoints
+    ([POST /api/users] and [POST /api/users/login]) by client address, so repeated
+    password hashing cannot be used to exhaust the process. A request from one of
+    [trusted_proxies] is attributed to the client it forwards for (see
+    {!Orest_web_runtime.Rate_limit.client_address}). Pass it to
+    {!Orest_web_runtime.Server.run} [~middleware]. *)
 
 val handler :
   ?logger:bool ->

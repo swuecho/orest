@@ -35,6 +35,11 @@ type t = private {
   otel_service_name : string;
       (** [OTEL_SERVICE_NAME], default ["orest"]. The OTLP resource attribute
           [service.name]. *)
+  trusted_proxies : Unix.inet_addr list;
+      (** [TRUSTED_PROXIES], default empty. Comma-separated addresses of the reverse
+          proxies in front of the API. A request arriving from one of them is attributed
+          to the client named in [X-Forwarded-For] for rate limiting; see
+          {!Orest_web_runtime.Rate_limit.client_address}. *)
   server : Orest_web_runtime.Server_settings.t;
       (** Listening, CORS, body limit, and shutdown settings; see
           {!Orest_web_runtime.Server_settings.t}. *)

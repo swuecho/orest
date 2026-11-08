@@ -17,10 +17,15 @@ val check : ?now:float -> t -> string -> (unit, int) result
     [Error retry_after_seconds] when the window is full. [now] is injectable for tests.
 *)
 
-val client_address : Dream.request -> string
-(** The client's address with the ephemeral port removed, for use as a default key. It
-    does not consult [X-Forwarded-For]; a deployment behind a proxy passes its own
-    [~key] if it wants to trust the forwarded address. *)
+val client_address : ?trusted_proxies:Unix.inet_addr list -> Dream.request -> string
+(** The client's address, without the ephemeral port or IPv6 brackets, for use as a key.
+
+    By default it is the connection's peer address and [X-Forwarded-For] is ignored, so
+    a client cannot choose its own key. Behind a reverse proxy every connection comes
+    from the proxy, which would put all clients under one key; list the proxy's address
+    in [trusted_proxies]. When the peer is trusted, [X-Forwarded-For] is read from the
+    right, skipping trusted addresses, and the first other entry is the client. Entries
+    to the left of it, which the client could have written, are ignored. *)
 
 val middleware :
   ?policy:Error_policy.t ->

@@ -3,4 +3,4 @@
  (wrapped true)
  (flags
   (:standard -open Orest_web_runtime))
- (libraries env_config orest_web orest_web_runtime orest_web_env uri))
+ (libraries env_config orest_web orest_web_runtime orest_web_env unix uri))

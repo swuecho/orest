@@ -16,18 +16,46 @@ let create ~limit ~window_seconds () =
   { limit; window_seconds; table = Hashtbl.create 64 }
 
 (* [Dream.client] is [address:port]; the port changes on every connection, so a limiter
-   keyed on it would never see a repeat. Strip it. An IPv6 address is bracketed. *)
-let client_address request =
+   keyed on it would never see a repeat. Strip it. An IPv6 address is bracketed; the
+   brackets are dropped too, so the result has the form of an [X-Forwarded-For] entry. *)
+let peer_address request =
   let client = Dream.client request in
-  match String.index_opt client '[' with
-  | Some _ -> (
-      match String.index_opt client ']' with
-      | Some close -> String.sub client 0 (close + 1)
-      | None -> client)
-  | None -> (
+  match (String.index_opt client '[', String.index_opt client ']') with
+  | Some open_, Some close when open_ < close ->
+      String.sub client (open_ + 1) (close - open_ - 1)
+  | Some _, _ -> client
+  | None, _ -> (
       match String.rindex_opt client ':' with
       | Some index -> String.sub client 0 index
       | None -> client)
+
+let is_trusted trusted_proxies text =
+  match Unix.inet_addr_of_string text with
+  | address -> List.mem address trusted_proxies
+  | exception Failure _ -> false
+
+let forwarded_for request =
+  Dream.headers request "X-Forwarded-For"
+  |> List.concat_map (String.split_on_char ',')
+  |> List.map String.trim
+  |> List.filter (fun entry -> not (String.equal entry ""))
+
+(* Each proxy appends the address it received the request from, so the chain is read from
+   the nearest hop outward and stops at the first address that is not a trusted proxy:
+   that is the last hop a trusted proxy vouched for. Entries farther out were supplied by
+   the client and are never consulted. When every entry is trusted, the farthest one is
+   the best available answer. *)
+let client_address ?(trusted_proxies = []) request =
+  let peer = peer_address request in
+  if not (is_trusted trusted_proxies peer) then peer
+  else
+    let rec nearest_untrusted farthest_so_far = function
+      | [] -> farthest_so_far
+      | entry :: farther ->
+          if is_trusted trusted_proxies entry then nearest_untrusted entry farther
+          else entry
+    in
+    nearest_untrusted peer (List.rev (forwarded_for request))
 
 (* Drop keys whose window has elapsed. Called only when the table has grown large, so the
    sweep cost is amortized and the table cannot grow without bound. *)

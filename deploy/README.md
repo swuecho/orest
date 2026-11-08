@@ -64,7 +64,11 @@ ssh user@host 'sudo systemctl restart orest'
 ```
 
 The unit runs pending migrations as `ExecStartPre`, so a restart always reaches
-a migrated schema. `install.sh` keeps the existing `orest.env`.
+a migrated schema. `install.sh` keeps the existing `orest.env`, so a variable
+added to the generated file later must be added to an existing one by hand. In
+particular, an `orest.env` without `TRUSTED_PROXIES=127.0.0.1` sees every request
+as coming from Caddy, and the login rate limit then applies to all clients
+together.
 
 ## A shared domain
 

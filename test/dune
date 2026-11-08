@@ -48,7 +48,7 @@
  (name config_test)
  (flags
   (:standard -open Orest_web_runtime))
- (libraries orest_web orest_web_runtime orest_config env_config ounit2))
+ (libraries orest_web orest_web_runtime orest_config env_config unix ounit2))
 
 (test
  (name env_config_test)
