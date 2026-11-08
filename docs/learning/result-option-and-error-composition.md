@@ -173,9 +173,11 @@ Do not infer error accumulation merely from `and+`. The behavior depends on
 the operator implementation. Standard `Result.Syntax` is still fail-fast: if
 both fields are invalid, it returns one error.
 
-This repository's DTO validators sometimes use `and+` for readable independent
-field construction, while individual validation helpers may collect multiple
-predicate errors for one field. Those are separate policies.
+This repository's DTO validators open `Validation.Syntax` instead, whose `and+`
+concatenates the error lists, so a body with several invalid fields reports every
+one. A check that must pass before the others mean anything (a patch that sets no
+field at all) stays sequential with `Result.bind`. Individual validation helpers may
+also collect several predicate errors for one field; that is a separate policy.
 
 ## Fail-fast versus error accumulation
 

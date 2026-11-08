@@ -176,6 +176,7 @@ The suites a reviewer reads; each case is named after the behavior it pins.
 | test | dev_workflow_test.sh |  |
 | test | doc_examples_test.sh |  |
 | test | dto_support_test.ml |  |
+| test | dto_validation_test.ml | Every DTO validator reports each invalid field, not only the first. |
 | test | env_config_test.ml |  |
 | test | error_model_test.ml |  |
 | test | openapi_contract_test.ml | The assembled application contract is the input to the generated TypeScript client |

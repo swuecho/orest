@@ -32,7 +32,7 @@ let of_domain (key : Api_key.t) : api_key =
   }
 
 let validate_create (request : create_request) =
-  let open Result.Syntax in
+  let open Validation.Syntax in
   let+ name =
     Validation.string ~field:"name"
       [
