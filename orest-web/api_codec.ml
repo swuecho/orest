@@ -36,6 +36,21 @@ module Request = struct
       presence = Required;
     }
 
+  let and_then check codec =
+    match codec.presence with
+    | Optional _ | Ignored _ ->
+        invalid_arg
+          "Api_codec.Request.and_then: apply it to a required body, before optional"
+    | Required ->
+        {
+          media = codec.media;
+          decode = codec.decode;
+          encode = codec.encode;
+          validate = (fun wire -> Result.bind (codec.validate wire) check);
+          schema = codec.schema;
+          presence = Required;
+        }
+
   let optional codec =
     match codec.presence with
     | Ignored _ -> invalid_arg "Api_codec.Request.optional: no_body has no body to omit"

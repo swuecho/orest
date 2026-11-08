@@ -200,12 +200,17 @@ let validate_assign (request : assign_request) =
     Validation.invalid "version" "must be greater than or equal to 1"
   else Ok request.version
 
-let create_body = create_request_codec ~validate:validate_create
-let save_body = save_request_codec ~validate:validate_save
-let update_body = update_request_codec ~validate:validate_update
-let create_comment_body = create_comment_request_codec ~validate:validate_create_comment
-let update_comment_body = update_comment_request_codec ~validate:validate_update_comment
-let assign_body = assign_request_codec ~validate:validate_assign
+let create_body = create_request_codec |> Api_codec.Request.and_then validate_create
+let save_body = save_request_codec |> Api_codec.Request.and_then validate_save
+let update_body = update_request_codec |> Api_codec.Request.and_then validate_update
+
+let create_comment_body =
+  create_comment_request_codec |> Api_codec.Request.and_then validate_create_comment
+
+let update_comment_body =
+  update_comment_request_codec |> Api_codec.Request.and_then validate_update_comment
+
+let assign_body = assign_request_codec |> Api_codec.Request.and_then validate_assign
 
 let version_summary_of (version : Entry_version.t) : version_summary =
   {

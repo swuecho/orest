@@ -46,6 +46,6 @@ dependencies. Rename `starter` and `Notes` to your own feature.
 - The [executable endpoint tutorial](../../../docs/product/type-indexed-endpoint-tutorial.md)
   covers query parameters and the conformance checker.
 - [Shared prefixes, tags, and authentication](../../README.md#shared-prefixes-tags-and-authentication)
-  shows `Route.scope` for a resource prefix and `Group` for shared tags.
+  shows `Route.scope` for a resource prefix and naming shared tags once.
 - The [registry controller](../../../lib/web/registry/registry_controller.ml) is a
   full feature with a database, scoped routes, and pagination.

@@ -143,7 +143,7 @@ The suites a reviewer reads; each case is named after the behavior it pins.
 | --- | --- | --- |
 | orest-web/examples/starter/test | notes_test.ml | The test drives the same handler [Server.run] serves, in process and without a |
 | orest-web/test | client_test.ml | The client interpreter against the same specs the server implements, over the |
-| orest-web/test | codec_policy_test.ml |  |
+| orest-web/test | codec_policy_test.ml | Request and response codecs, [Api_codec.Request.and_then], and error policies. |
 | orest-web/test | conformance_test.ml |  |
 | orest-web/test | contract_mock_test.ml |  |
 | orest-web/test | endpoint_test.ml | A test client reads the raw JSON, so the wire type is the JSON itself. |

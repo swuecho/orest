@@ -14,10 +14,11 @@ type store = { notes : (int, note) Hashtbl.t; mutable next_id : int }
 let create_store () = { notes = Hashtbl.create 16; next_id = 1 }
 
 (* A request body is decoded, then validated into the value the handler receives: here
-   the text, trimmed and required to be non-empty. A failure answers 422 with the field
-   named. *)
+   [and_then] turns the record into its text, trimmed and required to be non-empty. A
+   failure answers 422 with the field named. *)
 let new_note_body =
-  new_note_codec ~validate:(fun (body : new_note) ->
+  new_note_codec
+  |> Api_codec.Request.and_then (fun (body : new_note) ->
       Validation.string ~trim:true ~field:"text"
         [ (Validation.nonempty, "must not be empty") ]
         body.text)

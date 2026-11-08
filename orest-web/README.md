@@ -21,6 +21,127 @@ names; they live in the wrapped `orest-web.app_kernel`, `orest-web.validation_su
 and `orest-web.dto_support` libraries, which a layer that must not depend on the
 framework opens directly (`-open App_kernel`).
 
+## Quickstart
+
+A complete API in one file: a typed path parameter, a validated JSON body, JSON
+responses, and an OpenAPI document served at `/docs`.
+
+```ocaml
+open Orest_web
+open Orest_web_runtime
+
+type greeting = { message : string } [@@deriving yojson, openapi_schema, response_codec]
+
+let nonblank ~field value =
+  Validation.string ~field [ (Validation.nonempty, "can't be blank") ] value
+
+type greeting_request = { name : string [@validate nonblank] } [@@deriving request_codec]
+
+let name = Route.param ~name:"name" Scalar_codec.string
+
+let say_hello =
+  Endpoint.implement ~auth:Authentication.public
+    (Spec.get ~operation_id:"sayHello" ~security:Authentication.Security.public
+       ~response:(Response.json greeting_response)
+       Route.(root / "hello" /: name))
+    (fun name () () -> App_effect.return { message = "Hello, " ^ name })
+
+let create_greeting =
+  Endpoint.implement ~auth:Authentication.public
+    (Spec.post ~operation_id:"createGreeting" ~security:Authentication.Security.public
+       ~body:greeting_request_codec
+       ~response:(Response.json ~status:`Created greeting_response)
+       Route.(root / "greetings"))
+    (fun () { name } -> App_effect.return { message = "Hello, " ^ name })
+
+let () =
+  Lwt_main.run
+    (Server.run ~title:"Hello API" Server_settings.default [ say_hello; create_greeting ])
+```
+
+A handler takes the route's parameters, then the authentication context (`()` for a
+public endpoint), then the body (`()` for a `get`), and returns an `App_effect.t`
+([explained below](#handlers-return-an-app_effectt)). Build it as an executable:
+
+```dune
+(executable
+ (name main)
+ (preprocess
+  (pps ppx_deriving_yojson orest-web.ppx_openapi_schema))
+ (libraries
+  orest-web
+  orest-web.runtime
+  orest-web.app_kernel
+  orest-web.openapi
+  orest-web.validation_support
+  lwt.unix
+  yojson))
+```
+
+```sh
+dune exec ./main.exe
+curl localhost:8080/hello/ada
+curl -X POST localhost:8080/greetings -H 'Content-Type: application/json' -d '{"name":"ada"}'
+curl -X POST localhost:8080/greetings -H 'Content-Type: application/json' -d '{"name":""}'
+open http://localhost:8080/docs
+```
+
+The last `POST` answers `422` and names the `name` field. `make check` builds the
+code in this section with this stanza exactly as written (`make quickstart-check`), so
+neither can drift. The sections below add
+authentication, query parameters, shared route prefixes, and custom errors. For a
+project laid out with a library, an entry point, and an in-process test, copy the
+[starter](examples/starter/README.md).
+
+### Handlers return an `App_effect.t`
+
+A handler does not return its response body. It returns `'a App_effect.t`, which is
+`('a, App_error.t) result Lwt.t`: a promise that ends in either the value to send
+(`Ok`) or an application error (`Error`). It is a promise so that a handler can wait
+on a database or another service without blocking the server. The framework waits for
+it, then renders `Ok value` with the spec's `~response` and `Error error` with the
+error policy.
+
+`App_effect.return` is not a statement that ends the function, as `return` is in
+Python or JavaScript. It is an ordinary function that wraps a value you already have
+into an effect that succeeds with it. A handler's last expression is its answer.
+
+| In FastAPI | In orest-web | Answers |
+| --- | --- | --- |
+| `return {"message": "hi"}` | `App_effect.return { message = "hi" }` | the spec's status, `200` by default |
+| `raise HTTPException(404)` | `App_effect.fail (App_error.Not_found "greeting")` | `404`, `{"code": "not_found", ...}` |
+| `user = await load(id)` | `let* user = load id in ...` | the next line, or the first error |
+
+`let*` comes from `let open App_effect.Syntax in`. It waits for an effect and binds its
+value, and if the effect failed, the handler stops there and answers that error. The
+same `App_error` constructors map to fixed statuses everywhere: `Not_found` is `404`,
+`Conflict` `409`, `Forbidden` `403`, and `Invalid_input` `422`. The
+[error policy](#error-policy) lists them all. Do not raise an exception to answer an
+error: an exception escaping a handler is answered as a `500` with
+`"code": "internal_error"`, which tells the client nothing.
+
+```ocaml
+let known_names = [ "ada"; "grace" ]
+
+(* A lookup that may fail; a real one would query a database. *)
+let find_name name : string App_effect.t =
+  if List.mem name known_names then App_effect.return name
+  else App_effect.fail (App_error.Not_found "greeting")
+
+(* GET /greetings/:name: 200 for a known name, 404 otherwise. *)
+let find_greeting =
+  Endpoint.implement ~auth:Authentication.public
+    (Spec.get ~operation_id:"findGreeting" ~security:Authentication.Security.public
+       ~response:(Response.json greeting_response)
+       Route.(root / "greetings" /: name))
+    (fun name () () ->
+      let open App_effect.Syntax in
+      let* name = find_name name in
+      App_effect.return { message = "Hello, " ^ name })
+```
+
+Add `find_greeting` to the list passed to `Server.run` to serve it.
+
 ## What an API writes
 
 Every OCaml block on this page is compiled by `make check`, as one module that builds
@@ -465,7 +586,9 @@ let response =
 ```
 
 Validation stays explicit; use `~validate:Validation.valid` for a wire value that
-needs no domain conversion. `Response.contramap` preserves the schema and also
+needs no domain conversion. A derived `request_codec` is already a codec value; add a
+rule that spans fields, or a conversion, with
+`codec |> Api_codec.Request.and_then check`. `Response.contramap` preserves the schema and also
 works with codecs constructed using `make`. Compose it with `list` and `wrap`
 for collections and envelopes. Existing DTOs with named record types can keep
 using `make`; they do not need adapter modules just to use these helpers.

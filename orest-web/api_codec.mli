@@ -51,6 +51,15 @@ module Request : sig
       files, multipart otherwise. As for {!make}, [encode] is a right inverse of
       [decode]. A [decode] failure is answered as a malformed body. *)
 
+  val and_then :
+    ('domain -> 'next Validation.t) -> ('wire, 'domain) t -> ('wire, 'next) t
+  (** [and_then check codec] runs [check] on each value [codec] validates, after
+      [codec]'s own validation succeeds: a rule that spans fields, or a conversion into
+      an application type. The wire form, its schema, and its encoding are unchanged.
+      Apply it to a required body, before {!optional}; raises [Invalid_argument] on an
+      optional codec or {!no_body}, whose value for a missing body [check] would not
+      see. *)
+
   val optional : ('wire, 'domain) t -> ('wire option, 'domain option) t
   (** Accepts a request with no body ([None]) as well as one that carries a valid body
       ([Some]). The body is documented with [required: false]. Raises [Invalid_argument]

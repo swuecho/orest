@@ -19,7 +19,8 @@ type request = {
 let test_constraints _ =
   let called = ref false in
   let codec =
-    request_codec ~validate:(fun value ->
+    request_codec
+    |> Api_codec.Request.and_then (fun value ->
         called := true;
         Ok value)
   in
@@ -48,7 +49,7 @@ let test_patch _ =
   assert_bool "non-nullable field cannot be cleared"
     (Result.is_error (decode {|{"title":null}|}));
   assert_bool "unknown field rejected" (Result.is_error (decode {|{"extra":1}|}));
-  let codec = editable_patch_codec ~validate:Validation.valid in
+  let codec = editable_patch_codec in
   assert_bool "omission is valid"
     (Result.is_ok (Api_codec.Request.validate codec absent));
   assert_bool "nullable clearing is valid"
@@ -71,12 +72,12 @@ let test_patch _ =
 (* Every derived codec works in both directions: what a client encodes, a server
    decodes back to the same value, and an absent patch field stays absent. *)
 let test_round_trips _ =
-  let request_codec = request_codec ~validate:Validation.valid in
+  let request_codec = request_codec in
   let request = { title = "ab"; count = 3; mode = "a" } in
   (match Api_codec.Request.encode request_codec request with
   | Some json -> assert_equal (Ok request) (Api_codec.Request.decode request_codec json)
   | None -> assert_failure "a required body is always sent");
-  let patch_codec = editable_patch_codec ~validate:Validation.valid in
+  let patch_codec = editable_patch_codec in
   let absent = { title = None; bio = Json_field.Absent; count = None; tags = None } in
   List.iter
     (fun patch ->
@@ -252,7 +253,8 @@ type create = {
 }
 [@@deriving request_codec] [@@openapi.component "CreateThing"]
 
-let create_codec_checked ?(validate = Validation.valid) () = create_codec ~validate
+let create_codec_checked ?(validate = Validation.valid) () =
+  Api_codec.Request.and_then validate create_codec
 
 let decode_and_validate ?validate json =
   let codec = create_codec_checked ?validate () in
@@ -306,7 +308,7 @@ let test_parsed_fields _ =
          seen := Some value.slug;
          Ok value)
        {|{"handle":"abc","title":"t","count":0}|});
-  assert_equal (Some (Slug "abc")) !seen ~msg:"~validate receives the converted record"
+  assert_equal (Some (Slug "abc")) !seen ~msg:"and_then receives the converted record"
 
 let test_parsed_wire _ =
   let schema = create_wire_openapi_schema in
@@ -319,7 +321,7 @@ let test_parsed_wire _ =
     (Json_schema.validate ~schema
        (Yojson.Safe.from_string {|{"handle":"Bad","title":"","count":0}|}))
     ~msg:"the schema documents strings, so parsing stays a validation error";
-  let codec = create_codec ~validate:Validation.valid in
+  let codec = create_codec in
   let wire : create_wire =
     { slug = "abc"; title = "t"; note = Some "n"; aliases = [ "x" ]; count = 2 }
   in

@@ -1,96 +1,71 @@
 <!-- Pull request description. Follows .github/pull_request_template.md. The
      update-pr-body job copies this file into the pull request body on every push. -->
 
-# A transport-neutral core with server, OpenAPI, and client interpreters
+# Derived request codecs are values; whole-record checks use `and_then`
 
-This implements [ADR 0004](docs/decisions/0004-transport-neutral-core-and-interpreters.md).
-It was built on #41, which has merged, so the diff against `main` is only this work.
+Stacked on #53 (the README quickstart), whose lines it edits. Review after #53; once
+#53 merges, retarget this to `main`.
 
 ## What changed
 
-`orest_web` describes an endpoint once and now interprets that description three
-ways: as a server (Dream), as a contract (OpenAPI and the generated indices), and as
-a typed OCaml client. One commit per phase; each phase's result, including where it
-departs from the plan, is recorded in the ADR.
-
-- **Phase 1 (`3bd452d`): the core no longer depends on Dream.** Routes, decoders,
-  bodies, authentication, responses, error policies, and endpoints run over `Http`
-  values. `Dream_adapter` in `orest-web.runtime` is the only place Dream meets the
-  core, and `make architecture-rules` fails if `orest_web` lists `dream`.
-- **Phase 2 (`57f4b36`): `Scalar_codec` prints as well as parses.** `print` is a right
-  inverse of `parse`; `map` and `refine` take the inverse conversion.
-- **Phase 3a (`c0d891b`): query inputs are part of the route** (`Route.(… /? params)`),
-  and `Route.format` renders a target from typed arguments. `?request`, `no_input`,
-  and the lazy parameter argument are gone.
-- **Phase 3b (`0217b76`): JSON codecs work in both directions.** Request codecs
-  encode; response codecs are `('domain, 'wire) t` and decode, and `contramap` still
-  needs no inverse. The derivers and every DTO derive both directions.
-- **Phase 4a (`162c4a6`): an endpoint is a `Spec` plus `Endpoint.implement`.** The
-  per-method `Endpoint` builders are gone. A spec documents its security with
-  `Authentication.Security`, and `implement` rejects a policy that documents
-  something else. `get` and `delete` handlers take `()` for their body.
-- **Phase 4b (`2c03780`): the application's specs live in `lib/api`.** That is the
-  DTOs plus 55 `unit ->` specs, with no server dependency. Controllers only attach
-  handlers. `App.contracts` builds the contract from specs alone, and every
-  contract tool reads it.
-- **Phase 5 (`16a03df`): a typed OCaml client.** `Client.call client spec` takes the
-  handler's arguments minus the context and decodes the answer with the spec's
-  codec. The generated OCaml client and `Api_client`'s string-keyed calls are
-  deleted; `Api_client` keeps only the transport types. The TypeScript client is
-  unchanged.
-- `51be69c` fixes odoc references the phases made ambiguous.
+- **`[@@deriving request_codec]` now defines `<name>_codec` as a ready codec value**
+  instead of a function waiting for `~validate`. A body with nothing more to check is
+  just `~body:greeting_request_codec`, where it used to be
+  `~body:(greeting_request_codec ~validate:Validation.valid)`. Field constraints and
+  `[@parse]`/`[@validate]` conversions still run inside it.
+- **New `Api_codec.Request.and_then check codec`.** It runs `check` after the codec's
+  own validation, for a rule that spans fields or a conversion into an application
+  type: `create_request_codec |> Api_codec.Request.and_then validate_create`. The wire
+  form, schema and encoding are unchanged.
+  - It applies to a required body only. On an `optional` codec or `no_body` it raises
+    `Invalid_argument`, because `check` would never see their value for a missing
+    body. This mirrors how `optional` already rejects `no_body`.
+- **Migrated every derived-codec use**, with `~validate` gone from derived codecs, so
+  there's one way to add a whole-record step:
+  - 8 that passed `Validation.valid` drop the argument: the workspace bodies, the
+    quickstart and two doc examples;
+  - 12 that passed a real validator now use `and_then`: account, API key, registry,
+    the workspace tag, the starter and the tutorial.
+- The hand-built `Api_codec.Request.make` and `form` keep `~validate`, since they
+  construct a codec from scratch.
 
 ## Why
 
-The endpoint description was compiled into a Dream handler as soon as it was
-declared, so only Dream could consume it. The OCaml client therefore called the API
-by operation id with string-keyed arguments, from generated code, and every codec
-worked in one direction only. Keeping the typed description as a value lets a
-server, the tools, and a client share it. A changed spec is now a compile error at
-every call site, on both sides of the wire.
+A reader asked why the quickstart's body had to be spelled
+`~body:(greeting_request_codec ~validate:Validation.valid)`, repeating something that
+looks automatic. The `~validate` argument existed for the minority of bodies with a
+whole-record step, yet every use had to pass it, and 8 of the 20 derived codecs
+passed the no-op.
+
+Naming the codec in `~body` stays. OCaml has no runtime type information, so a spec
+can't find a codec from the handler's type the way FastAPI does.
 
 ## Contract and architecture
 
-- **Wire API:** unchanged. `make check` reports the same 57 operations, schema index,
-  error index, and route index after every phase.
-- **Framework API: breaking, by design.**
-  - Endpoints are built only with `Endpoint.implement ~auth spec handler`.
-  - Handler arguments are path parameters, query inputs, context, then body (`()`
-    for `get` and `delete`).
-  - `Scalar_codec.map`/`refine`, `Api_codec.*.make`, and `Response.success` changed
-    shape.
-  - `Request_id`, `Endpoint_operation`, and the body-limit middleware moved to the
-    runtime.
+No contract change: `make review` reports no review risks and the contract matches
+the baseline (57 operations). Validation order and results are unchanged.
 
-  All four controllers, the health probes, every framework test, example, and
-  compiled document were migrated.
-- **Architecture:**
-  - new libraries `orest_api` (`lib/api`) and `orest_web_client` (`orest-web/client`);
-  - `support/client_generator` removed;
-  - layer rules now forbid `dream` in `orest_web`, `orest_api`, `orest_web_client`,
-    and `api_client`.
-
-  `docs/product/architecture-map.md` and `module-map.md` are regenerated.
+- **Breaking for framework users:** a derived `<name>_codec` is no longer a function.
+  The fix is mechanical: `X_codec ~validate:Validation.valid` becomes `X_codec`, and
+  `X_codec ~validate:f` becomes `X_codec |> Api_codec.Request.and_then f`.
+- The module map gains a summary for `orest-web/test/codec_policy_test.ml`, which now
+  has a header comment.
 
 ## Verification
 
-- `make verify` passes locally, against PostgreSQL. I ran the client stage with
-  `CLIENT_BUILD_DIR` set because a local `dune --watch` held `_build`.
-- New tests, each of which fails when its behaviour is removed:
-  - `orest-web/test/core` runs the pipeline with no server linked, and checks the
-    security mismatch, `reformat`, the query round trip (a swapped getter of the same
-    type), and that `format` and `apply` agree.
-  - `property_test` checks the codec law for every built-in codec.
-  - `test/wire_codec_test.ml` checks it for every hand-written domain codec.
-  - `test/derived_request_test.ml` checks every derived codec shape in both
-    directions.
-  - `test/api_routes_test.ml` reformats all 57 specs from canonical samples. A tag
-    printer broken on purpose failed it.
-  - `openapi_contract_test` pins that the specs' contract equals the served
-    endpoints'.
-  - `orest-web/test/client_test.ml` covers the client.
-  - `test/api_key_test.ml` now uses typed calls, checked against the contract.
-- Mutation testing (`make mutation`) needs the 5.3 devcontainer and was not run.
-  Hand-made mutants stood in for it on `Scalar_codec` and the route test.
+- `make check` passes, including the compiled README, tutorial and
+  derived-boundaries examples, and `make quickstart-check`.
+- **New `test_and_then`** in `orest-web/test/codec_policy_test.ml` checks that:
+  - `and_then` runs after the codec's validation and not when that validation fails;
+  - its errors pass through;
+  - schema, decoding and encoding are unchanged;
+  - it rejects `optional` and `no_body` codecs.
+- `test/derived_request_test.ml` and `test/dto_validation_test.ml` pass with the new
+  spelling.
+- **A local build issue, not caused by this change:** `make quickstart-check` once hit
+  a dune "I/O error: main.pp.mli" in my own `_build`. Dune reported building that file
+  while it was missing on disk. The same check passed three times in a row in a fresh
+  build directory, and again after deleting `_build`, so it was stale local state
+  rather than the check or this change.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)

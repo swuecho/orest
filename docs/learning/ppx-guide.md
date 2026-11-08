@@ -44,14 +44,10 @@ let create_request_openapi_schema =
       ("required", `List [ `String "title" ]);
       ("additionalProperties", `Bool false) ]
 
-let create_request_codec ~validate =
-  Api_codec.Request.of_module
-    (module struct
-      type t = create_request
-      let of_yojson = create_request_of_yojson
-      let openapi_schema = create_request_openapi_schema
-    end)
-    ~validate
+let create_request_codec =
+  Api_codec.Request.make ~decode:create_request_of_yojson
+    ~encode:create_request_to_yojson ~schema:create_request_openapi_schema
+    ~validate:Validation.valid
 
 ```
 

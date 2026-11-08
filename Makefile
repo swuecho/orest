@@ -31,7 +31,7 @@ else
 TEST_COMMAND = runtest --build-dir "$(BUILD_DIR)" $(TEST_WATCH_FLAGS)
 endif
 
-.PHONY: help dev dev-ui doctor build test test-watch validate-test test-framework package-check check check-client client client-watch contract-check contract-baseline routes routes-baseline schemas schemas-baseline errors errors-baseline conventions hygiene docs-check trace trace-check architecture architecture-check architecture-baseline architecture-rules module-map module-map-check module-map-baseline review new-dto new-endpoint verify docs observability-up observability-down format clean-builds watch run openapi mock seed-demo generate-queries mutation
+.PHONY: help dev dev-ui doctor build test test-watch validate-test test-framework package-check check check-client client client-watch contract-check contract-baseline routes routes-baseline schemas schemas-baseline errors errors-baseline conventions hygiene docs-check trace trace-check architecture architecture-check architecture-baseline architecture-rules module-map module-map-check module-map-baseline quickstart-check review new-dto new-endpoint verify docs observability-up observability-down format clean-builds watch run openapi mock seed-demo generate-queries mutation
 
 help:
 	@echo "dev             Start the database, migrate, and restart the API on edits"
@@ -58,6 +58,7 @@ help:
 	@echo "errors          Print the error-code table"
 	@echo "errors-baseline  Rewrite contract/errors.md from the framework"
 	@echo "conventions     Check operation-id, tag, and summary conventions"
+	@echo "quickstart-check  Build the README quickstart exactly as written"
 	@echo "architecture    Print the generated library dependency map"
 	@echo "architecture-check  Fail if docs/product/architecture-map.md is stale"
 	@echo "architecture-baseline  Rewrite docs/product/architecture-map.md"
@@ -135,6 +136,11 @@ check:
 	@$(MAKE) --no-print-directory module-map-check
 	@$(MAKE) --no-print-directory docs-check
 	@$(MAKE) --no-print-directory trace-check
+	@$(MAKE) --no-print-directory quickstart-check
+
+# The README quickstart's code and dune stanza, built as a newcomer would copy them.
+quickstart-check:
+	@DUNE="$(DUNE)" BUILD_DIR="$(BUILD_DIR)" sh scripts/quickstart_check.sh
 
 # Everything CI enforces, in one command, so `make check` and CI cannot diverge. Needs
 # odoc and Node for the doc build and the client build.

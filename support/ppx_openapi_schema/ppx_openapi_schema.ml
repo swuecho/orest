@@ -300,7 +300,8 @@ let response_codec_structure ~ctxt (_recursive, declarations) =
     declarations
 
 (* Request constraints reuse the schema attributes; no second validation vocabulary.
-   Domain conversion remains the explicit [~validate] callback. *)
+   [<name>_codec] is a ready codec value; a rule that spans fields, or a conversion into
+   an application type, is added with [Api_codec.Request.and_then]. *)
 let rec constraint_json ~loc typ value =
   let open Ast_builder.Default in
   let call name args =
@@ -636,9 +637,8 @@ let request_codec_structure ~ctxt (_recursive, declarations) =
           (Labelled "validate", checked_validator ~loc ~type_name:wire_name ~next fields);
         ]
     in
-    let expr = pexp_fun ~loc (Labelled "validate") None (pvar ~loc "validate") body in
     pstr_value ~loc Nonrecursive
-      [ value_binding ~loc ~pat:(pvar ~loc (name ^ "_codec")) ~expr ]
+      [ value_binding ~loc ~pat:(pvar ~loc (name ^ "_codec")) ~expr:body ]
   in
   List.concat_map
     (fun declaration ->
@@ -647,7 +647,11 @@ let request_codec_structure ~ctxt (_recursive, declarations) =
         match declaration.ptype_kind with Ptype_record fields -> fields | _ -> []
       in
       if not (List.exists (fun field -> Option.is_some (field_conversion field)) fields)
-      then [ codec ~name ~wire_name:name ~fields ~next:(evar ~loc "validate") ]
+      then
+        [
+          codec ~name ~wire_name:name ~fields
+            ~next:(pexp_ident ~loc { txt = Ldot (Lident "Validation", "valid"); loc });
+        ]
       else begin
         if declaration.ptype_params <> [] then
           Location.raise_errorf ~loc:declaration.ptype_loc
@@ -660,16 +664,7 @@ let request_codec_structure ~ctxt (_recursive, declarations) =
               String.equal (attribute_name attribute) "openapi.component")
             declaration.ptype_attributes
         in
-        let convert = conversion_function ~loc ~type_name:name ~wire_name fields in
-        let next =
-          pexp_fun ~loc Nolabel None (pvar ~loc "value")
-            (pexp_apply ~loc
-               (pexp_ident ~loc { txt = Longident.parse "Result.bind"; loc })
-               [
-                 (Nolabel, pexp_apply ~loc convert [ (Nolabel, evar ~loc "value") ]);
-                 (Nolabel, evar ~loc "validate");
-               ])
-        in
+        let next = conversion_function ~loc ~type_name:name ~wire_name fields in
         [
           pstr_type ~loc Recursive
             [

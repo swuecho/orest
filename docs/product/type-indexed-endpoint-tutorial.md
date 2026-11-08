@@ -51,7 +51,8 @@ type create_request = { name : string }
 [@@deriving to_yojson, of_yojson { strict = true }, openapi_schema, request_codec]
 
 let create_body =
-  create_request_codec ~validate:(fun request ->
+  create_request_codec
+  |> Api_codec.Request.and_then (fun (request : create_request) ->
       Validation.string ~trim:true ~field:"name"
         [ (Validation.nonempty, "must not be empty") ]
         request.name)

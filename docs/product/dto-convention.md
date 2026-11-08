@@ -50,11 +50,11 @@ type registration_request = { user : new_user }
 [@@deriving to_yojson, of_yojson { strict = true }, openapi_schema, request_codec]
 
 let registration_codec =
-  registration_request_codec ~validate:validate_registration
+  registration_request_codec |> Api_codec.Request.and_then validate_registration
 ```
 
-The `request_codec` derivation emits `registration_request_codec`, a function that is
-applied to the DTO-owned validator. Because the decoder and the schema are generated
+The `request_codec` derivation emits `registration_request_codec`, a ready codec, and
+`Api_codec.Request.and_then` adds the DTO-owned validator after its own checks. Because the decoder and the schema are generated
 from the same type declaration, they cannot drift. The DTO owns the request type, its
 decoder and schema, its input validation, and the conversion to
 `Account_input.registration`. A dedicated application command type is used only
@@ -229,8 +229,9 @@ explicit DTOs because their wire shape is a projection or an aggregate.
 2. Derive strict request decoders, response encoders, and schemas, plus the matching
    `request_codec`/`response_codec`.
 3. Add `[@key]`, `[@openapi.required]`, formats, and component names as needed.
-4. Convert requests to application commands with `validate_*` and apply
-   `<name>_codec ~validate`.
+4. Use `<name>_codec` as the body codec. When a request converts to an application
+   command, write `validate_*` and use `<name>_codec |> Api_codec.Request.and_then
+   validate_*`.
 5. Convert domain values to typed response DTOs before encoding, then
    `Api_codec.Response.contramap`. For a 1:1 response, skip the DTO entirely: see
    [The domain type as the wire type](#the-domain-type-as-the-wire-type).

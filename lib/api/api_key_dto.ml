@@ -43,7 +43,7 @@ let validate_create (request : create_request) =
   in
   ({ name; expires_at = request.expires_at } : create_request)
 
-let create_body = create_request_codec ~validate:validate_create
+let create_body = create_request_codec |> Api_codec.Request.and_then validate_create
 let api_key_codec = Api_codec.Response.contramap of_domain api_key_response
 
 let list_codec =
