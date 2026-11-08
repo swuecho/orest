@@ -1,96 +1,62 @@
 <!-- Pull request description. Follows .github/pull_request_template.md. The
      update-pr-body job copies this file into the pull request body on every push. -->
 
-# A transport-neutral core with server, OpenAPI, and client interpreters
-
-This implements [ADR 0004](docs/decisions/0004-transport-neutral-core-and-interpreters.md).
-It was built on #41, which has merged, so the diff against `main` is only this work.
+# Open the framework README with a one-file quickstart
 
 ## What changed
 
-`orest_web` describes an endpoint once and now interprets that description three
-ways: as a server (Dream), as a contract (OpenAPI and the generated indices), and as
-a typed OCaml client. One commit per phase; each phase's result, including where it
-departs from the plan, is recorded in the ADR.
+`orest-web/README.md` now opens with a **Quickstart**: a complete API in about 30
+lines of one file, the dune stanza to build it, and the `curl` commands to try it.
+The file has:
 
-- **Phase 1 (`3bd452d`): the core no longer depends on Dream.** Routes, decoders,
-  bodies, authentication, responses, error policies, and endpoints run over `Http`
-  values. `Dream_adapter` in `orest-web.runtime` is the only place Dream meets the
-  core, and `make architecture-rules` fails if `orest_web` lists `dream`.
-- **Phase 2 (`57f4b36`): `Scalar_codec` prints as well as parses.** `print` is a right
-  inverse of `parse`; `map` and `refine` take the inverse conversion.
-- **Phase 3a (`c0d891b`): query inputs are part of the route** (`Route.(… /? params)`),
-  and `Route.format` renders a target from typed arguments. `?request`, `no_input`,
-  and the lazy parameter argument are gone.
-- **Phase 3b (`0217b76`): JSON codecs work in both directions.** Request codecs
-  encode; response codecs are `('domain, 'wire) t` and decode, and `contramap` still
-  needs no inverse. The derivers and every DTO derive both directions.
-- **Phase 4a (`162c4a6`): an endpoint is a `Spec` plus `Endpoint.implement`.** The
-  per-method `Endpoint` builders are gone. A spec documents its security with
-  `Authentication.Security`, and `implement` rejects a policy that documents
-  something else. `get` and `delete` handlers take `()` for their body.
-- **Phase 4b (`2c03780`): the application's specs live in `lib/api`.** That is the
-  DTOs plus 55 `unit ->` specs, with no server dependency. Controllers only attach
-  handlers. `App.contracts` builds the contract from specs alone, and every
-  contract tool reads it.
-- **Phase 5 (`16a03df`): a typed OCaml client.** `Client.call client spec` takes the
-  handler's arguments minus the context and decodes the answer with the spec's
-  codec. The generated OCaml client and `Api_client`'s string-keyed calls are
-  deleted; `Api_client` keeps only the transport types. The TypeScript client is
-  unchanged.
-- `51be69c` fixes odoc references the phases made ambiguous.
+- a `GET /hello/:name` with a typed path parameter;
+- a `POST /greetings` whose body is checked by a `[@validate]` field, answering 201
+  (or 422 naming the field);
+- the OpenAPI document at `/docs`.
+
+**New `make quickstart-check`, run by `make check` and so by CI.** It copies the
+quickstart's code block and dune stanza verbatim into a temporary directory, builds
+the executable they describe, and deletes the directory. A missing section or block
+fails, so the check can't pass by finding nothing.
+
+Two smaller changes:
+
+- The README docs library links `lwt.unix` for the example's `Lwt_main.run`.
+- The starter's README no longer points to the removed `Group` for shared tags.
 
 ## Why
 
-The endpoint description was compiled into a Dream handler as soon as it was
-declared, so only Dream could consume it. The OCaml client therefore called the API
-by operation id with string-keyed arguments, from generated code, and every codec
-worked in one direction only. Keeping the typed description as a value lets a
-server, the tools, and a client share it. A changed spec is now a compile error at
-every call site, on both sides of the wire.
+A newcomer's first code was the 88-line starter. FastAPI's first page is a working
+API in a few lines, and this gives orest-web the equivalent before the reference
+sections.
+
+The quickstart's OCaml was already compiled with the rest of the README. But that
+README library already links every library the example needs, so a dune stanza that
+leaves one out would still pass `make check`. The first draft's stanza had exactly
+that bug, hence the separate check.
 
 ## Contract and architecture
 
-- **Wire API:** unchanged. `make check` reports the same 57 operations, schema index,
-  error index, and route index after every phase.
-- **Framework API: breaking, by design.**
-  - Endpoints are built only with `Endpoint.implement ~auth spec handler`.
-  - Handler arguments are path parameters, query inputs, context, then body (`()`
-    for `get` and `delete`).
-  - `Scalar_codec.map`/`refine`, `Api_codec.*.make`, and `Response.success` changed
-    shape.
-  - `Request_id`, `Endpoint_operation`, and the body-limit middleware moved to the
-    runtime.
+No contract, route index or architecture change. The non-documentation changes:
 
-  All four controllers, the health probes, every framework test, example, and
-  compiled document were migrated.
-- **Architecture:**
-  - new libraries `orest_api` (`lib/api`) and `orest_web_client` (`orest-web/client`);
-  - `support/client_generator` removed;
-  - layer rules now forbid `dream` in `orest_web`, `orest_api`, `orest_web_client`,
-    and `api_client`.
-
-  `docs/product/architecture-map.md` and `module-map.md` are regenerated.
+- one library in the docs test's `dune`;
+- the `quickstart-check` target and `scripts/quickstart_check.sh`;
+- a `.gitignore` line for the check's temporary directory.
 
 ## Verification
 
-- `make verify` passes locally, against PostgreSQL. I ran the client stage with
-  `CLIENT_BUILD_DIR` set because a local `dune --watch` held `_build`.
-- New tests, each of which fails when its behaviour is removed:
-  - `orest-web/test/core` runs the pipeline with no server linked, and checks the
-    security mismatch, `reformat`, the query round trip (a swapped getter of the same
-    type), and that `format` and `apply` agree.
-  - `property_test` checks the codec law for every built-in codec.
-  - `test/wire_codec_test.ml` checks it for every hand-written domain codec.
-  - `test/derived_request_test.ml` checks every derived codec shape in both
-    directions.
-  - `test/api_routes_test.ml` reformats all 57 specs from canonical samples. A tag
-    printer broken on purpose failed it.
-  - `openapi_contract_test` pins that the specs' contract equals the served
-    endpoints'.
-  - `orest-web/test/client_test.ml` covers the client.
-  - `test/api_key_test.ml` now uses typed calls, checked against the contract.
-- Mutation testing (`make mutation`) needs the 5.3 devcontainer and was not run.
-  Hand-made mutants stood in for it on `Scalar_codec` and the route test.
+- `make check` passes, ending with `quickstart in orest-web/README.md builds as
+  written`.
+- **Built and run as written:** I copied the README's OCaml block and dune stanza
+  into a scratch directory, started the server on :8080, and ran the README's `curl`
+  lines. Results: `GET /hello/ada` → 200 `{"message":"Hello, ada"}`; a valid
+  `POST /greetings` → 201; an empty name → 422 naming the field; `/docs` → 200;
+  `/openapi.json` lists both routes.
+- **The check fails when it should:**
+  - with a stanza missing `orest-web.openapi`, the original bug: `Unbound module
+    Openapi`;
+  - with the section renamed: `no main.ml block in the "## Quickstart" section`.
+
+  It passes again on the README as committed, and leaves no directory behind.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
