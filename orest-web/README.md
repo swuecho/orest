@@ -21,6 +21,74 @@ names; they live in the wrapped `orest-web.app_kernel`, `orest-web.validation_su
 and `orest-web.dto_support` libraries, which a layer that must not depend on the
 framework opens directly (`-open App_kernel`).
 
+## Quickstart
+
+A complete API in one file: a typed path parameter, a validated JSON body, JSON
+responses, and an OpenAPI document served at `/docs`.
+
+```ocaml
+open Orest_web
+open Orest_web_runtime
+
+type greeting = { message : string } [@@deriving yojson, openapi_schema, response_codec]
+
+let nonblank ~field value =
+  Validation.string ~field [ (Validation.nonempty, "can't be blank") ] value
+
+type greeting_request = { name : string [@validate nonblank] } [@@deriving request_codec]
+
+let name = Route.param ~name:"name" Scalar_codec.string
+
+let say_hello =
+  Endpoint.implement ~auth:Authentication.public
+    (Spec.get ~operation_id:"sayHello" ~security:Authentication.Security.public
+       ~response:(Response.json greeting_response)
+       Route.(root / "hello" /: name))
+    (fun name () () -> App_effect.return { message = "Hello, " ^ name })
+
+let create_greeting =
+  Endpoint.implement ~auth:Authentication.public
+    (Spec.post ~operation_id:"createGreeting" ~security:Authentication.Security.public
+       ~body:(greeting_request_codec ~validate:Validation.valid)
+       ~response:(Response.json ~status:`Created greeting_response)
+       Route.(root / "greetings"))
+    (fun () { name } -> App_effect.return { message = "Hello, " ^ name })
+
+let () =
+  Lwt_main.run
+    (Server.run ~title:"Hello API" Server_settings.default [ say_hello; create_greeting ])
+```
+
+A handler takes the route's parameters, then the authentication context (`()` for a
+public endpoint), then the body (`()` for a `get`). Build it as an executable:
+
+```dune
+(executable
+ (name main)
+ (preprocess
+  (pps ppx_deriving_yojson orest-web.ppx_openapi_schema))
+ (libraries
+  orest-web
+  orest-web.runtime
+  orest-web.openapi
+  orest-web.validation_support
+  lwt.unix
+  yojson))
+```
+
+```sh
+dune exec ./main.exe
+curl localhost:8080/hello/ada
+curl -X POST localhost:8080/greetings -H 'Content-Type: application/json' -d '{"name":"ada"}'
+curl -X POST localhost:8080/greetings -H 'Content-Type: application/json' -d '{"name":""}'
+open http://localhost:8080/docs
+```
+
+The last `POST` answers `422` and names the `name` field. The sections below add
+authentication, query parameters, shared route prefixes, and custom errors. For a
+project laid out with a library, an entry point, and an in-process test, copy the
+[starter](examples/starter/README.md).
+
 ## What an API writes
 
 Every OCaml block on this page is compiled by `make check`, as one module that builds
