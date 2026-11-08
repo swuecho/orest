@@ -121,22 +121,3 @@ jobs:
         run: opam exec -- ./test/integration/migrations.sh
       - name: Verify the registry demo seed is complete and idempotent
         run: opam exec -- ./test/integration/registry_seed.sh
-
-  update-pr-body:
-    # Rewrite the PR body from the committed PR.md on every push. The default
-    # `pull_request` activity types do not include `edited`, so writing the body does
-    # not re-trigger this workflow. Fork PRs are skipped because GITHUB_TOKEN is
-    # read-only there, and the write would fail.
-    if: >-
-      github.event_name == 'pull_request' &&
-      github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      pull-requests: write
-    steps:
-      - uses: actions/checkout@v6
-      - name: Sync the PR body with PR.md
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh pr edit "${{ github.event.pull_request.number }}" --body-file PR.md
