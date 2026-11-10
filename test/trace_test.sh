@@ -5,9 +5,9 @@
 set -eu
 trace=$1
 
-"$trace" --check >/dev/null
+"$trace" trace --check >/dev/null
 
-registry=$("$trace" getProjectRegistryEntry)
+registry=$("$trace" trace getProjectRegistryEntry)
 case "$registry" in
   *"Entry_service.get"*) ;;
   *)
@@ -24,7 +24,7 @@ case "$registry" in
     ;;
 esac
 
-account=$("$trace" loginUser)
+account=$("$trace" trace loginUser)
 case "$account" in
   *"Account_service.login"*) ;;
   *)

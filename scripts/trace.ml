@@ -10,21 +10,6 @@
    actually reaches. `--check` verifies the conventions so a rename fails the build
    rather than printing a wrong chain. See docs/decisions/0002-handler-to-sql-trace.md. *)
 
-let read_file path =
-  let channel = open_in_bin path in
-  Fun.protect
-    ~finally:(fun () -> close_in channel)
-    (fun () -> really_input_string channel (in_channel_length channel))
-
-let find_substring_from haystack needle from =
-  let length = String.length haystack and width = String.length needle in
-  let rec loop index =
-    if index + width > length then None
-    else if String.sub haystack index width = needle then Some index
-    else loop (index + 1)
-  in
-  loop from
-
 let is_ident_char = function
   | 'a' .. 'z' | 'A' .. 'Z' | '0' .. '9' | '_' | '\'' -> true
   | _ -> false
@@ -59,7 +44,7 @@ let let_bindings text =
   List.iteri
     (fun index line ->
       let rec scan from =
-        match find_substring_from line "let " from with
+        match Orest_web_tools.Files.find_substring_from line "let " from with
         | None -> ()
         | Some at ->
             let after = at + 4 in
@@ -212,7 +197,7 @@ let calls_of text receiver =
   let needle = receiver ^ "." in
   let methods = ref [] in
   let rec scan from =
-    match find_substring_from text needle from with
+    match Orest_web_tools.Files.find_substring_from text needle from with
     | None -> ()
     | Some at ->
         let boundary = at - 1 >= 0 && is_ident_char text.[at - 1] in
@@ -249,7 +234,7 @@ let bundle_calls text bundle =
     (fun (field, port) ->
       let needle = bundle ^ "." ^ field ^ "." in
       let rec scan from =
-        match find_substring_from text needle from with
+        match Orest_web_tools.Files.find_substring_from text needle from with
         | None -> ()
         | Some at ->
             let start = at + String.length needle in
@@ -267,17 +252,17 @@ let bundle_calls text bundle =
 
 (* The dependency record [type t = { ... }] of a service: each field names a port. *)
 let create_signature text =
-  match find_substring_from text "type t = {" 0 with
+  match Orest_web_tools.Files.find_substring_from text "type t = {" 0 with
   | None -> ""
   | Some start -> (
-      match find_substring_from text "}" start with
+      match Orest_web_tools.Files.find_substring_from text "}" start with
       | None -> String.sub text start (String.length text - start)
       | Some stop -> String.sub text start (stop - start))
 
 let port_bindings signature =
   let bindings = ref [] in
   let rec scan from =
-    match find_substring_from signature ": " from with
+    match Orest_web_tools.Files.find_substring_from signature ": " from with
     | None -> ()
     | Some at ->
         let stop = ref at in
@@ -375,7 +360,11 @@ let adapters_of module_name =
   let needle = module_name ^ ".t" in
   files_with_suffix "lib/infrastructure" ".mli"
   |> List.filter (fun path ->
-      match find_substring_from (read_file path) needle 0 with
+      match
+        Orest_web_tools.Files.find_substring_from
+          (Orest_web_tools.Files.read_file path)
+          needle 0
+      with
       | Some _ -> true
       | None -> false)
   |> List.map (fun path -> Filename.remove_extension path ^ ".ml")
@@ -384,7 +373,7 @@ let query_names text =
   let names = ref [] in
   let needle = "Queries." in
   let rec scan from =
-    match find_substring_from text needle from with
+    match Orest_web_tools.Files.find_substring_from text needle from with
     | None -> ()
     | Some at ->
         let start = at + String.length needle in
@@ -414,7 +403,7 @@ let sql_names () =
     (fun file ->
       List.iter
         (fun line ->
-          match find_substring_from line needle 0 with
+          match Orest_web_tools.Files.find_substring_from line needle 0 with
           | None -> ()
           | Some at ->
               let start = at + String.length needle in
@@ -424,7 +413,7 @@ let sql_names () =
               done;
               let name = String.sub line start (!stop - start) in
               if String.length name > 0 then names := (name, file) :: !names)
-        (lines_of (read_file file)))
+        (lines_of (Orest_web_tools.Files.read_file file)))
     (files_with_suffix "db/queries" ".sql");
   List.rev !names
 
@@ -480,8 +469,8 @@ let spec_site operation_id =
   let rec find = function
     | [] -> None
     | path :: rest -> (
-        let text = read_file path in
-        match find_substring_from text needle 0 with
+        let text = Orest_web_tools.Files.read_file path in
+        match Orest_web_tools.Files.find_substring_from text needle 0 with
         | None -> find rest
         | Some offset ->
             let line = line_of_offset text offset in
@@ -517,15 +506,15 @@ let controller_site operation_id =
       let rec find = function
         | [] -> None
         | path :: rest -> (
-            let text = read_file path in
-            match find_substring_from text site.reference 0 with
+            let text = Orest_web_tools.Files.read_file path in
+            match Orest_web_tools.Files.find_substring_from text site.reference 0 with
             | Some offset -> Some (site, path, text, offset)
             | None -> find rest)
       in
       find (controller_files ())
 
 let service_module_of controller_text =
-  match find_substring_from controller_text "service : " 0 with
+  match Orest_web_tools.Files.find_substring_from controller_text "service : " 0 with
   | None -> ""
   | Some at ->
       let start = at + String.length "service : " in
@@ -542,7 +531,7 @@ let queries_of port_methods =
     (fun (port, method_) ->
       List.concat_map
         (fun adapter ->
-          let text = read_file adapter in
+          let text = Orest_web_tools.Files.read_file adapter in
           match List.assoc_opt method_ (let_bindings text) with
           | Some line -> query_names (binding_body text line)
           | None -> [])
@@ -563,7 +552,9 @@ let chain_of (operation : Api_contract.operation) =
           in
           let service_file = service_file_of service_module in
           let service_text =
-            if Sys.file_exists service_file then read_file service_file else ""
+            if Sys.file_exists service_file then
+              Orest_web_tools.Files.read_file service_file
+            else ""
           in
           let port_methods = service_closure service_text direct in
           let ports = List.map fst port_methods |> List.sort_uniq String.compare in
@@ -613,7 +604,9 @@ let check operations chains =
           (Printf.sprintf "%s: no service module in %s" chain.operation_id
              chain.controller);
       let service_text =
-        if Sys.file_exists chain.service_file then read_file chain.service_file else ""
+        if Sys.file_exists chain.service_file then
+          Orest_web_tools.Files.read_file chain.service_file
+        else ""
       in
       let service_names =
         List.map fst (let_bindings service_text) |> List.sort_uniq String.compare
@@ -631,7 +624,9 @@ let check operations chains =
           if not (Sys.file_exists port_file) then
             add
               (Printf.sprintf "%s: port %s has no %s" chain.operation_id port port_file)
-          else if not (contains_word (read_file port_file) method_) then
+          else if
+            not (contains_word (Orest_web_tools.Files.read_file port_file) method_)
+          then
             add
               (Printf.sprintf "%s: %s is not a field of %s" chain.operation_id method_
                  port);
@@ -682,39 +677,45 @@ let print_chain chain =
   Printf.printf "  sql        %s\n"
     (match files with [] -> "(none)" | files -> String.concat ", " files)
 
-let () =
+(* The [trace] command of the application's tool: print one operation's chain, or
+   verify the conventions with [--check]. *)
+let run arguments =
   let check_mode = ref false in
   let options =
     [ ("--check", Arg.Set check_mode, "Verify the conventions and exit") ]
   in
   let operation_id = ref None in
-  Arg.parse options
-    (fun argument -> operation_id := Some argument)
-    "trace [--check] [operation_id]";
-  let operations = operations () in
-  let chains = List.filter_map chain_of operations in
-  if !check_mode then (
-    match check operations chains with
-    | [], infrastructure ->
-        Printf.printf "trace conventions hold (%d operations, %d infrastructure)\n"
-          (List.length chains) infrastructure
-    | problems, _ ->
-        List.iter (fun problem -> Printf.eprintf "%s\n" problem) problems;
-        Printf.eprintf "%d trace convention(s) violated\n" (List.length problems);
-        exit 1)
-  else
-    match !operation_id with
-    | None ->
-        List.iter (fun chain -> Printf.printf "%s\n" chain.operation_id) chains;
-        Printf.eprintf "usage: trace <operation_id> | trace --check\n";
-        exit 2
-    | Some operation_id -> (
-        match
-          List.find_opt
-            (fun chain -> String.equal chain.operation_id operation_id)
-            chains
-        with
-        | Some chain -> print_chain chain
+  Orest_web_tools.Command.with_options
+    ~anonymous:(fun argument -> operation_id := Some argument)
+    "trace" options arguments
+    (fun () ->
+      let operations = operations () in
+      let chains = List.filter_map chain_of operations in
+      if !check_mode then (
+        match check operations chains with
+        | [], infrastructure ->
+            Printf.printf "trace conventions hold (%d operations, %d infrastructure)\n"
+              (List.length chains) infrastructure;
+            0
+        | problems, _ ->
+            List.iter prerr_endline problems;
+            Printf.eprintf "%d trace convention(s) violated\n" (List.length problems);
+            1)
+      else
+        match !operation_id with
         | None ->
-            Printf.eprintf "unknown operation: %s\n" operation_id;
-            exit 2)
+            List.iter (fun chain -> print_endline chain.operation_id) chains;
+            prerr_endline "usage: trace <operation_id> | trace --check";
+            2
+        | Some operation_id -> (
+            match
+              List.find_opt
+                (fun chain -> String.equal chain.operation_id operation_id)
+                chains
+            with
+            | Some chain ->
+                print_chain chain;
+                0
+            | None ->
+                Printf.eprintf "unknown operation: %s\n" operation_id;
+                2))

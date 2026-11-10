@@ -87,12 +87,3 @@ Endpoint.implement ~auth (Widget_api.%s ()) %s
    Run `make check`. [Api_specs.all] lists the spec from its [.mli] declaration, and
    contract/routes.md and the baseline are regenerated together. *)|}
     snake operation_id snake snake snake snake
-
-let () =
-  let usage = "scaffold (dto <Name> | endpoint <operationId>)" in
-  match Array.to_list Sys.argv with
-  | [ _; "dto"; name ] -> print_string (dto name)
-  | [ _; "endpoint"; operation_id ] -> print_string (endpoint operation_id)
-  | _ ->
-      Printf.eprintf "usage: %s\n" usage;
-      exit 2

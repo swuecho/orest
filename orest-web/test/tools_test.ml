@@ -92,6 +92,20 @@ let test_contract_baseline =
       (* Removing an operation breaks a client that calls it. *)
       assert_equal ~printer:string_of_int 1 (contract ~contracts:(List.tl items) []))
 
+(* [check] and [update] cover the baseline and the three indices in one run. *)
+let test_check_and_update_cover_every_committed_file =
+  with_directory (fun root _ ->
+      let committed command = run ~root [ command; "--dir"; root ] in
+      assert_equal ~printer:string_of_int 2 (committed "check");
+      assert_equal ~printer:string_of_int 0 (committed "update");
+      List.iter
+        (fun name -> assert_bool name (Sys.file_exists (Filename.concat root name)))
+        [ "baseline.json"; "routes.md"; "schemas.md"; "errors.md" ];
+      assert_equal ~printer:string_of_int 0 (committed "check");
+      let errors = Filename.concat root "errors.md" in
+      write errors (read errors ^ "edited\n");
+      assert_equal ~printer:string_of_int 1 (committed "check"))
+
 let test_openapi_export =
   with_directory (fun root _ ->
       let output = Filename.concat root "openapi.json" in
@@ -128,6 +142,7 @@ let suite =
          "errors golden" >:: test_golden_round_trip "errors";
          "route index follows the contract" >:: test_route_index_follows_the_contract;
          "contract baseline" >:: test_contract_baseline;
+         "check and update" >:: test_check_and_update_cover_every_committed_file;
          "openapi export" >:: test_openapi_export;
          "conventions" >:: test_conventions;
        ]

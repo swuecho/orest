@@ -57,33 +57,6 @@ let cells (operation : Api_contract.operation) =
     success;
   ]
 
-(* Map each operation id to the first declaration, as [file:line]. Operation ids are
-   unique, so this is a reliable reverse index of the contract. *)
-let index_operation_ids root =
-  let table = Hashtbl.create 256 in
-  let needle = "~operation_id:\"" in
-  List.iter
-    (fun file ->
-      String.split_on_char '\n' (Files.read_file file)
-      |> List.iteri (fun index line ->
-          match Files.find_substring_from line needle 0 with
-          | None -> ()
-          | Some at -> (
-              let start = at + String.length needle in
-              let rest = String.sub line start (String.length line - start) in
-              match String.index_opt rest '"' with
-              | None -> ()
-              | Some stop ->
-                  let operation_id = String.sub rest 0 stop in
-                  if
-                    String.length operation_id > 0
-                    && not (Hashtbl.mem table operation_id)
-                  then
-                    Hashtbl.add table operation_id
-                      (Printf.sprintf "%s:%d" file (index + 1)))))
-    (Files.source_files root);
-  fun operation_id -> Option.value (Hashtbl.find_opt table operation_id) ~default:""
-
 let render ~source ~source_of operations =
   let headers =
     [ "Method"; "Path"; "Operation"; "Auth"; "Tags"; "Parameters"; "Body"; "Success" ]
@@ -131,5 +104,6 @@ let render ~source ~source_of operations =
 (* The index of [operations], ordered by path and then method. [root] is the source
    tree scanned for the declaration of each operation id. *)
 let index ~source ~root operations =
-  render ~source ~source_of:(index_operation_ids root)
+  render ~source
+    ~source_of:(Source_index.operation_ids ~root)
     (List.sort compare_operation operations)

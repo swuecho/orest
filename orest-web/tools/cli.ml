@@ -6,25 +6,7 @@ type context = {
   regenerate : string option;
 }
 
-(* Parses a command's own arguments. [Error status] has already printed the reason. *)
-let parse command options arguments =
-  match
-    Arg.parse_argv ~current:(ref 0)
-      (Array.of_list (command :: arguments))
-      options
-      (fun argument -> raise (Arg.Bad ("unexpected argument " ^ argument)))
-      (command ^ " [options]")
-  with
-  | () -> Ok ()
-  | exception Arg.Bad message ->
-      prerr_string message;
-      Error 2
-  | exception Arg.Help message ->
-      print_string message;
-      Error 0
-
-let with_options command options arguments run =
-  match parse command options arguments with Ok () -> run () | Error status -> status
+let with_options = Command.with_options ?anonymous:None
 
 let source_options context =
   let source = ref false in
@@ -142,33 +124,57 @@ let conventions context arguments =
           Printf.eprintf "%d endpoint convention(s) violated\n" (List.length problems);
           1)
 
-let commands =
+(* The committed copies under one directory, in the order they are checked. *)
+let committed context directory flag =
+  let file name = Filename.concat directory name in
   [
-    ("openapi", "Export the OpenAPI document", openapi);
-    ("mock", "Serve the contract as a mock, without a database", mock);
-    ("contract", "Compare the contract with its committed baseline", contract);
-    ("routes", "Print, check, or update the endpoint index", routes);
-    ("schemas", "Print, check, or update the component schema index", schemas);
-    ("errors", "Print, check, or update the error-code table", errors);
-    ( "conventions",
-      "Check operation-id, tag, summary, and module conventions",
-      conventions );
+    (fun () ->
+      Contract_check.run ~baseline:(file "baseline.json")
+        ~update:(String.equal flag "--update")
+        (context.contracts ()));
+    (fun () -> routes context [ flag; file "routes.md" ]);
+    (fun () -> schemas context [ flag; file "schemas.md" ]);
+    (fun () -> errors context [ flag; file "errors.md" ]);
   ]
 
-let usage program =
-  Printf.eprintf "usage: %s <command> [options]\n\n" (Filename.basename program);
-  List.iter
-    (fun (name, summary, _) -> Printf.eprintf "  %-12s %s\n" name summary)
-    commands;
-  2
+let directory_option () =
+  let directory = ref "contract" in
+  ( [
+      ( "--dir",
+        Arg.Set_string directory,
+        "Directory of the committed contract files (default: contract)" );
+    ],
+    directory )
 
-let run ?(argv = Sys.argv) ?(source_root = "lib") ?(module_layers = []) ?regenerate
+let check context arguments =
+  let options, directory = directory_option () in
+  with_options "check" options arguments (fun () ->
+      Command.all
+        (committed context !directory "--check" @ [ (fun () -> conventions context []) ]))
+
+let update context arguments =
+  let options, directory = directory_option () in
+  with_options "update" options arguments (fun () ->
+      Command.all (committed context !directory "--update"))
+
+let builtin context : Command.t list =
+  [
+    ( "check",
+      "Check the baseline, the three indices, and the conventions in one run",
+      check context );
+    ("update", "Rewrite the baseline and the three indices", update context);
+    ("openapi", "Export the OpenAPI document", openapi context);
+    ("mock", "Serve the contract as a mock, without a database", mock context);
+    ("contract", "Compare the contract with its committed baseline", contract context);
+    ("routes", "Print, check, or update the endpoint index", routes context);
+    ("schemas", "Print, check, or update the component schema index", schemas context);
+    ("errors", "Print, check, or update the error-code table", errors context);
+    ( "conventions",
+      "Check operation-id, tag, summary, and module conventions",
+      conventions context );
+  ]
+
+let run ?argv ?(source_root = "lib") ?(module_layers = []) ?regenerate ?(commands = [])
     ~title ~contracts () =
   let context = { title; contracts; source_root; module_layers; regenerate } in
-  match Array.to_list argv with
-  | program :: command :: arguments -> (
-      match List.find_opt (fun (name, _, _) -> String.equal name command) commands with
-      | Some (_, _, run) -> run context arguments
-      | None -> usage program)
-  | [ program ] -> usage program
-  | [] -> usage "tool"
+  Command.dispatch ?argv (builtin context @ commands)

@@ -68,7 +68,6 @@ naming a server where the test user may create databases.
 | `make new-endpoint name=getWidget` | Print an endpoint skeleton to fill in. |
 | `make mutation` | Mutation testing in the devcontainer (needs mutaml/OCaml 5.3). |
 | `make contract-baseline` | Rewrite the contract baseline after an intended change. |
-| `make routes-baseline` | Rewrite `contract/routes.md`. |
 | `make docs` | Build the odoc reference; broken doc links are fatal. |
 
 ## Golden path
@@ -80,7 +79,7 @@ in the `.mli` as `unit -> …` (`Api_specs.all` is generated from those declarat
 implement it in the feature controller with
 `Endpoint.implement ~auth (<Feature>_api.<operation> ()) handler`, then run `make check`
 (`make new-endpoint name=getWidget` prints both halves). The contract, route index, and
-OpenAPI follow from the spec; `make routes-baseline`/`contract-baseline` only refresh
+OpenAPI follow from the spec; `make contract-baseline` only refreshes
 the committed goldens.
 
 **Add a DTO field or an id kind.** Follow `docs/product/dto-convention.md`. An identifier

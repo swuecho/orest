@@ -17,10 +17,7 @@
  (alias runtest)
  (deps architecture_map_test.sh)
  (action
-  (run
-   sh
-   %{dep:architecture_map_test.sh}
-   %{exe:../scripts/architecture_map.exe})))
+  (run sh %{dep:architecture_map_test.sh} %{exe:../scripts/repo_tool.exe})))
 
 (test
  (name app_telemetry_test)

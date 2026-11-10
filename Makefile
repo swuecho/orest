@@ -22,6 +22,8 @@ FRAMEWORK_TEST_DIRS := orest-web support/api_contract_diff support/api_client_un
 TEST ?=
 # The framework's contract tools over this application's specs, one command each.
 API_TOOL = $(DUNE) exec --build-dir "$(BUILD_DIR)" ./scripts/api_tool.exe --
+# This repository's own checks and generators, which link no application library.
+REPO_TOOL = $(DUNE) exec --build-dir "$(BUILD_DIR)" ./scripts/repo_tool.exe --
 
 TEST_SOURCES := $(wildcard test/*_test.ml orest-web/test/*_test.ml)
 TEST_NAMES := $(sort $(basename $(notdir $(TEST_SOURCES))))
@@ -33,7 +35,7 @@ else
 TEST_COMMAND = runtest --build-dir "$(BUILD_DIR)" $(TEST_WATCH_FLAGS)
 endif
 
-.PHONY: help dev dev-ui doctor build test test-watch validate-test test-framework package-check check check-client client client-watch contract-check contract-baseline routes routes-baseline schemas schemas-baseline errors errors-baseline conventions hygiene docs-check trace trace-check architecture architecture-check architecture-baseline architecture-rules module-map module-map-check module-map-baseline quickstart-check review new-dto new-endpoint verify docs observability-up observability-down format fix clean-builds watch run openapi mock seed-demo generate-queries mutation
+.PHONY: help tests-and-format repo-check dev dev-ui doctor build test test-watch validate-test test-framework package-check check check-client client client-watch contract-check contract-baseline routes schemas errors conventions hygiene docs-check trace trace-check architecture architecture-rules module-map quickstart-check review new-dto new-endpoint verify docs observability-up observability-down format fix clean-builds watch run openapi mock seed-demo generate-queries mutation
 
 help:
 	@echo "dev             Start the database, migrate, and restart the API on edits"
@@ -45,28 +47,23 @@ help:
 	@echo "test-transactions Run PostgreSQL transaction tests (needs DATABASE_URL)"
 	@echo "test-framework  Run only the reusable HTTP framework tests"
 	@echo "package-check   Build and test the framework opam packages on their own"
-	@echo "check           Build, test, and check formatting (same as CI)"
+	@echo "check           Build, then run every check and list the ones that failed (same as CI)"
+	@echo "repo-check      Check the maps, layer rules, hygiene, and documentation graph"
 	@echo "verify          check + docs + check-client; everything CI enforces"
 	@echo "review          Print the change budget, review risks, and semantic delta of the working tree"
 	@echo "check-client    Regenerate the OpenAPI client and build the UI (needs Node)"
 	@echo "client          Regenerate the OpenAPI document and TypeScript client (needs Node)"
 	@echo "client-watch    Regenerate the TypeScript client while the API contract changes"
-	@echo "contract-check  Fail if the contract breaks an existing client or an index is stale"
+	@echo "contract-check  Fail if the contract breaks a client, an index is stale, or a convention is violated"
 	@echo "contract-baseline  Rewrite the contract baseline and the generated indices"
 	@echo "routes          Print the endpoint index with source locations (file:line)"
-	@echo "routes-baseline  Rewrite contract/routes.md from the endpoint contract"
 	@echo "schemas         Print the component/field index with source locations"
-	@echo "schemas-baseline  Rewrite contract/schemas.md from the contract"
 	@echo "errors          Print the error-code table"
-	@echo "errors-baseline  Rewrite contract/errors.md from the framework"
 	@echo "conventions     Check operation-id, tag, and summary conventions"
 	@echo "quickstart-check  Build the README quickstart exactly as written"
 	@echo "architecture    Print the generated library dependency map"
-	@echo "architecture-check  Fail if docs/product/architecture-map.md is stale"
-	@echo "architecture-baseline  Rewrite docs/product/architecture-map.md"
 	@echo "architecture-rules  Fail if a library depends on a forbidden layer"
 	@echo "module-map      Print the generated module reading map"
-	@echo "module-map-check  Fail if docs/product/module-map.md is stale"
 	@echo "hygiene         Check for escape hatches, suppressed warnings, and skipped tests"
 	@echo "docs-check      Fail on a broken documentation link or an unreachable page"
 	@echo "trace           Print the handler -> service -> port -> adapter -> query chain"
@@ -128,18 +125,24 @@ package-check:
 	$(DUNE) build --build-dir "$(PACKAGE_BUILD_DIR)" -p $(FRAMEWORK_PACKAGES) @install
 	$(DUNE) runtest --build-dir "$(PACKAGE_BUILD_DIR)" -p $(FRAMEWORK_PACKAGES) $(FRAMEWORK_TEST_DIRS)
 
+# The build is the gate: if it fails, nothing else can run. After it every step runs,
+# so one `make check` reports everything that is wrong instead of the first failure.
+CHECK_STEPS := tests-and-format package-check contract-check repo-check trace-check quickstart-check
+
 check:
-	$(DUNE) build --build-dir "$(BUILD_DIR)" @all @runtest @fmt
-	@$(MAKE) --no-print-directory package-check
-	@$(MAKE) --no-print-directory contract-check
-	@$(MAKE) --no-print-directory conventions
-	@$(MAKE) --no-print-directory hygiene
-	@$(MAKE) --no-print-directory architecture-check
-	@$(MAKE) --no-print-directory architecture-rules
-	@$(MAKE) --no-print-directory module-map-check
-	@$(MAKE) --no-print-directory docs-check
-	@$(MAKE) --no-print-directory trace-check
-	@$(MAKE) --no-print-directory quickstart-check
+	@$(DUNE) build --build-dir "$(BUILD_DIR)" @all || { \
+	  echo "make check: the build failed, so no check was run"; exit 1; }
+	@failed=""; \
+	for step in $(CHECK_STEPS); do \
+	  echo "== $$step"; \
+	  $(MAKE) --no-print-directory $$step || failed="$$failed $$step"; \
+	done; \
+	echo; \
+	if [ -n "$$failed" ]; then echo "make check FAILED:$$failed"; exit 1; fi; \
+	echo "make check passed ($(words $(CHECK_STEPS)) steps)"
+
+tests-and-format:
+	$(DUNE) build --build-dir "$(BUILD_DIR)" @runtest @fmt
 
 # The README quickstart's code and dune stanza, built as a newcomer would copy them.
 quickstart-check:
@@ -172,16 +175,10 @@ client-watch:
 # Fail when the current endpoint contract would break an existing client. The baseline
 # is committed; regenerate it with `make contract-baseline` after an intended change.
 contract-check:
-	$(API_TOOL) contract
-	$(API_TOOL) routes --check contract/routes.md
-	$(API_TOOL) schemas --check contract/schemas.md
-	$(API_TOOL) errors --check contract/errors.md
+	$(API_TOOL) check
 
 contract-baseline:
-	$(API_TOOL) contract --update
-	$(API_TOOL) routes --update contract/routes.md
-	$(API_TOOL) schemas --update contract/schemas.md
-	$(API_TOOL) errors --update contract/errors.md
+	$(API_TOOL) update
 
 # The endpoint index, with each operation linked to its declaration. Read this instead
 # of the OpenAPI document to see the server's surface; contract/routes.md is the stable,
@@ -189,67 +186,48 @@ contract-baseline:
 routes:
 	$(API_TOOL) routes --source
 
-routes-baseline:
-	$(API_TOOL) routes --update contract/routes.md
-
 # The schema index, with each component linked to its declaration. Read this instead of
 # the generated OpenAPI document to see the data surface; contract/schemas.md is the
 # stable, source-free copy that contract-check verifies.
 schemas:
 	$(API_TOOL) schemas --source
 
-schemas-baseline:
-	$(API_TOOL) schemas --update contract/schemas.md
-
 # Every error code, with its status and the constructors that produce it, derived from
 # the same exhaustive match the server answers with.
 errors:
 	$(API_TOOL) errors
 
-errors-baseline:
-	$(API_TOOL) errors --update contract/errors.md
-
 # Conventions that make the endpoint surface readable but are not type errors.
 conventions:
 	$(API_TOOL) conventions
 
+# The repository's own checks in one run: the architecture and module maps against
+# their committed copies, the layer rules, source hygiene, and the documentation graph.
+# `make fix` rewrites the two maps. The targets below it run one of them alone.
+repo-check:
+	$(REPO_TOOL) check
+
 # The library/executable dependency map, derived from the dune files.
 architecture:
-	$(DUNE) exec --build-dir "$(BUILD_DIR)" ./scripts/architecture_map.exe
-
-architecture-check:
-	$(DUNE) exec --build-dir "$(BUILD_DIR)" ./scripts/architecture_map.exe -- \
-	  --check docs/product/architecture-map.md
-
-architecture-baseline:
-	$(DUNE) exec --build-dir "$(BUILD_DIR)" ./scripts/architecture_map.exe -- \
-	  --update docs/product/architecture-map.md
+	$(REPO_TOOL) architecture
 
 # Layer direction rules, independent of the golden map: a silently added dependency
 # fails with a reason rather than only making the map stale.
 architecture-rules:
-	$(DUNE) exec --build-dir "$(BUILD_DIR)" ./scripts/architecture_map.exe -- --rules
+	$(REPO_TOOL) architecture --rules
 
 # The module-level reading map: one row per interface, with its first doc line.
 module-map:
-	$(DUNE) exec --build-dir "$(BUILD_DIR)" ./scripts/module_map.exe
-
-module-map-check:
-	$(DUNE) exec --build-dir "$(BUILD_DIR)" ./scripts/module_map.exe -- \
-	  --check docs/product/module-map.md
-
-module-map-baseline:
-	$(DUNE) exec --build-dir "$(BUILD_DIR)" ./scripts/module_map.exe -- \
-	  --update docs/product/module-map.md
+	$(REPO_TOOL) module-map
 
 # Escape hatches that make a plausible change wrong: Obj.magic, assert false,
 # unreviewed failwith, suppressed warnings, TODO/FIXME, skipped tests.
 hygiene:
-	$(DUNE) exec --build-dir "$(BUILD_DIR)" ./scripts/check_hygiene.exe
+	$(REPO_TOOL) hygiene
 
 # The documentation graph: a broken relative link or a page linked from nowhere fails.
 docs-check:
-	$(DUNE) exec --build-dir "$(BUILD_DIR)" ./scripts/check_docs.exe
+	$(REPO_TOOL) docs
 
 docs-examples:
 	$(DUNE) runtest --build-dir "$(BUILD_DIR)" orest-web/test/docs
@@ -258,11 +236,11 @@ docs-examples:
 # -> queries. `make trace operation=getProjectRegistryEntry` prints one; `trace` alone
 # lists the operation ids. See docs/decisions/0002-handler-to-sql-trace.md.
 trace:
-	$(DUNE) exec --build-dir "$(BUILD_DIR)" ./scripts/trace.exe -- $(operation)
+	$(API_TOOL) trace $(operation)
 
 trace-check:
-	$(DUNE) build --build-dir "$(BUILD_DIR)" ./scripts/trace.exe
-	@sh test/trace_test.sh "$(BUILD_DIR)/default/scripts/trace.exe"
+	$(DUNE) build --build-dir "$(BUILD_DIR)" ./scripts/api_tool.exe
+	@sh test/trace_test.sh "$(BUILD_DIR)/default/scripts/api_tool.exe"
 
 # Print the semantic delta of the working tree against HEAD, for review.
 review:
@@ -270,10 +248,10 @@ review:
 
 # The canonical skeleton for a new DTO or endpoint, to fill in rather than invent.
 new-dto:
-	@$(DUNE) exec --build-dir "$(BUILD_DIR)" ./scripts/scaffold.exe dto "$(name)"
+	@$(REPO_TOOL) new dto "$(name)"
 
 new-endpoint:
-	@$(DUNE) exec --build-dir "$(BUILD_DIR)" ./scripts/scaffold.exe endpoint "$(name)"
+	@$(REPO_TOOL) new endpoint "$(name)"
 
 # Mutation testing: does a test actually catch a broken implementation? `mutaml`
 # instruments the framework library (see the `instrumentation` field in orest-web/dune),
@@ -315,8 +293,7 @@ format:
 # the map builds that follow.
 fix:
 	@$(DUNE) fmt --build-dir "$(BUILD_DIR)" >/dev/null 2>&1 || true
-	@$(MAKE) --no-print-directory architecture-baseline
-	@$(MAKE) --no-print-directory module-map-baseline
+	@$(REPO_TOOL) update
 	@git status --short
 
 # Every build directory is a disposable cache. Old ones keep deleted sources and stale

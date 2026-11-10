@@ -10,31 +10,9 @@
    ([Scalar_codec.brand ~component], [Wire.*], [Api_codec.Response.wrap ~component]) all
    quote the name, so one scan finds the DTO, domain record, or brand that produced it. *)
 let index_components root =
-  let table = Hashtbl.create 128 in
-  let needles =
-    [ "openapi.component \""; "openapi.brand \""; "component:\""; "component = \"" ]
-  in
-  List.iter
-    (fun file ->
-      String.split_on_char '\n' (Files.read_file file)
-      |> List.iteri (fun index line ->
-          List.iter
-            (fun needle ->
-              match Files.find_substring_from line needle 0 with
-              | None -> ()
-              | Some at -> (
-                  let start = at + String.length needle in
-                  let rest = String.sub line start (String.length line - start) in
-                  match String.index_opt rest '"' with
-                  | None -> ()
-                  | Some stop ->
-                      let name = String.sub rest 0 stop in
-                      if String.length name > 0 && not (Hashtbl.mem table name) then
-                        Hashtbl.add table name (Printf.sprintf "%s:%d" file (index + 1))
-                  ))
-            needles))
-    (Files.source_files root);
-  fun name -> Option.value (Hashtbl.find_opt table name) ~default:""
+  Source_index.declarations ~root
+    ~needles:
+      [ "openapi.component \""; "openapi.brand \""; "component:\""; "component = \"" ]
 
 (* A JSON Schema rendered as one short type expression. The shapes the contract uses are
    a [$ref], an [anyOf] (option), an [enum], an [array], and a scalar. *)

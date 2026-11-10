@@ -7,12 +7,6 @@
    a test. A line may opt out with a [hygiene: allow] comment on it or the line above,
    so a deliberate exception is visible in review instead of invisible to the check. *)
 
-let read_file path =
-  let channel = open_in_bin path in
-  Fun.protect
-    ~finally:(fun () -> close_in channel)
-    (fun () -> really_input_string channel (in_channel_length channel))
-
 let contains_substring haystack needle =
   let length = String.length haystack and width = String.length needle in
   let rec loop index =
@@ -89,7 +83,7 @@ let scan_source path =
     Printf.sprintf "%s:%d: %s" path line message :: problems
   in
   let problems = ref [] in
-  String.split_on_char '\n' (read_file path)
+  String.split_on_char '\n' (Orest_web_tools.Files.read_file path)
   |> List.iteri (fun index line ->
       let line_number = index + 1 in
       if contains_substring line "Obj.magic" then
@@ -118,7 +112,7 @@ let scan_source path =
 
 let scan_tests path =
   let problems = ref [] in
-  String.split_on_char '\n' (read_file path)
+  String.split_on_char '\n' (Orest_web_tools.Files.read_file path)
   |> List.iteri (fun index line ->
       if contains_substring line "~skip" then
         problems :=
@@ -130,7 +124,7 @@ let has_mli path =
   let candidate = Filename.remove_extension path ^ ".mli" in
   Sys.file_exists candidate
 
-let () =
+let check () =
   let roots = [ "lib"; "orest-web"; "support"; "bin" ] in
   let problems =
     List.concat_map
@@ -149,8 +143,10 @@ let () =
       roots
   in
   match problems with
-  | [] -> print_endline "source hygiene holds"
+  | [] ->
+      print_endline "source hygiene holds";
+      0
   | problems ->
-      List.iter (fun message -> Printf.eprintf "%s\n" message) problems;
+      List.iter prerr_endline problems;
       Printf.eprintf "%d hygiene problem(s)\n" (List.length problems);
-      exit 1
+      1

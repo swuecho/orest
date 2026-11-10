@@ -17,6 +17,7 @@ val run :
   name:string ->
   summary:string ->
   ?regenerate:string ->
+  ?explain:(committed:string -> current:string -> unit) ->
   committed:(unit -> string) ->
   shown:(unit -> string) ->
   target ->
@@ -25,4 +26,6 @@ val run :
     [committed] is the text a {!Check} compares and an {!Update} writes; [shown] is the
     text printed or written to an {!Output}, which may carry detail the committed copy
     leaves out, such as source locations. [name] and [summary] label the messages, and
-    [regenerate] is the command a stale check tells the reader to run. *)
+    [regenerate] is the command a stale check tells the reader to run. [explain] is
+    called after a stale check's message, with the file's text and the current one, to
+    print how they differ. *)

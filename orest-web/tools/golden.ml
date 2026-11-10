@@ -13,7 +13,7 @@ let options () =
     ],
     fun () -> !target )
 
-let run ~name ~summary ?regenerate ~committed ~shown target =
+let run ~name ~summary ?regenerate ?explain ~committed ~shown target =
   match target with
   | Print ->
       print_string (shown ());
@@ -37,5 +37,11 @@ let run ~name ~summary ?regenerate ~committed ~shown target =
           | None -> "rerun with --update"
         in
         Printf.eprintf "%s %s is stale; %s to regenerate it\n" name path fix;
+        Option.iter
+          (fun explain ->
+            explain
+              ~committed:(if Sys.file_exists path then Files.read_file path else "")
+              ~current:(committed ()))
+          explain;
         1
       end

@@ -1,8 +1,10 @@
 (executable
- (name result_syntax_demo))
+ (name result_syntax_demo)
+ (modules result_syntax_demo))
 
 (executable
  (name check_environment)
+ (modules check_environment)
  (flags
   (:standard -open App_kernel))
  (libraries
@@ -16,55 +18,25 @@
   unix))
 
 (executable
- (name architecture_map)
- (libraries unix))
+ (name extract_doc_examples)
+ (modules extract_doc_examples))
 
 (executable
- (name check_hygiene))
+ (name api_specs_gen)
+ (modules api_specs_gen))
+
+; The repository's own checks and generators. It links no application library.
 
 (executable
- (name module_map))
+ (name repo_tool)
+ (modules repo_tool architecture_map module_map hygiene doc_graph scaffold)
+ (libraries orest_web_tools unix))
 
-(executable
- (name scaffold))
-
-(executable
- (name check_docs))
-
-(executable
- (name extract_doc_examples))
-
-(executable
- (name trace)
- (flags
-  (:standard
-   -open
-   Openapi
-   -open
-   App_kernel
-   -open
-   Orest_test_support
-   -open
-   Orest_app
-   -open
-   Orest_web
-   -open
-   Orest_web_runtime))
- (libraries
-  orest_config
-  app_kernel
-  orest_web
-  orest_web_runtime
-  orest_app
-  orest_test_support
-  openapi
-  unix))
-
-(executable
- (name api_specs_gen))
+; The framework's contract tools over this application's specs, plus the trace.
 
 (executable
  (name api_tool)
+ (modules api_tool trace)
  (flags
-  (:standard -open Orest_app))
- (libraries orest_app orest_web_tools))
+  (:standard -open Openapi -open Orest_app))
+ (libraries orest_app orest_web_tools openapi unix))
