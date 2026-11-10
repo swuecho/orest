@@ -108,7 +108,7 @@ let binding_body text definition_line =
   Buffer.contents buffer
 
 (* The endpoint builders. *)
-let builder_prefixes = [ "Endpoint.implement" ]
+let builder_prefixes = [ "Endpoint.defer" ]
 
 let nearest_builder text limit =
   List.fold_left
@@ -162,11 +162,11 @@ and skip_group text at =
   in
   loop at 0
 
-(* [Endpoint.implement ~auth (<spec>) <handler>]: the handler is the first positional
+(* [Endpoint.defer ~auth (<spec>) <handler>]: the handler is the first positional
    argument after the spec, which is either written inline or named by an API module's
    [<name> ()] call. *)
 let handler_after_spec text call =
-  let spec = skip_labels text (call + String.length "Endpoint.implement") in
+  let spec = skip_labels text (call + String.length "Endpoint.defer") in
   if spec >= String.length text || text.[spec] <> '(' then None
   else
     let at = skip_labels text (skip_group text spec) in
@@ -186,7 +186,7 @@ let handler_after_spec text call =
           else best)
         None (let_bindings text)
 
-(* The [Endpoint.implement] call that passes the spec at [offset]. *)
+(* The [Endpoint.defer] call that passes the spec at [offset]. *)
 let handler_for_spec text offset =
   match nearest_builder text offset with
   | None -> None
@@ -513,18 +513,30 @@ let controller_site operation_id =
       in
       find (controller_files ())
 
+(* The module at the start of [text] from [start], as far as its identifier runs. *)
+let module_at text start =
+  let stop = ref start in
+  while !stop < String.length text && is_ident_char text.[!stop] do
+    incr stop
+  done;
+  String.sub text start (!stop - start)
+
+(* A controller names its service where it says what its endpoints wait for: either a
+   [service : <Module>.t] field of its own record of dependencies, or the second
+   parameter of its [(_, <Module>.t) Endpoint.deferred list]. *)
 let service_module_of controller_text =
-  match Orest_web_tools.Files.find_substring_from controller_text "service : " 0 with
-  | None -> ""
-  | Some at ->
-      let start = at + String.length "service : " in
-      let stop = ref start in
-      while
-        !stop < String.length controller_text && is_ident_char controller_text.[!stop]
-      do
-        incr stop
-      done;
-      String.sub controller_text start (!stop - start)
+  let find = Orest_web_tools.Files.find_substring_from controller_text in
+  match find "service : " 0 with
+  | Some at -> module_at controller_text (at + String.length "service : ")
+  | None -> (
+      match find ".t) Endpoint.deferred list" 0 with
+      | None -> ""
+      | Some stop ->
+          let start = ref stop in
+          while !start > 0 && is_ident_char controller_text.[!start - 1] do
+            decr start
+          done;
+          String.sub controller_text !start (stop - !start))
 
 let queries_of port_methods =
   List.concat_map
@@ -580,9 +592,40 @@ let chain_of (operation : Api_contract.operation) =
               queries = queries_of port_methods;
             })
 
+(* Every [let <name> () =] of an API module is a spec. One that no controller passes to
+   [Endpoint.defer] is absent from the contract and from the server without any other
+   check noticing, so it is reported here. *)
+let unimplemented_specs () =
+  let controllers =
+    String.concat "\n" (List.map Orest_web_tools.Files.read_file (controller_files ()))
+  in
+  List.concat_map
+    (fun path ->
+      let module_name =
+        String.capitalize_ascii (Filename.remove_extension (Filename.basename path))
+      in
+      lines_of (Orest_web_tools.Files.read_file path)
+      |> List.filter_map (fun line ->
+          if String.starts_with ~prefix:"let " line then
+            match String.split_on_char ' ' line with
+            | "let" :: name :: "()" :: _ ->
+                let reference = module_name ^ "." ^ name ^ " ()" in
+                if
+                  Orest_web_tools.Files.find_substring_from controllers reference 0
+                  = None
+                then
+                  Some
+                    (Printf.sprintf "%s: %s is declared but no controller implements it"
+                       path reference)
+                else None
+            | _ -> None
+          else None))
+    (api_files ())
+
 let check operations chains =
   let problems = ref [] in
   let add message = problems := message :: !problems in
+  List.iter add (unimplemented_specs ());
   let sql = sql_names () in
   if sql = [] then add "no `-- name:` found in db/queries/*.sql";
   let chain_ids = List.map (fun chain -> chain.operation_id) chains in

@@ -26,7 +26,6 @@ is derived, and the doc comment is the reading interface.
 | orest_api | Account_dto | Wire types for the account request and response bodies. | lib/api/account_dto.mli |
 | orest_api | Api_key_api | The machine-credential wire contract: minting, listing, and revoking API keys. | lib/api/api_key_api.mli |
 | orest_api | Api_security | The API's documented authentication: one bearer token scheme. | lib/api/api_security.mli |
-| orest_api | Api_specs | Every application operation's spec, for building the contract without wiring any | lib/api/api_specs.mli |
 | orest_api | Registry_api | The registry wire contract: entries, versions, tags, activity, comments, owners, | lib/api/registry_api.mli |
 | orest_api | Workspace_api | The workspace wire contract: teams, projects, membership, and the tag catalogue. | lib/api/workspace_api.mli |
 | orest_app | App | Application composition shared by the executable and in-process tests. | lib/app/app.mli |

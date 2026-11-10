@@ -30,16 +30,3 @@
   openapi
   dto_support
   yojson))
-
-; Api_specs.all is read from the spec interfaces, in file-name order, so a new spec is
-; listed as soon as its [.mli] declares it.
-
-(rule
- (targets api_specs.ml)
- (deps
-  (:interfaces
-   (glob_files *_api.mli)))
- (action
-  (with-stdout-to
-   %{targets}
-   (run %{exe:../../scripts/api_specs_gen.exe} %{interfaces}))))

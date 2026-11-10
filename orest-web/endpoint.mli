@@ -28,6 +28,42 @@ val implement :
     document exactly the security [spec] declares, which would make the contract lie
     about who may call the operation. *)
 
+(** {2 Endpoints that wait for their dependencies}
+
+    A handler closes over a service and a policy over a way to verify a token, so an
+    endpoint built with {!implement} exists only once those do. {!defer} is the same
+    pairing with both left as functions. A controller written this way is a list whose
+    specs can be read before anything is wired, so the contract and the server are read
+    from one list and cannot disagree. *)
+
+type ('auth, 'service) deferred
+(** An endpoint awaiting the ['auth] its policy is chosen from and the ['service] its
+    handler calls. *)
+
+val defer :
+  ('fn, 'context -> 'b -> 'out App_effect.t, 'bw, 'b, 'out, 'ow) Spec.t ->
+  auth:('auth -> 'context Authentication.policy) ->
+  ('service -> 'fn) ->
+  ('auth, 'service) deferred
+(** [defer spec ~auth handler] is [implement spec ~auth:(auth a) (handler s)] once
+    {!bind} supplies [a] and [s]. [auth] is [Fun.id] when the controller is handed its
+    policy, or a projection such as [fun scheme -> scheme.required]. *)
+
+val spec : ('auth, 'service) deferred -> Spec.any
+(** The spec, available before {!bind}. *)
+
+val bind : auth:'auth -> 'service -> ('auth, 'service) deferred -> t
+(** Completes a deferred endpoint with {!implement}, and raises as it does when the
+    policy does not document the spec's security. *)
+
+val contramap :
+  auth:('outer_auth -> 'auth) ->
+  ('outer_service -> 'service) ->
+  ('auth, 'service) deferred ->
+  ('outer_auth, 'outer_service) deferred
+(** Re-reads a deferred endpoint's dependencies from larger ones, so the controllers of
+    one application, each with its own service, form a single list. *)
+
 val contract : t -> Api_contract.operation
 
 val check_unique : t list -> unit

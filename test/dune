@@ -311,6 +311,7 @@
  (modules api_routes_test)
  (libraries
   orest_api
+  orest_app
   orest_web
   orest_web_runtime
   orest_domain

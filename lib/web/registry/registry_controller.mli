@@ -8,6 +8,6 @@
 type authentication = User_id.t Authentication.policy
 (** A policy that requires a token and delivers the acting user's id. *)
 
-val endpoints : auth:authentication -> Entry_service.t -> Endpoint.t list
+val endpoints : unit -> (authentication, Entry_service.t) Endpoint.deferred list
 (** Every registry endpoint. Pass the result to {!Orest_web_runtime.Server.handler} with
     the other features' endpoints. *)

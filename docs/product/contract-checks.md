@@ -41,9 +41,9 @@ client fails CI. Reviewing an intended breaking change means running
 `contract-baseline` and committing the new baseline in the same pull request,
 which makes the breaking change explicit in review.
 
-The check builds the endpoints with `Harness.contract_endpoints`, exactly as the OpenAPI
-export and the OCaml client generator do: over adapters whose connection pool never
-connects, since building the contract calls no port. It needs no database or server.
+The check reads the contract with `App.contracts`, exactly as the OpenAPI export and
+the OCaml client generator do: from the specs in the controllers' deferred endpoint
+lists, with no service wired. It needs no database or server.
 
 The compatibility check compares contracts to each other. To check the values an
 API actually sends against its own published schema, see
@@ -75,8 +75,8 @@ adds behavior.
 `make mock` serves that handler on `:8080`, wrapped in the framework's middleware
 (CORS, correlation, security headers, access log), so a frontend pointed at the
 API base URL works against the contract with no database. Stop `make dev` first;
-the mock listens on the same port. It builds the endpoints with
-`Harness.contract_endpoints`, exactly as the OpenAPI export does, so it needs no
+the mock listens on the same port. It reads the contract with `App.contracts`,
+exactly as the OpenAPI export does, so it needs no
 `DATABASE_URL`:
 
 ```sh

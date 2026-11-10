@@ -21,10 +21,6 @@
  (name extract_doc_examples)
  (modules extract_doc_examples))
 
-(executable
- (name api_specs_gen)
- (modules api_specs_gen))
-
 ; The repository's own checks and generators. It links no application library.
 
 (executable

@@ -1,6 +1,6 @@
 #!/bin/sh
 # The trace reconstructs the chain from source conventions: the handler passed to
-# Endpoint.implement after the operation's spec. These two operations pin a registry
+# Endpoint.defer after the operation's spec. These two operations pin a registry
 # handler and an account handler.
 set -eu
 trace=$1

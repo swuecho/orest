@@ -5,23 +5,24 @@
 
 type authentication = Account.t Authentication.scheme
 
-let endpoints ~(auth : authentication) (service : Account_service.t) =
-  let login _ credentials = Account_service.login service credentials in
-  let register _ registration = Account_service.register service registration in
-  let current authenticated () =
+let public (_ : authentication) = Authentication.public
+let required (scheme : authentication) = scheme.required
+
+let endpoints () : (authentication, Account_service.t) Endpoint.deferred list =
+  let login service _ credentials = Account_service.login service credentials in
+  let register service _ registration = Account_service.register service registration in
+  let current _service authenticated () =
     App_effect.return
       ( Authentication.principal authenticated,
         Authentication.encoded_token authenticated )
   in
-  let update authenticated command =
+  let update service authenticated command =
     Account_service.update service (Authentication.principal authenticated).Account.id
       command
   in
   [
-    Endpoint.implement ~auth:Authentication.public (Account_api.login_user ()) login;
-    Endpoint.implement ~auth:Authentication.public
-      (Account_api.register_user ())
-      register;
-    Endpoint.implement ~auth:auth.required (Account_api.get_current_user ()) current;
-    Endpoint.implement ~auth:auth.required (Account_api.update_current_user ()) update;
+    Endpoint.defer ~auth:public (Account_api.login_user ()) login;
+    Endpoint.defer ~auth:public (Account_api.register_user ()) register;
+    Endpoint.defer ~auth:required (Account_api.get_current_user ()) current;
+    Endpoint.defer ~auth:required (Account_api.update_current_user ()) update;
   ]

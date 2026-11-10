@@ -619,6 +619,45 @@ let test_tags_are_documented _ =
     (Endpoint.contract (endpoint ~tags:[ "Items"; "Admin" ] "tagged")).tags;
   assert_equal [] (Endpoint.contract (endpoint "untagged")).tags
 
+(* A deferred endpoint is a spec before it is a handler: the contract is read with
+   nothing wired, and binding it supplies the policy and the service together. *)
+let test_deferred_endpoint_binds_its_dependencies _ =
+  let response =
+    json_response ~description:"test" ~schema:(`Assoc []) (fun greeting ->
+        `String greeting)
+  in
+  let spec security =
+    Spec.get ~operation_id:"greet" ~response ~security Route.(root / "greet")
+  in
+  let greet greeting () () = App_effect.return greeting in
+  let deferred =
+    Endpoint.defer
+      (spec Authentication.Security.public)
+      ~auth:(fun () -> Authentication.public)
+      greet
+  in
+  (match Endpoint.spec deferred with
+  | Spec.Any spec -> assert_equal "greet" (Spec.contract spec).operation_id);
+  let body endpoint =
+    (Endpoint.handle endpoint (Http.request ()) |> Lwt_main.run).Http.body
+  in
+  assert_equal ~printer:Fun.id {|"hello"|}
+    (body (Endpoint.bind ~auth:() "hello" deferred));
+  (* The dependencies can be read out of larger ones. *)
+  let widened = Endpoint.contramap ~auth:fst String.uppercase_ascii deferred in
+  assert_equal ~printer:Fun.id {|"HELLO"|}
+    (body (Endpoint.bind ~auth:((), 1) "hello" widened));
+  (* Binding checks the policy against the spec, as [implement] does. *)
+  let mismatched =
+    Endpoint.defer
+      (spec (Authentication.security (token authenticate).required))
+      ~auth:(fun () -> Authentication.public)
+      greet
+  in
+  match Endpoint.bind ~auth:() "hello" mismatched with
+  | exception Invalid_argument _ -> ()
+  | _ -> assert_failure "a policy that does not document the spec's security must fail"
+
 let test_typed_route_derives_pattern_and_parameters _ =
   let id = Route.param ~name:"id" ~description:"Item" Scalar_codec.int64 in
   let note = Route.param ~name:"note" Scalar_codec.int64 in
@@ -1130,6 +1169,8 @@ let suite =
          "duplicate routes and operation ids are rejected"
          >:: test_duplicate_routes_and_operation_ids_are_rejected;
          "tags are documented" >:: test_tags_are_documented;
+         "deferred endpoint binds its dependencies"
+         >:: test_deferred_endpoint_binds_its_dependencies;
          "typed route derives pattern and parameters"
          >:: test_typed_route_derives_pattern_and_parameters;
          "route and query errors accumulate" >:: test_route_and_query_errors_accumulate;

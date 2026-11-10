@@ -5,10 +5,12 @@
 type authentication = User_id.t Authentication.policy
 (** A policy that requires a token and delivers the acting user's id. *)
 
-val endpoints :
-  auth:authentication ->
-  find_user:(User_id.t -> Account.t option App_effect.t) ->
-  Workspace_service.t ->
-  Endpoint.t list
-(** Every workspace endpoint. [find_user] resolves the authenticated user's profile for
+type services = {
+  service : Workspace_service.t;
+  find_user : User_id.t -> Account.t option App_effect.t;
+}
+(** What the handlers call. [find_user] resolves the authenticated user's profile for
     [GET /api/me], which the account port owns. *)
+
+val endpoints : unit -> (authentication, services) Endpoint.deferred list
+(** Every workspace endpoint, awaiting its policy and {!services}. *)

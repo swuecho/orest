@@ -79,16 +79,6 @@ let or_fail what = function
       failwith
         (Printf.sprintf "test database: %s: %s" what (Error_policy.error_message error))
 
-(* Ports for reading the contract only. A Caqti pool connects on first use, and the
-   contract is built without calling a port, so nothing ever connects. *)
-let contract_endpoints () =
-  let config = config () in
-  let database =
-    Database.connect_uri "postgresql://contract-only.invalid/unused"
-    |> or_fail "contract pool"
-  in
-  App.endpoints ~runtime:(runtime ~config ()) (postgres_ports database)
-
 (* One database per test process, so test executables that dune runs in parallel never
    share rows. It is built by the migrations (embedded at build time as
    {!Migrations_sql.text}), emptied before every test, and dropped at exit. *)

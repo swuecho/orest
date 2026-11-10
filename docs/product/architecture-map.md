@@ -47,7 +47,6 @@ graph are project libraries only; external dependencies are omitted.
 
 | Executable | Location | Depends on |
 | --- | --- | --- |
-| api_specs_gen | scripts |  |
 | api_tool | scripts | orest_app, orest_web_tools, openapi |
 | check_environment | scripts | orest_config, orest_infrastructure, app_kernel, orest_web, orest_web_runtime |
 | codec_policy_example | orest-web/examples | orest_web, orest_web_runtime, orest_web_testing, app_kernel, validation_support, openapi |
