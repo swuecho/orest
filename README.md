@@ -202,6 +202,7 @@ make client         # Regenerate openapi.json and the TypeScript API client
 make client-watch   # Regenerate the TypeScript client as the API contract changes
 make mock           # Serve the contract as a mock on :8080, without a database
 make format         # Apply formatting changes
+make fix            # Apply formatting and regenerate the architecture and module maps
 make watch          # Rebuild on edits
 make openapi        # Export openapi.json without starting the API
 make seed-demo      # Load registry demo data (idempotent; safe to re-run)

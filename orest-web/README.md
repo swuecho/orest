@@ -734,6 +734,30 @@ drifts from the contract, not a generated client; the app's `Harness.send` wraps
 `Conformance.send` for exactly that reason. See
 [the executable contract](../docs/product/executable-contract.md).
 
+## Contract tools
+
+`Orest_web_tools.Cli` is one command line over an API's operation list, so an
+application gets its contract tooling from a single executable. `contracts` is the
+function that returns the application's operations, such as `Spec.contracts` over its
+specs:
+
+```ocaml
+let main ~contracts = exit (Orest_web_tools.Cli.run ~title:"My API" ~contracts ())
+```
+
+| Command | Does |
+| --- | --- |
+| `openapi [--output FILE] [--server-url URL]` | Exports the OpenAPI document. |
+| `mock [--interface HOST] [--port PORT]` | Serves the contract with `Contract_mock`, without a database. |
+| `contract [--baseline FILE] [--update]` | Compares the contract with a committed snapshot and fails on a breaking change. |
+| `routes`, `schemas`, `errors` | Print the endpoint, component-schema, and error-code indices. Each takes `--check FILE` to fail when a committed copy is stale, `--update FILE` to rewrite it, and `--output FILE`; `routes` and `schemas` take `--source` to link each row to its declaration. |
+| `conventions` | Checks operation ids, tags, summaries, and module placement. |
+
+None of the commands calls a service, so none needs a database. The exit status is `0`
+on success, `1` when a check fails, and `2` for a usage error. `~module_layers`,
+`~source_root`, and `~regenerate` adapt the source-level checks and messages to the
+application's tree; see `tools/cli.mli`.
+
 ## Dependencies
 
 `app_kernel` (`App_error`, `App_effect`), `validation_support`, `openapi` (the
@@ -742,7 +766,8 @@ Yojson.
 Nothing from any application's domain, ports, or persistence, and nothing from
 `env_config`: environment parsing lives in the optional `orest_web_env` library,
 and serving lives in `orest_web_runtime`. The reusable libraries are packaged
-together as `orest-web` (`orest-web.runtime` is the serving half); run
+together as `orest-web` (`orest-web.runtime` is the serving half and `orest-web.tools`
+the contract command line); run
 `dune build -p orest-web` to build only them.
 
 ## Using orest-web from another project

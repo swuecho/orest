@@ -16,136 +16,6 @@
   unix))
 
 (executable
- (name export_openapi)
- (flags
-  (:standard
-   -open
-   Openapi
-   -open
-   App_kernel
-   -open
-   Orest_test_support
-   -open
-   Orest_app
-   -open
-   Orest_web
-   -open
-   Orest_web_runtime))
- (libraries
-  orest_config
-  app_kernel
-  orest_web
-  orest_web_runtime
-  orest_app
-  orest_test_support
-  openapi
-  yojson))
-
-(executable
- (name mock_server)
- (flags
-  (:standard
-   -open
-   App_kernel
-   -open
-   Orest_test_support
-   -open
-   Orest_app
-   -open
-   Orest_web
-   -open
-   Orest_web_runtime))
- (libraries
-  orest_config
-  app_kernel
-  orest_web
-  orest_web_runtime
-  orest_app
-  orest_test_support
-  yojson
-  dream
-  lwt
-  lwt.unix
-  unix))
-
-(executable
- (name check_contract)
- (flags
-  (:standard
-   -open
-   App_kernel
-   -open
-   Orest_test_support
-   -open
-   Orest_app
-   -open
-   Orest_web
-   -open
-   Orest_web_runtime))
- (libraries
-  orest_config
-  app_kernel
-  orest_web
-  orest_web_runtime
-  orest_app
-  orest_test_support
-  api_contract_diff
-  yojson
-  unix))
-
-(executable
- (name route_index)
- (flags
-  (:standard
-   -open
-   Openapi
-   -open
-   App_kernel
-   -open
-   Orest_test_support
-   -open
-   Orest_app
-   -open
-   Orest_web
-   -open
-   Orest_web_runtime))
- (libraries
-  orest_config
-  app_kernel
-  orest_web
-  orest_web_runtime
-  orest_app
-  orest_test_support
-  openapi
-  unix))
-
-(executable
- (name check_conventions)
- (flags
-  (:standard
-   -open
-   Openapi
-   -open
-   App_kernel
-   -open
-   Orest_test_support
-   -open
-   Orest_app
-   -open
-   Orest_web
-   -open
-   Orest_web_runtime))
- (libraries
-  orest_config
-  app_kernel
-  orest_web
-  orest_web_runtime
-  orest_app
-  orest_test_support
-  openapi
-  unix))
-
-(executable
  (name architecture_map)
  (libraries unix))
 
@@ -157,39 +27,6 @@
 
 (executable
  (name scaffold))
-
-(executable
- (name schema_index)
- (flags
-  (:standard
-   -open
-   Openapi
-   -open
-   App_kernel
-   -open
-   Orest_test_support
-   -open
-   Orest_app
-   -open
-   Orest_web
-   -open
-   Orest_web_runtime))
- (libraries
-  orest_config
-  app_kernel
-  orest_web
-  orest_web_runtime
-  orest_app
-  orest_test_support
-  openapi
-  yojson
-  unix))
-
-(executable
- (name error_index)
- (flags
-  (:standard -open App_kernel -open Orest_web))
- (libraries orest_web app_kernel dream unix))
 
 (executable
  (name check_docs))
@@ -225,3 +62,9 @@
 
 (executable
  (name api_specs_gen))
+
+(executable
+ (name api_tool)
+ (flags
+  (:standard -open Orest_app))
+ (libraries orest_app orest_web_tools))

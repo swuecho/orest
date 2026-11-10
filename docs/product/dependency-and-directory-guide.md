@@ -129,6 +129,10 @@ The reusable framework is a top-level package, independent of this application:
 - `orest_web_env` is the optional environment-backed settings helper. It is the
   only part of the framework that depends on `env_config`, so the core
   `orest_web` can be embedded with programmatic `Server_settings`.
+- `orest_web_tools` owns the contract tools' command line (`Cli.run`): the OpenAPI
+  export, the route, schema, and error indices, the contract and convention checks, and
+  the mock server, over any operation list. `scripts/api_tool.ml` is this
+  application's instance of it.
 - `orest_web_testing` owns `Http_harness`, in-process requests
   against any Dream handler for test suites; the application harness under
   `test/support` builds on it.

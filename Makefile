@@ -20,6 +20,8 @@ FRAMEWORK_PACKAGES := orest-web,orest-web-client-unix,orest-web-otel
 # not part of any framework package.
 FRAMEWORK_TEST_DIRS := orest-web support/api_contract_diff support/api_client_unix support/otel_telemetry
 TEST ?=
+# The framework's contract tools over this application's specs, one command each.
+API_TOOL = $(DUNE) exec --build-dir "$(BUILD_DIR)" ./scripts/api_tool.exe --
 
 TEST_SOURCES := $(wildcard test/*_test.ml orest-web/test/*_test.ml)
 TEST_NAMES := $(sort $(basename $(notdir $(TEST_SOURCES))))
@@ -31,7 +33,7 @@ else
 TEST_COMMAND = runtest --build-dir "$(BUILD_DIR)" $(TEST_WATCH_FLAGS)
 endif
 
-.PHONY: help dev dev-ui doctor build test test-watch validate-test test-framework package-check check check-client client client-watch contract-check contract-baseline routes routes-baseline schemas schemas-baseline errors errors-baseline conventions hygiene docs-check trace trace-check architecture architecture-check architecture-baseline architecture-rules module-map module-map-check module-map-baseline quickstart-check review new-dto new-endpoint verify docs observability-up observability-down format clean-builds watch run openapi mock seed-demo generate-queries mutation
+.PHONY: help dev dev-ui doctor build test test-watch validate-test test-framework package-check check check-client client client-watch contract-check contract-baseline routes routes-baseline schemas schemas-baseline errors errors-baseline conventions hygiene docs-check trace trace-check architecture architecture-check architecture-baseline architecture-rules module-map module-map-check module-map-baseline quickstart-check review new-dto new-endpoint verify docs observability-up observability-down format fix clean-builds watch run openapi mock seed-demo generate-queries mutation
 
 help:
 	@echo "dev             Start the database, migrate, and restart the API on edits"
@@ -77,6 +79,7 @@ help:
 	@echo "observability-up  Start the collector, Tempo, Prometheus, and Grafana"
 	@echo "observability-down  Stop the observability stack"
 	@echo "format          Apply the project's formatting rules"
+	@echo "fix             Apply formatting and regenerate the architecture and module maps"
 	@echo "clean-builds    Delete _build and every _build_* directory (stop watchers first)"
 	@echo "watch           Rebuild on changes using the active OPAM switch"
 	@echo "run             Start the API using environment configuration"
@@ -169,46 +172,46 @@ client-watch:
 # Fail when the current endpoint contract would break an existing client. The baseline
 # is committed; regenerate it with `make contract-baseline` after an intended change.
 contract-check:
-	$(DUNE) exec --build-dir "$(BUILD_DIR)" ./scripts/check_contract.exe
-	$(DUNE) exec --build-dir "$(BUILD_DIR)" ./scripts/route_index.exe -- --check contract/routes.md
-	$(DUNE) exec --build-dir "$(BUILD_DIR)" ./scripts/schema_index.exe -- --check contract/schemas.md
-	$(DUNE) exec --build-dir "$(BUILD_DIR)" ./scripts/error_index.exe -- --check contract/errors.md
+	$(API_TOOL) contract
+	$(API_TOOL) routes --check contract/routes.md
+	$(API_TOOL) schemas --check contract/schemas.md
+	$(API_TOOL) errors --check contract/errors.md
 
 contract-baseline:
-	$(DUNE) exec --build-dir "$(BUILD_DIR)" ./scripts/check_contract.exe -- --update
-	$(DUNE) exec --build-dir "$(BUILD_DIR)" ./scripts/route_index.exe -- --update contract/routes.md
-	$(DUNE) exec --build-dir "$(BUILD_DIR)" ./scripts/schema_index.exe -- --update contract/schemas.md
-	$(DUNE) exec --build-dir "$(BUILD_DIR)" ./scripts/error_index.exe -- --update contract/errors.md
+	$(API_TOOL) contract --update
+	$(API_TOOL) routes --update contract/routes.md
+	$(API_TOOL) schemas --update contract/schemas.md
+	$(API_TOOL) errors --update contract/errors.md
 
 # The endpoint index, with each operation linked to its declaration. Read this instead
 # of the OpenAPI document to see the server's surface; contract/routes.md is the stable,
 # source-free copy that contract-check verifies.
 routes:
-	$(DUNE) exec --build-dir "$(BUILD_DIR)" ./scripts/route_index.exe -- --source
+	$(API_TOOL) routes --source
 
 routes-baseline:
-	$(DUNE) exec --build-dir "$(BUILD_DIR)" ./scripts/route_index.exe -- --update contract/routes.md
+	$(API_TOOL) routes --update contract/routes.md
 
 # The schema index, with each component linked to its declaration. Read this instead of
 # the generated OpenAPI document to see the data surface; contract/schemas.md is the
 # stable, source-free copy that contract-check verifies.
 schemas:
-	$(DUNE) exec --build-dir "$(BUILD_DIR)" ./scripts/schema_index.exe -- --source
+	$(API_TOOL) schemas --source
 
 schemas-baseline:
-	$(DUNE) exec --build-dir "$(BUILD_DIR)" ./scripts/schema_index.exe -- --update contract/schemas.md
+	$(API_TOOL) schemas --update contract/schemas.md
 
 # Every error code, with its status and the constructors that produce it, derived from
 # the same exhaustive match the server answers with.
 errors:
-	$(DUNE) exec --build-dir "$(BUILD_DIR)" ./scripts/error_index.exe
+	$(API_TOOL) errors
 
 errors-baseline:
-	$(DUNE) exec --build-dir "$(BUILD_DIR)" ./scripts/error_index.exe -- --update contract/errors.md
+	$(API_TOOL) errors --update contract/errors.md
 
 # Conventions that make the endpoint surface readable but are not type errors.
 conventions:
-	$(DUNE) exec --build-dir "$(BUILD_DIR)" ./scripts/check_conventions.exe
+	$(API_TOOL) conventions
 
 # The library/executable dependency map, derived from the dune files.
 architecture:
@@ -304,6 +307,18 @@ observability-down:
 format:
 	$(DUNE) fmt --build-dir "$(BUILD_DIR)"
 
+# Everything `make check` can fail on that has exactly one right answer: formatting and
+# the two maps derived from the source tree. The contract baseline and its indices are
+# left out on purpose, because refreshing them accepts an API change; review that with
+# `make review` and run `make contract-baseline` yourself. `dune fmt` exits non-zero
+# whenever it rewrites a file, so its status is ignored; a file it cannot parse fails
+# the map builds that follow.
+fix:
+	@$(DUNE) fmt --build-dir "$(BUILD_DIR)" >/dev/null 2>&1 || true
+	@$(MAKE) --no-print-directory architecture-baseline
+	@$(MAKE) --no-print-directory module-map-baseline
+	@git status --short
+
 # Every build directory is a disposable cache. Old ones keep deleted sources and stale
 # results, which then show up in searches and can mask a failing check.
 clean-builds:
@@ -316,13 +331,13 @@ run:
 	$(DUNE) exec --build-dir "$(BUILD_DIR)" ./bin/main.exe
 
 openapi:
-	$(DUNE) exec --build-dir "$(BUILD_DIR)" ./scripts/export_openapi.exe -- --output "$(OPENAPI_OUTPUT)"
+	$(API_TOOL) openapi --output "$(OPENAPI_OUTPUT)"
 
 # Serve the API contract as a mock on :8080, without a database. Run this instead of
 # `make dev` to develop a frontend against the documented shapes; every documented
 # operation answers an example of its first success response.
 mock:
-	$(DUNE) exec --build-dir "$(BUILD_DIR)" ./scripts/mock_server.exe -- --port 8080
+	$(API_TOOL) mock --port 8080
 
 # Regenerate the sqlc-ocaml query modules from db/schema.sql and db/queries/*.sql.
 # Requires the sqlc CLI and a built plugin (see sqlc.yaml); see

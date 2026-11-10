@@ -19,14 +19,13 @@ deliberately and review its migration notes before changing the version.
 From the repository root:
 
 ```sh
-dune exec ./scripts/export_openapi.exe -- \
+dune exec ./scripts/api_tool.exe -- openapi \
   --output openapi.json \
   --server-url http://localhost:8080
 ```
 
-The command constructs contract-only service implementations. They are never invoked;
-they exist only so the same endpoint declarations used by the server produce the
-document. Consequently, exporting does not require `DATABASE_URL` or a running database.
+The command reads the operation specs the server implements and calls no service, so
+exporting does not require `DATABASE_URL` or a running database.
 
 `--server-url` controls the document's `servers` entry. The
 generated `openapi.json` is ignored by Git because it is reproducible.

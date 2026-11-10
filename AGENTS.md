@@ -32,7 +32,8 @@ naming a server where the test user may create databases.
    `contract/schemas.md`, `contract/errors.md`, `contract/baseline.json`,
    `docs/product/architecture-map.md`, and `docs/product/module-map.md` are generated.
    Change the source, then regenerate with the matching `*-baseline` target, and let the
-   diff show what changed.
+   diff show what changed. `make fix` regenerates the two maps and applies formatting;
+   the contract files are refreshed only by `make contract-baseline`.
 2. **Generated output is gitignored and deterministic.** `openapi.json` and
    `client/src/generated/` are build products. Do not commit them.
 3. **One way per concept.** No alternative constructors that do the same thing, no
@@ -57,6 +58,7 @@ naming a server where the test user may create databases.
 | --- | --- |
 | `make check` | The fast guarantee (no odoc/Node; needs PostgreSQL). |
 | `make verify` | The full guarantee, identical to CI. |
+| `make fix` | Apply formatting and regenerate the architecture and module maps. |
 | `make review` | The semantic delta of the working tree, for a reviewer. |
 | `make routes` | The route index with `file:line` source links. |
 | `make module-map` | One row per interface: its first doc line. |

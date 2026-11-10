@@ -127,6 +127,15 @@ is derived, and the doc comment is the reading interface.
 | orest_web_testing | Http_assert | Assertions over in-process HTTP replies, independent of a test runner. Failures | orest-web/testing/http_assert.mli |
 | orest_web_testing | Http_harness | In-process requests against any [Dream.handler], without a socket. | orest-web/testing/http_harness.mli |
 | orest_web_testing | Openapi_assert | Structural validation of a generated OpenAPI 3.1 document. | orest-web/testing/openapi_assert.mli |
+| orest_web_tools | Cli | One command line for every contract tool. | orest-web/tools/cli.mli |
+| orest_web_tools | Contract_check | Compare the contract with a committed snapshot, so a change that would break an | orest-web/tools/contract_check.mli |
+| orest_web_tools | Conventions | Endpoint conventions that are not type errors but keep the contract readable: a | orest-web/tools/conventions.mli |
+| orest_web_tools | Error_index | The framework's error codes as a table: each code's status, scope, and the | orest-web/tools/error_index.mli |
+| orest_web_tools | Files | File reading, writing, and source scanning shared by the contract tools. | orest-web/tools/files.mli |
+| orest_web_tools | Golden | A generated text and its committed copy: print it, write it, or check the copy. | orest-web/tools/golden.mli |
+| orest_web_tools | Mock | Serve a contract as a mock, so a consumer can develop against the documented shapes | orest-web/tools/mock.mli |
+| orest_web_tools | Route_index | The endpoint contract as a human-readable Markdown table, one row per operation. | orest-web/tools/route_index.mli |
+| orest_web_tools | Schema_index | The OpenAPI component schemas as a human-readable index, so a DTO field change is | orest-web/tools/schema_index.mli |
 | orest_workspace_web | Workspace_controller | HTTP delivery for the workspace feature: teams, projects, membership, and the tag | lib/web/workspace/workspace_controller.mli |
 | otel_telemetry | Otel_telemetry | Export {!App_kernel.App_telemetry} spans over OTLP/HTTP. | support/otel_telemetry/otel_telemetry.mli |
 | postgres_support | Postgres_database | PostgreSQL connection pooling, typed query execution, transactions, and readiness, | support/postgres_support/postgres_database.mli |
@@ -161,6 +170,7 @@ The suites a reviewer reads; each case is named after the behavior it pins.
 | orest-web/test | server_shutdown_test.ml |  |
 | orest-web/test | server_test.ml | The standard stack assembled by Server.handler, driven in-process through |
 | orest-web/test | telemetry_test.ml | A parameterized route reports its template, not the concrete path, so the attribute |
+| orest-web/test | tools_test.ml | The contract tools' command line, run in-process over a two-operation contract: every |
 | support/api_client_unix/test | net_test.ml | End-to-end tests for the network transport. An httpun server is started on an |
 | support/api_contract_diff/test | contract_diff_test.ml | A scalar carrying the generated-client annotations the diff must ignore. |
 | support/otel_telemetry/test | otel_telemetry_test.ml |  |
