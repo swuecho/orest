@@ -96,10 +96,11 @@ fi
 if git cat-file -e HEAD:contract/baseline.json 2>/dev/null; then
   tmp="$(mktemp -d)"
   git show HEAD:contract/baseline.json >"$tmp/baseline.json"
-  # check_contract prints every change and exits non-zero on a breaking one. A breaking
-  # change is exactly what the reviewer must see, so the exit status is expected here.
-  $DUNE exec --build-dir "$BUILD_DIR" ./scripts/check_contract.exe \
-    -- --baseline "$tmp/baseline.json" || true
+  # The contract command prints every change and exits non-zero on a breaking one. A
+  # breaking change is exactly what the reviewer must see, so the exit status is
+  # expected here.
+  $DUNE exec --build-dir "$BUILD_DIR" ./scripts/api_tool.exe \
+    -- contract --baseline "$tmp/baseline.json" || true
   rm -rf "$tmp"
 else
   echo "  (no contract/baseline.json at HEAD)"

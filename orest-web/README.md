@@ -334,7 +334,7 @@ The core modules are under `Orest_web`; the serving modules (`Server`,
 | `Authentication` | `make ~security resolve`, the general policy over the whole request, and the policies built with it: `public`, and `optional` and `required` policies for an `Authorization` scheme. A policy's type is the context the handler receives; its security is derived into the contract and the OpenAPI security scheme. `Authentication.scheme` bundles the two authenticating policies for one scheme; `Authentication.bearer` does the same for the standard HTTP bearer form, which generated clients format themselves. A policy may accept several wire schemes (`~accept`) while documenting one. `Authentication.Security` is the documented half alone, for a spec, which needs no `authenticate` function; `Security.cookie` documents a credential carried in a cookie. |
 | `Response` | Success responses (`json`, carrying codec, status, description, and headers in one value; `no_content`, an empty `204`; `http`, a complete `Http.response` the handler builds, documented as `default`), response `header`, and the metadata-only `documented` response used in catalogues. Every spec builder takes a required `~response`, so a `204` and a JSON body are chosen the same way. `('output, 'wire) success`: a server renders the handler's `'output`, a client decodes the `'wire`. |
 | `Spec` | An endpoint described without its handler: method, route (with its query inputs), documented security, body codec, response, error policy, and operation metadata, from which the `Api_contract.operation` is derived. One builder per method (`get`, `post`, `put`, `patch`, `delete`); the `~body` codec of `post`/`put`/`patch` decides whether the request must carry a body, and `get`/`delete` have the `unit` body. The success representation comes from the required `~response`, so `Response.no_content ()` makes any of them a body-less `204`. Every builder accepts `~description` and `~deprecated`. `Spec.any` and `Spec.contracts` build a contract from a list of specs without wiring any service; `Spec.reformat` checks a spec's route codecs. |
-| `Endpoint` | `Endpoint.implement ~auth spec handler` is the only way to build an endpoint: it attaches a handler and the authentication policy that enforces the spec's documented security (rejecting a policy that documents anything else), and compiles a transport-neutral handler (`Endpoint.handle : t -> Http.request -> Http.response Lwt.t`) with an exception boundary. |
+| `Endpoint` | `Endpoint.implement ~auth spec handler` is the only way to build an endpoint: it attaches a handler and the authentication policy that enforces the spec's documented security (rejecting a policy that documents anything else), and compiles a transport-neutral handler (`Endpoint.handle : t -> Http.request -> Http.response Lwt.t`) with an exception boundary. `Endpoint.defer` is the same pairing with the policy and handler left as functions of their dependencies, so a list of deferred endpoints yields its specs (`Endpoint.spec`) before anything is wired and its endpoints (`Endpoint.bind`) after: one list for the contract and the server. |
 | `Error_policy` | How errors are answered and documented: the policy value built by `make` (error body and status functions, from which the catalogue is derived, and optional `respond` hooks that answer an error with any response, such as an HTML page or a redirect), the framework's status of every application and request error, an immutable value-based registry for application-defined errors, the exception boundary `guard`, and infrastructure-failure logging. |
 | `Request_trace` | The trace and span id of the current request, set by the telemetry middleware; `current` exposes it to code and the `X-Trace-Id` header returns it. |
 | `Request_log` | The access log: one aligned line per request with time, status (colored on a terminal), duration, request id, trace id, method, and target last (its length varies). |
@@ -734,6 +734,33 @@ drifts from the contract, not a generated client; the app's `Harness.send` wraps
 `Conformance.send` for exactly that reason. See
 [the executable contract](../docs/product/executable-contract.md).
 
+## Contract tools
+
+`Orest_web_tools.Cli` is one command line over an API's operation list, so an
+application gets its contract tooling from a single executable. `contracts` is the
+function that returns the application's operations, such as `Spec.contracts` over its
+specs:
+
+```ocaml
+let main ~contracts = exit (Orest_web_tools.Cli.run ~title:"My API" ~contracts ())
+```
+
+| Command | Does |
+| --- | --- |
+| `openapi [--output FILE] [--server-url URL]` | Exports the OpenAPI document. |
+| `mock [--interface HOST] [--port PORT]` | Serves the contract with `Contract_mock`, without a database. |
+| `contract [--baseline FILE] [--update]` | Compares the contract with a committed snapshot and fails on a breaking change. |
+| `check [--dir DIR]`, `update [--dir DIR]` | Check, or rewrite, every committed contract file under `DIR` (default `contract`) in one run: the baseline and the three indices. `check` also runs `conventions` and reports every failure. |
+| `routes`, `schemas`, `errors` | Print the endpoint, component-schema, and error-code indices. Each takes `--check FILE` to fail when a committed copy is stale, `--update FILE` to rewrite it, and `--output FILE`; `routes` and `schemas` take `--source` to link each row to its declaration. |
+| `conventions` | Checks operation ids, tags, summaries, and module placement. |
+
+None of the commands calls a service, so none needs a database. The exit status is `0`
+on success, `1` when a check fails, and `2` for a usage error. `~module_layers`,
+`~source_root`, and `~regenerate` adapt the source-level checks and messages to the
+application's tree, and `~commands` adds the application's own commands to the same
+command line; see `tools/cli.mli`. `Command` and `Golden` are the dispatcher and the
+print/check/update behaviour, for a repository's own tools.
+
 ## Dependencies
 
 `app_kernel` (`App_error`, `App_effect`), `validation_support`, `openapi` (the
@@ -742,7 +769,8 @@ Yojson.
 Nothing from any application's domain, ports, or persistence, and nothing from
 `env_config`: environment parsing lives in the optional `orest_web_env` library,
 and serving lives in `orest_web_runtime`. The reusable libraries are packaged
-together as `orest-web` (`orest-web.runtime` is the serving half); run
+together as `orest-web` (`orest-web.runtime` is the serving half and `orest-web.tools`
+the contract command line); run
 `dune build -p orest-web` to build only them.
 
 ## Using orest-web from another project

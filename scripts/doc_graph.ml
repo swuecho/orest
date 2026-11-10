@@ -5,12 +5,6 @@
    and never found. This checks both: every relative `.md` link resolves to a file that
    exists, and every page under `docs/` is reachable from at least one other page. *)
 
-let read_file path =
-  let channel = open_in_bin path in
-  Fun.protect
-    ~finally:(fun () -> close_in channel)
-    (fun () -> really_input_string channel (in_channel_length channel))
-
 let excluded name =
   String.starts_with ~prefix:"_build" name
   || name = "node_modules" || name = ".git" || name = "_opam"
@@ -83,7 +77,7 @@ let is_external target =
   || String.starts_with ~prefix:"https://" target
   || String.starts_with ~prefix:"mailto:" target
 
-let () =
+let check () =
   let roots = [ "README.md"; "AGENTS.md"; ".github"; "docs" ] in
   let sources =
     List.concat_map
@@ -105,7 +99,7 @@ let () =
             if Filename.check_suffix resolved ".md" && not (Sys.file_exists resolved)
             then broken := Printf.sprintf "%s -> %s" source target :: !broken
           end)
-        (links (read_file source)))
+        (links (Orest_web_tools.Files.read_file source)))
     sources;
   let orphans =
     List.filter
@@ -117,10 +111,11 @@ let () =
   match (broken, orphans) with
   | [], [] ->
       Printf.printf "documentation graph holds (%d pages, %d links)\n"
-        (List.length documents) (Hashtbl.length linked)
+        (List.length documents) (Hashtbl.length linked);
+      0
   | _ ->
       List.iter (fun link -> Printf.eprintf "broken link: %s\n" link) broken;
       List.iter (fun page -> Printf.eprintf "unreachable page: %s\n" page) orphans;
       Printf.eprintf "%d broken link(s), %d unreachable page(s)\n" (List.length broken)
         (List.length orphans);
-      exit 1
+      1

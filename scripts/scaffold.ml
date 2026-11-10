@@ -73,26 +73,18 @@ let %s () =
 
 val %s : unit -> (int64 -> 'r, 'r, Widget.t, Widget_dto.widget) Spec.no_body
 
-(* 3. The handler and the implementation, in the feature controller. A GET has no
-   body, so the handler's last argument is [()]. *)
+(* 3. The handler and the deferred endpoint, in the feature controller's [endpoints].
+   A handler takes the service first, then the route's arguments, the authentication
+   context, and the body; a GET has no body, so the last argument is [()]. *)
 
-let %s id actor () =
+let %s service id actor () =
   let open App_effect.Syntax in
   let* widget = Widget_service.get service ~actor id in
   App_effect.return (Widget_service.to_dto widget)
 
-Endpoint.implement ~auth (Widget_api.%s ()) %s
+Endpoint.defer ~auth:Fun.id (Widget_api.%s ()) %s
 
 (* Next step
-   Run `make check`. [Api_specs.all] lists the spec from its [.mli] declaration, and
-   contract/routes.md and the baseline are regenerated together. *)|}
+   Run `make check`. The contract is read from the controllers, so the operation is in
+   it as soon as it is implemented; `make contract-baseline` refreshes the goldens. *)|}
     snake operation_id snake snake snake snake
-
-let () =
-  let usage = "scaffold (dto <Name> | endpoint <operationId>)" in
-  match Array.to_list Sys.argv with
-  | [ _; "dto"; name ] -> print_string (dto name)
-  | [ _; "endpoint"; operation_id ] -> print_string (endpoint operation_id)
-  | _ ->
-      Printf.eprintf "usage: %s\n" usage;
-      exit 2

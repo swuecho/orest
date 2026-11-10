@@ -1,0 +1,29 @@
+; The contract tools every application built on the framework gets from one command
+; line: the OpenAPI export, the route, schema, and error indices, the contract and
+; convention checks, and the mock server. They read an operation list, so they need no
+; service and no database.
+
+(library
+ (name orest_web_tools)
+ (public_name orest-web.tools)
+ (flags
+  (:standard
+   -open
+   Openapi
+   -open
+   App_kernel
+   -open
+   Orest_web
+   -open
+   Orest_web_runtime))
+ (libraries
+  orest_web
+  orest_web_runtime
+  app_kernel
+  api_contract_diff
+  openapi
+  dream
+  lwt
+  lwt.unix
+  unix
+  yojson))

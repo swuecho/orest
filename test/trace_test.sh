@@ -1,13 +1,13 @@
 #!/bin/sh
 # The trace reconstructs the chain from source conventions: the handler passed to
-# Endpoint.implement after the operation's spec. These two operations pin a registry
+# Endpoint.defer after the operation's spec. These two operations pin a registry
 # handler and an account handler.
 set -eu
 trace=$1
 
-"$trace" --check >/dev/null
+"$trace" trace --check >/dev/null
 
-registry=$("$trace" getProjectRegistryEntry)
+registry=$("$trace" trace getProjectRegistryEntry)
 case "$registry" in
   *"Entry_service.get"*) ;;
   *)
@@ -24,7 +24,7 @@ case "$registry" in
     ;;
 esac
 
-account=$("$trace" loginUser)
+account=$("$trace" trace loginUser)
 case "$account" in
   *"Account_service.login"*) ;;
   *)

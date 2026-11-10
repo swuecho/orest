@@ -49,11 +49,6 @@ val ports : unit -> App.ports
 (** The PostgreSQL adapters on this process's test database, emptied first: for a test
     of a service rather than of the HTTP surface. *)
 
-val contract_endpoints : unit -> Endpoint.t list
-(** The application's endpoints built over adapters whose connection pool never
-    connects, since building them calls no port. The tools read [App.contracts] instead;
-    this exists so a test can pin that the specs and the served endpoints agree. *)
-
 val request :
   ?token:string ->
   ?json:string ->

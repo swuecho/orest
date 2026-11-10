@@ -16,8 +16,9 @@ hand-maintained API description to drift.
 ## The one command
 
 ```sh
-make check      # build + tests + format + contract + conventions + hygiene
-                # + architecture (golden map and layer rules) + module map
+make check      # build, then every check: tests + format + packages + contract
+                # + conventions + maps + layer rules + hygiene + docs graph + trace.
+                # It runs them all and lists the ones that failed.
 make verify     # check + docs + check-client: everything CI enforces
 ```
 
@@ -31,8 +32,9 @@ naming a server where the test user may create databases.
 1. **Derived artifacts are never edited by hand.** `contract/routes.md`,
    `contract/schemas.md`, `contract/errors.md`, `contract/baseline.json`,
    `docs/product/architecture-map.md`, and `docs/product/module-map.md` are generated.
-   Change the source, then regenerate with the matching `*-baseline` target, and let the
-   diff show what changed.
+   Change the source, then regenerate, and let the
+   diff show what changed: `make fix` regenerates the two maps and applies formatting,
+   and `make contract-baseline` refreshes the contract files.
 2. **Generated output is gitignored and deterministic.** `openapi.json` and
    `client/src/generated/` are build products. Do not commit them.
 3. **One way per concept.** No alternative constructors that do the same thing, no
@@ -57,16 +59,17 @@ naming a server where the test user may create databases.
 | --- | --- |
 | `make check` | The fast guarantee (no odoc/Node; needs PostgreSQL). |
 | `make verify` | The full guarantee, identical to CI. |
+| `make fix` | Apply formatting and regenerate the architecture and module maps. |
 | `make review` | The semantic delta of the working tree, for a reviewer. |
 | `make routes` | The route index with `file:line` source links. |
 | `make module-map` | One row per interface: its first doc line. |
 | `make trace operation=<id>` | The handler → service → port → adapter → query chain. |
+| `make repo-check` | The maps, layer rules, hygiene, and documentation graph in one run. |
 | `make docs-check` | Fail on a broken documentation link or an unreachable page. |
 | `make new-dto name=Widget` | Print a DTO skeleton to fill in. |
 | `make new-endpoint name=getWidget` | Print an endpoint skeleton to fill in. |
 | `make mutation` | Mutation testing in the devcontainer (needs mutaml/OCaml 5.3). |
 | `make contract-baseline` | Rewrite the contract baseline after an intended change. |
-| `make routes-baseline` | Rewrite `contract/routes.md`. |
 | `make docs` | Build the odoc reference; broken doc links are fatal. |
 
 ## Golden path
@@ -74,11 +77,12 @@ naming a server where the test user may create databases.
 **Add an endpoint.** Describe it as a spec in the feature's `lib/api/<feature>_api.ml`,
 a `let <operation> () = Spec.<method> …` function with a lowerCamelCase `~operation_id`,
 `~tags`, a `~summary` that is not just the derived one, and its `~security`. Declare it
-in the `.mli` as `unit -> …` (`Api_specs.all` is generated from those declarations),
-implement it in the feature controller with
-`Endpoint.implement ~auth (<Feature>_api.<operation> ()) handler`, then run `make check`
-(`make new-endpoint name=getWidget` prints both halves). The contract, route index, and
-OpenAPI follow from the spec; `make routes-baseline`/`contract-baseline` only refresh
+in the `.mli` as `unit -> …`, and add it to the feature controller's `endpoints` with
+`Endpoint.defer ~auth:Fun.id (<Feature>_api.<operation> ()) handler`, where the handler
+takes the service as its first argument. Then run `make check`
+(`make new-endpoint name=getWidget` prints both halves). The contract and the server are
+both read from the controllers' lists, so the operation is in the contract, the route
+index, and OpenAPI as soon as it is implemented; `make contract-baseline` only refreshes
 the committed goldens.
 
 **Add a DTO field or an id kind.** Follow `docs/product/dto-convention.md`. An identifier

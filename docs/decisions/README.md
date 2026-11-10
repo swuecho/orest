@@ -15,7 +15,9 @@ decision record when a change picks one direction and rejects another.
 - [0003 — Framework scope: ergonomics first](0003-framework-scope-ergonomics-first.md)
   (amended by 0005)
 - [0004 — A transport-neutral core with interpreters](0004-transport-neutral-core-and-interpreters.md)
+  (amended by 0006)
 - [0005 — Server-rendered applications](0005-server-rendered-applications.md)
+- [0006 — Deferred endpoints, and one command line per tool](0006-deferred-endpoints-and-one-tool-command-line.md)
 
 ## Template
 

@@ -96,6 +96,31 @@ let implement spec ~auth handler =
       Error_policy.guard policy ~component:"handler" ~operation:operation_id handle;
   }
 
+(* [implement], with its policy and handler still waiting for what they close over. The
+   spec is already there, which is the point: a list of these is a contract before it
+   is a server. *)
+type ('auth, 'service) deferred =
+  | Deferred : {
+      spec : ('fn, 'context -> 'b -> 'out App_effect.t, 'bw, 'b, 'out, 'ow) Spec.t;
+      auth : 'auth -> 'context Authentication.policy;
+      handler : 'service -> 'fn;
+    }
+      -> ('auth, 'service) deferred
+
+let defer spec ~auth handler = Deferred { spec; auth; handler }
+let spec (Deferred { spec; _ }) = Spec.Any spec
+
+let bind ~auth service (Deferred { spec; auth = policy; handler }) =
+  implement spec ~auth:(policy auth) (handler service)
+
+let contramap ~auth service (Deferred { spec; auth = policy; handler }) =
+  Deferred
+    {
+      spec;
+      auth = (fun outer -> policy (auth outer));
+      handler = (fun outer -> handler (service outer));
+    }
+
 let contract endpoint = endpoint.contract
 let check_unique endpoints = Spec.check_unique (List.map contract endpoints)
 

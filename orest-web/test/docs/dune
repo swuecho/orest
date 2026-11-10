@@ -78,6 +78,7 @@
  (libraries
   orest_web
   orest_web_runtime
+  orest_web_tools
   app_kernel
   validation_support
   openapi

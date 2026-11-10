@@ -160,7 +160,7 @@ not on the default `8080`.
 
 To work on the UI without a database, run `make mock` instead of `make dev`: it
 serves an example for every documented operation on the same `:8080`, from the
-same in-process ports as the OpenAPI export (`scripts/mock_server.ml`).
+same specs as the OpenAPI export (the `mock` command of `scripts/api_tool.ml`).
 
 Both targets export the contract through a dedicated `_build_client` directory
 (`CLIENT_BUILD_DIR`). Sharing the API watcher's `_build_dev` instead makes the

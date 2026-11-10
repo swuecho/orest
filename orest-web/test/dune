@@ -22,7 +22,8 @@
   conformance_test
   client_test
   form_data_test
-  server_rendered_test)
+  server_rendered_test
+  tools_test)
  (flags
   (:standard
    -open
@@ -48,6 +49,7 @@
   api_client
   orest_web_runtime
   orest_web_testing
+  orest_web_tools
   orest_web_env
   app_kernel
   env_config

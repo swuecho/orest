@@ -30,41 +30,6 @@ let is_lower_camel value =
        (function 'a' .. 'z' | 'A' .. 'Z' | '0' .. '9' -> true | _ -> false)
        value
 
-let read_file path =
-  let channel = open_in_bin path in
-  Fun.protect
-    ~finally:(fun () -> close_in channel)
-    (fun () -> really_input_string channel (in_channel_length channel))
-
-let find_substring_from haystack needle from =
-  let length = String.length haystack and width = String.length needle in
-  let rec loop index =
-    if index + width > length then None
-    else if String.sub haystack index width = needle then Some index
-    else loop (index + 1)
-  in
-  loop from
-
-let rec source_files directory =
-  match Sys.readdir directory with
-  | exception Sys_error _ -> []
-  | entries ->
-      Array.fold_left
-        (fun files name ->
-          if
-            String.starts_with ~prefix:"_build" name
-            || name = "node_modules" || name = ".git"
-            || (String.length name > 0 && name.[0] = '.')
-          then files
-          else
-            let path = Filename.concat directory name in
-            if Sys.is_directory path then
-              if Filename.basename path = "test" then files
-              else source_files path @ files
-            else if Filename.check_suffix name ".ml" then path :: files
-            else files)
-        [] entries
-
 type token = { summary : string option; operation : string; position : int }
 
 (* Collect the [~summary] and [~operation_id] literals with their offsets, so each
@@ -75,7 +40,7 @@ let tokens text =
   let scan needle make =
     let start = ref 0 in
     let rec loop () =
-      match find_substring_from text needle !start with
+      match Files.find_substring_from text needle !start with
       | None -> ()
       | Some at ->
           let value_start = at + String.length needle in
@@ -96,32 +61,24 @@ let tokens text =
   List.sort (fun left right -> compare left.position right.position) !found
 
 (* A module's suffix says which layer it belongs to, so the tree stays greppable and the
-   module map groups predictably. The source scan already excludes test directories. *)
-let layer_of_suffix suffix =
-  match suffix with
-  | "controller" -> Some "lib/web"
-  | "dto" | "api" -> Some "lib/api"
-  | "repository" -> Some "lib/infrastructure"
-  | "port" -> Some "lib/ports"
-  | _ -> None
-
-let layer_violations root =
+   module map groups predictably. [module_layers] pairs a suffix with the directory its
+   modules belong under. The source scan already excludes test directories. *)
+let layer_violations ~module_layers root =
   let problems = ref [] in
   List.iter
     (fun file ->
       let name = Filename.basename file in
       List.iter
-        (fun suffix ->
-          if Filename.check_suffix name ("_" ^ suffix ^ ".ml") then
-            match layer_of_suffix suffix with
-            | Some expected when not (String.starts_with ~prefix:expected file) ->
-                problems :=
-                  Printf.sprintf "%s: a %s module belongs under %s/" file suffix
-                    expected
-                  :: !problems
-            | _ -> ())
-        [ "controller"; "dto"; "api"; "repository"; "port" ])
-    (source_files root);
+        (fun (suffix, expected) ->
+          if
+            Filename.check_suffix name ("_" ^ suffix ^ ".ml")
+            && not (String.starts_with ~prefix:expected file)
+          then
+            problems :=
+              Printf.sprintf "%s: a %s module belongs under %s/" file suffix expected
+              :: !problems)
+        module_layers)
+    (Files.source_files root);
   List.rev !problems
 
 let redundant_summaries root =
@@ -143,12 +100,12 @@ let redundant_summaries root =
                   :: !problems;
               pending := None
           | None, None -> ())
-        (tokens (read_file file)))
-    (source_files root);
+        (tokens (Files.read_file file)))
+    (Files.source_files root);
   List.rev !problems
 
-let () =
-  let operations = App.contracts () in
+(* Every violated convention, as one message each; empty when they all hold. *)
+let problems ~root ~module_layers operations =
   let problems = ref [] in
   let add message = problems := message :: !problems in
   List.iter
@@ -162,13 +119,6 @@ let () =
       if String.trim operation.summary = "" then
         add (Printf.sprintf "%s: empty summary" operation.operation_id))
     operations;
-  List.iter add (redundant_summaries "lib");
-  List.iter add (layer_violations "lib");
-  match List.rev !problems with
-  | [] ->
-      Printf.printf "endpoint conventions hold (%d operations)\n"
-        (List.length operations)
-  | problems ->
-      List.iter (fun message -> Printf.eprintf "%s\n" message) problems;
-      Printf.eprintf "%d endpoint convention(s) violated\n" (List.length problems);
-      exit 1
+  List.iter add (redundant_summaries root);
+  List.iter add (layer_violations ~module_layers root);
+  List.rev !problems

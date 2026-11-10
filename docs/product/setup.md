@@ -90,8 +90,8 @@ Run all commands through the active OPAM environment:
 
 ```sh
 make check
-# Apply formatting fixes when needed:
-make format
+# Apply formatting fixes and regenerate the derived maps when needed:
+make fix
 ```
 
 The unit tests do not require PostgreSQL. `make check` uses the same command as

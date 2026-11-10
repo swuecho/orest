@@ -69,7 +69,7 @@ let check (Spec.Any spec as any) =
       assert_equal ~msg:contract.operation_id query target.query
 
 let test_every_route_prints_canonically _ =
-  let specs = Orest_web_runtime.Health.specs () @ Api_specs.all () in
+  let specs = Orest_app.App.specs () in
   assert_equal ~printer:string_of_int 57 (List.length specs);
   List.iter check specs
 

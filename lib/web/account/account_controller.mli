@@ -2,4 +2,4 @@
 
 type authentication = Account.t Authentication.scheme
 
-val endpoints : auth:authentication -> Account_service.t -> Endpoint.t list
+val endpoints : unit -> (authentication, Account_service.t) Endpoint.deferred list

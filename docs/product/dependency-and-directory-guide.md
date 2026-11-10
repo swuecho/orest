@@ -129,6 +129,10 @@ The reusable framework is a top-level package, independent of this application:
 - `orest_web_env` is the optional environment-backed settings helper. It is the
   only part of the framework that depends on `env_config`, so the core
   `orest_web` can be embedded with programmatic `Server_settings`.
+- `orest_web_tools` owns the contract tools' command line (`Cli.run`): the OpenAPI
+  export, the route, schema, and error indices, the contract and convention checks, and
+  the mock server, over any operation list. `scripts/api_tool.ml` is this
+  application's instance of it.
 - `orest_web_testing` owns `Http_harness`, in-process requests
   against any Dream handler for test suites; the application harness under
   `test/support` builds on it.
@@ -137,13 +141,12 @@ The reusable framework is a top-level package, independent of this application:
 
 `orest_api` holds the application's DTOs and one spec per operation
 (`Account_api`, `Api_key_api`, `Registry_api`, `Workspace_api`), with
-`Api_specs.all` listing them and `Api_security` documenting the bearer scheme. The
-list is generated at build time from the `unit ->` declarations in the `*_api.mli`
-files (`scripts/api_specs_gen.ml`), so a new spec needs no registration. It
+`Api_security` documenting the bearer scheme. It
 depends on the framework core, the domain, and the application's input and view
 types, and on no server or adapter (`make architecture-rules` fails if it lists
-`dream`), so a client can link it. `App.contracts` builds the contract from these
-specs alone.
+`dream`), so a client can link it. Each controller's `endpoints` is a list of
+`Endpoint.deferred` values pairing a spec with its handler, and `App.contracts` reads
+the specs out of those lists without wiring a service.
 
 ### `lib/web` (feature libraries)
 

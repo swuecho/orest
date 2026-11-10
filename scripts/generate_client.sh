@@ -26,18 +26,18 @@ fi
 
 generate_spec() {
   build_dir="${CLIENT_BUILD_DIR:-_build}"
-  exe="$build_dir/default/scripts/export_openapi.exe"
+  exe="$build_dir/default/scripts/api_tool.exe"
 
   # Build the exporter with `dune build` and run the produced binary directly.
   # `dune exec` attaches to a running `dune --watch` RPC and hangs when the same
   # build directory has a watcher (the common `make dev` + `make dev-ui` pairing),
   # whereas a build request is forwarded and returns.
   if command -v opam >/dev/null 2>&1; then
-    opam exec -- dune build --build-dir "$build_dir" ./scripts/export_openapi.exe
-    opam exec -- "$exe" --output openapi.json
+    opam exec -- dune build --build-dir "$build_dir" ./scripts/api_tool.exe
+    opam exec -- "$exe" openapi --output openapi.json
   else
-    dune build --build-dir "$build_dir" ./scripts/export_openapi.exe
-    "$exe" --output openapi.json
+    dune build --build-dir "$build_dir" ./scripts/api_tool.exe
+    "$exe" openapi --output openapi.json
   fi
 }
 
