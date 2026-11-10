@@ -222,3 +222,6 @@
   orest_test_support
   openapi
   unix))
+
+(executable
+ (name api_specs_gen))

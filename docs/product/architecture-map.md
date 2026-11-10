@@ -46,6 +46,7 @@ graph are project libraries only; external dependencies are omitted.
 
 | Executable | Location | Depends on |
 | --- | --- | --- |
+| api_specs_gen | scripts |  |
 | architecture_map | scripts |  |
 | check_contract | scripts | orest_config, app_kernel, orest_web, orest_web_runtime, orest_app, orest_test_support, api_contract_diff |
 | check_conventions | scripts | orest_config, app_kernel, orest_web, orest_web_runtime, orest_app, orest_test_support, openapi |

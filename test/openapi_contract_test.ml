@@ -12,8 +12,9 @@ let by_operation_id operations =
     operations
 
 (* The tools read the contract from the specs; the server serves the implemented
-   endpoints. A spec left out of [Api_specs.all], or an endpoint implemented outside
-   it, would make the two disagree. *)
+   endpoints. [Api_specs.all] is generated from the spec interfaces, so a spec that no
+   controller implements, or an endpoint implemented from a spec declared elsewhere,
+   would make the two disagree. *)
 let test_specs_match_the_served_endpoints _ =
   assert_equal
     (by_operation_id (Endpoint.contracts (Harness.contract_endpoints ())))

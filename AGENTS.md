@@ -74,11 +74,12 @@ naming a server where the test user may create databases.
 **Add an endpoint.** Describe it as a spec in the feature's `lib/api/<feature>_api.ml`,
 a `let <operation> () = Spec.<method> …` function with a lowerCamelCase `~operation_id`,
 `~tags`, a `~summary` that is not just the derived one, and its `~security`. Declare it
-in the `.mli` as `unit -> …`, add it to `Api_specs.all`, implement it in the feature
-controller with `Endpoint.implement ~auth (<Feature>_api.<operation> ()) handler`, then
-run `make check` (`make new-endpoint name=getWidget` prints both halves). The contract,
-route index, and OpenAPI follow from the spec; `make routes-baseline`/`contract-baseline`
-only refresh the committed goldens.
+in the `.mli` as `unit -> …` (`Api_specs.all` is generated from those declarations),
+implement it in the feature controller with
+`Endpoint.implement ~auth (<Feature>_api.<operation> ()) handler`, then run `make check`
+(`make new-endpoint name=getWidget` prints both halves). The contract, route index, and
+OpenAPI follow from the spec; `make routes-baseline`/`contract-baseline` only refresh
+the committed goldens.
 
 **Add a DTO field or an id kind.** Follow `docs/product/dto-convention.md`. An identifier
 needs `[@openapi.brand "<Kind>Id"]`; the value type is `Id.t`. A new id kind also needs
