@@ -558,6 +558,10 @@ and converts every declaration in place, and 4b moves the application's specs in
 - **Amendment:** `Harness.contract_endpoints` is not deleted. It remains for one test,
   which pins that the specs' contract equals the served endpoints' contract, so a
   spec missing from `Api_specs.all` fails `make check`.
+- **Amendment (2026-11-10):** `Api_specs.all` is no longer written by hand. A dune rule
+  generates `api_specs.ml` from the `unit ->` declarations in the `*_api.mli` files
+  (`scripts/api_specs_gen.ml`). The pinning test stays: it now catches a declared spec
+  that no controller implements.
 - `make trace` prints the spec's `file:line` and the controller's `implement` line,
   and the route index's Source column now points at the specs. The conventions check
   places `*_dto` and `*_api` modules under `lib/api` and `*_controller` modules under

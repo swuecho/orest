@@ -83,10 +83,10 @@ let %s id actor () =
 
 Endpoint.implement ~auth (Widget_api.%s ()) %s
 
-(* Next steps
-   1. Add [Spec.Any (Widget_api.%s ())] to lib/api/api_specs.ml.
-   2. Run `make check`; contract/routes.md and the baseline are regenerated together. *)|}
-    snake operation_id snake snake snake snake snake
+(* Next step
+   Run `make check`. [Api_specs.all] lists the spec from its [.mli] declaration, and
+   contract/routes.md and the baseline are regenerated together. *)|}
+    snake operation_id snake snake snake snake
 
 let () =
   let usage = "scaffold (dto <Name> | endpoint <operationId>)" in
