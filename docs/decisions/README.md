@@ -18,6 +18,7 @@ decision record when a change picks one direction and rejects another.
   (amended by 0006)
 - [0005 — Server-rendered applications](0005-server-rendered-applications.md)
 - [0006 — Deferred endpoints, and one command line per tool](0006-deferred-endpoints-and-one-tool-command-line.md)
+- [0007 — qb replaces sqlc-ocaml and migra](0007-qb-replaces-sqlc.md)
 
 ## Template
 

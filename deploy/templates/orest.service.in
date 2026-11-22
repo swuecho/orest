@@ -13,7 +13,7 @@ EnvironmentFile=@APP_DIR@/orest.env
 # deploying needs nothing installed as root.
 Environment=LD_LIBRARY_PATH=@APP_DIR@/lib
 # Migrate before serving, so a restart always reaches a migrated schema.
-ExecStartPre=@APP_DIR@/bin/migra migrate --dir @APP_DIR@/db/migrations
+ExecStartPre=@APP_DIR@/bin/qb-migrate up -m @APP_DIR@/db/migrations
 ExecStart=@APP_DIR@/bin/orest
 Restart=on-failure
 RestartSec=3

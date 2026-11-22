@@ -8,7 +8,7 @@
       "version": "22"
     }
   },
-  "postCreateCommand": "git clone --depth 1 --branch v0.0.2 https://github.com/swuecho/sqlc-ocaml.git /tmp/sqlc-ocaml && opam pin add --no-action sqlc-ocaml-runtime-lwt /tmp/sqlc-ocaml/runtime && opam install . --deps-only --with-test --with-dev-setup --with-doc",
+  "postCreateCommand": "git clone --depth 1 https://github.com/swuecho/qb.git /tmp/qb && for p in qb qb-lwt qb-pg-parse qb-migrate; do opam pin add --no-action $p /tmp/qb; done && opam install . --deps-only --with-test --with-dev-setup --with-doc",
   "customizations": {
     "vscode": {
       "extensions": [

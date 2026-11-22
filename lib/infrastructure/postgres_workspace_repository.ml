@@ -7,7 +7,8 @@ open App_effect.Syntax
 let parse_role ~operation role =
   Stored_value.parse ~operation ~field:"role" Team_role.of_string role
 
-let decode_team ~operation (row : Queries.team_row) : (Team.t, App_error.t) result =
+let decode_team ~operation (row : Queries.create_team_row) :
+    (Team.t, App_error.t) result =
   let open Result.Syntax in
   let+ slug = Stored_value.parse ~operation ~field:"slug" Team_slug.parse row.slug in
   ({
@@ -20,7 +21,7 @@ let decode_team ~operation (row : Queries.team_row) : (Team.t, App_error.t) resu
    }
     : Team.t)
 
-let decode_project ~operation (row : Queries.project_row) :
+let decode_project ~operation (row : Queries.create_project_row) :
     (Project.t, App_error.t) result =
   let open Result.Syntax in
   let+ slug = Stored_value.parse ~operation ~field:"slug" Project_slug.parse row.slug in
@@ -36,7 +37,7 @@ let decode_project ~operation (row : Queries.project_row) :
    }
     : Project.t)
 
-let decode_team_member ~operation (row : Queries.ListTeamMembers.row) :
+let decode_team_member ~operation (row : Queries.list_team_members_row) :
     (Team_member.t, App_error.t) result =
   let open Result.Syntax in
   let+ role = parse_role ~operation row.role in
@@ -48,7 +49,7 @@ let decode_team_member ~operation (row : Queries.ListTeamMembers.row) :
    }
     : Team_member.t)
 
-let decode_project_member ~operation (row : Queries.ListProjectMembers.row) :
+let decode_project_member ~operation (row : Queries.list_project_members_row) :
     (Project_member.t, App_error.t) result =
   let open Result.Syntax in
   let+ role = parse_role ~operation row.role in
@@ -69,7 +70,7 @@ let decode_user_summary ~operation (row : Queries.list_team_users_row) :
   ({ id = User_id.of_int64 row.id; username; email; image = row.image }
     : User_summary.t)
 
-let decode_project_tag ~operation (row : Queries.ListProjectTags.row) :
+let decode_project_tag ~operation (row : Queries.list_project_tags_row) :
     (Project_tag.t, App_error.t) result =
   let open Result.Syntax in
   let+ name = Stored_value.parse ~operation ~field:"name" Tag_name.parse row.name in
@@ -79,7 +80,7 @@ let decode_project_tag ~operation (row : Queries.ListProjectTags.row) :
      display_name = row.display_name;
      color = row.color;
      protected = row.protected;
-     position = Int32.to_int row.position;
+     position = row.position;
      created_by = Option.map User_id.of_int64 row.created_by;
      created_at = row.created_at;
    }
@@ -92,47 +93,46 @@ let create (database : Database.t) : Workspace_port.t =
     let transaction =
       Database.with_transaction ~operation database (fun db ->
           let open Lwt_result.Syntax in
-          let* projects = Queries.ListProjectsForUser.execute db { user_id = user } in
+          let* projects =
+            Qb_lwt.fetch_all db (Queries.list_projects_for_user ~user_id:user)
+          in
           match projects with
-          | (project : Queries.project_row) :: _ -> Lwt_result.return project.id
+          | (project : Queries.create_project_row) :: _ -> Lwt_result.return project.id
           | [] -> (
               (* Dev/demo default: new users join the shared project so everyone sees
                  the same data. Make this configurable before a real deployment. *)
-              let* shared = Queries.GetProjectBySlug.execute db { slug = "default" } in
+              let* shared =
+                Qb_lwt.fetch_all db (Queries.get_project_by_slug ~slug:"default")
+              in
               match shared with
-              | (project : Queries.project_row) :: _ ->
+              | (project : Queries.create_project_row) :: _ ->
                   let* () =
-                    Queries.AddProjectMember.execute db
-                      { project_id = project.id; user_id = user; role = "member" }
+                    Qb_lwt.execute db
+                      (Queries.add_project_member ~project_id:project.id ~user_id:user
+                         ~role:"member")
                   in
                   Lwt_result.return project.id
               | [] ->
                   let* team =
-                    Queries.CreateTeam.execute db
-                      {
-                        slug = Printf.sprintf "u-%Ld" user;
-                        name = "Personal";
-                        is_personal = true;
-                        created_by = user;
-                      }
+                    Qb_lwt.fetch_one db
+                      (Queries.create_team ~slug:(Printf.sprintf "u-%Ld" user)
+                         ~name:"Personal" ~is_personal:true ~created_by:user)
                   in
                   let* () =
-                    Queries.AddTeamMember.execute db
-                      { team_id = team.id; user_id = user; role = "owner" }
+                    Qb_lwt.execute db
+                      (Queries.add_team_member ~team_id:team.id ~user_id:user
+                         ~role:"owner")
                   in
                   let* project =
-                    Queries.CreateProject.execute db
-                      {
-                        team_id = team.id;
-                        slug = Printf.sprintf "main-%Ld" user;
-                        name = "Main";
-                        description = None;
-                        created_by = user;
-                      }
+                    Qb_lwt.fetch_one db
+                      (Queries.create_project ~team_id:team.id
+                         ~slug:(Printf.sprintf "main-%Ld" user)
+                         ~name:"Main" ~description:None ~created_by:user)
                   in
                   let* () =
-                    Queries.AddProjectMember.execute db
-                      { project_id = project.id; user_id = user; role = "owner" }
+                    Qb_lwt.execute db
+                      (Queries.add_project_member ~project_id:project.id ~user_id:user
+                         ~role:"owner")
                   in
                   Lwt_result.return project.id))
     in
@@ -144,27 +144,24 @@ let create (database : Database.t) : Workspace_port.t =
     let project = Project_id.to_int64 project_id in
     let operation = "ProjectRole" in
     let* project_row =
-      Database.execute_first database Queries.GetProjectById.query { id = project }
+      Database.execute_first database (Queries.get_project_by_id ~id:project)
         ~decode:(fun row -> Ok row)
     in
     match project_row with
     | None -> App_effect.return None
-    | Some (project_row : Queries.project_row) ->
+    | Some (project_row : Queries.create_project_row) ->
         let* team_row =
-          Database.execute_first database Queries.GetTeamRole.query
-            { team_id = project_row.team_id; user_id = user } ~decode:(fun row ->
-              Ok row)
+          Database.execute_first database
+            (Queries.get_team_role ~team_id:project_row.team_id ~user_id:user)
+            ~decode:(fun row -> Ok row)
         in
         let* membership_row =
-          Database.execute_first database Queries.GetProjectRole.query
-            { project_id = project; user_id = user } ~decode:(fun row -> Ok row)
+          Database.execute_first database
+            (Queries.get_project_role ~project_id:project ~user_id:user)
+            ~decode:(fun row -> Ok row)
         in
-        let team =
-          Option.map (fun (row : Queries.GetTeamRole.row) -> row.role) team_row
-        in
-        let membership =
-          Option.map (fun (row : Queries.GetProjectRole.row) -> row.role) membership_row
-        in
+        let team = team_row in
+        let membership = membership_row in
         let to_option = function
           | None -> Ok None
           | Some role -> Result.map Option.some (parse_role ~operation role)
@@ -183,174 +180,160 @@ let create (database : Database.t) : Workspace_port.t =
     let project = Project_id.to_int64 project_id in
     let name = Tag_name.to_string tag in
     let+ tags =
-      Database.execute_list database Queries.ListProjectTags.query
-        { project_id = project } ~decode:(fun row -> Ok row)
+      Database.execute_list database (Queries.list_project_tags ~project_id:project)
+        ~decode:(fun row -> Ok row)
     in
     List.exists
-      (fun (row : Queries.ListProjectTags.row) ->
+      (fun (row : Queries.list_project_tags_row) ->
         String.equal row.name name && row.protected)
       tags
   in
   let create_team (request : Workspace_port.new_team) =
-    let operation = Queries.CreateTeam.operation in
+    let operation = "create_team" in
     let conflict =
       Postgres_error.known_conflict ~constraints:[ ("teams_slug_key", "team") ]
     in
-    Database.execute_one database Queries.CreateTeam.query
-      {
-        slug = Team_slug.to_string request.slug;
-        name = request.name;
-        is_personal = false;
-        created_by = User_id.to_int64 request.created_by;
-      }
+    Database.execute_one database
+      (Queries.create_team
+         ~slug:(Team_slug.to_string request.slug)
+         ~name:request.name ~is_personal:false
+         ~created_by:(User_id.to_int64 request.created_by))
       ~decode:(decode_team ~operation)
     |> App_effect.map_error conflict
   in
   let find_team team_id =
-    Database.execute_first database Queries.GetTeamById.query
-      { id = Team_id.to_int64 team_id }
-      ~decode:(decode_team ~operation:Queries.GetTeamById.operation)
+    Database.execute_first database
+      (Queries.get_team_by_id ~id:(Team_id.to_int64 team_id))
+      ~decode:(decode_team ~operation:"get_team_by_id")
   in
   let find_team_by_slug slug =
-    Database.execute_first database Queries.GetTeamBySlug.query
-      { slug = Team_slug.to_string slug }
-      ~decode:(decode_team ~operation:Queries.GetTeamBySlug.operation)
+    Database.execute_first database
+      (Queries.get_team_by_slug ~slug:(Team_slug.to_string slug))
+      ~decode:(decode_team ~operation:"get_team_by_slug")
   in
   let list_teams_for_user user_id =
-    Database.execute_list database Queries.ListTeamsForUser.query
-      { user_id = User_id.to_int64 user_id }
-      ~decode:(decode_team ~operation:Queries.ListTeamsForUser.operation)
+    Database.execute_list database
+      (Queries.list_teams_for_user ~user_id:(User_id.to_int64 user_id))
+      ~decode:(decode_team ~operation:"list_teams_for_user")
   in
   let update_team team_id name =
-    Database.execute_first database Queries.UpdateTeam.query
-      { name; id = Team_id.to_int64 team_id }
-      ~decode:(decode_team ~operation:Queries.UpdateTeam.operation)
+    Database.execute_first database
+      (Queries.update_team ~name ~id:(Team_id.to_int64 team_id))
+      ~decode:(decode_team ~operation:"update_team")
   in
   let delete_team team_id =
-    Database.execute database Queries.DeleteTeam.query { id = Team_id.to_int64 team_id }
+    Database.execute database (Queries.delete_team ~id:(Team_id.to_int64 team_id))
   in
   let team_role user_id team_id =
     let+ row =
-      Database.execute_first database Queries.GetTeamRole.query
-        { team_id = Team_id.to_int64 team_id; user_id = User_id.to_int64 user_id }
+      Database.execute_first database
+        (Queries.get_team_role ~team_id:(Team_id.to_int64 team_id)
+           ~user_id:(User_id.to_int64 user_id))
         ~decode:(fun row -> Ok row)
     in
     match row with
     | None -> None
-    | Some (row : Queries.GetTeamRole.row) ->
-        Result.to_option (Team_role.of_string row.role)
+    | Some role -> Result.to_option (Team_role.of_string role)
   in
   let list_team_members team_id =
-    Database.execute_list database Queries.ListTeamMembers.query
-      { team_id = Team_id.to_int64 team_id }
-      ~decode:(decode_team_member ~operation:Queries.ListTeamMembers.operation)
+    Database.execute_list database
+      (Queries.list_team_members ~team_id:(Team_id.to_int64 team_id))
+      ~decode:(decode_team_member ~operation:"list_team_members")
   in
   let list_team_users team_id =
-    Database.execute_list database Queries.ListTeamUsers.query
-      { team_id = Team_id.to_int64 team_id }
-      ~decode:(decode_user_summary ~operation:Queries.ListTeamUsers.operation)
+    Database.execute_list database
+      (Queries.list_team_users ~team_id:(Team_id.to_int64 team_id))
+      ~decode:(decode_user_summary ~operation:"list_team_users")
   in
   let upsert_team_member team_id user_id role =
-    Database.execute database Queries.AddTeamMember.query
-      {
-        team_id = Team_id.to_int64 team_id;
-        user_id = User_id.to_int64 user_id;
-        role = Team_role.to_string role;
-      }
+    Database.execute database
+      (Queries.add_team_member ~team_id:(Team_id.to_int64 team_id)
+         ~user_id:(User_id.to_int64 user_id) ~role:(Team_role.to_string role))
   in
   let remove_team_member team_id user_id =
-    Database.execute database Queries.RemoveTeamMember.query
-      { team_id = Team_id.to_int64 team_id; user_id = User_id.to_int64 user_id }
+    Database.execute database
+      (Queries.remove_team_member ~team_id:(Team_id.to_int64 team_id)
+         ~user_id:(User_id.to_int64 user_id))
   in
   let create_project (request : Workspace_port.new_project) =
-    let operation = Queries.CreateProject.operation in
+    let operation = "create_project" in
     let conflict =
       Postgres_error.known_conflict ~constraints:[ ("projects_slug_key", "project") ]
     in
-    Database.execute_one database Queries.CreateProject.query
-      {
-        team_id = Team_id.to_int64 request.team_id;
-        slug = Project_slug.to_string request.slug;
-        name = request.name;
-        description = request.description;
-        created_by = User_id.to_int64 request.created_by;
-      }
+    Database.execute_one database
+      (Queries.create_project
+         ~team_id:(Team_id.to_int64 request.team_id)
+         ~slug:(Project_slug.to_string request.slug)
+         ~name:request.name ~description:request.description
+         ~created_by:(User_id.to_int64 request.created_by))
       ~decode:(decode_project ~operation)
     |> App_effect.map_error conflict
   in
   let find_project project_id =
-    Database.execute_first database Queries.GetProjectById.query
-      { id = Project_id.to_int64 project_id }
-      ~decode:(decode_project ~operation:Queries.GetProjectById.operation)
+    Database.execute_first database
+      (Queries.get_project_by_id ~id:(Project_id.to_int64 project_id))
+      ~decode:(decode_project ~operation:"get_project_by_id")
   in
   let find_project_by_slug slug =
-    Database.execute_first database Queries.GetProjectBySlug.query
-      { slug = Project_slug.to_string slug }
-      ~decode:(decode_project ~operation:Queries.GetProjectBySlug.operation)
+    Database.execute_first database
+      (Queries.get_project_by_slug ~slug:(Project_slug.to_string slug))
+      ~decode:(decode_project ~operation:"get_project_by_slug")
   in
   let list_projects_for_user user_id =
-    Database.execute_list database Queries.ListProjectsForUser.query
-      { user_id = User_id.to_int64 user_id }
-      ~decode:(decode_project ~operation:Queries.ListProjectsForUser.operation)
+    Database.execute_list database
+      (Queries.list_projects_for_user ~user_id:(User_id.to_int64 user_id))
+      ~decode:(decode_project ~operation:"list_projects_for_user")
   in
   let update_project project_id (update : Workspace_port.project_update) =
-    Database.execute_first database Queries.UpdateProject.query
-      {
-        name = update.name;
-        description = update.description;
-        id = Project_id.to_int64 project_id;
-      }
-      ~decode:(decode_project ~operation:Queries.UpdateProject.operation)
+    Database.execute_first database
+      (Queries.update_project ~name:update.name ~description:update.description
+         ~id:(Project_id.to_int64 project_id))
+      ~decode:(decode_project ~operation:"update_project")
   in
   let delete_project project_id =
-    Database.execute database Queries.DeleteProject.query
-      { id = Project_id.to_int64 project_id }
+    Database.execute database
+      (Queries.delete_project ~id:(Project_id.to_int64 project_id))
   in
   let list_project_members project_id =
-    Database.execute_list database Queries.ListProjectMembers.query
-      { project_id = Project_id.to_int64 project_id }
-      ~decode:(decode_project_member ~operation:Queries.ListProjectMembers.operation)
+    Database.execute_list database
+      (Queries.list_project_members ~project_id:(Project_id.to_int64 project_id))
+      ~decode:(decode_project_member ~operation:"list_project_members")
   in
   let list_project_users project_id =
-    Database.execute_list database Queries.ListProjectUsers.query
-      { project_id = Project_id.to_int64 project_id }
-      ~decode:(decode_user_summary ~operation:Queries.ListProjectUsers.operation)
+    Database.execute_list database
+      (Queries_by_hand.list_project_users ~project_id:(Project_id.to_int64 project_id))
+      ~decode:(decode_user_summary ~operation:"list_project_users")
   in
   let upsert_project_member project_id user_id role =
-    Database.execute database Queries.AddProjectMember.query
-      {
-        project_id = Project_id.to_int64 project_id;
-        user_id = User_id.to_int64 user_id;
-        role = Team_role.to_string role;
-      }
+    Database.execute database
+      (Queries.add_project_member
+         ~project_id:(Project_id.to_int64 project_id)
+         ~user_id:(User_id.to_int64 user_id) ~role:(Team_role.to_string role))
   in
   let remove_project_member project_id user_id =
-    Database.execute database Queries.RemoveProjectMember.query
-      {
-        project_id = Project_id.to_int64 project_id;
-        user_id = User_id.to_int64 user_id;
-      }
+    Database.execute database
+      (Queries.remove_project_member
+         ~project_id:(Project_id.to_int64 project_id)
+         ~user_id:(User_id.to_int64 user_id))
   in
   let list_project_tags project_id =
-    Database.execute_list database Queries.ListProjectTags.query
-      { project_id = Project_id.to_int64 project_id }
-      ~decode:(decode_project_tag ~operation:Queries.ListProjectTags.operation)
+    Database.execute_list database
+      (Queries.list_project_tags ~project_id:(Project_id.to_int64 project_id))
+      ~decode:(decode_project_tag ~operation:"list_project_tags")
   in
   let upsert_project_tag project_id tag (update : Workspace_port.tag_update) author =
-    Database.execute database Queries.UpsertProjectTag.query
-      {
-        project_id = Project_id.to_int64 project_id;
-        name = Tag_name.to_string tag;
-        display_name = update.display_name;
-        color = update.color;
-        protected = update.protected;
-        position = Int32.of_int update.position;
-        created_by = Some (User_id.to_int64 author);
-      }
+    Database.execute database
+      (Queries.upsert_project_tag
+         ~project_id:(Project_id.to_int64 project_id)
+         ~name:(Tag_name.to_string tag) ~display_name:update.display_name
+         ~color:update.color ~protected:update.protected ~position:update.position
+         ~created_by:(Some (User_id.to_int64 author)))
   in
   let delete_project_tag project_id tag =
-    Database.execute database Queries.DeleteProjectTag.query
-      { project_id = Project_id.to_int64 project_id; name = Tag_name.to_string tag }
+    Database.execute database
+      (Queries.delete_project_tag
+         ~project_id:(Project_id.to_int64 project_id)
+         ~name:(Tag_name.to_string tag))
   in
   {
     ensure_default_project;

@@ -1,0 +1,10 @@
+(executable
+ (name main)
+ (libraries
+  starter_app
+  orest-web
+  orest-web.app_kernel
+  orest-web-qb
+  orest-web.runtime
+  lwt
+  lwt.unix))

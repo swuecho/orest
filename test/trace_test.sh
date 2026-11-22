@@ -17,9 +17,9 @@ case "$registry" in
     ;;
 esac
 case "$registry" in
-  *GetRegistryEntry*) ;;
+  *get_registry_entry*) ;;
   *)
-    echo 'expected the GetRegistryEntry query in the registry trace' >&2
+    echo 'expected the get_registry_entry query in the registry trace' >&2
     exit 1
     ;;
 esac

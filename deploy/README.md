@@ -63,12 +63,30 @@ deploy/ship.sh user@host
 ssh user@host 'sudo systemctl restart orest'
 ```
 
-The unit runs pending migrations as `ExecStartPre`, so a restart always reaches
-a migrated schema. `install.sh` keeps the existing `orest.env`, so a variable
+The unit runs pending migrations as `ExecStartPre` (`qb-migrate up`), so a
+restart always reaches a migrated schema. `install.sh` keeps the existing `orest.env`, so a variable
 added to the generated file later must be added to an existing one by hand. In
 particular, an `orest.env` without `TRUSTED_PROXIES=127.0.0.1` sees every request
 as coming from Caddy, and the login rate limit then applies to all clients
 together.
+
+## Moving a deployment from migra to qb-migrate
+
+A host deployed before the switch to qb has a database that migra migrated, and
+`qb-migrate up` would try to apply every migration again. Adopt it once, after
+`ship.sh` installs the new bundle and before restarting the unit, with `APP_DIR`
+replaced by the host's application directory (`APP_DIR` in `deploy.env`):
+
+```sh
+ssh user@host 'cd "$APP_DIR" && set -a && . ./orest.env && set +a && \
+  QB_MIGRATE=bin/qb-migrate bin/adopt-migra-database db/migrations'
+ssh user@host 'sudo systemctl restart orest'
+```
+
+It moves migra's `schema_migrations` table to the `migra_archive` schema and records
+every migration as applied, refusing (and changing nothing) unless the database
+matches the migrations. Running it again does nothing. See
+[decision 0007](../docs/decisions/0007-qb-replaces-sqlc.md).
 
 ## A shared domain
 

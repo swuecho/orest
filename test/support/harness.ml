@@ -95,20 +95,11 @@ let exec url sql =
   |> Lwt_main.run
   |> Result.map_error Caqti_error.show
 
-(* The [-- +migrate up] half of every migration, in file order, split into statements.
-   The migrations hold no function bodies, so a semicolon always ends a statement. *)
+(* Every migration, in file order, split into statements. The migrations hold no
+   function bodies, so a semicolon always ends a statement. *)
 let migration_statements =
-  let up = ref false in
   Migrations_sql.text |> String.split_on_char '\n'
-  |> List.filter (fun line ->
-      match String.trim line with
-      | "-- +migrate up" ->
-          up := true;
-          false
-      | "-- +migrate down" ->
-          up := false;
-          false
-      | line -> !up && not (String.starts_with ~prefix:"--" line))
+  |> List.filter (fun line -> not (String.starts_with ~prefix:"--" (String.trim line)))
   |> String.concat "\n" |> String.split_on_char ';' |> List.map String.trim
   |> List.filter (fun statement -> statement <> "")
 

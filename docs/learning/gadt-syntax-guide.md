@@ -507,5 +507,5 @@ compile time.
 
 - [Type-indexed endpoint tutorial](../product/type-indexed-endpoint-tutorial.md)
 - [Typed authentication contexts](../product/typed-authentication-contexts.md)
-- [Typed sqlc query cardinality](../product/typed-query-cardinality.md)
+- [Typed sqlc query cardinality](../history/typed-query-cardinality.md) (superseded)
 - [Endpoint combinator pattern](../product/endpoint-combinator-pattern.md)

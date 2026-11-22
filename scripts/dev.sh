@@ -13,7 +13,7 @@ if [ "$DEV_MANAGED_DB" = 1 ]; then
 fi
 
 echo 'Applying pending migrations...'
-opam exec -- migra migrate --dir db/migrations
+opam exec -- qb-migrate up -m db/migrations
 
 printf '\nAPI docs: http://localhost:%s/docs\n' "$PORT"
 echo 'The API restarts on edits. Ctrl-C stops the API; database data is retained.'

@@ -64,21 +64,15 @@ is derived, and the doc comment is the reading interface.
 | orest_domain | Username | Wire codec: a plain JSON string. | lib/domain/username.mli |
 | orest_domain | Wire | Wire codecs for the domain's opaque value types. | lib/domain/wire.mli |
 | orest_infrastructure | Argon2_password_hasher | The Argon2id implementation of {!Password_hasher}. | lib/infrastructure/argon2_password_hasher.mli |
-| orest_infrastructure | Database | The project's PostgreSQL access: {!Postgres_database.Make} applied to the | lib/infrastructure/database.mli |
+| orest_infrastructure | Database | The project's PostgreSQL access: {!Orest_qb.Database}, running the statements | lib/infrastructure/database.mli |
 | orest_infrastructure | Jwt_token_service | [create ~now ~secret ~lifetime] issues HS256 tokens that expire [lifetime] seconds | lib/infrastructure/jwt_token_service.mli |
 | orest_infrastructure | Postgres_account_repository | The PostgreSQL adapter for {!Account_port}. | lib/infrastructure/postgres_account_repository.mli |
 | orest_infrastructure | Postgres_api_key_repository | PostgreSQL adapter for machine credentials. | lib/infrastructure/postgres_api_key_repository.mli |
 | orest_infrastructure | Postgres_entry_repository | PostgreSQL adapter for the registry aggregate. | lib/infrastructure/postgres_entry_repository.mli |
 | orest_infrastructure | Postgres_transaction | The PostgreSQL adapter for {!Transaction_port}: the scoped-database transaction | lib/infrastructure/postgres_transaction.mli |
 | orest_infrastructure | Postgres_workspace_repository | PostgreSQL adapter for the workspace port. | lib/infrastructure/postgres_workspace_repository.mli |
-| orest_infrastructure | Queries | Every generated query and the shared types, in one module. | lib/infrastructure/queries.mli |
-| orest_infrastructure | Queries_accounts | Queries from [accounts.sql]. | lib/infrastructure/queries_accounts.mli |
-| orest_infrastructure | Queries_api_keys | Queries from [api_keys.sql]. | lib/infrastructure/queries_api_keys.mli |
-| orest_infrastructure | Queries_entries | Queries from [entries.sql]. | lib/infrastructure/queries_entries.mli |
-| orest_infrastructure | Queries_types | Types shared by the generated query modules; included in {!Queries}. | lib/infrastructure/queries_types.mli |
-| orest_infrastructure | Queries_workspaces | Queries from [workspaces.sql]. | lib/infrastructure/queries_workspaces.mli |
+| orest_infrastructure | Queries_by_hand | The statements [qb-pg-parse] does not type, written with [Qb.Stmt.make] and typed by | lib/infrastructure/queries_by_hand.mli |
 | orest_infrastructure | Random_api_key_secret | The production machine-credential generator. | lib/infrastructure/random_api_key_secret.mli |
-| orest_infrastructure | Sqlc_runtime | (no doc comment) | lib/infrastructure/sqlc_runtime.mli |
 | orest_ports | Account_port | Persistence for the application's accounts. | lib/ports/account_port.mli |
 | orest_ports | Api_key_port | Persistence for machine credentials. | lib/ports/api_key_port.mli |
 | orest_ports | Api_key_secret | Minting and hashing machine credentials. | lib/ports/api_key_secret.mli |
@@ -88,6 +82,8 @@ is derived, and the doc comment is the reading interface.
 | orest_ports | Token_service | Issuing and verifying bearer tokens. | lib/ports/token_service.mli |
 | orest_ports | Transaction_port | The application-level transaction boundary. | lib/ports/transaction_port.mli |
 | orest_ports | Workspace_port | Outbound capability for teams and projects: membership, roles, project settings, and | lib/ports/workspace_port.mli |
+| orest_qb | Database | PostgreSQL through qb, as {!App_effect} values: a connection pool, qb statements and | support/orest_qb/database.mli |
+| orest_qb | Postgres_error | Translation from Caqti/PostgreSQL errors to stable application failures. | support/orest_qb/postgres_error.mli |
 | orest_registry_web | Registry_controller | HTTP delivery for the registry feature. | lib/web/registry/registry_controller.mli |
 | orest_web | Api_codec | JSON conversion, domain validation, and OpenAPI schema kept in one typed value, in | orest-web/api_codec.mli |
 | orest_web | App_effect | The effect every handler returns, re-exported so [open Orest_web] is enough. | orest-web/app_effect.mli |
@@ -139,8 +135,6 @@ is derived, and the doc comment is the reading interface.
 | orest_web_tools | Source_index | Where a name the contract carries is declared in the source. | orest-web/tools/source_index.mli |
 | orest_workspace_web | Workspace_controller | HTTP delivery for the workspace feature: teams, projects, membership, and the tag | lib/web/workspace/workspace_controller.mli |
 | otel_telemetry | Otel_telemetry | Export {!App_kernel.App_telemetry} spans over OTLP/HTTP. | support/otel_telemetry/otel_telemetry.mli |
-| postgres_support | Postgres_database | PostgreSQL connection pooling, typed query execution, transactions, and readiness, | support/postgres_support/postgres_database.mli |
-| postgres_support | Postgres_error | Translation from Caqti/PostgreSQL errors to stable application failures. | support/postgres_support/postgres_error.mli |
 | postgres_support | Stored_value | Safe conversion of values read from persistent storage into domain types. | support/postgres_support/stored_value.mli |
 | starter | Notes | A notes API: the smallest complete feature built on orest-web. | orest-web/examples/starter/src/notes.mli |
 | validation_support | Validation | Reusable predicates for string validation. These inspect the value passed to them; | support/validation/validation.mli |

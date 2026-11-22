@@ -43,6 +43,8 @@ dependencies. Rename `starter` and `Notes` to your own feature.
 
 ## Where to go next
 
+- The [PostgreSQL starter](../../../starter/README.md) is this API on a database, with
+  qb for queries, changesets and migrations.
 - The [executable endpoint tutorial](../../../docs/product/type-indexed-endpoint-tutorial.md)
   covers query parameters and the conformance checker.
 - [Shared prefixes, tags, and authentication](../../README.md#shared-prefixes-tags-and-authentication)

@@ -28,8 +28,8 @@ hardest ones.
 
 | Feature | Where in orest | Chapter | Trap |
 | --- | --- | --- | --- |
-| First-class modules | `(module Caqti_lwt.CONNECTION)` in [`queries.ml`](../../lib/infrastructure/queries.ml) | [First-class modules](first-class-modules.md) | A module packed as a value must be unpacked with `(val ...)` before its contents can be used. |
-| Phantom types | `type one` and `type many` in [`queries.ml`](../../lib/infrastructure/queries.ml) | [Typed query cardinality](../product/typed-query-cardinality.md), [state machines](type-safe-state-machines.md) | The types have no values. They exist only as labels in a type parameter. |
+| First-class modules | `(module Caqti_lwt.CONNECTION)` in [`database.ml`](../../support/orest_qb/database.ml) | [First-class modules](first-class-modules.md) | A module packed as a value must be unpacked with `(val ...)` before its contents can be used. |
+| Phantom types | `filtered` and `plain` in qb's `('r, 'a, 'w) query`, which keep an `update` without a `where` from compiling | [state machines](type-safe-state-machines.md), and the history of [typed query cardinality](../history/typed-query-cardinality.md) | The types have no values. They exist only as labels in a type parameter. |
 | GADTs | [`route.ml`](../../orest-web/route.ml), `Spec.Any` in [`spec.mli`](../../orest-web/spec.mli) | [GADT syntax](gadt-syntax-guide.md), [existentials](ocaml-existential-types.md), [handler arguments](../product/curried-handler-arguments.md), [the GADT comparison](../product/endpoint-gadt-comparison.md) | Recursion over a GADT needs a locally abstract annotation such as `type h m r.`, and an existential's type cannot escape its match. |
 | PPX derivers | `[@@deriving ...]` in every `lib/api/*_dto.ml` | [PPX guide](ppx-guide.md#inspecting-generated-output) | The generated functions appear in no source file. Inspect them with `dune describe pp`. |
 

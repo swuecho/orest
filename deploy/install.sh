@@ -20,7 +20,7 @@ fi
 
 mkdir -p "$APP_DIR"
 tar -xzf "$bundle" -C "$APP_DIR"
-chmod +x "$APP_DIR/bin/orest" "$APP_DIR/bin/migra"
+chmod +x "$APP_DIR/bin/orest" "$APP_DIR/bin/qb-migrate" "$APP_DIR/bin/adopt-migra-database"
 
 # Caddy serves the UI directly and reaches it as a member of the application
 # account's group, so the tree has to be group-readable and group-traversable.

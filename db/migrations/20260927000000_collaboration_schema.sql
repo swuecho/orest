@@ -1,4 +1,3 @@
--- +migrate up
 CREATE TABLE registry_entry_owners (
   entry_id BIGINT NOT NULL REFERENCES registry_entries(id) ON DELETE CASCADE,
   user_id BIGINT NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
@@ -53,10 +52,3 @@ CREATE INDEX registry_entry_owners_user_idx ON registry_entry_owners(user_id);
 CREATE INDEX registry_activity_project_idx
   ON registry_activity(project_id, id DESC);
 CREATE INDEX registry_activity_entry_idx ON registry_activity(entry_id, id DESC);
-
--- +migrate down
-DROP TABLE registry_activity;
-DROP TABLE registry_entry_comments;
-DROP TABLE registry_entry_stars;
-DROP TABLE registry_entry_watchers;
-DROP TABLE registry_entry_owners;

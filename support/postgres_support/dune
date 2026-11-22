@@ -3,16 +3,4 @@
  (flags
   (:standard -open App_kernel -open Validation_support))
  (wrapped false)
- (libraries
-  app_kernel
-  lifecycle_support
-  validation_support
-  lwt
-  lwt.unix
-  unix
-  sqlc-ocaml-runtime-lwt
-  caqti
-  caqti-lwt
-  caqti-lwt.unix
-  uri
-  caqti-driver-postgresql))
+ (libraries app_kernel validation_support))

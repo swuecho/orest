@@ -1,4 +1,3 @@
--- +migrate up
 CREATE TABLE teams (
   id BIGSERIAL PRIMARY KEY,
   slug TEXT NOT NULL UNIQUE,
@@ -110,18 +109,3 @@ CREATE INDEX registry_entries_project_idx
   ON registry_entries (project_id, updated_at DESC);
 CREATE INDEX team_members_user_idx ON team_members (user_id);
 CREATE INDEX project_members_user_idx ON project_members (user_id);
-
--- +migrate down
-ALTER TABLE registry_entries DROP CONSTRAINT registry_entries_project_kind_name_key;
-ALTER TABLE registry_entries
-  ADD CONSTRAINT registry_entries_kind_name_key UNIQUE (kind, name);
-ALTER TABLE registry_entries
-  DROP COLUMN project_id,
-  DROP COLUMN visibility,
-  DROP COLUMN status,
-  DROP COLUMN archived_at;
-DROP TABLE project_tags;
-DROP TABLE project_members;
-DROP TABLE projects;
-DROP TABLE team_members;
-DROP TABLE teams;

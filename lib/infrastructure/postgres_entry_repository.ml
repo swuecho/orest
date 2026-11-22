@@ -5,11 +5,11 @@
 open App_effect.Syntax
 
 type raw_save =
-  | Raw_saved of Queries.registry_entry_version_row * bool
+  | Raw_saved of Queries.create_registry_entry_version_row * bool
   | Raw_stale of int
   | Raw_missing
 
-let decode_entry ~operation (row : Queries.registry_entry_row) :
+let decode_entry ~operation (row : Queries.create_registry_entry_row) :
     (Entry.t, App_error.t) result =
   let open Result.Syntax in
   let+ kind = Stored_value.parse ~operation ~field:"kind" Entry_kind.of_string row.kind
@@ -35,7 +35,7 @@ let decode_entry ~operation (row : Queries.registry_entry_row) :
    }
     : Entry.t)
 
-let decode_version ~operation (row : Queries.registry_entry_version_row) :
+let decode_version ~operation (row : Queries.create_registry_entry_version_row) :
     (Entry_version.t, App_error.t) result =
   let open Result.Syntax in
   let+ format =
@@ -44,7 +44,7 @@ let decode_version ~operation (row : Queries.registry_entry_version_row) :
   ({
      id = row.id;
      entry_id = Entry_id.of_int64 row.entry_id;
-     number = Int32.to_int row.version_number;
+     number = row.version_number;
      content = Entry_content.of_string row.content;
      format;
      message = row.message;
@@ -53,14 +53,14 @@ let decode_version ~operation (row : Queries.registry_entry_version_row) :
    }
     : Entry_version.t)
 
-let decode_assignment ~operation (row : Queries.ListRegistryEntryTags.row) :
+let decode_assignment ~operation (row : Queries.list_registry_entry_tags_row) :
     (Tag_assignment.t, App_error.t) result =
   let open Result.Syntax in
   let+ tag = Stored_value.parse ~operation ~field:"tag" Tag_name.parse row.tag in
   ({
      tag;
      version_id = row.version_id;
-     version_number = Int32.to_int row.version_number;
+     version_number = row.version_number;
      assigned_by = User_id.of_int64 row.assigned_by;
      assigned_at = row.assigned_at;
    }
@@ -78,11 +78,11 @@ let decode_activity (row : Queries.create_registry_activity_row) : Activity.t =
     created_at = row.created_at;
   }
 
-let decode_comment (row : Queries.registry_entry_comment_row) : Entry_comment.t =
+let decode_comment (row : Queries.create_registry_entry_comment_row) : Entry_comment.t =
   {
     id = row.id;
     entry_id = Entry_id.of_int64 row.entry_id;
-    version_number = Option.map Int32.to_int row.version_number;
+    version_number = row.version_number;
     parent_id = row.parent_id;
     author_id = User_id.of_int64 row.author_id;
     body = row.body;
@@ -96,15 +96,11 @@ let decode_comment (row : Queries.registry_entry_comment_row) : Entry_comment.t 
 let emit db ~project ~entry ~actor ~verb ~summary ~metadata =
   let open Lwt_result.Syntax in
   let+ _ =
-    Queries.CreateRegistryActivity.execute db
-      {
-        project_id = Project_id.to_int64 project;
-        entry_id = Option.map Entry_id.to_int64 entry;
-        actor_id = Option.map User_id.to_int64 actor;
-        verb;
-        summary;
-        value = Yojson.Safe.from_string metadata;
-      }
+    Qb_lwt.fetch_one db
+      (Queries.create_registry_activity ~project_id:(Project_id.to_int64 project)
+         ~entry_id:(Option.map Entry_id.to_int64 entry)
+         ~actor_id:(Option.map User_id.to_int64 actor)
+         ~verb ~summary ~metadata)
   in
   ()
 
@@ -114,39 +110,34 @@ let create (database : Database.t) : Entry_port.t =
       ~constraints:[ ("registry_entries_project_kind_name_key", "entry") ]
   in
   let create (request : Entry_port.new_entry) =
-    let operation = Queries.CreateRegistryEntry.operation in
+    let operation = "create_registry_entry" in
     let transaction =
       Database.with_transaction ~operation database (fun db ->
           let open Lwt_result.Syntax in
           let* entry_row =
-            Queries.CreateRegistryEntry.execute db
-              {
-                project_id = Project_id.to_int64 request.project_id;
-                kind = Entry_kind.to_string request.kind;
-                name = Entry_name.to_string request.name;
-                description = request.description;
-                created_by = User_id.to_int64 request.author_id;
-              }
+            Qb_lwt.fetch_one db
+              (Queries.create_registry_entry
+                 ~project_id:(Project_id.to_int64 request.project_id)
+                 ~kind:(Entry_kind.to_string request.kind)
+                 ~name:(Entry_name.to_string request.name)
+                 ~description:request.description
+                 ~created_by:(User_id.to_int64 request.author_id))
           in
           let* version_row =
-            Queries.CreateRegistryEntryVersion.execute db
-              {
-                entry_id = entry_row.id;
-                version_number = 1l;
-                content = Entry_content.to_string request.content;
-                content_hash = Entry_content.hash request.content;
-                format = Entry_format.to_string request.format;
-                message = request.message;
-                author_id = User_id.to_int64 request.author_id;
-              }
+            Qb_lwt.fetch_one db
+              (Queries.create_registry_entry_version ~entry_id:entry_row.id
+                 ~version_number:1
+                 ~content:(Entry_content.to_string request.content)
+                 ~content_hash:(Entry_content.hash request.content)
+                 ~format:(Entry_format.to_string request.format)
+                 ~message:request.message
+                 ~author_id:(User_id.to_int64 request.author_id))
           in
           let* _ =
-            Queries.AddRegistryEntryOwner.execute db
-              {
-                entry_id = entry_row.id;
-                user_id = User_id.to_int64 request.author_id;
-                added_by = Some (User_id.to_int64 request.author_id);
-              }
+            Qb_lwt.execute db
+              (Queries.add_registry_entry_owner ~entry_id:entry_row.id
+                 ~user_id:(User_id.to_int64 request.author_id)
+                 ~added_by:(Some (User_id.to_int64 request.author_id)))
           in
           let* _ =
             emit db ~project:request.project_id
@@ -167,43 +158,42 @@ let create (database : Database.t) : Entry_port.t =
     (entry, version)
   in
   let find entry_id =
-    Database.execute_first database Queries.GetRegistryEntry.query
-      { id = Entry_id.to_int64 entry_id }
-      ~decode:(decode_entry ~operation:Queries.GetRegistryEntry.operation)
+    Database.execute_first database
+      (Queries.get_registry_entry ~id:(Entry_id.to_int64 entry_id))
+      ~decode:(decode_entry ~operation:"get_registry_entry")
   in
   let list (filter : Entry_filter.t) =
-    let params : Queries.ListRegistryEntries.params =
-      {
-        project_id = Project_id.to_int64 filter.project_id;
-        kind = Option.map Entry_kind.to_string filter.kind;
-        tag = Option.map Tag_name.to_string filter.tag;
-        status = Option.map Entry_status.to_string filter.status;
-        starred_by = Option.map User_id.to_int64 filter.starred_by;
-        query = filter.query;
-        entry_limit = Pagination.Limit.to_int32 (Pagination.limit filter.pagination);
-        entry_offset = Pagination.Offset.to_int32 (Pagination.offset filter.pagination);
-      }
-    in
-    Database.execute_list database Queries.ListRegistryEntries.query params
-      ~decode:(decode_entry ~operation:Queries.ListRegistryEntries.operation)
+    Database.execute_list database
+      (Queries_by_hand.list_registry_entries
+         ~project_id:(Project_id.to_int64 filter.project_id)
+         ~kind:(Option.map Entry_kind.to_string filter.kind)
+         ~tag:(Option.map Tag_name.to_string filter.tag)
+         ~status:(Option.map Entry_status.to_string filter.status)
+         ~starred_by:(Option.map User_id.to_int64 filter.starred_by)
+         ~query:filter.query
+         ~entry_limit:
+           (Int64.of_int32
+              (Pagination.Limit.to_int32 (Pagination.limit filter.pagination)))
+         ~entry_offset:
+           (Int64.of_int32
+              (Pagination.Offset.to_int32 (Pagination.offset filter.pagination))))
+      ~decode:(decode_entry ~operation:"list_registry_entries")
   in
   let update_metadata entry_id actor (update : Entry_port.metadata_update) =
-    let operation = Queries.UpdateRegistryEntryMetadata.operation in
+    let operation = "update_registry_entry_metadata" in
     let transaction =
       Database.with_transaction ~operation database (fun db ->
           let open Lwt_result.Syntax in
           let* rows =
-            Queries.UpdateRegistryEntryMetadata.execute db
-              {
-                description = update.description;
-                visibility = Entry_visibility.to_string update.visibility;
-                status = Entry_status.to_string update.status;
-                id = Entry_id.to_int64 entry_id;
-              }
+            Qb_lwt.fetch_all db
+              (Queries.update_registry_entry_metadata ~description:update.description
+                 ~visibility:(Entry_visibility.to_string update.visibility)
+                 ~status:(Entry_status.to_string update.status)
+                 ~id:(Entry_id.to_int64 entry_id))
           in
           match rows with
           | [] -> Lwt_result.return None
-          | (row : Queries.registry_entry_row) :: _ ->
+          | (row : Queries.create_registry_entry_row) :: _ ->
               let+ _ =
                 emit db
                   ~project:(Project_id.of_int64 row.project_id)
@@ -223,63 +213,65 @@ let create (database : Database.t) : Entry_port.t =
         Some entry
   in
   let delete entry_id =
-    Database.execute database Queries.DeleteRegistryEntry.query
-      { id = Entry_id.to_int64 entry_id }
+    Database.execute database
+      (Queries.delete_registry_entry ~id:(Entry_id.to_int64 entry_id))
   in
   let list_versions entry_id =
-    Database.execute_list database Queries.ListRegistryEntryVersions.query
-      { entry_id = Entry_id.to_int64 entry_id }
-      ~decode:(decode_version ~operation:Queries.ListRegistryEntryVersions.operation)
+    Database.execute_list database
+      (Queries.list_registry_entry_versions ~entry_id:(Entry_id.to_int64 entry_id))
+      ~decode:(decode_version ~operation:"list_registry_entry_versions")
   in
   let find_version entry_id number =
-    Database.execute_first database Queries.GetRegistryEntryVersion.query
-      { entry_id = Entry_id.to_int64 entry_id; version_number = Int32.of_int number }
-      ~decode:(decode_version ~operation:Queries.GetRegistryEntryVersion.operation)
+    Database.execute_first database
+      (Queries.get_registry_entry_version ~entry_id:(Entry_id.to_int64 entry_id)
+         ~version_number:number)
+      ~decode:(decode_version ~operation:"get_registry_entry_version")
   in
   let save (request : Entry_port.save) =
     let append db ~project_id ~previous_number =
       let open Lwt_result.Syntax in
       let* row =
-        Queries.CreateRegistryEntryVersion.execute db
-          {
-            entry_id = Entry_id.to_int64 request.entry_id;
-            version_number = Int32.succ previous_number;
-            content = Entry_content.to_string request.content;
-            content_hash = Entry_content.hash request.content;
-            format = Entry_format.to_string request.format;
-            message = request.message;
-            author_id = User_id.to_int64 request.author_id;
-          }
+        Qb_lwt.fetch_one db
+          (Queries.create_registry_entry_version
+             ~entry_id:(Entry_id.to_int64 request.entry_id)
+             ~version_number:(previous_number + 1)
+             ~content:(Entry_content.to_string request.content)
+             ~content_hash:(Entry_content.hash request.content)
+             ~format:(Entry_format.to_string request.format)
+             ~message:request.message
+             ~author_id:(User_id.to_int64 request.author_id))
       in
-      let number = Int32.succ previous_number in
+      let number = previous_number + 1 in
       let* _ =
         emit db ~project:project_id ~entry:(Some request.entry_id)
           ~actor:(Some request.author_id) ~verb:"version.saved"
-          ~summary:(Printf.sprintf "Saved version %ld" number)
-          ~metadata:(Printf.sprintf {|{"version":%ld}|} number)
+          ~summary:(Printf.sprintf "Saved version %d" number)
+          ~metadata:(Printf.sprintf {|{"version":%d}|} number)
       in
       Lwt_result.return (Raw_saved (row, true))
     in
     let transaction =
-      Database.with_transaction ~operation:Queries.CreateRegistryEntryVersion.operation
-        database (fun db ->
+      Database.with_transaction ~operation:"create_registry_entry_version" database
+        (fun db ->
           let open Lwt_result.Syntax in
           let* locked =
-            Queries.GetRegistryEntryForUpdate.execute db
-              { id = Entry_id.to_int64 request.entry_id }
+            Qb_lwt.fetch_all db
+              (Queries.get_registry_entry_for_update
+                 ~id:(Entry_id.to_int64 request.entry_id))
           in
           match locked with
           | [] -> Lwt_result.return Raw_missing
-          | (locked_row : Queries.registry_entry_row) :: _ -> (
+          | (locked_row : Queries.create_registry_entry_row) :: _ -> (
               let project_id = Project_id.of_int64 locked_row.project_id in
               let* versions =
-                Queries.ListRegistryEntryVersions.execute db
-                  { entry_id = Entry_id.to_int64 request.entry_id }
+                Qb_lwt.fetch_all db
+                  (Queries.list_registry_entry_versions
+                     ~entry_id:(Entry_id.to_int64 request.entry_id))
               in
               match versions with
-              | [] -> append db ~project_id ~previous_number:0l
-              | (latest : Queries.registry_entry_version_row) :: _ ->
-                  let current = Int32.to_int latest.version_number in
+              | [] -> append db ~project_id ~previous_number:0
+              | (latest : Queries.create_registry_entry_version_row) :: _ ->
+                  let current = latest.version_number in
                   let stale =
                     match request.base_version with
                     | Some base -> base <> current
@@ -297,7 +289,7 @@ let create (database : Database.t) : Entry_port.t =
     | Raw_missing -> App_effect.return Entry_port.Entry_missing
     | Raw_stale current -> App_effect.return (Entry_port.Stale current)
     | Raw_saved (row, created) ->
-        let operation = Queries.CreateRegistryEntryVersion.operation in
+        let operation = "create_registry_entry_version" in
         App_effect.map
           (fun version -> Entry_port.Saved { version; created })
           (App_effect.of_result (decode_version ~operation row))
@@ -305,39 +297,37 @@ let create (database : Database.t) : Entry_port.t =
   let resolve entry_id tag =
     match tag with
     | Some tag ->
-        Database.execute_first database Queries.ResolveRegistryEntryVersion.query
-          { entry_id = Entry_id.to_int64 entry_id; tag = Tag_name.to_string tag }
-          ~decode:
-            (decode_version ~operation:Queries.ResolveRegistryEntryVersion.operation)
+        Database.execute_first database
+          (Queries.resolve_registry_entry_version ~entry_id:(Entry_id.to_int64 entry_id)
+             ~tag:(Tag_name.to_string tag))
+          ~decode:(decode_version ~operation:"resolve_registry_entry_version")
     | None -> (
         let+ versions = list_versions entry_id in
         match versions with [] -> None | version :: _ -> Some version)
   in
   let list_assignments entry_id =
-    Database.execute_list database Queries.ListRegistryEntryTags.query
-      { entry_id = Entry_id.to_int64 entry_id }
-      ~decode:(decode_assignment ~operation:Queries.ListRegistryEntryTags.operation)
+    Database.execute_list database
+      (Queries.list_registry_entry_tags ~entry_id:(Entry_id.to_int64 entry_id))
+      ~decode:(decode_assignment ~operation:"list_registry_entry_tags")
   in
   let assign entry_id tag version author =
-    let operation = Queries.AssignRegistryEntryTag.operation in
+    let operation = "assign_registry_entry_tag" in
     let transaction =
       Database.with_transaction ~operation database (fun db ->
           let open Lwt_result.Syntax in
           let* entry =
-            Queries.GetRegistryEntry.execute db { id = Entry_id.to_int64 entry_id }
+            Qb_lwt.fetch_all db
+              (Queries.get_registry_entry ~id:(Entry_id.to_int64 entry_id))
           in
           let* () =
-            Queries.AssignRegistryEntryTag.execute db
-              {
-                entry_id = Entry_id.to_int64 entry_id;
-                tag = Tag_name.to_string tag;
-                version_id = version.Entry_version.id;
-                assigned_by = User_id.to_int64 author;
-              }
+            Qb_lwt.execute db
+              (Queries.assign_registry_entry_tag ~entry_id:(Entry_id.to_int64 entry_id)
+                 ~tag:(Tag_name.to_string tag) ~version_id:version.Entry_version.id
+                 ~assigned_by:(User_id.to_int64 author))
           in
           match entry with
           | [] -> Lwt_result.return ()
-          | (entry_row : Queries.registry_entry_row) :: _ ->
+          | (entry_row : Queries.create_registry_entry_row) :: _ ->
               let+ _ =
                 emit db
                   ~project:(Project_id.of_int64 entry_row.project_id)
@@ -352,20 +342,22 @@ let create (database : Database.t) : Entry_port.t =
     transaction
   in
   let unassign entry_id tag author =
-    let operation = Queries.UnassignRegistryEntryTag.operation in
+    let operation = "unassign_registry_entry_tag" in
     let transaction =
       Database.with_transaction ~operation database (fun db ->
           let open Lwt_result.Syntax in
           let* entry =
-            Queries.GetRegistryEntry.execute db { id = Entry_id.to_int64 entry_id }
+            Qb_lwt.fetch_all db
+              (Queries.get_registry_entry ~id:(Entry_id.to_int64 entry_id))
           in
           let* () =
-            Queries.UnassignRegistryEntryTag.execute db
-              { entry_id = Entry_id.to_int64 entry_id; tag = Tag_name.to_string tag }
+            Qb_lwt.execute db
+              (Queries.unassign_registry_entry_tag
+                 ~entry_id:(Entry_id.to_int64 entry_id) ~tag:(Tag_name.to_string tag))
           in
           match entry with
           | [] -> Lwt_result.return ()
-          | (entry_row : Queries.registry_entry_row) :: _ ->
+          | (entry_row : Queries.create_registry_entry_row) :: _ ->
               let+ _ =
                 emit db
                   ~project:(Project_id.of_int64 entry_row.project_id)
@@ -380,42 +372,40 @@ let create (database : Database.t) : Entry_port.t =
   in
   let list_activity project_id entry_id pagination =
     let project = Project_id.to_int64 project_id in
-    let limit = Pagination.Limit.to_int32 (Pagination.limit pagination) in
-    let offset = Pagination.Offset.to_int32 (Pagination.offset pagination) in
+    let activity_limit =
+      Int64.of_int32 (Pagination.Limit.to_int32 (Pagination.limit pagination))
+    in
+    let activity_offset =
+      Int64.of_int32 (Pagination.Offset.to_int32 (Pagination.offset pagination))
+    in
     match entry_id with
     | None ->
-        Database.execute_list database Queries.ListProjectActivity.query
-          { project_id = project; limit; offset } ~decode:(fun row ->
-            Ok (decode_activity row))
+        Database.execute_list database
+          (Queries.list_project_activity ~project_id:project ~activity_limit
+             ~activity_offset) ~decode:(fun row -> Ok (decode_activity row))
     | Some entry_id ->
-        Database.execute_list database Queries.ListEntryActivity.query
-          {
-            project_id = project;
-            entry_id = Some (Entry_id.to_int64 entry_id);
-            limit;
-            offset;
-          }
+        Database.execute_list database
+          (Queries.list_entry_activity ~project_id:project
+             ~entry_id:(Entry_id.to_int64 entry_id) ~activity_limit ~activity_offset)
           ~decode:(fun row -> Ok (decode_activity row))
   in
   let list_comments entry_id =
-    Database.execute_list database Queries.ListRegistryEntryComments.query
-      { entry_id = Entry_id.to_int64 entry_id }
+    Database.execute_list database
+      (Queries.list_registry_entry_comments ~entry_id:(Entry_id.to_int64 entry_id))
       ~decode:(fun row -> Ok (decode_comment row))
   in
   let create_comment (request : Entry_port.new_comment) =
-    let operation = Queries.CreateRegistryEntryComment.operation in
+    let operation = "create_registry_entry_comment" in
     let transaction =
       Database.with_transaction ~operation database (fun db ->
           let open Lwt_result.Syntax in
           let* row =
-            Queries.CreateRegistryEntryComment.execute db
-              {
-                entry_id = Entry_id.to_int64 request.entry_id;
-                version_number = Option.map Int32.of_int request.version_number;
-                parent_id = request.parent_id;
-                author_id = User_id.to_int64 request.author_id;
-                body = request.body;
-              }
+            Qb_lwt.fetch_one db
+              (Queries.create_registry_entry_comment
+                 ~entry_id:(Entry_id.to_int64 request.entry_id)
+                 ~version_number:request.version_number ~parent_id:request.parent_id
+                 ~author_id:(User_id.to_int64 request.author_id)
+                 ~body:request.body)
           in
           let* _ =
             emit db ~project:request.project_id ~entry:(Some request.entry_id)
@@ -428,65 +418,63 @@ let create (database : Database.t) : Entry_port.t =
     decode_comment row
   in
   let find_comment id =
-    Database.execute_first database Queries.GetRegistryEntryComment.query { id }
+    Database.execute_first database (Queries.get_registry_entry_comment ~id)
       ~decode:(fun row -> Ok (decode_comment row))
   in
   let update_comment entry_id id body =
-    Database.execute_first database Queries.UpdateRegistryEntryComment.query
-      { body; id; entry_id = Entry_id.to_int64 entry_id }
+    Database.execute_first database
+      (Queries.update_registry_entry_comment ~body ~id
+         ~entry_id:(Entry_id.to_int64 entry_id))
       ~decode:(fun row -> Ok (decode_comment row))
   in
   let delete_comment entry_id id =
-    Database.execute database Queries.DeleteRegistryEntryComment.query
-      { id; entry_id = Entry_id.to_int64 entry_id }
+    Database.execute database
+      (Queries.delete_registry_entry_comment ~id ~entry_id:(Entry_id.to_int64 entry_id))
   in
   let resolve_comment entry_id id actor =
-    Database.execute_first database Queries.ResolveRegistryEntryComment.query
-      {
-        resolved_by = Some (User_id.to_int64 actor);
-        id;
-        entry_id = Entry_id.to_int64 entry_id;
-      }
+    Database.execute_first database
+      (Queries.resolve_registry_entry_comment
+         ~resolved_by:(Some (User_id.to_int64 actor))
+         ~id ~entry_id:(Entry_id.to_int64 entry_id))
       ~decode:(fun row -> Ok (decode_comment row))
   in
   let unresolve_comment entry_id id =
-    Database.execute_first database Queries.UnresolveRegistryEntryComment.query
-      { id; entry_id = Entry_id.to_int64 entry_id }
+    Database.execute_first database
+      (Queries.unresolve_registry_entry_comment ~id
+         ~entry_id:(Entry_id.to_int64 entry_id))
       ~decode:(fun row -> Ok (decode_comment row))
   in
   let list_owners entry_id =
-    Database.execute_list database Queries.ListRegistryEntryOwners.query
-      { entry_id = Entry_id.to_int64 entry_id }
-      ~decode:(fun (row : Queries.ListRegistryEntryOwners.row) ->
-        Ok (User_id.of_int64 row.user_id))
+    Database.execute_list database
+      (Queries.list_registry_entry_owners ~entry_id:(Entry_id.to_int64 entry_id))
+      ~decode:(fun user_id -> Ok (User_id.of_int64 user_id))
   in
   let change_owner ~verb entry_id user actor =
-    let operation = Queries.AddRegistryEntryOwner.operation in
+    let operation = "add_registry_entry_owner" in
     let transaction =
       Database.with_transaction ~operation database (fun db ->
           let open Lwt_result.Syntax in
           let* entry =
-            Queries.GetRegistryEntry.execute db { id = Entry_id.to_int64 entry_id }
+            Qb_lwt.fetch_all db
+              (Queries.get_registry_entry ~id:(Entry_id.to_int64 entry_id))
           in
           let* () =
             match verb with
             | "owner.added" ->
-                Queries.AddRegistryEntryOwner.execute db
-                  {
-                    entry_id = Entry_id.to_int64 entry_id;
-                    user_id = User_id.to_int64 user;
-                    added_by = Some (User_id.to_int64 actor);
-                  }
+                Qb_lwt.execute db
+                  (Queries.add_registry_entry_owner
+                     ~entry_id:(Entry_id.to_int64 entry_id)
+                     ~user_id:(User_id.to_int64 user)
+                     ~added_by:(Some (User_id.to_int64 actor)))
             | _ ->
-                Queries.RemoveRegistryEntryOwner.execute db
-                  {
-                    entry_id = Entry_id.to_int64 entry_id;
-                    user_id = User_id.to_int64 user;
-                  }
+                Qb_lwt.execute db
+                  (Queries.remove_registry_entry_owner
+                     ~entry_id:(Entry_id.to_int64 entry_id)
+                     ~user_id:(User_id.to_int64 user))
           in
           match entry with
           | [] -> Lwt_result.return ()
-          | (row : Queries.registry_entry_row) :: _ ->
+          | (row : Queries.create_registry_entry_row) :: _ ->
               let+ _ =
                 emit db
                   ~project:(Project_id.of_int64 row.project_id)
@@ -504,41 +492,44 @@ let create (database : Database.t) : Entry_port.t =
     change_owner ~verb:"owner.removed" entry_id user actor
   in
   let list_watchers entry_id =
-    Database.execute_list database Queries.ListRegistryEntryWatchers.query
-      { entry_id = Entry_id.to_int64 entry_id }
-      ~decode:(fun (row : Queries.ListRegistryEntryWatchers.row) ->
-        Ok (User_id.of_int64 row.user_id))
+    Database.execute_list database
+      (Queries.list_registry_entry_watchers ~entry_id:(Entry_id.to_int64 entry_id))
+      ~decode:(fun user_id -> Ok (User_id.of_int64 user_id))
   in
   let watch entry_id user =
-    Database.execute database Queries.AddRegistryEntryWatcher.query
-      { entry_id = Entry_id.to_int64 entry_id; user_id = User_id.to_int64 user }
+    Database.execute database
+      (Queries.add_registry_entry_watcher ~entry_id:(Entry_id.to_int64 entry_id)
+         ~user_id:(User_id.to_int64 user))
   in
   let unwatch entry_id user =
-    Database.execute database Queries.RemoveRegistryEntryWatcher.query
-      { entry_id = Entry_id.to_int64 entry_id; user_id = User_id.to_int64 user }
+    Database.execute database
+      (Queries.remove_registry_entry_watcher ~entry_id:(Entry_id.to_int64 entry_id)
+         ~user_id:(User_id.to_int64 user))
   in
   let star entry_id user =
-    Database.execute database Queries.AddRegistryEntryStar.query
-      { entry_id = Entry_id.to_int64 entry_id; user_id = User_id.to_int64 user }
+    Database.execute database
+      (Queries.add_registry_entry_star ~entry_id:(Entry_id.to_int64 entry_id)
+         ~user_id:(User_id.to_int64 user))
   in
   let unstar entry_id user =
-    Database.execute database Queries.RemoveRegistryEntryStar.query
-      { entry_id = Entry_id.to_int64 entry_id; user_id = User_id.to_int64 user }
+    Database.execute database
+      (Queries.remove_registry_entry_star ~entry_id:(Entry_id.to_int64 entry_id)
+         ~user_id:(User_id.to_int64 user))
   in
   let is_starred entry_id user =
     let+ row =
-      Database.execute_first database Queries.IsRegistryEntryStarred.query
-        { entry_id = Entry_id.to_int64 entry_id; user_id = User_id.to_int64 user }
-        ~decode:(fun (row : Queries.IsRegistryEntryStarred.row) -> Ok row.starred)
+      Database.execute_first database
+        (Queries_by_hand.is_registry_entry_starred
+           ~entry_id:(Entry_id.to_int64 entry_id) ~user_id:(User_id.to_int64 user))
+        ~decode:(fun starred -> Ok starred)
     in
     Option.value row ~default:false
   in
   let count_comments entry_id =
     let+ row =
-      Database.execute_first database Queries.CountRegistryEntryComments.query
-        { entry_id = Entry_id.to_int64 entry_id }
-        ~decode:(fun (row : Queries.CountRegistryEntryComments.row) ->
-          Ok (Int64.to_int row.count))
+      Database.execute_first database
+        (Queries.count_registry_entry_comments ~entry_id:(Entry_id.to_int64 entry_id))
+        ~decode:(fun count -> Ok (Int64.to_int count))
     in
     Option.value row ~default:0
   in

@@ -91,10 +91,10 @@ Must not expose Caqti connections, SQL rows, Dream requests, or DTOs.
 
 ### `lib/infrastructure`
 
-Concrete adapters for PostgreSQL, sqlc-generated queries, token signing, and
+Concrete adapters for PostgreSQL, qb-generated queries, token signing, and
 password hashing. Translate database rows into domain values at this boundary.
 The business-neutral mechanics live in `support`: `Database` is
-`Postgres_database.Make (Queries)`, and the token and password adapters map
+`Orest_qb.Database`, and the token and password adapters map
 domain identifiers and opaque strings onto `Jwt_hs256` and `Argon2id`.
 Secrets stay here, behind narrow ports consumed by application services.
 
@@ -184,9 +184,10 @@ First-party, business-neutral packages that could be reused by another API:
   PATCH semantics, re-exported by `Orest_web`. (The RFC 3339 `Timestamp` and the
   integer `Id` wire types live with the domain value types they describe, in
   `Orest_domain`.)
-- `postgres_support`: the connection pool, typed query execution, transactions,
-  readiness, Caqti error classification, and stored-value decoding, as a
-  functor over any sqlc-generated query module. Its `ppx/` directory is the
+- `orest_qb` (package `orest-web-qb`): the connection pool, qb statements and
+  changesets run as `App_effect` values, scoped transactions, readiness, and
+  Caqti error classification.
+- `postgres_support`: stored-value decoding. Its `ppx/` directory is the
   `ppx_stored_row` rewriter behind `[%stored_row]`.
 - `jwt_support`: HS256 tokens with a subject and expiry.
 - `argon2_support`: Argon2id hashing in PHC string format.
@@ -213,8 +214,9 @@ keep reusable policy and request handling in their owning libraries.
 
 ### `db`
 
-`schema.sql` is the sqlc schema snapshot, `queries/` holds the generated queries'
-SQL (one file per repository), `migrations/` contains immutable runtime database changes, and `seed/`
+`queries/` holds the queries' SQL (one file per repository), `migrations/` contains
+immutable, forward-only database changes that are also the schema the queries are
+typed from, and `seed/`
 holds idempotent development data applied with `make seed-demo`.
 
 ### `test`

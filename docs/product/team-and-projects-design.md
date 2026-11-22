@@ -248,8 +248,8 @@ stale and must be rebased. Approval and merge can be restricted to owners.
 
 ## 8. Data model (migration sketch)
 
-New migration `db/migrations/<timestamp>_workspace_and_projects.sql`, mirrored
-into `db/schema.sql` and `db/queries.sql`.
+New migration `db/migrations/<timestamp>_workspace_and_projects.sql`, with its
+queries in `db/queries/`.
 
 ```sql
 CREATE TABLE teams (

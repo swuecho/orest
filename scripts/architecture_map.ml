@@ -223,6 +223,7 @@ let allowed_project_deps = function
           "orest_domain";
           "orest_ports";
           "postgres_support";
+          "orest_qb";
           "jwt_support";
           "argon2_support";
           "validation_support";

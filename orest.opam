@@ -33,5 +33,7 @@ depends: [
   "caqti" {>= "2.0" & < "3.0"}
   "caqti-lwt" {>= "2.0" & < "3.0"}
   "caqti-driver-postgresql" {>= "2.0" & < "3.0"}
-  "sqlc-ocaml-runtime-lwt"
+  "qb"
+  "qb-lwt"
+  "qb-migrate" {with-dev-setup}
 ]

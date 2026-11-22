@@ -2,7 +2,7 @@
 
 This guide sets up the Orest registry API project for local
 development. The commands mirror the important parts of GitHub Actions and
-pin the same `sqlc-ocaml` revision used by CI.
+pin the same qb revision used by CI.
 
 ## Prerequisites
 
@@ -51,20 +51,23 @@ Confirm the active compiler:
 ocamlc -version
 ```
 
-## Clone and pin the sqlc runtime
+## Clone and pin qb
 
-Clone `sqlc-ocaml` beside this repository. Keeping it in a stable location is
-important because the OPAM pin refers to that directory.
+qb is not on opam yet. Clone it beside this repository and pin its packages; keeping
+it in a stable location matters because the pins refer to that directory.
+`qb-pg-parse` and `qb-migrate` need libpg_query, Postgres's parser
+(`brew install libpg_query`, or build it from source as CI does).
 
 ```sh
 cd ..
-git clone --depth 1 --branch v0.0.2 https://github.com/swuecho/sqlc-ocaml.git
+git clone https://github.com/swuecho/qb.git
 cd orest
-opam pin add --no-action sqlc-ocaml-runtime-lwt ../sqlc-ocaml/runtime
+for package in qb qb-lwt qb-pg-parse qb-migrate; do
+  opam pin add --no-action "$package" ../qb
+done
 ```
 
-The pinned commit must be updated deliberately when the revision in
-`.github/workflows/ci.yml` changes.
+The pinned revision must follow `QB_VERSION` in `.github/workflows/ci.yml`.
 
 ## Install OCaml dependencies
 
@@ -165,7 +168,7 @@ The API is then available at:
 - Interactive API docs: `http://localhost:8080/docs`
 
 For a fully containerized API, the `api` and `migrate` services need a base image
-that is built outside this repository and tagged `sqlc-ocaml-example-base:local`
+that is built outside this repository and tagged `orest-base:local`
 (override with `EXAMPLE_BASE_IMAGE`). They are behind the `api` Compose profile,
 so the default `docker compose up` starts only the database and the observability
 stack and never tries to build them:
@@ -180,15 +183,15 @@ database — and, optionally, the observability stack — in Compose. See
 
 ## Regenerate database queries
 
-The sibling `sqlc-ocaml` checkout also provides `bin/sqlc-gen-ocaml`, which is
-expected by `sqlc.yaml`. After changing `db/schema.sql` or a file in `db/queries/`,
-regenerate the checked-in query modules with:
+After changing a file in `db/queries/` or `db/migrations/`, regenerate the
+checked-in `lib/infrastructure/queries.ml` (needs `qb-pg-parse`):
 
 ```sh
-sqlc generate
-opam exec -- dune build @all
+make generate-queries
 opam exec -- dune runtest
 ```
+
+See [typed queries](typed-queries.md).
 
 Runtime schema changes must be added as new files under `db/migrations`.
 Never edit a migration after it has been applied.
@@ -205,10 +208,10 @@ eval "$(opam env)"
 opam install . --deps-only --with-test --with-dev-setup
 ```
 
-### `sqlc-ocaml-runtime-lwt` is an unknown package
+### `qb` or `qb-lwt` is an unknown package
 
-This runtime is not obtained from the configured OPAM repository. Repeat the
-pinning step above before installing dependencies.
+qb is not obtained from the configured OPAM repository. Repeat the pinning step
+above before installing dependencies.
 
 ### Dune cannot connect to `_build/.rpc/dune`
 

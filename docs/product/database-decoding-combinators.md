@@ -13,14 +13,11 @@ or application bug. A repository must therefore:
 combine those routine steps without moving domain-specific decoding into the
 database module.
 
-The generated descriptor preserves the sqlc annotation as a phantom
-cardinality. `:one`, `:many`, and `:exec` produce `Queries.one`,
-`Queries.many`, and `Queries.exec` descriptors respectively. Their GADT
-constructors connect each tag to the generated execution function and result
-type. Database helpers can therefore restrict the query shapes they accept;
-using `execute_one` with a `:many` query, for example, is a compile-time error.
-See [Typed sqlc query cardinality](typed-query-cardinality.md) for the complete
-generator-to-repository type flow and GADT explanation.
+A generated statement is a `'row Qb.stmt`: its type says what one row is, not how
+many there are. The helper a repository calls is the cardinality: `execute_one`
+fails unless exactly one row comes back, `execute_first` reads the first or none, and
+`execute_list` all of them. See [typed queries](typed-queries.md) for how statements
+are generated.
 
 ## Responsibilities and type flow
 
@@ -90,9 +87,8 @@ query returns extra rows    -> extra rows are ignored
 Ignoring extra rows is intentional, but creates a precondition: use this helper
 only when SQL uniqueness, a primary key, or the query contract ensures at most
 one row is meaningful. It is not a substitute for cardinality checking where
-duplicates would themselves indicate corruption. The helper accepts only a
-generated `:many` descriptor; choosing only the first row remains an explicit
-repository policy layered on that exact sqlc cardinality.
+duplicates would themselves indicate corruption. Choosing only the first row is an
+explicit repository policy, visible at the call site.
 
 ## `execute_list`
 

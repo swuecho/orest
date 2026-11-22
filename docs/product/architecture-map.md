@@ -17,7 +17,7 @@ graph are project libraries only; external dependencies are omitted.
 | env_config | orest-web.env_config | support/env_config |  |
 | framework_readme |  | orest-web/test/docs | orest_web, orest_web_runtime, orest_web_tools, app_kernel, validation_support, openapi |
 | jwt_support |  | support/jwt_support |  |
-| lifecycle_support |  | support/lifecycle |  |
+| lifecycle_support | orest-web.lifecycle | support/lifecycle |  |
 | openapi | orest-web.openapi | support/openapi |  |
 | orest_account_web |  | lib/web/account | app_kernel, orest_api, orest_web, orest_domain, orest_application, validation_support, openapi, dto_support |
 | orest_api |  | lib/api | app_kernel, orest_web, orest_domain, orest_application, validation_support, openapi, dto_support |
@@ -25,8 +25,9 @@ graph are project libraries only; external dependencies are omitted.
 | orest_application |  | lib/application | app_kernel, orest_domain, orest_ports |
 | orest_config |  | lib/config | env_config, orest_web, orest_web_runtime, orest_web_env |
 | orest_domain |  | lib/domain | openapi |
-| orest_infrastructure |  | lib/infrastructure | app_kernel, orest_domain, orest_ports, postgres_support, jwt_support, argon2_support, validation_support |
+| orest_infrastructure |  | lib/infrastructure | app_kernel, orest_domain, orest_ports, postgres_support, orest_qb, jwt_support, argon2_support, validation_support |
 | orest_ports |  | lib/ports | orest_domain, app_kernel, validation_support |
+| orest_qb | orest-web-qb | support/orest_qb | app_kernel, validation_support, lifecycle_support |
 | orest_registry_web |  | lib/web/registry | app_kernel, orest_api, orest_web, orest_domain, orest_application, validation_support, openapi |
 | orest_test_support |  | test/support | app_kernel, orest_config, orest_domain, orest_ports, orest_application, orest_infrastructure, orest_web, orest_web_runtime, orest_web_testing, orest_app, orest_web_client, openapi |
 | orest_web | orest-web | orest-web | app_kernel, validation_support, dto_support, openapi |
@@ -37,10 +38,11 @@ graph are project libraries only; external dependencies are omitted.
 | orest_web_tools | orest-web.tools | orest-web/tools | orest_web, orest_web_runtime, app_kernel, api_contract_diff, openapi |
 | orest_workspace_web |  | lib/web/workspace | app_kernel, orest_api, orest_web, orest_domain, orest_application, validation_support, openapi |
 | otel_telemetry | orest-web-otel | support/otel_telemetry | app_kernel, api_client, api_client_unix |
-| postgres_support |  | support/postgres_support | app_kernel, lifecycle_support, validation_support |
+| postgres_support |  | support/postgres_support | app_kernel, validation_support |
 | ppx_openapi_schema | orest-web.ppx_openapi_schema | support/ppx_openapi_schema |  |
 | ppx_stored_row |  | support/postgres_support/ppx |  |
 | starter |  | orest-web/examples/starter/src | orest_web, app_kernel, validation_support, openapi |
+| starter_app |  | starter/src | orest_web, app_kernel, validation_support, openapi, orest_qb |
 | validation_support | orest-web.validation_support | support/validation |  |
 
 ## Executables
@@ -53,6 +55,7 @@ graph are project libraries only; external dependencies are omitted.
 | extract_doc_examples | scripts |  |
 | main | bin | app_kernel, orest_config, orest_domain, orest_ports, orest_application, orest_infrastructure, orest_web, orest_web_runtime, orest_app, lifecycle_support, otel_telemetry |
 | main | orest-web/examples/starter/bin | starter, orest_web_runtime |
+| main | starter/bin | starter_app, orest_web, app_kernel, orest_qb, orest_web_runtime |
 | repo_tool | scripts | orest_web_tools |
 | result_syntax_demo | scripts |  |
 | transaction_test | test/integration | orest_infrastructure, app_kernel |
@@ -75,6 +78,7 @@ graph LR
   app_kernel --> orest_application
   app_kernel --> orest_infrastructure
   app_kernel --> orest_ports
+  app_kernel --> orest_qb
   app_kernel --> orest_registry_web
   app_kernel --> orest_test_support
   app_kernel --> orest_web
@@ -84,6 +88,7 @@ graph LR
   app_kernel --> otel_telemetry
   app_kernel --> postgres_support
   app_kernel --> starter
+  app_kernel --> starter_app
   argon2_support --> orest_infrastructure
   dto_support --> orest_account_web
   dto_support --> orest_api
@@ -91,7 +96,7 @@ graph LR
   env_config --> orest_config
   env_config --> orest_web_env
   jwt_support --> orest_infrastructure
-  lifecycle_support --> postgres_support
+  lifecycle_support --> orest_qb
   openapi --> api_contract_diff
   openapi --> dto_support
   openapi --> framework_readme
@@ -108,6 +113,7 @@ graph LR
   openapi --> orest_web_tools
   openapi --> orest_workspace_web
   openapi --> starter
+  openapi --> starter_app
   orest_account_web --> orest_app
   orest_api --> orest_account_web
   orest_api --> orest_app
@@ -136,6 +142,8 @@ graph LR
   orest_ports --> orest_application
   orest_ports --> orest_infrastructure
   orest_ports --> orest_test_support
+  orest_qb --> orest_infrastructure
+  orest_qb --> starter_app
   orest_registry_web --> orest_app
   orest_web --> framework_readme
   orest_web --> orest_account_web
@@ -150,6 +158,7 @@ graph LR
   orest_web --> orest_web_tools
   orest_web --> orest_workspace_web
   orest_web --> starter
+  orest_web --> starter_app
   orest_web_client --> orest_test_support
   orest_web_env --> orest_config
   orest_web_runtime --> framework_readme
@@ -168,9 +177,11 @@ graph LR
   validation_support --> orest_api
   validation_support --> orest_infrastructure
   validation_support --> orest_ports
+  validation_support --> orest_qb
   validation_support --> orest_registry_web
   validation_support --> orest_web
   validation_support --> orest_workspace_web
   validation_support --> postgres_support
   validation_support --> starter
+  validation_support --> starter_app
 ```

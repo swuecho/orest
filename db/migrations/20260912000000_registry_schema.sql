@@ -1,4 +1,3 @@
--- +migrate up
 CREATE TABLE registry_entries (
   id BIGSERIAL PRIMARY KEY,
   kind TEXT NOT NULL CHECK (kind IN ('config', 'template', 'prompt')),
@@ -37,8 +36,3 @@ CREATE INDEX registry_entries_kind_name_idx ON registry_entries(kind, name);
 CREATE INDEX registry_entry_versions_entry_idx
   ON registry_entry_versions(entry_id, version_number DESC);
 CREATE INDEX registry_entry_tags_tag_idx ON registry_entry_tags(tag);
-
--- +migrate down
-DROP TABLE registry_entry_tags;
-DROP TABLE registry_entry_versions;
-DROP TABLE registry_entries;

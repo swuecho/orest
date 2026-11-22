@@ -14,32 +14,31 @@ let decode_api_key_row (row : Queries.create_api_key_row) :
 
 let create (database : Database.t) : Api_key_port.t =
   let create (key : Api_key_port.new_key) =
-    Database.execute_one database Queries.CreateApiKey.query
-      {
-        user_id = User_id.to_int64 key.user_id;
-        name = key.name;
-        prefix = key.prefix;
-        token_hash = key.token_hash;
-        expires_at = key.expires_at;
-      }
+    Database.execute_one database
+      (Queries.create_api_key
+         ~user_id:(User_id.to_int64 key.user_id)
+         ~name:key.name ~prefix:key.prefix ~token_hash:key.token_hash
+         ~expires_at:key.expires_at)
       ~decode:decode_api_key_row
   in
   let list_for_user user_id =
-    Database.execute_list database Queries.ListApiKeysForUser.query
-      { user_id = User_id.to_int64 user_id }
+    Database.execute_list database
+      (Queries.list_api_keys_for_user ~user_id:(User_id.to_int64 user_id))
       ~decode:decode_api_key_row
   in
   let find_active_by_hash token_hash =
-    Database.execute_first database Queries.FindActiveApiKeyByHash.query { token_hash }
+    Database.execute_first database
+      (Queries.find_active_api_key_by_hash ~token_hash)
       ~decode:decode_api_key_row
   in
   let revoke user_id key_id =
-    Database.execute_first database Queries.RevokeApiKey.query
-      { id = Api_key_id.to_int64 key_id; user_id = User_id.to_int64 user_id }
+    Database.execute_first database
+      (Queries.revoke_api_key ~id:(Api_key_id.to_int64 key_id)
+         ~user_id:(User_id.to_int64 user_id))
       ~decode:decode_api_key_row
   in
   let touch_last_used key_id =
-    Database.execute database Queries.TouchApiKeyLastUsed.query
-      { id = Api_key_id.to_int64 key_id }
+    Database.execute database
+      (Queries.touch_api_key_last_used ~id:(Api_key_id.to_int64 key_id))
   in
   { create; list_for_user; find_active_by_hash; revoke; touch_last_used }
