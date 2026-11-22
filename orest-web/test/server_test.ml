@@ -70,7 +70,13 @@ let test_routes_and_correlation _ =
   assert_bool "every response carries a request id"
     (Option.is_some (header "X-Request-Id" reply));
   assert_equal (Some "http://app.test") (header "Access-Control-Allow-Origin" reply);
-  assert_equal (Some "Origin") (header "Vary" reply);
+  (* CORS and compression each add a [Vary] line; together they list both. *)
+  assert_bool "Vary names Origin"
+    (List.exists
+       (fun (name, value) ->
+         String.equal (String.lowercase_ascii name) "vary"
+         && String.equal value "Origin")
+       reply.headers);
   let echoed =
     Http_harness.send handler ~headers:[ ("X-Request-Id", "abc-123") ] "/ping"
   in

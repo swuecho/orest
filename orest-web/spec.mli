@@ -22,7 +22,8 @@
     ["List team members"]). [tags] group the operation in the OpenAPI document, and
     [policy] (default {!Error_policy.make}) decides how its errors are answered. Body
     builders accept [?max_body_bytes], overriding the server's configured limit for this
-    operation.
+    operation. [post] and [patch] accept [?idempotent] (default [false]): a client may
+    then send an [Idempotency-Key] and retry safely ({!Idempotency}).
 
     Construction raises [Invalid_argument] if two parameters of one operation share a
     name and location, which OpenAPI forbids and which would decode ambiguously. *)
@@ -62,6 +63,7 @@ val post :
   ?description:string ->
   ?deprecated:bool ->
   ?max_body_bytes:int ->
+  ?idempotent:bool ->
   ?summary:string ->
   security:Api_contract.security ->
   operation_id:string ->
@@ -90,6 +92,7 @@ val patch :
   ?description:string ->
   ?deprecated:bool ->
   ?max_body_bytes:int ->
+  ?idempotent:bool ->
   ?summary:string ->
   security:Api_contract.security ->
   operation_id:string ->
@@ -104,6 +107,10 @@ val body : ('fn, 'r, 'bw, 'b, 'out, 'ow) t -> ('bw, 'b) Api_codec.Request.t
 val response : ('fn, 'r, 'bw, 'b, 'out, 'ow) t -> ('out, 'ow) Response.success
 val policy : ('fn, 'r, 'bw, 'b, 'out, 'ow) t -> Error_policy.t
 val max_body_bytes : ('fn, 'r, 'bw, 'b, 'out, 'ow) t -> int option
+
+val idempotent : ('fn, 'r, 'bw, 'b, 'out, 'ow) t -> bool
+(** Whether the operation accepts an [Idempotency-Key] ({!Idempotency}): [post] and
+    [patch] take [~idempotent:true], which also documents the optional header. *)
 
 (** {2 Lists of specs} *)
 

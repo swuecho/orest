@@ -180,12 +180,25 @@ type request = {
   path_params : (string * string) list;
   request_id : string option;
   body_limit : int option;
+  idempotency : Idempotency.store option;
   body : body;
 }
 
 let request ?(meth = `GET) ?(target = "/") ?client ?(headers = []) ?(query = [])
-    ?(path_params = []) ?request_id ?body_limit ?(body = string_body "") () =
-  { meth; target; client; headers; query; path_params; request_id; body_limit; body }
+    ?(path_params = []) ?request_id ?body_limit ?idempotency ?(body = string_body "") ()
+    =
+  {
+    meth;
+    target;
+    client;
+    headers;
+    query;
+    path_params;
+    request_id;
+    body_limit;
+    idempotency;
+    body;
+  }
 
 let meth request = request.meth
 let target request = request.target
@@ -235,8 +248,17 @@ let path_param request name = List.assoc_opt name request.path_params
 let request_id request = request.request_id
 let body_limit request = request.body_limit
 let body (request : request) = request.body
+let idempotency (request : request) = request.idempotency
+let with_body (request : request) body = { request with body }
 
-type response = { status : status; headers : (string * string) list; body : string }
+type stream = (string -> unit Lwt.t) -> unit Lwt.t
+
+type response = {
+  status : status;
+  headers : (string * string) list;
+  body : string;
+  stream : stream option;
+}
 
 (* A header a builder owns replaces any of that name the caller passed, as Dream's
    [json] does for the content type. Every other header, repeated or not, is kept in
@@ -249,7 +271,12 @@ let replacing name value headers =
   @ [ (name, value) ]
 
 let bytes ?(headers = []) ~status ~content_type body =
-  { status :> status; headers = replacing "Content-Type" content_type headers; body }
+  {
+    status :> status;
+    headers = replacing "Content-Type" content_type headers;
+    body;
+    stream = None;
+  }
 
 let json ?headers ~status body =
   bytes ?headers ~status ~content_type:"application/json" body
@@ -258,6 +285,15 @@ let html ?headers ~status body =
   bytes ?headers ~status ~content_type:"text/html; charset=utf-8" body
 
 let redirect ?(headers = []) ?(status = `Found) location =
-  { status; headers = replacing "Location" location headers; body = "" }
+  { status; headers = replacing "Location" location headers; body = ""; stream = None }
 
-let empty ?(headers = []) status = { status :> status; headers; body = "" }
+let empty ?(headers = []) status =
+  { status :> status; headers; body = ""; stream = None }
+
+let stream ?(headers = []) ~status ~content_type write =
+  {
+    status :> status;
+    headers = replacing "Content-Type" content_type headers;
+    body = "";
+    stream = Some write;
+  }

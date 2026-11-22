@@ -51,6 +51,21 @@ val http :
     [2xx] body as the string it carries; another status remains a client error, as for
     every other success. Raises [Invalid_argument] if [media_types] is empty. *)
 
+val events :
+  ?keep_alive:float option ->
+  ?description:string ->
+  ('a, 'wire) Api_codec.Response.t ->
+  ('a Sse.t, 'wire Sse.event list) success
+(** A stream of Server-Sent Events: the handler returns an {!Sse.t}, and each event's
+    data is encoded with [codec] as JSON, one event at a time, as the producer sends it.
+    The response is [200] [text/event-stream] with [Cache-Control: no-cache].
+
+    [keep_alive] (default [Some 15.]) is how many seconds of silence pass before a
+    comment line is sent to keep proxies and load balancers from closing an idle
+    connection; [None] sends none. The contract documents the [200] under
+    [text/event-stream] with the schema of one event's data. A client reads the whole
+    stream as a list of events, each decoded with [codec]. *)
+
 val header :
   ?description:string ->
   ?schema:Yojson.Safe.t ->

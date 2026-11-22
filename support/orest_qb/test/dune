@@ -1,0 +1,22 @@
+; Runs against PostgreSQL: a database of its own on the server DATABASE_URL names.
+
+(test
+ (name idempotency_store_test)
+ (package orest-web-qb)
+ (deps
+  (env_var DATABASE_URL))
+ (libraries
+  orest_qb
+  orest_web
+  orest_web_runtime
+  orest_web_testing
+  caqti
+  caqti-lwt
+  caqti-lwt.unix
+  uri
+  unix
+  lwt
+  lwt.unix
+  yojson
+  dream
+  ounit2))

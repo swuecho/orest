@@ -6,6 +6,9 @@ val handler :
   ?policy:Error_policy.t ->
   ?middleware:(Dream.handler -> Dream.handler) list ->
   ?telemetry:App_telemetry.t ->
+  ?etag:bool ->
+  ?compression:bool ->
+  ?idempotency:Idempotency.store ->
   title:string ->
   ?version:string ->
   ?servers:string list ->
@@ -33,6 +36,15 @@ val handler :
     contract. [docs] (default [true]) mounts [/openapi.json] and [/docs]; pass
     [docs:false] to leave those paths to [routes] or the fallbacks.
 
+    [etag] (default [true]) tags successful [GET] responses and answers a matching
+    [If-None-Match] with [304] ({!Conditional_get}). [compression] (default [true])
+    gzips textual responses for clients that accept it ({!Compression}). Neither reads
+    or delays a streamed response such as {!Orest_web.Response.events}.
+
+    [idempotency] (default a new {!Orest_web.Idempotency.memory} store) keeps the
+    [Idempotency-Key]s of the operations that accept one. Pass a shared store when
+    several instances serve the same API.
+
     [telemetry] (default {!App_kernel.App_telemetry.noop}) receives one [Server] span
     per request, named by the matched endpoint's operation id when one matched, with the
     method, path, response status, and duration. It is installed before routing, so a
@@ -53,6 +65,9 @@ val run :
   ?policy:Error_policy.t ->
   ?middleware:(Dream.handler -> Dream.handler) list ->
   ?telemetry:App_telemetry.t ->
+  ?etag:bool ->
+  ?compression:bool ->
+  ?idempotency:Idempotency.store ->
   title:string ->
   ?version:string ->
   ?servers:string list ->

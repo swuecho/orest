@@ -36,6 +36,15 @@ val limit_json_body : max_bytes:int -> Dream.middleware
 (** Records the server's JSON body limit on every request, so it reaches each endpoint
     as {!Orest_web.Http.body_limit} without being threaded through the builders. *)
 
+val streamed : Dream.response -> bool
+(** Whether the response's body is a stream ({!Orest_web.Http.val-stream}), written as it is
+    produced. Middleware that reads the whole body, such as {!Conditional_get} and
+    {!Compression}, leaves a streamed response alone. *)
+
+val idempotency_store : Idempotency.store -> Dream.middleware
+(** Hands the server's idempotency-key store to every request, so it reaches each
+    endpoint as {!Orest_web.Http.idempotency}. *)
+
 val transport : Dream.handler -> Api_client.transport
 (** Runs a client's exchange in-process through a Dream handler, without a socket: the
     transport a test or a same-process consumer gives [Orest_web_client.Client]. *)

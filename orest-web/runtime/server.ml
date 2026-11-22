@@ -18,13 +18,18 @@ let apply_middleware middleware handler =
   List.fold_right (fun middleware handler -> middleware handler) middleware handler
 
 let handler ?(logger = true) ?(policy = Error_policy.make ()) ?(middleware = [])
-    ?(telemetry = App_telemetry.noop) ~title ?version ?servers ?(routes = [])
+    ?(telemetry = App_telemetry.noop) ?(etag = true) ?(compression = true)
+    ?(idempotency = Idempotency.memory ()) ~title ?version ?servers ?(routes = [])
     ?(docs = true) (settings : Server_settings.t) ~shutdown endpoints =
   (* The endpoint policy is the single source for how application errors render. Its
      responder also renders the router-level fallbacks, so a request answered with 404
      or 405 uses the same body and status mapping as a handler error. *)
   let error_responder = Dream_adapter.respond_error policy in
   let log = if logger then Request_log.middleware else Fun.id in
+  let compress =
+    if compression then Compression.middleware ?min_bytes:None else Fun.id
+  in
+  let conditional = if etag then Conditional_get.middleware else Fun.id in
   let documentation =
     if docs then Api_docs.routes ~title ?version ?servers endpoints else []
   in
@@ -38,17 +43,20 @@ let handler ?(logger = true) ?(policy = Error_policy.make ()) ?(middleware = [])
      their effect reaches every response. Request logging wraps the exception boundary,
      so a rendered failure is logged with its final status. [Request_id] sits outermost
      so every response, including a 404 or a rendered failure, carries the correlation
-     id. *)
+     id. Compression wraps the conditional GET, so a tag is computed from the
+     uncompressed body and a 304 is never compressed; the log records the final status.
+  *)
   Server_shutdown.middleware shutdown
   @@ Request_id.correlate
   @@ Request_telemetry.middleware ~telemetry
   @@ Cors.middleware ~allow_origin:settings.cors_allow_origin ~cors:settings.cors
   @@ Security_headers.middleware settings.security_headers
-  @@ strip_head_body @@ log
+  @@ strip_head_body @@ log @@ compress @@ conditional
   @@ Request_deadline.middleware ~respond:error_responder
        ~request_timeout_seconds:settings.request_timeout_seconds
   @@ Dream_adapter.guard policy ~component:"server" ~operation:"middleware"
   @@ Dream_adapter.limit_json_body ~max_bytes:settings.max_json_body_bytes
+  @@ Dream_adapter.idempotency_store idempotency
   @@ apply_middleware middleware @@ Dream.router all_routes
 
 let serve (settings : Server_settings.t) ~shutdown ~stop handler =
@@ -70,11 +78,11 @@ let serve (settings : Server_settings.t) ~shutdown ~stop handler =
                 settings.shutdown_timeout_seconds
                 (Server_shutdown.active_requests shutdown)))
 
-let run ?logger ?policy ?middleware ?telemetry ~title ?version ?servers ?routes ?docs
-    settings endpoints =
+let run ?logger ?policy ?middleware ?telemetry ?etag ?compression ?idempotency ~title
+    ?version ?servers ?routes ?docs settings endpoints =
   let shutdown = Server_shutdown.create () in
   let handler =
-    handler ?logger ?policy ?middleware ?telemetry ~title ?version ?servers ?routes
-      ?docs settings ~shutdown endpoints
+    handler ?logger ?policy ?middleware ?telemetry ?etag ?compression ?idempotency
+      ~title ?version ?servers ?routes ?docs settings ~shutdown endpoints
   in
   Signals.with_stop (fun stop -> serve settings ~shutdown ~stop handler)

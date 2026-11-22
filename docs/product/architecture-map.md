@@ -27,7 +27,7 @@ graph are project libraries only; external dependencies are omitted.
 | orest_domain |  | lib/domain | openapi |
 | orest_infrastructure |  | lib/infrastructure | app_kernel, orest_domain, orest_ports, postgres_support, orest_qb, jwt_support, argon2_support, validation_support |
 | orest_ports |  | lib/ports | orest_domain, app_kernel, validation_support |
-| orest_qb | orest-web-qb | support/orest_qb | app_kernel, validation_support, lifecycle_support |
+| orest_qb | orest-web-qb | support/orest_qb | app_kernel, validation_support, orest_web, lifecycle_support |
 | orest_registry_web |  | lib/web/registry | app_kernel, orest_api, orest_web, orest_domain, orest_application, validation_support, openapi |
 | orest_test_support |  | test/support | app_kernel, orest_config, orest_domain, orest_ports, orest_application, orest_infrastructure, orest_web, orest_web_runtime, orest_web_testing, orest_app, orest_web_client, openapi |
 | orest_web | orest-web | orest-web | app_kernel, validation_support, dto_support, openapi |
@@ -150,6 +150,7 @@ graph LR
   orest_web --> orest_api
   orest_web --> orest_app
   orest_web --> orest_config
+  orest_web --> orest_qb
   orest_web --> orest_registry_web
   orest_web --> orest_test_support
   orest_web --> orest_web_client

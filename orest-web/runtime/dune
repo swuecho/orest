@@ -16,6 +16,8 @@
   openapi
   ptime
   dream
+  decompress.de
+  decompress.gz
   lwt
   lwt.unix
   unix

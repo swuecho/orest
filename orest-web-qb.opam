@@ -18,6 +18,7 @@ build: [
   ["dune" "subst"] {dev}
   ["dune" "build" "-p" name "-j" jobs]
 ]
+run-test: [["dune" "runtest" "-p" name "-j" jobs "support/orest_qb"]]
 depends: [
   "ocaml" {>= "5.4"}
   "dune" {>= "3.19"}
@@ -29,4 +30,6 @@ depends: [
   "caqti-lwt" {>= "2.0"}
   "caqti-driver-postgresql" {>= "2.0"}
   "uri"
+  "yojson"
+  "ounit2" {with-test}
 ]

@@ -87,6 +87,7 @@ val request :
   ?path_params:(string * string) list ->
   ?request_id:string ->
   ?body_limit:int ->
+  ?idempotency:Idempotency.store ->
   ?body:body ->
   unit ->
   request
@@ -96,8 +97,9 @@ val request :
     is the peer address, absent by default. [path_params] are the values a router
     matched for the route's parameters. [request_id] correlates log lines with the
     response. [body_limit] is the server's configured body limit; an endpoint's own
-    [max_body_bytes] takes precedence, and without either the default applies. [body]
-    defaults to an empty body. *)
+    [max_body_bytes] takes precedence, and without either the default applies.
+    [idempotency] is the server's store of idempotency keys ({!Idempotency}), used by
+    the operations that accept one. [body] defaults to an empty body. *)
 
 val meth : request -> meth
 
@@ -137,10 +139,29 @@ val path_param : request -> string -> string option
 val request_id : request -> string option
 val body_limit : request -> int option
 val body : request -> body
+val idempotency : request -> Idempotency.store option
 
-type response = { status : status; headers : (string * string) list; body : string }
-(** A complete response. [headers] keeps repeated names, such as several [Set-Cookie]
-    headers, and a server interpreter sends each entry as its own header line. *)
+val with_body : request -> body -> request
+(** The same request with another body: what an interpreter passes on after reading the
+    body itself. *)
+
+type stream = (string -> unit Lwt.t) -> unit Lwt.t
+(** A body written gradually. The server calls it once with [write], which sends a chunk
+    to the client and resolves once the chunk has gone out; the body ends when the
+    returned promise resolves. [write] fails once the client has gone, which ends the
+    stream. *)
+
+type response = {
+  status : status;
+  headers : (string * string) list;
+  body : string;
+  stream : stream option;
+}
+(** A response. [headers] keeps repeated names, such as several [Set-Cookie] headers,
+    and a server interpreter sends each entry as its own header line. The body is
+    [body], sent whole, unless [stream] is [Some]: then [body] is empty and the server
+    sends what the stream writes, as it writes it. Build one with the functions below
+    rather than as a record. *)
 
 val json : ?headers:(string * string) list -> status:[< status ] -> string -> response
 (** A JSON response: [headers] followed by [Content-Type: application/json], which
@@ -170,3 +191,13 @@ val redirect : ?headers:(string * string) list -> ?status:status -> string -> re
 
 val empty : ?headers:(string * string) list -> [< status ] -> response
 (** A response with no body. *)
+
+val stream :
+  ?headers:(string * string) list ->
+  status:[< status ] ->
+  content_type:string ->
+  stream ->
+  response
+(** A response whose body is written as it is produced, such as [text/event-stream]:
+    [headers] followed by [Content-Type: content_type]. Middleware that needs the whole
+    body (an [ETag], compression) leaves it alone. *)
