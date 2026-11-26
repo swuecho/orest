@@ -4,6 +4,7 @@ Use these guides to work on and operate the registry API.
 
 ## Start here
 
+- [Your first API in 15 minutes](first-api-in-15-minutes.md)
 - [Reading guide](reading-guide.md)
 - [Glossary](glossary.md)
 - [Project setup](setup.md)

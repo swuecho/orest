@@ -16,6 +16,8 @@ authorized against that account.
 Documentation is split by purpose so application guidance is not mixed with the
 OCaml curriculum:
 
+- [Your first API in 15 minutes](docs/product/first-api-in-15-minutes.md) runs the
+  starter and adds a field, a query parameter and a test to it. Start here.
 - [Product documentation](docs/product/README.md) covers setup, architecture,
   API conventions, database integration, testing, and operations.
 - [OCaml curriculum](docs/learning/README.md) covers the language, type system,

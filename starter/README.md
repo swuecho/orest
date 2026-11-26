@@ -26,6 +26,9 @@ with `qb-pg-parse queries`, as the main application does
 
 ## Run it here
 
+[Your first API in 15 minutes](../docs/product/first-api-in-15-minutes.md) walks
+through running it and adding a field, a query parameter and a test.
+
 With the repository's database running (`docker compose up -d db`):
 
 ```sh
