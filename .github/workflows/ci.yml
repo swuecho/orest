@@ -57,12 +57,19 @@ jobs:
         uses: actions/cache@v4
         with:
           path: _opam
-          key: opam-${{ runner.os }}-${{ runner.arch }}-${{ env.OCAML_COMPILER }}-test-dev-${{ hashFiles('orest.opam') }}-${{ env.QB_VERSION }}
+          key: opam-${{ runner.os }}-${{ runner.arch }}-${{ env.OCAML_COMPILER }}-test-dev-${{ hashFiles('*.opam') }}-${{ env.QB_VERSION }}-${{ env.LIBPG_QUERY_VERSION }}
+      - name: Build libpg_query, which qb-migrate parses migrations with
+        run: |
+          git clone --quiet --depth 1 --branch "$LIBPG_QUERY_VERSION" \
+            https://github.com/pganalyze/libpg_query.git "$RUNNER_TEMP/libpg_query"
+          make -C "$RUNNER_TEMP/libpg_query" -j"$(nproc)"
+          sudo make -C "$RUNNER_TEMP/libpg_query" install
       - name: Pin qb
         run: |
           git clone --quiet --depth 1 --branch "$QB_VERSION" "$QB_REPO" "$RUNNER_TEMP/qb"
-          opam pin add --no-action qb "$RUNNER_TEMP/qb"
-          opam pin add --no-action qb-lwt "$RUNNER_TEMP/qb"
+          for package in qb qb-lwt qb-pg-parse qb-migrate; do
+            opam pin add --no-action "$package" "$RUNNER_TEMP/qb"
+          done
       - run: opam install . --deps-only --with-test --with-dev-setup --with-doc
       - run: make check
       - run: make docs
@@ -110,7 +117,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: _opam
-          key: opam-${{ runner.os }}-${{ runner.arch }}-${{ env.OCAML_COMPILER }}-test-integration-${{ hashFiles('orest.opam') }}-${{ env.QB_VERSION }}
+          key: opam-${{ runner.os }}-${{ runner.arch }}-${{ env.OCAML_COMPILER }}-test-integration-${{ hashFiles('*.opam') }}-${{ env.QB_VERSION }}-${{ env.LIBPG_QUERY_VERSION }}
       - name: Build libpg_query, which qb-migrate parses migrations with
         run: |
           git clone --quiet --depth 1 --branch "$LIBPG_QUERY_VERSION" \
