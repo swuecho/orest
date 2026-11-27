@@ -167,17 +167,17 @@ The API is then available at:
 - OpenAPI document: `http://localhost:8080/openapi.json`
 - Interactive API docs: `http://localhost:8080/docs`
 
-For a fully containerized API, the `api` and `migrate` services need a base image
-that is built outside this repository and tagged `orest-base:local`
-(override with `EXAMPLE_BASE_IMAGE`). They are behind the `api` Compose profile,
-so the default `docker compose up` starts only the database and the observability
-stack and never tries to build them:
+For a fully containerized API, build and start the `api` Compose profile. It
+uses the self-contained multi-stage `Dockerfile` (producing a minimal runtime
+image with the static `orest` and `qb-migrate` binaries) and stays behind the
+`api` profile so the default `docker compose up` starts only the database and
+the observability stack:
 
 ```sh
 docker compose --profile api up --build
 ```
 
-Without that base image, run the API on the host with `make dev` and keep the
+For everyday editing, run the API on the host with `make dev` and keep the
 database — and, optionally, the observability stack — in Compose. See
 [observability-and-deadlines.md](observability-and-deadlines.md).
 

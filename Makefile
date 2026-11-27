@@ -334,7 +334,7 @@ seed-demo:
 # (e.g. linux/arm64) or RELEASE_DIR as needed.
 release-binary:
 	docker buildx build --platform "$(RELEASE_PLATFORM)" \
-		-f deploy/Dockerfile.static \
+		-f Dockerfile --target artifacts \
 		--output "type=local,dest=$(RELEASE_DIR)" .
 
 .PHONY: test-transactions

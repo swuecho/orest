@@ -30,12 +30,14 @@ Building on the host is impractical on 1 vCPU with under 1 GB of RAM, and linkin
 dynamically against a runner's glibc ties the binary to a specific Ubuntu release
 and forces the bundle to carry shared libraries.
 
-Instead, [`deploy/Dockerfile.static`](../../deploy/Dockerfile.static) builds
+Instead, the root [`Dockerfile`](../../Dockerfile) (`--target artifacts`) builds
 fully static Linux binaries on Alpine (`ocaml/opam:alpine-ocaml-5.4`, musl libc)
 using the `static` profile in the root [`dune`](../../dune) file. Every C
 dependency (`libpq`, `OpenSSL`, `libev`, `GMP`, `zlib`, and `libpg_query`) is
 linked from static `.a` archives (`-ccopt -static -ccopt -no-pie`), and the
 build verifies with `file` that every emitted executable is statically linked.
+Its default `runtime` stage packages those same binaries into a minimal Alpine
+container for `docker compose --profile api up --build`.
 
 [`.github/workflows/release-binary.yml`](../../.github/workflows/release-binary.yml)
 runs that Dockerfile via Docker Buildx on `ubuntu-latest` (with GitHub Actions
@@ -69,8 +71,8 @@ executable with `ldd` reporting `not a dynamic executable`.
 **`qb-migrate` is built with the same `static` profile.** It already links
 `caqti-driver-postgresql` directly (so it needs no findlib or opam tree at
 runtime) and `libpg_query.a` (Postgres's SQL parser, compiled from source inside
-`deploy/Dockerfile.static`). Building it with the same static profile produces a
-matching self-contained executable.
+the `Dockerfile`). Building it with the same static profile produces a matching
+self-contained executable.
 
 ## Layout on the host
 

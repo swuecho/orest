@@ -123,8 +123,9 @@ pinning anything (`make mutation` runs mutation testing in the devcontainer).
 ## Environment
 
 CI pins OCaml 5.4 and Node 22; the client pins `@hey-api/openapi-ts` exactly. The
-`Dockerfile` builds the API against a pinned base image. Keep these in sync with the
-`.opam` files and `ui`/`client` lockfiles when you change a dependency.
+`Dockerfile` builds static Alpine/musl binaries (`--target artifacts`) and a minimal
+runtime image (`--target runtime`) against `ocaml/opam:alpine-ocaml-5.4`. Keep these in
+sync with the `.opam` files and `ui`/`client` lockfiles when you change a dependency.
 
 The optional reviewer aid, `make mutation`, needs `mutaml`, which only installs on
 OCaml 5.3. It is provided by the devcontainer in `.devcontainer/`; the host switch stays

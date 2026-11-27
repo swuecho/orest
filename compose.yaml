@@ -14,28 +14,25 @@ services:
       retries: 30
 
   migrate:
-    # The API and migrate images need a locally-built base image, which the documented
-    # development flow does not build (the API runs on the host; see docs/product/setup.md).
-    # They are behind the "api" profile so `docker compose up` starts only the database and
-    # the observability stack.
+    # The API and migrate services are behind the "api" profile so `docker compose up`
+    # starts only the database and observability stack (the everyday development loop
+    # runs the API on the host via `make dev`; see docs/product/setup.md).
     profiles: ["api"]
+    image: orest:local
     build:
       context: .
-      args:
-        EXAMPLE_BASE_IMAGE: ${EXAMPLE_BASE_IMAGE:-orest-base:local}
     environment:
       DATABASE_URL: postgresql://orest:orest@db:5432/orest
-    entrypoint: ["opam", "exec", "--", "qb-migrate", "up", "-m", "db/migrations"]
+    entrypoint: ["/usr/local/bin/qb-migrate", "up", "-m", "db/migrations"]
     depends_on:
       db:
         condition: service_healthy
 
   api:
     profiles: ["api"]
+    image: orest:local
     build:
       context: .
-      args:
-        EXAMPLE_BASE_IMAGE: ${EXAMPLE_BASE_IMAGE:-orest-base:local}
     environment:
       DATABASE_URL: postgresql://orest:orest@db:5432/orest
       # Export spans to the collector; see observability/.
@@ -45,7 +42,7 @@ services:
     ports:
       - "8080:8080"
     healthcheck:
-      test: ["CMD", "curl", "--fail", "--silent", "http://localhost:8080/health/ready"]
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/health/ready"]
       interval: 2s
       timeout: 3s
       retries: 30

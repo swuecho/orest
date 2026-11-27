@@ -1,8 +1,8 @@
 name: Release binary
 
 # Builds the deployable bundle: statically linked server and migration binaries
-# (built on Alpine/musl via deploy/Dockerfile.static), the migration adoption
-# helper, the SQL migrations, and the built web UI.
+# (built on Alpine/musl via Dockerfile --target artifacts), the migration
+# adoption helper, the SQL migrations, and the built web UI.
 #
 # Because every C dependency (libpq, OpenSSL, libev, GMP, zlib, libpg_query,
 # musl) is linked statically, the bundle carries no shared libraries and runs on
@@ -52,7 +52,8 @@ jobs:
         uses: docker/build-push-action@v6
         with:
           context: .
-          file: deploy/Dockerfile.static
+          file: Dockerfile
+          target: artifacts
           platforms: ${{ inputs.platform || 'linux/amd64' }}
           build-args: |
             QB_REPO=${{ env.QB_REPO }}
@@ -81,7 +82,7 @@ jobs:
             ./bundle/bin/api_tool openapi --output openapi.json
           else
             docker buildx build --platform linux/amd64 \
-              -f deploy/Dockerfile.static \
+              -f Dockerfile --target artifacts \
               --build-arg "QB_REPO=${QB_REPO}" \
               --build-arg "QB_VERSION=${QB_VERSION}" \
               --build-arg "LIBPG_QUERY_VERSION=${LIBPG_QUERY_VERSION}" \
