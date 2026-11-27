@@ -91,6 +91,8 @@ let test_accepts _ =
   assert_bool "gzip" (Compression.accepts_gzip "gzip, deflate, br");
   assert_bool "star" (Compression.accepts_gzip "br;q=1.0, *;q=0.5");
   assert_bool "refused" (not (Compression.accepts_gzip "gzip;q=0, br"));
+  assert_bool "uppercase Q refused" (not (Compression.accepts_gzip "gzip;Q=0, br"));
+  assert_bool "uppercase Q accepted" (Compression.accepts_gzip "gzip;Q=0.5");
   assert_bool "absent" (not (Compression.accepts_gzip "br, identity"))
 
 let test_compression _ =
@@ -102,13 +104,21 @@ let test_compression _ =
   assert_equal (Some "Accept-Encoding") (header "Vary" reply);
   assert_bool "smaller" (String.length reply.body < String.length big);
   assert_equal ~printer:Fun.id (Yojson.Safe.to_string (`String big)) (gunzip reply.body);
-  (* The compressed representation has its own validator, which still revalidates. *)
+  (* The compressed representation has its own validator, which still revalidates, and
+     304 keeps Vary: Accept-Encoding so caches stay keyed by encoding. *)
   let tag = Option.get (header "ETag" reply) in
   assert_bool "tag marked" (String.ends_with ~suffix:"-gzip\"" tag);
   let again =
     Http_harness.send served ~headers:(("If-None-Match", tag) :: gzip) "/big"
   in
   assert_equal 304 again.status;
+  assert_equal (Some "Accept-Encoding") (header "Vary" again);
+  (* HEAD does not compress its empty body, while keeping Vary: Accept-Encoding. *)
+  let head = Http_harness.send served ~method_:`HEAD ~headers:gzip "/big" in
+  assert_equal 200 head.status;
+  assert_equal "" head.body;
+  assert_equal None (header "Content-Encoding" head);
+  assert_equal (Some "Accept-Encoding") (header "Vary" head);
   (* Without Accept-Encoding, small bodies, or compression off: sent as they are. *)
   let plain = Http_harness.send served "/big" in
   assert_equal None (header "Content-Encoding" plain);

@@ -60,7 +60,14 @@ let dream_response (response : Http.response) =
             in
             Lwt.catch
               (fun () -> produce write)
-              (function Lwt.Canceled -> Lwt.return_unit | _ -> Lwt.return_unit))
+              (function
+                | Lwt.Canceled | Unix.Unix_error ((Unix.EPIPE | Unix.ECONNRESET), _, _)
+                  ->
+                    Lwt.return_unit
+                | exn ->
+                    Dream.error (fun log ->
+                        log "stream producer failed: %s" (Printexc.to_string exn));
+                    Lwt.return_unit))
       in
       Dream.set_field dream streamed_field ();
       dream

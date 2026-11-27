@@ -12,7 +12,9 @@ let accepts_gzip accept_encoding =
               List.find_map
                 (fun param ->
                   match String.split_on_char '=' (String.trim param) with
-                  | [ "q"; value ] -> float_of_string_opt (String.trim value)
+                  | [ name; value ]
+                    when String.equal (String.lowercase_ascii (String.trim name)) "q" ->
+                      float_of_string_opt (String.trim value)
                   | _ -> None)
                 params
             in
@@ -85,33 +87,41 @@ let gzip_etag tag =
 
 let middleware ?(min_bytes = 1024) handler request =
   let* response = handler request in
-  let content_type = Option.value (Dream.header response "Content-Type") ~default:"" in
-  if
-    Dream_adapter.streamed response
-    || Option.is_some (Dream.header response "Content-Encoding")
-    || not (compressible content_type)
-  then Lwt.return response
-  else (
+  (* A 304 from [Conditional_get] drops [Content-Type], but RFC 9110 §15.4.5 requires
+     keeping the same [Vary] header that a 200 would carry. *)
+  if Dream.status response = `Not_Modified then (
     add_vary response;
-    let accepted =
-      match Dream.header request "Accept-Encoding" with
-      | Some value -> accepts_gzip value
-      | None -> false
+    Lwt.return response)
+  else
+    let content_type =
+      Option.value (Dream.header response "Content-Type") ~default:""
     in
-    if not accepted then Lwt.return response
-    else
-      match Dream.status response with
-      | `No_Content | `Not_Modified -> Lwt.return response
-      | _ ->
-          let+ body = Dream.body response in
-          if String.length body < min_bytes then response
-          else
-            let compressed = gzip body in
-            if String.length compressed >= String.length body then response
-            else (
-              Dream.set_body response compressed;
-              Dream.set_header response "Content-Encoding" "gzip";
-              Option.iter
-                (fun tag -> Dream.set_header response "ETag" (gzip_etag tag))
-                (Dream.header response "ETag");
-              response))
+    if
+      Dream_adapter.streamed response
+      || Option.is_some (Dream.header response "Content-Encoding")
+      || not (compressible content_type)
+    then Lwt.return response
+    else (
+      add_vary response;
+      let accepted =
+        match Dream.header request "Accept-Encoding" with
+        | Some value -> accepts_gzip value
+        | None -> false
+      in
+      if (not accepted) || Dream.method_ request = `HEAD then Lwt.return response
+      else
+        match Dream.status response with
+        | `No_Content | `Not_Modified -> Lwt.return response
+        | _ ->
+            let+ body = Dream.body response in
+            if String.length body < min_bytes then response
+            else
+              let compressed = gzip body in
+              if String.length compressed >= String.length body then response
+              else (
+                Dream.set_body response compressed;
+                Dream.set_header response "Content-Encoding" "gzip";
+                Option.iter
+                  (fun tag -> Dream.set_header response "ETag" (gzip_etag tag))
+                  (Dream.header response "ETag");
+                response))

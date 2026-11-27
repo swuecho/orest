@@ -155,7 +155,7 @@ The suites a reviewer reads; each case is named after the behavior it pins.
 | orest-web/examples/starter/test | notes_test.ml | The test drives the same handler [Server.run] serves, in process and without a |
 | orest-web/test | client_test.ml | The client interpreter against the same specs the server implements, over the |
 | orest-web/test | codec_policy_test.ml | Request and response codecs, [Api_codec.Request.and_then], and error policies. |
-| orest-web/test | conformance_test.ml |  |
+| orest-web/test | conformance_test.ml | Server-level 304 on GET and 429 are allowed without per-operation documentation. |
 | orest-web/test | contract_mock_test.ml |  |
 | orest-web/test | endpoint_test.ml | A test client reads the raw JSON, so the wire type is the JSON itself. |
 | orest-web/test | endpoint_type_safety_test.ml | The build root is the directory holding the framework's compiled interfaces. The |
@@ -189,7 +189,7 @@ The suites a reviewer reads; each case is named after the behavior it pins.
 | test | app_telemetry_test.ml |  |
 | test | architecture_map_test.sh |  |
 | test | config_test.ml |  |
-| test | derived_request_test.ml | Every derived codec works in both directions: what a client encodes, a server |
+| test | derived_request_test.ml | Hygienic PPX expansion: every deriver compiles without [open Orest_web]. |
 | test | dev_workflow_test.sh |  |
 | test | doc_examples_test.sh |  |
 | test | dto_support_test.ml |  |

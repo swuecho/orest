@@ -10,6 +10,11 @@ let to_yojson encode = function Absent | Null -> `Null | Value value -> encode v
 let openapi_schema schema = Openapi_schema_runtime.nullable schema
 let map f = function Absent -> Absent | Null -> Null | Value value -> Value (f value)
 
+let traverse f = function
+  | Absent -> Ok Absent
+  | Null -> Ok Null
+  | Value value -> Result.map (fun value -> Value value) (f value)
+
 let to_option = function
   | Absent -> None
   | Null -> Some None

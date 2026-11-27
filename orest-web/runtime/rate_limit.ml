@@ -7,13 +7,14 @@ type t = {
   limit : int;
   window_seconds : float;
   table : (string, int * float) Hashtbl.t;
+  mutable last_sweep : float;
 }
 
 let create ~limit ~window_seconds () =
   if limit < 1 then invalid_arg "Rate_limit.create: limit must be at least 1";
   if window_seconds <= 0. then
     invalid_arg "Rate_limit.create: window_seconds must be positive";
-  { limit; window_seconds; table = Hashtbl.create 64 }
+  { limit; window_seconds; table = Hashtbl.create 64; last_sweep = Float.neg_infinity }
 
 (* [Dream.client] is [address:port]; the port changes on every connection, so a limiter
    keyed on it would never see a repeat. Strip it. An IPv6 address is bracketed; the
@@ -57,16 +58,20 @@ let client_address ?(trusted_proxies = []) request =
     in
     nearest_untrusted peer (List.rev (forwarded_for request))
 
-(* Drop keys whose window has elapsed. Called only when the table has grown large, so the
-   sweep cost is amortized and the table cannot grow without bound. *)
+(* Drop keys whose window has elapsed. Time-gated so a burst of more than 10,000 active
+   keys within a single window cannot force an O(N) scan on every request. *)
 let sweep t now =
+  t.last_sweep <- now;
   Hashtbl.filter_map_inplace
     (fun _ (count, start) ->
       if now -. start < t.window_seconds then Some (count, start) else None)
     t.table
 
 let check ?(now = Unix.gettimeofday ()) t key =
-  if Hashtbl.length t.table > 10_000 then sweep t now;
+  if
+    Hashtbl.length t.table > 10_000
+    && now -. t.last_sweep >= Float.min t.window_seconds 60.
+  then sweep t now;
   match Hashtbl.find_opt t.table key with
   | Some (count, start) when now -. start < t.window_seconds ->
       if count < t.limit then (

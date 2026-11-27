@@ -9,8 +9,9 @@ type t = {
 let default =
   {
     allow_methods = [ "GET"; "HEAD"; "POST"; "PUT"; "PATCH"; "DELETE"; "OPTIONS" ];
-    allow_headers = [ "Accept"; "Authorization"; "Content-Type"; "X-Request-Id" ];
-    expose_headers = [ "X-Request-Id"; "X-Trace-Id" ];
+    allow_headers =
+      [ "Accept"; "Authorization"; "Content-Type"; "Idempotency-Key"; "X-Request-Id" ];
+    expose_headers = [ "Idempotent-Replayed"; "X-Request-Id"; "X-Trace-Id" ];
     allow_credentials = true;
     max_age_seconds = 86400;
   }
@@ -20,35 +21,39 @@ let split_origins value =
   |> List.filter (fun origin -> not (String.equal origin ""))
 
 (* A response that depends on the origin must say so, or a shared cache may serve one
-   origin's answer to another. A configured allow-list is echoed back per request so an
-   allowed origin can carry credentials and read the correlation header; the wildcard
-   form can do neither, so credentials are dropped to keep the response valid. *)
+   origin's answer to another. A configured allow-list echoes the request's [Origin]
+   only when it matches, omitting [Access-Control-Allow-Origin] otherwise while keeping
+   [Vary: Origin]. The wildcard form never carries credentials. *)
 let middleware ~allow_origin ~(cors : t) inner request =
   let open Lwt.Syntax in
   let* response = inner request in
   let allowed = split_origins allow_origin in
   let wildcard = List.mem "*" allowed in
   let selected =
-    if wildcard then "*"
+    if wildcard then Some "*"
     else
       match Dream.header request "Origin" with
-      | Some origin when List.mem origin allowed -> origin
-      | _ -> ( match allowed with origin :: _ -> origin | [] -> allow_origin)
+      | Some origin when List.mem origin allowed -> Some origin
+      | _ -> None
   in
-  let credentials = cors.allow_credentials && not wildcard in
+  let vary = if wildcard then [] else [ ("Vary", "Origin") ] in
   let headers =
-    [
-      ("Access-Control-Allow-Origin", selected);
-      ("Access-Control-Allow-Headers", String.concat ", " cors.allow_headers);
-      ("Access-Control-Allow-Methods", String.concat ", " cors.allow_methods);
-      ("Access-Control-Expose-Headers", String.concat ", " cors.expose_headers);
-    ]
-    @ (if credentials then [ ("Access-Control-Allow-Credentials", "true") ] else [])
-    @ (if wildcard then [] else [ ("Vary", "Origin") ])
-    @
-    match Dream.method_ request with
-    | `OPTIONS -> [ ("Access-Control-Max-Age", string_of_int cors.max_age_seconds) ]
-    | _ -> []
+    match selected with
+    | None -> vary
+    | Some selected -> (
+        let credentials = cors.allow_credentials && not wildcard in
+        [
+          ("Access-Control-Allow-Origin", selected);
+          ("Access-Control-Allow-Headers", String.concat ", " cors.allow_headers);
+          ("Access-Control-Allow-Methods", String.concat ", " cors.allow_methods);
+          ("Access-Control-Expose-Headers", String.concat ", " cors.expose_headers);
+        ]
+        @ (if credentials then [ ("Access-Control-Allow-Credentials", "true") ] else [])
+        @ vary
+        @
+        match Dream.method_ request with
+        | `OPTIONS -> [ ("Access-Control-Max-Age", string_of_int cors.max_age_seconds) ]
+        | _ -> [])
   in
   List.iter (fun (name, value) -> Dream.add_header response name value) headers;
   Lwt.return response

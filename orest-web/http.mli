@@ -117,6 +117,9 @@ val client : request -> string option
 val header : request -> string -> string option
 (** The first value of a header, matched case-insensitively. *)
 
+val headers : request -> string -> string list
+(** Every value of a header, matched case-insensitively, in order. *)
+
 val query : request -> string -> string option
 (** The first value of a query parameter. *)
 

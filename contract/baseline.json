@@ -28,6 +28,7 @@
       "parameters": [],
       "responses": [
         { "status": "200", "schema": "md5:5e6b69982cccb9f3e3978e75e087bdc3" },
+        { "status": "401" },
         { "status": "404" },
         { "status": "409" },
         { "status": "422" },

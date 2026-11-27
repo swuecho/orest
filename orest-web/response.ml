@@ -141,20 +141,34 @@ let rec render : type output wire. (output, wire) success -> output -> Http.resp
         Yojson.Safe.to_string (Api_codec.Response.encode events.event_codec value)
       in
       (* Proxies buffer a response unless told otherwise; an event must arrive when it
-         is sent. *)
+         is sent. Writes are serialized so keep-alive comments never interleave with
+         event frames, and each sent event resets the silence timer. *)
       Http.stream ~status:`OK ~content_type:"text/event-stream"
         ~headers:[ ("Cache-Control", "no-cache"); ("X-Accel-Buffering", "no") ]
         (fun write ->
-          let send event = write (Sse.format encode event) in
+          let lock = Lwt_mutex.create () in
+          let locked_write chunk = Lwt_mutex.with_lock lock (fun () -> write chunk) in
+          let last_sent = ref (Unix.gettimeofday ()) in
+          let send event =
+            let open Lwt.Syntax in
+            let+ () = locked_write (Sse.format encode event) in
+            last_sent := Unix.gettimeofday ()
+          in
           let produce = Sse.Internal.run output send in
           match events.keep_alive with
           | None -> produce
           | Some period ->
               let open Lwt.Syntax in
               let rec beat () =
-                let* () = Lwt_unix.sleep period in
-                let* () = write Sse.keep_alive in
-                beat ()
+                let idle = Unix.gettimeofday () -. !last_sent in
+                let wait = period -. idle in
+                if wait > 0. then
+                  let* () = Lwt_unix.sleep wait in
+                  beat ()
+                else
+                  let* () = locked_write Sse.keep_alive in
+                  last_sent := Unix.gettimeofday ();
+                  beat ()
               in
               (* The beat never ends on its own: the stream ends with the producer. *)
               Lwt.pick [ produce; beat () ])

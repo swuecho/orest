@@ -33,9 +33,10 @@ type store = {
       (** Releases a key whose request failed, so a retry runs again. *)
 }
 
-val memory : ?ttl:float -> unit -> store
+val memory : ?ttl:float -> ?max_entries:int -> unit -> store
 (** A store in this process, for one server instance. A key is kept for [ttl] seconds
-    (default 24 hours) after its request started. *)
+    (default 24 hours) after its request started, up to [max_entries] (default 10,000);
+    when full, expired keys are swept and the oldest remaining entry is evicted. *)
 
 val header : string
 (** ["Idempotency-Key"]. *)

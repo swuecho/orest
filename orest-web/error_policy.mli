@@ -48,9 +48,10 @@ val make :
     [details] for validation failures), the statuses of {!status_of_error} under
     [registry] and {!status_of_request_error}, and the {!error_schema} documented for
     them. [schema] is the documented schema of a custom body. [error_responses] replaces
-    the derived application-error catalogue, for a surface such as a health probe that
-    documents its few answers in its own words. Infrastructure failures are logged
-    whatever the body.
+    the derived application-error catalogue, for a surface such as a health probe or a
+    public credential-checking endpoint (like login) that documents its own responses
+    verbatim — including [401] or [403] on a public route. Infrastructure failures are
+    logged whatever the body.
 
     [respond] and [respond_request_error] answer an error with any response instead of
     the JSON body: when one returns [Some response], that response is sent as is. A
@@ -70,8 +71,10 @@ val respond_error : t -> Http.request -> App_error.t -> Http.response
 val respond_request_error : t -> Http.request -> Request_error.t -> Http.response
 (** The answer to a malformed, oversized, or mistyped request body. *)
 
-val error_responses : t -> Response.t list
-(** The documented application-error responses. *)
+val error_responses : ?security:Api_contract.security -> t -> Response.t list
+(** The documented application-error responses. When [security] is
+    [Api_contract.No_security] and the catalogue was derived rather than supplied
+    explicitly via [~error_responses], [401] and [403] are omitted. *)
 
 val request_error_responses : t -> Response.t list
 (** The documented request-error responses, for endpoints that read a body. *)

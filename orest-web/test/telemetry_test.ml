@@ -179,6 +179,19 @@ let test_incoming_traceparent _ =
   | spans ->
       assert_failure (Printf.sprintf "expected one span, got %d" (List.length spans))
 
+let test_cancelled_request_finishes_span _ =
+  let telemetry, spans = capture () in
+  let middleware = Request_telemetry.middleware ~telemetry in
+  let handler = middleware (fun _request -> Lwt.fail Lwt.Canceled) in
+  assert_raises Lwt.Canceled (fun () ->
+      Lwt_main.run (handler (Dream.request "/cancel")));
+  match !spans with
+  | [ span ] ->
+      assert_equal App_telemetry.Server span.kind;
+      assert_equal (`Error "canceled") span.outcome
+  | spans ->
+      assert_failure (Printf.sprintf "expected one span, got %d" (List.length spans))
+
 let suite =
   "telemetry"
   >::: [
@@ -190,6 +203,7 @@ let suite =
          "client error is not a span error" >:: test_client_error_is_not_a_span_error;
          "router fallback has no operation" >:: test_router_fallback_has_no_operation;
          "child span links to the request" >:: test_child_span_links_to_the_request;
+         "cancelled request finishes span" >:: test_cancelled_request_finishes_span;
        ]
 
 let () = run_test_tt_main suite

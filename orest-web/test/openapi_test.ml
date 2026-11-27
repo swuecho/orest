@@ -313,6 +313,20 @@ let test_security_schemes_are_derived _ =
   in
   assert_equal (`Assoc []) (public_only |> assoc "components" |> assoc "securitySchemes")
 
+let test_explicit_error_responses_kept_on_public_route _ =
+  let error_responses =
+    Error_policy.error_responses (Error_policy.make ())
+    |> List.filter (fun (r : Response.t) -> not (String.equal r.status "403"))
+  in
+  let policy = Error_policy.make ~error_responses () in
+  let statuses =
+    [ post ~policy ~operation_id:"login" Route.(root / "login") ]
+    |> Endpoint.contracts |> Openapi_document.json |> assoc "paths" |> assoc "/login"
+    |> assoc "post" |> response_statuses
+  in
+  assert_equal ~printer:string_of_int 1 (count "401" statuses);
+  assert_equal ~printer:string_of_int 0 (count "403" statuses)
+
 let test_generated_document_is_structurally_valid _ =
   let document =
     [
@@ -339,6 +353,8 @@ let suite =
          "request error statuses are documented once"
          >:: test_request_error_statuses_are_documented_once;
          "security schemes are derived" >:: test_security_schemes_are_derived;
+         "explicit error responses kept on public route"
+         >:: test_explicit_error_responses_kept_on_public_route;
          "generated document is structurally valid"
          >:: test_generated_document_is_structurally_valid;
        ]

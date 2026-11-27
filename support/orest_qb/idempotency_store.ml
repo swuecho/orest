@@ -107,7 +107,10 @@ let create ?(ttl = 86_400.) database : Idempotency.store =
         Qb_lwt.execute db (record ~key answer))
   in
   let abandon ~key =
-    run database ~operation:"idempotency.abandon" (fun db ->
-        Qb_lwt.execute db (release ~key))
+    App_effect.run_with_deadline
+      (Unix.gettimeofday () +. 5.0)
+      (fun () ->
+        run database ~operation:"idempotency.abandon" (fun db ->
+            Qb_lwt.execute db (release ~key)))
   in
   { start; finish; abandon }

@@ -466,6 +466,31 @@ let test_client_helpers_and_call_response _ =
       assert_equal (Some "k-123") (List.assoc_opt "Idempotency-Key" request.headers)
   | _ -> assert_failure "expected one recorded request"
 
+let test_check_unique_rejects_parameter_shadowing _ =
+  let by_id =
+    Spec.Any
+      (Spec.get ~operation_id:"getById" ~security:Authentication.Security.public
+         ~response:(Response.no_content ())
+         Route.(root / "items" /: item_id))
+  in
+  let by_slug =
+    Spec.Any
+      (Spec.get ~operation_id:"getBySlug" ~security:Authentication.Security.public
+         ~response:(Response.no_content ())
+         Route.(root / "items" /: slug))
+  in
+  let post_slug =
+    Spec.Any
+      (Spec.post ~operation_id:"postBySlug" ~security:Authentication.Security.public
+         ~body:Api_codec.Request.no_body ~response:(Response.no_content ())
+         Route.(root / "items" /: slug))
+  in
+  assert_raises
+    (Invalid_argument
+       "duplicate route: GET /items/:slug (getBySlug) conflicts with GET /items/:id \
+        (getById)") (fun () -> ignore (Spec.contracts [ by_id; by_slug ]));
+  ignore (Spec.contracts [ by_id; post_slug ])
+
 let suite =
   "transport-neutral endpoint pipeline"
   >::: [
@@ -483,6 +508,8 @@ let suite =
          "spec server adaptation" >:: test_spec_server_adaptation;
          "form data helpers" >:: test_form_data_helpers;
          "client helpers and call_response" >:: test_client_helpers_and_call_response;
+         "check_unique rejects parameter shadowing"
+         >:: test_check_unique_rejects_parameter_shadowing;
        ]
 
 let () = run_test_tt_main suite

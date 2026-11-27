@@ -83,10 +83,48 @@ let test_check_request _ =
     [ "getItem request: $.id: is required" ]
     (List.map (Format.asprintf "%a" Conformance.pp_failure) failures)
 
-let test_undocumented_status_is_skipped _ =
+let test_undocumented_status_fails _ =
+  let failures =
+    Conformance.check_response operations ~method_:`GET ~target:"/items/42" ~status:500
+      ~body:{|{}|}
+  in
+  assert_equal
+    [ "getItem response: $: status 500 is not documented" ]
+    (List.map (Format.asprintf "%a" Conformance.pp_failure) failures);
+  (* Server-level 304 on GET and 429 are allowed without per-operation documentation. *)
   assert_equal []
-    (Conformance.check_response operations ~method_:`GET ~target:"/items/42" ~status:500
-       ~body:{|{}|})
+    (Conformance.check_response operations ~method_:`GET ~target:"/items/42" ~status:304
+       ~body:"");
+  assert_equal []
+    (Conformance.check_response operations ~method_:`GET ~target:"/items/42" ~status:429
+       ~body:{|{"error":"too many requests","code":"too_many_requests"}|});
+  (* A POST cannot produce a conditional-GET 304 unless documented. *)
+  let post_op = { (operation ()) with meth = `POST } in
+  assert_equal
+    [ "getItem response: $: status 304 is not documented" ]
+    (List.map
+       (Format.asprintf "%a" Conformance.pp_failure)
+       (Conformance.check_response [ post_op ] ~method_:`POST ~target:"/items/42"
+          ~status:304 ~body:""));
+  (* A "default" response (such as Response.http) accepts any status. *)
+  let default_op =
+    {
+      (operation ()) with
+      responses =
+        [
+          {
+            Api_contract.status = "default";
+            description = "Rendered";
+            schema = None;
+            media_types = [ "text/html" ];
+            headers = [];
+          };
+        ];
+    }
+  in
+  assert_equal []
+    (Conformance.check_response [ default_op ] ~method_:`GET ~target:"/items/42"
+       ~status:302 ~body:"")
 
 let suite =
   "conformance"
@@ -96,7 +134,7 @@ let suite =
          "rejects a drifted response" >:: test_send_rejects_drifted_response;
          "rejects an extra field" >:: test_send_rejects_extra_field;
          "checks a request body" >:: test_check_request;
-         "skips an undocumented status" >:: test_undocumented_status_is_skipped;
+         "rejects an undocumented status" >:: test_undocumented_status_fails;
        ]
 
 let () = run_test_tt_main suite

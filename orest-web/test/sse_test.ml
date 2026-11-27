@@ -20,9 +20,11 @@ let test_format _ =
   assert_equal ~printer:Fun.id "event: done\nid: 7\nretry: 1000\ndata: a\ndata: b\n\n"
     (Sse.format Fun.id (Sse.event ~name:"done" ~id:"7" ~retry:1000 "a\nb"));
   assert_equal ~printer:Fun.id "data: x\n\n" (Sse.format Fun.id (Sse.event "x"));
-  (* A field can't carry a line break: the rest of the line is dropped. *)
+  (* A field can't carry a line break (LF or CR): the rest of the line is dropped. *)
   assert_equal ~printer:Fun.id "id: 1\ndata: x\n\n"
-    (Sse.format Fun.id (Sse.event ~id:"1\nevil: y" "x"))
+    (Sse.format Fun.id (Sse.event ~id:"1\nevil: y" "x"));
+  assert_equal ~printer:Fun.id "event: ok\nid: 2\ndata: x\n\n"
+    (Sse.format Fun.id (Sse.event ~name:"ok\revil: 1" ~id:"2\r\nevil: 2" "x"))
 
 let test_parse _ =
   let events =
@@ -33,15 +35,19 @@ let test_parse _ =
        data: one\n\
        data: two\n\n\
        retry: x\n\n\
-       data:three\r\n\n"
+       data:three\r\n\n\
+       data:four\r\r"
   in
-  assert_equal 2 (List.length events);
-  let first = List.nth events 0 and second = List.nth events 1 in
+  assert_equal 3 (List.length events);
+  let first = List.nth events 0
+  and second = List.nth events 1
+  and third = List.nth events 2 in
   assert_equal "one\ntwo" first.Sse.data;
   assert_equal (Some "a") first.name;
   assert_equal (Some "1") first.id;
   assert_equal "three" second.data;
   assert_equal None second.name;
+  assert_equal "four" third.data;
   (* What [format] writes, [parse] reads back. *)
   let event = Sse.event ~name:"n" ~id:"9" ~retry:5 "multi\nline" in
   assert_equal [ event ] (Sse.parse (Sse.format Fun.id event))

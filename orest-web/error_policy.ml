@@ -377,6 +377,7 @@ let documented ~schema catalogue =
    function, used both to answer and to document, so the contract and the server cannot
    disagree. *)
 type t = {
+  explicit_responses : bool;
   error_responses : Response.t list;
   request_error_responses : Response.t list;
   respond_error : Http.request -> App_error.t -> Http.response;
@@ -393,12 +394,14 @@ let make ?(registry = empty_registry) ?schema
   let schema =
     match schema with Some schema -> schema | None -> error_schema ~registry ()
   in
-  let error_responses =
+  let explicit_responses, error_responses =
     match error_responses with
-    | Some responses -> responses
-    | None -> documented ~schema (error_catalogue ~registry ~status:error_status ())
+    | Some responses -> (true, responses)
+    | None ->
+        (false, documented ~schema (error_catalogue ~registry ~status:error_status ()))
   in
   {
+    explicit_responses;
     error_responses;
     request_error_responses =
       documented ~schema (request_error_catalogue ~status:request_error_status ());
@@ -419,7 +422,15 @@ let make ?(registry = empty_registry) ?schema
 
 let respond_error policy = policy.respond_error
 let respond_request_error policy = policy.respond_request_error
-let error_responses policy = policy.error_responses
+
+let error_responses ?security policy =
+  match (security, policy.explicit_responses) with
+  | Some Api_contract.No_security, false ->
+      List.filter
+        (fun (response : Response.t) -> not (List.mem response.status [ "401"; "403" ]))
+        policy.error_responses
+  | _ -> policy.error_responses
+
 let request_error_responses policy = policy.request_error_responses
 
 (* [guard policy handler] is an exception boundary: an exception escaping the handler is

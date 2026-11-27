@@ -28,23 +28,26 @@ let content_length_exceeds ~max_bytes request =
   | None -> false
 
 let read_body ~max_bytes request =
-  let stream = Http.body request in
-  let buffer = Buffer.create (min max_bytes 4096) in
-  let rec read size =
-    let* chunk = stream.read () in
-    match chunk with
-    | None -> Lwt.return (Ok (Buffer.contents buffer))
-    | Some chunk ->
-        let size = size + String.length chunk in
-        if size > max_bytes then
-          let* () = stream.close () in
-          Lwt.return (Error Request_error.Payload_too_large)
-        else begin
-          Buffer.add_string buffer chunk;
-          read size
-        end
-  in
-  read 0
+  if content_length_exceeds ~max_bytes request then
+    Lwt.return (Error Request_error.Payload_too_large)
+  else
+    let stream = Http.body request in
+    let buffer = Buffer.create (min max_bytes 4096) in
+    let rec read size =
+      let* chunk = stream.read () in
+      match chunk with
+      | None -> Lwt.return (Ok (Buffer.contents buffer))
+      | Some chunk ->
+          let size = size + String.length chunk in
+          if size > max_bytes then
+            let* () = stream.close () in
+            Lwt.return (Error Request_error.Payload_too_large)
+          else begin
+            Buffer.add_string buffer chunk;
+            read size
+          end
+    in
+    read 0
 
 (* A client sends no body either by omitting [Content-Length]/[Transfer-Encoding] or by
    sending [Content-Length: 0]. Without an accepted content type that is an absent
