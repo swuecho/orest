@@ -12,3 +12,5 @@ ui/dist/
 runtime/_build/
 # Names a specific machine; each deployment differs.
 deploy/deploy.env
+# Output of `make release-binary`.
+dist/

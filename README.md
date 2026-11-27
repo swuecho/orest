@@ -175,10 +175,9 @@ new file under `db/migrations`; never edit a migration after it has been applied
 because qb-migrate checks the text of every applied file. A database migrated by migra
 before the switch to qb is adopted once with `scripts/adopt_migra_database.sh`.
 
-Alternatively, run the API in a container. That needs a base image built outside
-this repository and tagged `orest-base:local`, so the `api` and
-`migrate` services are behind the `api` Compose profile; the default
-`docker compose up` starts only the database and the observability stack:
+Alternatively, build and run the API in a self-contained static container via
+the `api` Compose profile; the default `docker compose up` starts only the
+database and the observability stack:
 
 ```sh
 docker compose --profile api up --build

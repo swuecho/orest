@@ -9,9 +9,6 @@ User=@APP_USER@
 Group=@APP_USER@
 WorkingDirectory=@APP_DIR@
 EnvironmentFile=@APP_DIR@/orest.env
-# The bundle carries the shared libraries the host does not have, so that
-# deploying needs nothing installed as root.
-Environment=LD_LIBRARY_PATH=@APP_DIR@/lib
 # Migrate before serving, so a restart always reaches a migrated schema.
 ExecStartPre=@APP_DIR@/bin/qb-migrate up -m @APP_DIR@/db/migrations
 ExecStart=@APP_DIR@/bin/orest
