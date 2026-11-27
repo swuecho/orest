@@ -74,3 +74,10 @@ val brand : component:string -> 'a t -> 'a t
     as an identifier kind, so a client can distinguish a [ProjectId] from a [UserId].
     Ids are branded this way: [brand ~component:"ProjectId" id]. Parsing is unchanged.
 *)
+
+val branded_id :
+  component:string -> of_int64:(int64 -> 'a) -> to_int64:('a -> int64) -> 'a t
+(** [branded_id ~component ~of_int64 ~to_int64] is
+    [map of_int64 to_int64 (brand ~component id)]: an integer identifier serialized as a
+    string, documented as a branded [component], and projected to and from an opaque id
+    type. *)

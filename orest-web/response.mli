@@ -66,6 +66,10 @@ val events :
     [text/event-stream] with the schema of one event's data. A client reads the whole
     stream as a list of events, each decoded with [codec]. *)
 
+val contramap : ('a -> 'output) -> ('output, 'wire) success -> ('a, 'wire) success
+(** [contramap f response] adapts a server handler's return value before rendering,
+    preserving the documented contract and the client's decoded wire type. *)
+
 val header :
   ?description:string ->
   ?schema:Yojson.Safe.t ->

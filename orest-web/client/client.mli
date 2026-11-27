@@ -31,6 +31,18 @@ val make :
     is sent as [application/json] and a form body as the {!Orest_web.Form_data.encode}
     encoding: URL-encoded, or multipart when it carries a file. *)
 
+val with_token : (unit -> string option) -> t -> t
+(** [with_token token client] derives a client sharing [client]'s transport, base URL,
+    and headers, using [token] for subsequent calls. *)
+
+val with_headers : (string * string) list -> t -> t
+(** [with_headers headers client] derives a client that appends [headers] to every
+    request, for per-call headers such as [Idempotency-Key] or [If-None-Match]. *)
+
+type 'a response = { status : int; headers : (string * string) list; value : 'a }
+(** A decoded [2xx] response together with its HTTP status and headers, for callers that
+    inspect emitted headers such as [ETag], [Location], or [Idempotent-Replayed]. *)
+
 type error =
   | Status of {
       status : int;
@@ -51,3 +63,9 @@ val call :
   t -> ('fn, 'bw -> ('ow, error) result Lwt.t, 'bw, 'b, 'out, 'ow) Spec.t -> 'fn
 (** [call client spec] is the client's half of [Endpoint.implement]: see the module
     description. *)
+
+val call_response :
+  t ->
+  ('fn, 'bw -> ('ow response, error) result Lwt.t, 'bw, 'b, 'out, 'ow) Spec.t ->
+  'fn
+(** Like {!call}, returning the HTTP status and headers alongside the decoded value. *)

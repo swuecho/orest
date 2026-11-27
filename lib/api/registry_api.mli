@@ -16,8 +16,7 @@ type list_params = {
 (** The [listProjectRegistryEntries] query, as its handler receives it. *)
 
 val list_project_registry_entries :
-  unit ->
-  (Project_id.t -> list_params -> 'r, 'r, Entry.t list, Entry.t list) Spec.no_body
+  unit -> (Project_id.t -> list_params -> 'r, 'r, Entry.t list) Spec.wire_no_body
 (** List entries. *)
 
 val create_project_registry_entry :
@@ -25,34 +24,22 @@ val create_project_registry_entry :
   ( Project_id.t -> 'r,
     'r,
     Registry_dto.create_request,
-    Entry_service.create_input,
-    Entry_service.view,
     Registry_dto.entry_detail )
-  Spec.t
+  Spec.wire
 (** Create an entry. *)
 
 val get_project_registry_entry :
   unit ->
-  ( Project_id.t -> Entry_id.t -> 'r,
-    'r,
-    Entry_service.view,
-    Registry_dto.entry_detail )
-  Spec.no_body
+  (Project_id.t -> Entry_id.t -> 'r, 'r, Registry_dto.entry_detail) Spec.wire_no_body
 (** Get an entry. *)
 
 val update_project_registry_entry :
   unit ->
-  ( Project_id.t -> Entry_id.t -> 'r,
-    'r,
-    Registry_dto.update_request,
-    Entry_service.metadata_input,
-    Entry.t,
-    Entry.t )
-  Spec.t
+  (Project_id.t -> Entry_id.t -> 'r, 'r, Registry_dto.update_request, Entry.t) Spec.wire
 (** Update an entry. *)
 
 val delete_project_registry_entry :
-  unit -> (Project_id.t -> Entry_id.t -> 'r, 'r, unit, unit) Spec.no_body
+  unit -> (Project_id.t -> Entry_id.t -> 'r, 'r, unit) Spec.wire_no_body
 (** Delete an entry. *)
 
 val list_project_registry_versions :
@@ -69,10 +56,8 @@ val save_project_registry_version :
   ( Project_id.t -> Entry_id.t -> 'r,
     'r,
     Registry_dto.save_request,
-    Entry_service.save_input,
-    Entry_service.save_result,
     Registry_dto.save_response )
-  Spec.t
+  Spec.wire
 (** Save a version. *)
 
 val get_project_registry_version :
@@ -99,7 +84,7 @@ val assign_project_registry_tag :
     'r,
     Registry_dto.assign_request,
     int,
-    Entry_service.view,
+    Registry_dto.entry_detail,
     Registry_dto.entry_detail )
   Spec.t
 (** Assign a tag. *)
@@ -108,9 +93,8 @@ val unassign_project_registry_tag :
   unit ->
   ( Project_id.t -> Entry_id.t -> Tag_name.t -> 'r,
     'r,
-    Entry_service.view,
     Registry_dto.entry_detail )
-  Spec.no_body
+  Spec.wire_no_body
 (** Unassign a tag. *)
 
 val list_project_activity :
@@ -163,7 +147,7 @@ val update_entry_comment :
 (** Update a comment. *)
 
 val delete_entry_comment :
-  unit -> (Project_id.t -> int64 -> 'r, 'r, unit, unit) Spec.no_body
+  unit -> (Project_id.t -> int64 -> 'r, 'r, unit) Spec.wire_no_body
 (** Delete a comment. *)
 
 val resolve_entry_comment :
@@ -193,57 +177,34 @@ val add_entry_owner :
   ( Project_id.t -> Entry_id.t -> User_id.t -> 'r,
     'r,
     unit,
-    unit,
-    Entry_service.view,
     Registry_dto.entry_detail )
-  Spec.t
+  Spec.wire
 (** Add an owner. *)
 
 val remove_entry_owner :
   unit ->
   ( Project_id.t -> Entry_id.t -> User_id.t -> 'r,
     'r,
-    Entry_service.view,
     Registry_dto.entry_detail )
-  Spec.no_body
+  Spec.wire_no_body
 (** Remove an owner. *)
 
 val watch_entry :
   unit ->
-  ( Project_id.t -> Entry_id.t -> 'r,
-    'r,
-    unit,
-    unit,
-    Entry_service.view,
-    Registry_dto.entry_detail )
-  Spec.t
+  (Project_id.t -> Entry_id.t -> 'r, 'r, unit, Registry_dto.entry_detail) Spec.wire
 (** Watch an entry. *)
 
 val unwatch_entry :
   unit ->
-  ( Project_id.t -> Entry_id.t -> 'r,
-    'r,
-    Entry_service.view,
-    Registry_dto.entry_detail )
-  Spec.no_body
+  (Project_id.t -> Entry_id.t -> 'r, 'r, Registry_dto.entry_detail) Spec.wire_no_body
 (** Unwatch an entry. *)
 
 val star_entry :
   unit ->
-  ( Project_id.t -> Entry_id.t -> 'r,
-    'r,
-    unit,
-    unit,
-    Entry_service.view,
-    Registry_dto.entry_detail )
-  Spec.t
+  (Project_id.t -> Entry_id.t -> 'r, 'r, unit, Registry_dto.entry_detail) Spec.wire
 (** Star an entry. *)
 
 val unstar_entry :
   unit ->
-  ( Project_id.t -> Entry_id.t -> 'r,
-    'r,
-    Entry_service.view,
-    Registry_dto.entry_detail )
-  Spec.no_body
+  (Project_id.t -> Entry_id.t -> 'r, 'r, Registry_dto.entry_detail) Spec.wire_no_body
 (** Unstar an entry. *)

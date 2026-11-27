@@ -22,6 +22,31 @@ type t = { fields : (string * string) list; files : file list }
 
 val empty : t
 
+val field : t -> string -> string option
+(** The first value for [name] in [form.fields], if present. *)
+
+val fields : t -> string -> string list
+(** Every value for [name] in [form.fields], in document order. *)
+
+val file : t -> string -> file option
+(** The first uploaded file for [name] with a non-empty [filename], if present. *)
+
+val files : t -> string -> file list
+(** Every uploaded file for [name] in [form.files] with a non-empty [filename], in
+    document order. *)
+
+val required_field : name:string -> t -> string Validation.t
+(** Reads the first value for [name], or fails with a validation error on [name] when
+    absent. Composes with {!Validation.Syntax} so independent form errors accumulate. *)
+
+val parse_field : name:string -> 'a Scalar_codec.t -> t -> 'a Validation.t
+(** Reads [name] and parses it with a {!Scalar_codec.t}, reporting a missing or invalid
+    value on [name]. *)
+
+val parse_optional_field :
+  name:string -> 'a Scalar_codec.t -> t -> 'a option Validation.t
+(** Like {!parse_field}, returning [Ok None] when [name] is absent. *)
+
 val urlencoded : string
 (** ["application/x-www-form-urlencoded"]. *)
 

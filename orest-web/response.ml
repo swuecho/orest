@@ -33,6 +33,9 @@ type ('output, 'wire) success =
   | No_content : unit header list -> (unit, unit) success
   | Http : http_response -> (Http.response, string) success
   | Events : ('a, 'wire) events_response -> ('a Sse.t, 'wire Sse.event list) success
+  | Map : ('a -> 'b) * ('b, 'wire) success -> ('a, 'wire) success
+
+let contramap f response = Map (f, response)
 
 (* A fixed header is just a header whose value ignores the output. One constructor means
    a reader never has to choose between [response_header] and [derived_response_header]. *)
@@ -123,9 +126,10 @@ let emit_headers headers output =
     (fun (header : 'output header) -> (header.header_name, header.header_value output))
     headers
 
-let render : type output wire. (output, wire) success -> output -> Http.response =
+let rec render : type output wire. (output, wire) success -> output -> Http.response =
  fun success output ->
   match success with
+  | Map (f, inner) -> render inner (f output)
   | Json json ->
       Http.json ~status:json.response_status
         ~headers:(emit_headers json.response_headers output)
@@ -155,7 +159,8 @@ let render : type output wire. (output, wire) success -> output -> Http.response
               (* The beat never ends on its own: the stream ends with the producer. *)
               Lwt.pick [ produce; beat () ])
 
-let document : type output wire. (output, wire) success -> t = function
+let rec document : type output wire. (output, wire) success -> t = function
+  | Map (_, inner) -> document inner
   | Json json ->
       documented
         ~headers:(List.map document_header json.response_headers)
@@ -178,10 +183,11 @@ let document : type output wire. (output, wire) success -> t = function
 
 (* A client's half of [render]: the wire value a success body carries. A [204] has no
    body to read. *)
-let decode : type output wire. (output, wire) success -> string -> (wire, string) result
-    =
+let rec decode : type output wire.
+    (output, wire) success -> string -> (wire, string) result =
  fun success body ->
   match success with
+  | Map (_, inner) -> decode inner body
   | No_content _ -> Ok ()
   | Http _ -> Ok body
   | Events events ->

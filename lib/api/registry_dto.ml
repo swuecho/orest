@@ -134,35 +134,6 @@ let validate_optional_text field value =
     (Validation.string ~field [ (Validation.maximum_length 4096, "is too long") ])
     value
 
-let validate_create (request : create_request) =
-  let open Validation.Syntax in
-  let+ kind = Validation.parsed ~field:"kind" Entry_kind.of_string request.kind
-  and+ name = Validation.parsed ~field:"name" Entry_name.parse request.name
-  and+ content = Validation.parsed ~field:"content" Entry_content.parse request.content
-  and+ format = Validation.parsed ~field:"format" Entry_format.of_string request.format
-  and+ description = validate_optional_text "description" request.description
-  and+ message = validate_optional_text "message" request.message in
-  ({ kind; name; content; format; message; description } : Entry_service.create_input)
-
-let validate_save (request : save_request) =
-  let open Validation.Syntax in
-  let+ content = Validation.parsed ~field:"content" Entry_content.parse request.content
-  and+ format = Validation.parsed ~field:"format" Entry_format.of_string request.format
-  and+ message = validate_optional_text "message" request.message in
-  ({ content; format; message; base_version = request.base_version }
-    : Entry_service.save_input)
-
-let validate_update (request : update_request) =
-  let open Validation.Syntax in
-  let+ description = validate_optional_text "description" request.description
-  and+ visibility =
-    Validation.optional_parsed ~field:"visibility" Entry_visibility.of_string
-      request.visibility
-  and+ status =
-    Validation.optional_parsed ~field:"status" Entry_status.of_string request.status
-  in
-  ({ description; visibility; status } : Entry_service.metadata_input)
-
 type create_comment_input = {
   body : string;
   version_number : int option;
@@ -200,9 +171,9 @@ let validate_assign (request : assign_request) =
     Validation.invalid "version" "must be greater than or equal to 1"
   else Ok request.version
 
-let create_body = create_request_codec |> Api_codec.Request.and_then validate_create
-let save_body = save_request_codec |> Api_codec.Request.and_then validate_save
-let update_body = update_request_codec |> Api_codec.Request.and_then validate_update
+let create_body = create_request_codec
+let save_body = save_request_codec
+let update_body = update_request_codec
 
 let create_comment_body =
   create_comment_request_codec |> Api_codec.Request.and_then validate_create_comment
@@ -241,26 +212,6 @@ let tag_assignment_of (assignment : Tag_assignment.t) : tag_assignment =
     assigned_at = assignment.assigned_at;
   }
 
-let entry_detail_of (view : Entry_service.view) : entry_detail =
-  {
-    entry = view.entry;
-    latest = Option.map version_summary_of view.latest;
-    tags = List.map tag_assignment_of view.tags;
-    owners = List.map User_id.to_int64 view.owners;
-    watchers = List.map User_id.to_int64 view.watchers;
-    starred = view.starred;
-    comment_count = view.comment_count;
-  }
-
-let save_response_of (result : Entry_service.save_result) : save_response =
-  {
-    entry_id = Entry_id.to_int64 result.version.entry_id;
-    version = result.version.number;
-    created = result.created;
-    content_hash = Entry_content.hash result.version.content;
-    created_at = result.version.created_at;
-  }
-
 let comment_of (comment : Entry_comment.t) : comment =
   {
     id = comment.id;
@@ -294,8 +245,7 @@ let entry_list_codec =
   Api_codec.Response.(
     wrap ~key:"entries" ~component:"RegistryEntryListResponse" (list entry_codec))
 
-let entry_detail_codec =
-  Api_codec.Response.contramap entry_detail_of entry_detail_response
+let entry_detail_codec = entry_detail_response
 
 let version_summary_codec =
   Api_codec.Response.contramap version_summary_of version_summary_response
@@ -307,9 +257,7 @@ let version_list_codec =
     wrap ~key:"versions" ~component:"RegistryVersionListResponse"
       (list version_summary_codec))
 
-let save_response_codec =
-  Api_codec.Response.contramap save_response_of save_response_response
-
+let save_response_codec = save_response_response
 let activity_codec = Api_codec.Response.contramap activity_of activity_response
 let comment_codec = Api_codec.Response.contramap comment_of comment_response
 

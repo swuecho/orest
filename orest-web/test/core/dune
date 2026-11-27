@@ -16,6 +16,8 @@
    Orest_web))
  (libraries
   orest_web
+  orest_web_client
+  api_client
   app_kernel
   validation_support
   openapi

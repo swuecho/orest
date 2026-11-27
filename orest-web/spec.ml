@@ -12,6 +12,8 @@ type ('fn, 'r, 'bw, 'b, 'out, 'ow) t = {
 }
 
 type ('fn, 'r, 'out, 'ow) no_body = ('fn, 'r, unit, unit, 'out, 'ow) t
+type ('fn, 'r, 'body, 'out) wire = ('fn, 'r, 'body, 'body, 'out, 'out) t
+type ('fn, 'r, 'out) wire_no_body = ('fn, 'r, unit, unit, 'out, 'out) t
 
 let location_name = function `Path -> "path" | `Query -> "query" | `Header -> "header"
 
@@ -162,6 +164,60 @@ let response spec = spec.response
 let policy spec = spec.policy
 let max_body_bytes spec = spec.max_body_bytes
 let idempotent spec = spec.idempotent
+
+let validate_body check spec =
+  { spec with body = Api_codec.Request.and_then check spec.body }
+
+let contramap_response f spec =
+  { spec with response = Response.contramap f spec.response }
+
+module type SCOPE = sig
+  type 'a prefix
+
+  val tags : string list
+  val security : Api_contract.security
+  val policy : Error_policy.t option
+  val scope : ('h, 'r) Route.t -> ('h prefix, 'r) Route.t
+end
+
+module Defaults = struct
+  type 'a prefix = 'a
+
+  let tags = []
+  let security = Authentication.Security.public
+  let policy = None
+  let scope route = route
+end
+
+module Scope (S : SCOPE) = struct
+  let resolve_policy = function Some policy -> Some policy | None -> S.policy
+
+  let get ?(tags = S.tags) ?policy ?description ?deprecated ?summary
+      ?(security = S.security) ~operation_id ~response route =
+    get ~tags ?policy:(resolve_policy policy) ?description ?deprecated ?summary
+      ~security ~operation_id ~response (S.scope route)
+
+  let delete ?(tags = S.tags) ?policy ?description ?deprecated ?summary
+      ?(security = S.security) ~operation_id ~response route =
+    delete ~tags ?policy:(resolve_policy policy) ?description ?deprecated ?summary
+      ~security ~operation_id ~response (S.scope route)
+
+  let post ?(tags = S.tags) ?policy ?description ?deprecated ?max_body_bytes ?idempotent
+      ?summary ?(security = S.security) ~operation_id ~body ~response route =
+    post ~tags ?policy:(resolve_policy policy) ?description ?deprecated ?max_body_bytes
+      ?idempotent ?summary ~security ~operation_id ~body ~response (S.scope route)
+
+  let put ?(tags = S.tags) ?policy ?description ?deprecated ?max_body_bytes ?summary
+      ?(security = S.security) ~operation_id ~body ~response route =
+    put ~tags ?policy:(resolve_policy policy) ?description ?deprecated ?max_body_bytes
+      ?summary ~security ~operation_id ~body ~response (S.scope route)
+
+  let patch ?(tags = S.tags) ?policy ?description ?deprecated ?max_body_bytes
+      ?idempotent ?summary ?(security = S.security) ~operation_id ~body ~response route
+      =
+    patch ~tags ?policy:(resolve_policy policy) ?description ?deprecated ?max_body_bytes
+      ?idempotent ?summary ~security ~operation_id ~body ~response (S.scope route)
+end
 
 type any = Any : ('fn, 'r, 'bw, 'b, 'out, 'ow) t -> any
 

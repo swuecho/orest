@@ -9,7 +9,7 @@ val login_user :
   ( 'r,
     'r,
     Account_dto.login_request,
-    Account_input.credentials,
+    Account_dto.login_request,
     Account.t * string,
     Account_dto.user )
   Spec.t
@@ -20,7 +20,7 @@ val register_user :
   ( 'r,
     'r,
     Account_dto.registration_request,
-    Account_input.registration,
+    Account_dto.registration_request,
     Account.t * string,
     Account_dto.user )
   Spec.t
@@ -35,7 +35,7 @@ val update_current_user :
   ( 'r,
     'r,
     Account_dto.update_request,
-    Account_input.update,
+    Account_dto.update_request,
     Account.t * string,
     Account_dto.user )
   Spec.t
