@@ -22,6 +22,31 @@ type t = { fields : (string * string) list; files : file list }
 
 val empty : t
 
+val field : t -> string -> string option
+(** The first value for [name] in [form.fields], if present. *)
+
+val fields : t -> string -> string list
+(** Every value for [name] in [form.fields], in document order. *)
+
+val file : t -> string -> file option
+(** The first uploaded file for [name] with a non-empty [filename], if present. *)
+
+val files : t -> string -> file list
+(** Every uploaded file for [name] in [form.files] with a non-empty [filename], in
+    document order. *)
+
+val required_field : name:string -> t -> string Validation.t
+(** Reads the first value for [name], or fails with a validation error on [name] when
+    absent. Composes with {!Validation.Syntax} so independent form errors accumulate. *)
+
+val parse_field : name:string -> 'a Scalar_codec.t -> t -> 'a Validation.t
+(** Reads [name] and parses it with a {!Scalar_codec.t}, reporting a missing or invalid
+    value on [name]. *)
+
+val parse_optional_field :
+  name:string -> 'a Scalar_codec.t -> t -> 'a option Validation.t
+(** Like {!parse_field}, returning [Ok None] when [name] is absent. *)
+
 val urlencoded : string
 (** ["application/x-www-form-urlencoded"]. *)
 
@@ -37,7 +62,7 @@ val parse_urlencoded : string -> (t, string) result
 val parse_multipart : boundary:string -> string -> (t, string) result
 (** Parses a [multipart/form-data] body (RFC 7578) delimited by [boundary], the unquoted
     value of the [Content-Type] parameter (see {!multipart_boundary}). A part whose
-    [Content-Disposition] has a [filename] parameter is a {!file}, even when the
+    [Content-Disposition] has a [filename] parameter is a {!type:file}, even when the
     filename is empty; every other part is a field whose value is the part's bytes.
     Lines end with CRLF. A preamble before the first delimiter and an epilogue after the
     last are ignored. In a quoted parameter, a backslash escapes a following quote or

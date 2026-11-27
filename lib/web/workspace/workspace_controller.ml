@@ -9,6 +9,49 @@ type services = {
   find_user : User_id.t -> Account.t option App_effect.t;
 }
 
+let validate_tag (request : Workspace_dto.tag_request) =
+  let open Validation.Syntax in
+  let+ display_name =
+    Workspace_dto.validate_optional_text "displayName" request.display_name
+  and+ color = Workspace_dto.validate_optional_text "color" request.color in
+  ({
+     display_name;
+     color;
+     protected = Option.value request.protected ~default:false;
+     position = Option.value request.position ~default:0;
+   }
+    : Workspace_service.tag_input)
+
+let me_of ~user_id ~username ~email (view : Workspace_service.me) : Workspace_dto.me =
+  {
+    id = User_id.to_int64 user_id;
+    username;
+    email;
+    teams =
+      List.map
+        (fun (entry : Workspace_service.team_view) ->
+          ({
+             id = Team_id.to_int64 entry.team.id;
+             slug = Team_slug.to_string entry.team.slug;
+             name = entry.team.name;
+             role = Team_role.to_string entry.role;
+           }
+            : Workspace_dto.me_team))
+        view.teams;
+    projects =
+      List.map
+        (fun (entry : Workspace_service.project_view) ->
+          ({
+             id = Project_id.to_int64 entry.project.id;
+             team_id = Team_id.to_int64 entry.project.team_id;
+             slug = Project_slug.to_string entry.project.slug;
+             name = entry.project.name;
+             role = Option.map Team_role.to_string entry.role;
+           }
+            : Workspace_dto.me_project))
+        view.projects;
+  }
+
 let endpoints () : (authentication, services) Endpoint.deferred list =
   let me { service; find_user } actor () =
     let open App_effect.Syntax in
@@ -18,7 +61,7 @@ let endpoints () : (authentication, services) Endpoint.deferred list =
     | None -> App_effect.fail (App_error.Not_found "user")
     | Some user ->
         App_effect.return
-          (Workspace_dto.me_of ~user_id:actor
+          (me_of ~user_id:actor
              ~username:(Username.to_string user.Account.username)
              ~email:(Email.to_string user.Account.email)
              view)
@@ -128,6 +171,8 @@ let endpoints () : (authentication, services) Endpoint.deferred list =
       (Workspace_api.remove_project_member ())
       remove_project_member;
     Endpoint.defer ~auth:Fun.id (Workspace_api.list_project_tags ()) list_project_tags;
-    Endpoint.defer ~auth:Fun.id (Workspace_api.upsert_project_tag ()) upsert_project_tag;
+    Endpoint.defer ~auth:Fun.id
+      (Workspace_api.upsert_project_tag () |> Spec.validate_body validate_tag)
+      upsert_project_tag;
     Endpoint.defer ~auth:Fun.id (Workspace_api.delete_project_tag ()) delete_project_tag;
   ]

@@ -12,5 +12,7 @@ type services = {
 (** What the handlers call. [find_user] resolves the authenticated user's profile for
     [GET /api/me], which the account port owns. *)
 
+val validate_tag : Workspace_dto.tag_request -> Workspace_service.tag_input Validation.t
+
 val endpoints : unit -> (authentication, services) Endpoint.deferred list
 (** Every workspace endpoint, awaiting its policy and {!services}. *)

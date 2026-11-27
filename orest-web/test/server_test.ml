@@ -62,21 +62,24 @@ let assoc name = function
   | `Assoc fields -> List.assoc name fields
   | _ -> assert_failure (name ^ " is not an object")
 
+let has_vary value (reply : Http_harness.reply) =
+  List.exists
+    (fun (name, v) ->
+      String.equal (String.lowercase_ascii name) "vary" && String.equal v value)
+    reply.headers
+
 let test_routes_and_correlation _ =
   let handler = handler () in
-  let reply = Http_harness.send handler "/ping" in
+  let reply =
+    Http_harness.send handler ~headers:[ ("Origin", "http://app.test") ] "/ping"
+  in
   assert_equal 200 reply.status;
   assert_equal (`String "pong") (Http_harness.json reply);
   assert_bool "every response carries a request id"
     (Option.is_some (header "X-Request-Id" reply));
   assert_equal (Some "http://app.test") (header "Access-Control-Allow-Origin" reply);
   (* CORS and compression each add a [Vary] line; together they list both. *)
-  assert_bool "Vary names Origin"
-    (List.exists
-       (fun (name, value) ->
-         String.equal (String.lowercase_ascii name) "vary"
-         && String.equal value "Origin")
-       reply.headers);
+  assert_bool "Vary names Origin" (has_vary "Origin" reply);
   let echoed =
     Http_harness.send handler ~headers:[ ("X-Request-Id", "abc-123") ] "/ping"
   in
@@ -87,7 +90,11 @@ let test_routes_and_correlation _ =
     (Option.is_some (header "X-Request-Id" missing))
 
 let test_preflight _ =
-  let reply = Http_harness.send (handler ()) ~method_:`OPTIONS "/names" in
+  let reply =
+    Http_harness.send (handler ()) ~method_:`OPTIONS
+      ~headers:[ ("Origin", "http://app.test") ]
+      "/names"
+  in
   assert_equal 204 reply.status;
   assert_bool "preflight advertises allowed methods"
     (Option.is_some (header "Access-Control-Allow-Methods" reply))
@@ -203,15 +210,25 @@ let test_wrong_method_is_405 _ =
     (Http_harness.json reply)
 
 let test_cors_exposes_correlation _ =
-  let reply = Http_harness.send (handler ()) "/ping" in
-  assert_equal (Some "X-Request-Id, X-Trace-Id")
-    (header "Access-Control-Expose-Headers" reply);
-  assert_equal (Some "true") (header "Access-Control-Allow-Credentials" reply);
+  let no_origin = Http_harness.send (handler ()) "/ping" in
+  assert_equal None (header "Access-Control-Allow-Origin" no_origin);
+  assert_bool "Vary names Origin even without Origin header"
+    (has_vary "Origin" no_origin);
   let reflected =
     Http_harness.send (handler ()) ~headers:[ ("Origin", "http://app.test") ] "/ping"
   in
   assert_equal (Some "http://app.test") (header "Access-Control-Allow-Origin" reflected);
-  let preflight = Http_harness.send (handler ()) ~method_:`OPTIONS "/names" in
+  assert_equal (Some "Idempotent-Replayed, X-Request-Id, X-Trace-Id")
+    (header "Access-Control-Expose-Headers" reflected);
+  assert_equal
+    (Some "Accept, Authorization, Content-Type, Idempotency-Key, X-Request-Id")
+    (header "Access-Control-Allow-Headers" reflected);
+  assert_equal (Some "true") (header "Access-Control-Allow-Credentials" reflected);
+  let preflight =
+    Http_harness.send (handler ()) ~method_:`OPTIONS
+      ~headers:[ ("Origin", "http://app.test") ]
+      "/names"
+  in
   assert_equal (Some "86400") (header "Access-Control-Max-Age" preflight)
 
 let test_cors_reflects_allowed_origin _ =
@@ -227,7 +244,9 @@ let test_cors_reflects_allowed_origin _ =
   let rejected =
     Http_harness.send handler ~headers:[ ("Origin", "http://evil.test") ] "/ping"
   in
-  assert_equal (Some "http://a.test") (header "Access-Control-Allow-Origin" rejected)
+  assert_equal None (header "Access-Control-Allow-Origin" rejected);
+  assert_equal None (header "Access-Control-Allow-Credentials" rejected);
+  assert_bool "Vary names Origin on rejected origin" (has_vary "Origin" rejected)
 
 let test_cors_is_configurable _ =
   let cors =
@@ -251,7 +270,11 @@ let test_cors_is_configurable _ =
   assert_equal (Some "X-Request-Id, X-Total-Count")
     (header "Access-Control-Expose-Headers" reply);
   assert_equal None (header "Access-Control-Allow-Credentials" reply);
-  let preflight = Http_harness.send handler ~method_:`OPTIONS "/names" in
+  let preflight =
+    Http_harness.send handler ~method_:`OPTIONS
+      ~headers:[ ("Origin", "http://app.test") ]
+      "/names"
+  in
   assert_equal (Some "600") (header "Access-Control-Max-Age" preflight)
 
 let test_application_middleware_wraps_the_router _ =

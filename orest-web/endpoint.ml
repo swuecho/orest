@@ -47,17 +47,23 @@ let read_body body max_bytes request =
 
 (* An operation that accepts an [Idempotency-Key] runs a request with a new key, replays
    the stored response of a repeated one, and refuses a key reused for other content or
-   still running. The body is read once, here, to fingerprint the request, and handed on
-   as it was read. A key is scoped to the operation and the request's credentials. *)
-let idempotent ~operation_id ~policy ~max_body_bytes handle request =
+   still running. Runs after authentication so unauthenticated requests neither buffer
+   bodies nor occupy the store. [abandon] runs under a fresh cleanup deadline so a timed-out
+   request still releases its key in a remote store. *)
+let idempotent ~operation_id ~policy ~max_body_bytes run request =
   let open Lwt.Syntax in
   let invalid message =
     Lwt.return
       (Error_policy.respond_error policy request
          (App_error.Invalid_input [ { field = Idempotency.header; message } ]))
   in
+  let abandon_with_budget (store : Idempotency.store) ~key =
+    App_effect.run_with_deadline
+      (Unix.gettimeofday () +. 5.0)
+      (fun () -> store.abandon ~key)
+  in
   match (Http.header request Idempotency.header, Http.idempotency request) with
-  | None, _ | _, None -> handle request
+  | None, _ | _, None -> run request
   | Some key, Some _ when key = "" || String.length key > Idempotency.max_key_length ->
       invalid (Printf.sprintf "must be 1 to %d characters" Idempotency.max_key_length)
   | Some key, Some (store : Idempotency.store) -> (
@@ -72,7 +78,7 @@ let idempotent ~operation_id ~policy ~max_body_bytes handle request =
             String.concat "\000"
               [
                 Option.value (Http.header request "Authorization") ~default:"";
-                Option.value (Http.header request "Cookie") ~default:"";
+                String.concat "; " (Http.headers request "Cookie");
               ]
           in
           let key =
@@ -102,19 +108,19 @@ let idempotent ~operation_id ~policy ~max_body_bytes handle request =
               (* A server error, or a stream that cannot be stored, leaves the key free
                  so a retry runs again. *)
               Lwt.try_bind
-                (fun () -> handle request)
+                (fun () -> run request)
                 (fun (response : Http.response) ->
                   let status = Http.status_to_int response.status in
                   let+ () =
                     if status >= 500 || Option.is_some response.stream then
-                      store.abandon ~key
+                      abandon_with_budget store ~key
                     else
                       store.finish ~key
                         { status; headers = response.headers; body = response.body }
                   in
                   response)
                 (fun exn ->
-                  let* () = store.abandon ~key in
+                  let* () = abandon_with_budget store ~key in
                   Lwt.fail exn)))
 
 let implement spec ~auth handler =
@@ -137,31 +143,33 @@ let implement spec ~auth handler =
   let respond_error request error =
     Lwt.return (Error_policy.respond_error policy request error)
   in
-  (* Authentication runs first, then path and query decoding, then the body; the first
-     failure is answered and the handler never runs. Every invalid path and query input
-     is reported together. *)
+  (* Authentication runs first, then idempotency (when enabled), then path and query
+     decoding, then the body; the first failure is answered and the handler never runs.
+     Every invalid path and query input is reported together. *)
+  let run_authenticated context request =
+    match Route.apply route request handler with
+    | Error error -> respond_error request error
+    | Ok applied -> (
+        let* input = read_body body max_body_bytes request in
+        match input with
+        | Error (`Request error) ->
+            Lwt.return (Error_policy.respond_request_error policy request error)
+        | Error (`App error) -> respond_error request error
+        | Ok input -> (
+            let+ result = applied context input in
+            match result with
+            | Ok output -> Response.Internal.render response output
+            | Error error -> Error_policy.respond_error policy request error))
+  in
   let handle request =
     let* context = Authentication.resolve auth request in
     match context with
     | Error error -> respond_error request error
-    | Ok context -> (
-        match Route.apply route request handler with
-        | Error error -> respond_error request error
-        | Ok applied -> (
-            let* input = read_body body max_body_bytes request in
-            match input with
-            | Error (`Request error) ->
-                Lwt.return (Error_policy.respond_request_error policy request error)
-            | Error (`App error) -> respond_error request error
-            | Ok input -> (
-                let+ result = applied context input in
-                match result with
-                | Ok output -> Response.Internal.render response output
-                | Error error -> Error_policy.respond_error policy request error)))
-  in
-  let handle =
-    if Spec.idempotent spec then idempotent ~operation_id ~policy ~max_body_bytes handle
-    else handle
+    | Ok context ->
+        let run = run_authenticated context in
+        if Spec.idempotent spec then
+          idempotent ~operation_id ~policy ~max_body_bytes run request
+        else run request
   in
   (* Exceptions escaping a handler never reach a server's default error page. They are
      rendered by the endpoint's own error responder as an unexpected infrastructure

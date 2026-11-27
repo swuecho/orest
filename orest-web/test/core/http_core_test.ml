@@ -294,6 +294,203 @@ let test_reformat _ =
   | Error (App_error.Invalid_input [ { field = "id"; _ } ]) -> ()
   | _ -> assert_failure "an invalid input is reported as by apply"
 
+type project_id = Project_id of int64
+
+let project_id_codec =
+  Scalar_codec.branded_id ~component:"ProjectId"
+    ~of_int64:(fun n -> Project_id n)
+    ~to_int64:(fun (Project_id n) -> n)
+
+let project_param = Route.param ~name:"project" project_id_codec
+
+module Project_scope = Spec.Scope (struct
+  include Spec.Defaults
+
+  type 'a prefix = project_id -> 'a
+
+  let tags = [ "Projects" ]
+  let security = Authentication.security scheme.required
+  let scope route = Route.scope Route.(root / "api" / "projects" /: project_param) route
+end)
+
+let test_spec_scope_and_branded_id _ =
+  assert_equal (Ok (Project_id 42L)) (Scalar_codec.parse project_id_codec "42");
+  assert_equal "42" (Scalar_codec.print project_id_codec (Project_id 42L));
+  (match Scalar_codec.schema project_id_codec with
+  | `Assoc fields ->
+      assert_equal
+        (Some (`String "ProjectId"))
+        (List.assoc_opt "x-component-name" fields)
+  | _ -> assert_failure "expected branded schema object");
+  let spec () : (project_id -> 'r, 'r, string) Spec.wire_no_body =
+    Project_scope.get ~operation_id:"getProjectName"
+      ~response:(Response.json created_codec)
+      Route.(root / "name")
+  in
+  let contract = Spec.contract (spec ()) in
+  assert_equal [ "Projects" ] contract.tags;
+  assert_equal "/api/projects/:project/name" contract.path;
+  assert_equal (Authentication.security scheme.required) contract.security;
+  let public_spec () =
+    Project_scope.get ~security:Authentication.Security.public ~tags:[ "Public" ]
+      ~operation_id:"getPublicProject" ~response:(Response.no_content ()) Route.root
+  in
+  let public_contract = Spec.contract (public_spec ()) in
+  assert_equal [ "Public" ] public_contract.tags;
+  assert_equal Authentication.Security.public public_contract.security;
+  assert_equal "/api/projects/:project" public_contract.path
+
+let test_spec_server_adaptation _ =
+  let wire_spec () : ('r, 'r, string, string) Spec.wire =
+    Spec.post ~operation_id:"echoUpper" ~security:Authentication.Security.public
+      ~body:
+        (Api_codec.Request.make ~decode:name_of_yojson ~encode:name_to_yojson
+           ~validate:Validation.valid ~schema:(`Assoc []))
+      ~response:
+        (Response.json ~status:`Created
+           ~headers:[ Response.header ~name:"X-Echo" ~value:Fun.id () ]
+           created_codec)
+      Route.(root / "echo")
+  in
+  let adapted =
+    wire_spec ()
+    |> Spec.validate_body (fun name ->
+        if String.trim name = "" then Validation.invalid "name" "can't be blank"
+        else Validation.valid (String.trim name))
+    |> Spec.contramap_response String.uppercase_ascii
+  in
+  assert_equal (Spec.contract (wire_spec ())) (Spec.contract adapted);
+  let endpoint =
+    Endpoint.implement ~auth:Authentication.public adapted (fun () trimmed ->
+        App_effect.return trimmed)
+  in
+  let ok = handle endpoint (json_request {|{"name":"  ada  "}|}) in
+  assert_equal ~printer:string_of_int 201 (status ok);
+  assert_equal (`Assoc [ ("name", `String "ADA") ]) (json ok);
+  assert_equal (Some "ADA") (List.assoc_opt "X-Echo" ok.headers);
+  let bad = handle endpoint (json_request {|{"name":"   "}|}) in
+  assert_equal ~printer:string_of_int 422 (status bad);
+  assert_equal "invalid_input" (code bad)
+
+let test_form_data_helpers _ =
+  let form : Form_data.t =
+    {
+      fields = [ ("title", "Hello"); ("tag", "a"); ("tag", "b"); ("count", "3") ];
+      files =
+        [
+          {
+            name = "attachment";
+            filename = "";
+            content_type = "application/octet-stream";
+            data = "";
+          };
+          {
+            name = "attachment";
+            filename = "report.txt";
+            content_type = "text/plain";
+            data = "body";
+          };
+        ];
+    }
+  in
+  assert_equal (Some "Hello") (Form_data.field form "title");
+  assert_equal [ "a"; "b" ] (Form_data.fields form "tag");
+  (match Form_data.file form "attachment" with
+  | Some file -> assert_equal "report.txt" file.filename
+  | None -> assert_failure "expected non-empty uploaded file");
+  assert_equal 1 (List.length (Form_data.files form "attachment"));
+  let parsed =
+    let open Validation.Syntax in
+    let+ title = Form_data.required_field ~name:"title" form
+    and+ count = Form_data.parse_field ~name:"count" Scalar_codec.int form
+    and+ opt = Form_data.parse_optional_field ~name:"missing" Scalar_codec.int form in
+    (title, count, opt)
+  in
+  assert_equal (Ok ("Hello", 3, None)) parsed;
+  let invalid =
+    let open Validation.Syntax in
+    let+ _a = Form_data.required_field ~name:"missing_field" form
+    and+ _b = Form_data.parse_field ~name:"title" Scalar_codec.int form in
+    ()
+  in
+  match invalid with
+  | Error errors ->
+      assert_equal [ "missing_field"; "title" ]
+        (List.map (fun (e : Validation.error) -> e.field) errors)
+  | Ok () -> assert_failure "expected accumulated form validation errors"
+
+let test_client_helpers_and_call_response _ =
+  let seen = ref [] in
+  let transport (request : Api_client.request) =
+    seen := request :: !seen;
+    let body = Yojson.Safe.to_string (`Assoc [ ("name", `String "ok") ]) in
+    Lwt.return
+      (Ok
+         {
+           Api_client.status = 201;
+           headers = [ ("Content-Type", "application/json"); ("ETag", "\"v1\"") ];
+           body;
+         })
+  in
+  let spec () : ('r, 'r, string, string) Spec.wire =
+    Spec.post ~operation_id:"createWidget"
+      ~security:(Authentication.security scheme.required)
+      ~body:
+        (Api_codec.Request.make ~decode:name_of_yojson ~encode:name_to_yojson
+           ~validate:Validation.valid ~schema:(`Assoc []))
+      ~response:(Response.json ~status:`Created created_codec)
+      Route.(root / "widgets")
+  in
+  let base =
+    Orest_web_client.Client.make ~transport ~base_url:"http://example.test/" ()
+  in
+  let authed =
+    base
+    |> Orest_web_client.Client.with_token (fun () -> Some "tok-1")
+    |> Orest_web_client.Client.with_headers [ ("Idempotency-Key", "k-123") ]
+  in
+  (match
+     Lwt_main.run (Orest_web_client.Client.call_response authed (spec ()) "widget")
+   with
+  | Ok response ->
+      assert_equal 201 response.status;
+      assert_equal "ok" response.value;
+      assert_equal (Some "\"v1\"") (List.assoc_opt "ETag" response.headers)
+  | Error error ->
+      assert_failure
+        (Format.asprintf "unexpected error: %a" Orest_web_client.Client.pp_error error));
+  match !seen with
+  | [ request ] ->
+      assert_equal (Some "Bearer tok-1")
+        (List.assoc_opt "Authorization" request.headers);
+      assert_equal (Some "k-123") (List.assoc_opt "Idempotency-Key" request.headers)
+  | _ -> assert_failure "expected one recorded request"
+
+let test_check_unique_rejects_parameter_shadowing _ =
+  let by_id =
+    Spec.Any
+      (Spec.get ~operation_id:"getById" ~security:Authentication.Security.public
+         ~response:(Response.no_content ())
+         Route.(root / "items" /: item_id))
+  in
+  let by_slug =
+    Spec.Any
+      (Spec.get ~operation_id:"getBySlug" ~security:Authentication.Security.public
+         ~response:(Response.no_content ())
+         Route.(root / "items" /: slug))
+  in
+  let post_slug =
+    Spec.Any
+      (Spec.post ~operation_id:"postBySlug" ~security:Authentication.Security.public
+         ~body:Api_codec.Request.no_body ~response:(Response.no_content ())
+         Route.(root / "items" /: slug))
+  in
+  assert_raises
+    (Invalid_argument
+       "duplicate route: GET /items/:slug (getBySlug) conflicts with GET /items/:id \
+        (getById)") (fun () -> ignore (Spec.contracts [ by_id; by_slug ]));
+  ignore (Spec.contracts [ by_id; post_slug ])
+
 let suite =
   "transport-neutral endpoint pipeline"
   >::: [
@@ -307,6 +504,12 @@ let suite =
          "format and apply agree" >:: test_format_and_apply_agree;
          "security must match" >:: test_security_must_match;
          "reformat" >:: test_reformat;
+         "spec scope and branded_id" >:: test_spec_scope_and_branded_id;
+         "spec server adaptation" >:: test_spec_server_adaptation;
+         "form data helpers" >:: test_form_data_helpers;
+         "client helpers and call_response" >:: test_client_helpers_and_call_response;
+         "check_unique rejects parameter shadowing"
+         >:: test_check_unique_rejects_parameter_shadowing;
        ]
 
 let () = run_test_tt_main suite

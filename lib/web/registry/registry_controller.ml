@@ -5,6 +5,57 @@
 
 type authentication = User_id.t Authentication.policy
 
+let validate_create (request : Registry_dto.create_request) =
+  let open Validation.Syntax in
+  let+ kind = Validation.parsed ~field:"kind" Entry_kind.of_string request.kind
+  and+ name = Validation.parsed ~field:"name" Entry_name.parse request.name
+  and+ content = Validation.parsed ~field:"content" Entry_content.parse request.content
+  and+ format = Validation.parsed ~field:"format" Entry_format.of_string request.format
+  and+ description =
+    Registry_dto.validate_optional_text "description" request.description
+  and+ message = Registry_dto.validate_optional_text "message" request.message in
+  ({ kind; name; content; format; message; description } : Entry_service.create_input)
+
+let validate_save (request : Registry_dto.save_request) =
+  let open Validation.Syntax in
+  let+ content = Validation.parsed ~field:"content" Entry_content.parse request.content
+  and+ format = Validation.parsed ~field:"format" Entry_format.of_string request.format
+  and+ message = Registry_dto.validate_optional_text "message" request.message in
+  ({ content; format; message; base_version = request.base_version }
+    : Entry_service.save_input)
+
+let validate_update (request : Registry_dto.update_request) =
+  let open Validation.Syntax in
+  let+ description =
+    Registry_dto.validate_optional_text "description" request.description
+  and+ visibility =
+    Validation.optional_parsed ~field:"visibility" Entry_visibility.of_string
+      request.visibility
+  and+ status =
+    Validation.optional_parsed ~field:"status" Entry_status.of_string request.status
+  in
+  ({ description; visibility; status } : Entry_service.metadata_input)
+
+let entry_detail_of (view : Entry_service.view) : Registry_dto.entry_detail =
+  {
+    entry = view.entry;
+    latest = Option.map Registry_dto.version_summary_of view.latest;
+    tags = List.map Registry_dto.tag_assignment_of view.tags;
+    owners = List.map User_id.to_int64 view.owners;
+    watchers = List.map User_id.to_int64 view.watchers;
+    starred = view.starred;
+    comment_count = view.comment_count;
+  }
+
+let save_response_of (result : Entry_service.save_result) : Registry_dto.save_response =
+  {
+    entry_id = Entry_id.to_int64 result.version.entry_id;
+    version = result.version.number;
+    created = result.created;
+    content_hash = Entry_content.hash result.version.content;
+    created_at = result.version.created_at;
+  }
+
 let starred_by_of (params : Registry_api.list_params) actor =
   match params.starred with Some true -> Some actor | Some false | None -> None
 
@@ -120,11 +171,17 @@ let endpoints () : (authentication, Entry_service.t) Endpoint.deferred list =
     [
       Endpoint.defer ~auth:Fun.id (Registry_api.list_project_registry_entries ()) p_list;
       Endpoint.defer ~auth:Fun.id
-        (Registry_api.create_project_registry_entry ())
+        (Registry_api.create_project_registry_entry ()
+        |> Spec.validate_body validate_create
+        |> Spec.contramap_response entry_detail_of)
         p_create;
-      Endpoint.defer ~auth:Fun.id (Registry_api.get_project_registry_entry ()) p_get;
       Endpoint.defer ~auth:Fun.id
-        (Registry_api.update_project_registry_entry ())
+        (Registry_api.get_project_registry_entry ()
+        |> Spec.contramap_response entry_detail_of)
+        p_get;
+      Endpoint.defer ~auth:Fun.id
+        (Registry_api.update_project_registry_entry ()
+        |> Spec.validate_body validate_update)
         p_update;
       Endpoint.defer ~auth:Fun.id
         (Registry_api.delete_project_registry_entry ())
@@ -132,16 +189,24 @@ let endpoints () : (authentication, Entry_service.t) Endpoint.deferred list =
       Endpoint.defer ~auth:Fun.id
         (Registry_api.list_project_registry_versions ())
         p_list_versions;
-      Endpoint.defer ~auth:Fun.id (Registry_api.save_project_registry_version ()) p_save;
+      Endpoint.defer ~auth:Fun.id
+        (Registry_api.save_project_registry_version ()
+        |> Spec.validate_body validate_save
+        |> Spec.contramap_response save_response_of)
+        p_save;
       Endpoint.defer ~auth:Fun.id
         (Registry_api.get_project_registry_version ())
         p_get_version;
       Endpoint.defer ~auth:Fun.id
         (Registry_api.resolve_project_registry_entry ())
         p_resolve;
-      Endpoint.defer ~auth:Fun.id (Registry_api.assign_project_registry_tag ()) p_assign;
       Endpoint.defer ~auth:Fun.id
-        (Registry_api.unassign_project_registry_tag ())
+        (Registry_api.assign_project_registry_tag ()
+        |> Spec.contramap_response entry_detail_of)
+        p_assign;
+      Endpoint.defer ~auth:Fun.id
+        (Registry_api.unassign_project_registry_tag ()
+        |> Spec.contramap_response entry_detail_of)
         p_unassign;
       Endpoint.defer ~auth:Fun.id
         (Registry_api.list_project_activity ())
@@ -163,12 +228,24 @@ let endpoints () : (authentication, Entry_service.t) Endpoint.deferred list =
       Endpoint.defer ~auth:Fun.id
         (Registry_api.unresolve_entry_comment ())
         p_unresolve_comment;
-      Endpoint.defer ~auth:Fun.id (Registry_api.add_entry_owner ()) p_add_owner;
-      Endpoint.defer ~auth:Fun.id (Registry_api.remove_entry_owner ()) p_remove_owner;
-      Endpoint.defer ~auth:Fun.id (Registry_api.watch_entry ()) p_watch;
-      Endpoint.defer ~auth:Fun.id (Registry_api.unwatch_entry ()) p_unwatch;
-      Endpoint.defer ~auth:Fun.id (Registry_api.star_entry ()) p_star;
-      Endpoint.defer ~auth:Fun.id (Registry_api.unstar_entry ()) p_unstar;
+      Endpoint.defer ~auth:Fun.id
+        (Registry_api.add_entry_owner () |> Spec.contramap_response entry_detail_of)
+        p_add_owner;
+      Endpoint.defer ~auth:Fun.id
+        (Registry_api.remove_entry_owner () |> Spec.contramap_response entry_detail_of)
+        p_remove_owner;
+      Endpoint.defer ~auth:Fun.id
+        (Registry_api.watch_entry () |> Spec.contramap_response entry_detail_of)
+        p_watch;
+      Endpoint.defer ~auth:Fun.id
+        (Registry_api.unwatch_entry () |> Spec.contramap_response entry_detail_of)
+        p_unwatch;
+      Endpoint.defer ~auth:Fun.id
+        (Registry_api.star_entry () |> Spec.contramap_response entry_detail_of)
+        p_star;
+      Endpoint.defer ~auth:Fun.id
+        (Registry_api.unstar_entry () |> Spec.contramap_response entry_detail_of)
+        p_unstar;
     ]
   in
   scoped

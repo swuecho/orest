@@ -12,6 +12,8 @@ type ('fn, 'r, 'bw, 'b, 'out, 'ow) t = {
 }
 
 type ('fn, 'r, 'out, 'ow) no_body = ('fn, 'r, unit, unit, 'out, 'ow) t
+type ('fn, 'r, 'body, 'out) wire = ('fn, 'r, 'body, 'body, 'out, 'out) t
+type ('fn, 'r, 'out) wire_no_body = ('fn, 'r, unit, unit, 'out, 'out) t
 
 let location_name = function `Path -> "path" | `Query -> "query" | `Header -> "header"
 
@@ -92,18 +94,10 @@ let make meth ?(tags = []) ?(policy = Error_policy.make ()) ?description
   in
   check_unique_parameters ~operation_id parameters;
   let request_body, request_errors = document_body body ~policy in
-  (* A public operation never authenticates, so it cannot answer 401, and it has no
-     principal to refuse, so it cannot answer 403. Documenting them anyway would tell
-     clients to handle states the operation cannot produce. *)
-  let error_responses =
-    match (security : Api_contract.security) with
-    | No_security ->
-        List.filter
-          (fun (response : Response.t) ->
-            not (List.mem response.status [ "401"; "403" ]))
-          (Error_policy.error_responses policy)
-    | Required_token _ | Optional_token _ -> Error_policy.error_responses policy
-  in
+  (* A public operation with a derived error catalogue omits 401 and 403 because it has
+     no authentication scheme or principal. An explicit [~error_responses] list is kept
+     verbatim so public credential endpoints (such as login) can document 401. *)
+  let error_responses = Error_policy.error_responses ~security policy in
   let responses = Response.Internal.document response :: error_responses in
   let undocumented (candidate : Response.t) =
     not
@@ -163,6 +157,60 @@ let policy spec = spec.policy
 let max_body_bytes spec = spec.max_body_bytes
 let idempotent spec = spec.idempotent
 
+let validate_body check spec =
+  { spec with body = Api_codec.Request.and_then check spec.body }
+
+let contramap_response f spec =
+  { spec with response = Response.contramap f spec.response }
+
+module type SCOPE = sig
+  type 'a prefix
+
+  val tags : string list
+  val security : Api_contract.security
+  val policy : Error_policy.t option
+  val scope : ('h, 'r) Route.t -> ('h prefix, 'r) Route.t
+end
+
+module Defaults = struct
+  type 'a prefix = 'a
+
+  let tags = []
+  let security = Authentication.Security.public
+  let policy = None
+  let scope route = route
+end
+
+module Scope (S : SCOPE) = struct
+  let resolve_policy = function Some policy -> Some policy | None -> S.policy
+
+  let get ?(tags = S.tags) ?policy ?description ?deprecated ?summary
+      ?(security = S.security) ~operation_id ~response route =
+    get ~tags ?policy:(resolve_policy policy) ?description ?deprecated ?summary
+      ~security ~operation_id ~response (S.scope route)
+
+  let delete ?(tags = S.tags) ?policy ?description ?deprecated ?summary
+      ?(security = S.security) ~operation_id ~response route =
+    delete ~tags ?policy:(resolve_policy policy) ?description ?deprecated ?summary
+      ~security ~operation_id ~response (S.scope route)
+
+  let post ?(tags = S.tags) ?policy ?description ?deprecated ?max_body_bytes ?idempotent
+      ?summary ?(security = S.security) ~operation_id ~body ~response route =
+    post ~tags ?policy:(resolve_policy policy) ?description ?deprecated ?max_body_bytes
+      ?idempotent ?summary ~security ~operation_id ~body ~response (S.scope route)
+
+  let put ?(tags = S.tags) ?policy ?description ?deprecated ?max_body_bytes ?summary
+      ?(security = S.security) ~operation_id ~body ~response route =
+    put ~tags ?policy:(resolve_policy policy) ?description ?deprecated ?max_body_bytes
+      ?summary ~security ~operation_id ~body ~response (S.scope route)
+
+  let patch ?(tags = S.tags) ?policy ?description ?deprecated ?max_body_bytes
+      ?idempotent ?summary ?(security = S.security) ~operation_id ~body ~response route
+      =
+    patch ~tags ?policy:(resolve_policy policy) ?description ?deprecated ?max_body_bytes
+      ?idempotent ?summary ~security ~operation_id ~body ~response (S.scope route)
+end
+
 type any = Any : ('fn, 'r, 'bw, 'b, 'out, 'ow) t -> any
 
 let method_name : Api_contract.http_method -> string = function
@@ -171,6 +219,16 @@ let method_name : Api_contract.http_method -> string = function
   | `PUT -> "PUT"
   | `PATCH -> "PATCH"
   | `DELETE -> "DELETE"
+
+(* Parameter segments with different names — such as [/items/:id] and [/items/:slug] —
+   match the same URLs and shadow each other in the router, so uniqueness compares
+   parameterized segments by position rather than by parameter name. *)
+let normalize_path path =
+  String.split_on_char '/' path
+  |> List.map (fun segment ->
+      if String.length segment > 0 && (segment.[0] = ':' || segment.[0] = '{') then ":*"
+      else segment)
+  |> String.concat "/"
 
 (* Two operations on one method and path shadow each other in the router, and two
    sharing an operation id collide in the OpenAPI document. Both are silent at runtime,
@@ -188,7 +246,7 @@ let check_unique (operations : Api_contract.operation list) =
   let rec loop routes operation_ids = function
     | [] -> ()
     | (operation : Api_contract.operation) :: rest ->
-        let route = (operation.meth, operation.path) in
+        let route = (operation.meth, normalize_path operation.path) in
         Option.iter (conflict "route" operation) (List.assoc_opt route routes);
         Option.iter
           (conflict "operation id" operation)

@@ -3,10 +3,10 @@
     One spec per operation, implemented by [Workspace_controller] and read by the
     contract tools. *)
 
-val get_me : unit -> ('r, 'r, Workspace_dto.me, Workspace_dto.me) Spec.no_body
+val get_me : unit -> ('r, 'r, Workspace_dto.me) Spec.wire_no_body
 (** Current user. *)
 
-val list_teams : unit -> ('r, 'r, Team.t list, Team.t list) Spec.no_body
+val list_teams : unit -> ('r, 'r, Team.t list) Spec.wire_no_body
 
 val create_team :
   unit ->
@@ -19,7 +19,7 @@ val create_team :
   Spec.t
 (** Create a team. *)
 
-val get_team : unit -> (Team_id.t -> 'r, 'r, Team.t, Team.t) Spec.no_body
+val get_team : unit -> (Team_id.t -> 'r, 'r, Team.t) Spec.wire_no_body
 (** Get a team. *)
 
 val update_team :
@@ -33,7 +33,7 @@ val update_team :
   Spec.t
 (** Update a team. *)
 
-val delete_team : unit -> (Team_id.t -> 'r, 'r, unit, unit) Spec.no_body
+val delete_team : unit -> (Team_id.t -> 'r, 'r, unit) Spec.wire_no_body
 (** Delete a team. *)
 
 val list_team_members :
@@ -41,7 +41,7 @@ val list_team_members :
   (Team_id.t -> 'r, 'r, Team_member.t list, Workspace_dto.team_member list) Spec.no_body
 
 val list_team_users :
-  unit -> (Team_id.t -> 'r, 'r, User_summary.t list, User_summary.t list) Spec.no_body
+  unit -> (Team_id.t -> 'r, 'r, User_summary.t list) Spec.wire_no_body
 
 val upsert_team_member :
   unit ->
@@ -55,11 +55,10 @@ val upsert_team_member :
 (** Add or update a team member. *)
 
 val remove_team_member :
-  unit -> (Team_id.t -> User_id.t -> 'r, 'r, unit, unit) Spec.no_body
+  unit -> (Team_id.t -> User_id.t -> 'r, 'r, unit) Spec.wire_no_body
 (** Remove a team member. *)
 
-val list_team_projects :
-  unit -> (Team_id.t -> 'r, 'r, Project.t list, Project.t list) Spec.no_body
+val list_team_projects : unit -> (Team_id.t -> 'r, 'r, Project.t list) Spec.wire_no_body
 
 val create_project :
   unit ->
@@ -72,9 +71,9 @@ val create_project :
   Spec.t
 (** Create a project. *)
 
-val list_projects : unit -> ('r, 'r, Project.t list, Project.t list) Spec.no_body
+val list_projects : unit -> ('r, 'r, Project.t list) Spec.wire_no_body
 
-val get_project : unit -> (Project_id.t -> 'r, 'r, Project.t, Project.t) Spec.no_body
+val get_project : unit -> (Project_id.t -> 'r, 'r, Project.t) Spec.wire_no_body
 (** Get a project. *)
 
 val update_project :
@@ -88,7 +87,7 @@ val update_project :
   Spec.t
 (** Update a project. *)
 
-val delete_project : unit -> (Project_id.t -> 'r, 'r, unit, unit) Spec.no_body
+val delete_project : unit -> (Project_id.t -> 'r, 'r, unit) Spec.wire_no_body
 (** Delete a project. *)
 
 val list_project_members :
@@ -100,8 +99,7 @@ val list_project_members :
   Spec.no_body
 
 val list_project_users :
-  unit ->
-  (Project_id.t -> 'r, 'r, User_summary.t list, User_summary.t list) Spec.no_body
+  unit -> (Project_id.t -> 'r, 'r, User_summary.t list) Spec.wire_no_body
 
 val upsert_project_member :
   unit ->
@@ -115,7 +113,7 @@ val upsert_project_member :
 (** Add or update a project member. *)
 
 val remove_project_member :
-  unit -> (Project_id.t -> User_id.t -> 'r, 'r, unit, unit) Spec.no_body
+  unit -> (Project_id.t -> User_id.t -> 'r, 'r, unit) Spec.wire_no_body
 (** Remove a project member. *)
 
 val list_project_tags :
@@ -131,12 +129,12 @@ val upsert_project_tag :
   ( Project_id.t -> Tag_name.t -> 'r,
     'r,
     Workspace_dto.tag_request,
-    Workspace_service.tag_input,
+    Workspace_dto.tag_request,
     Project_tag.t,
     Workspace_dto.project_tag )
   Spec.t
 (** Add or update a project tag. *)
 
 val delete_project_tag :
-  unit -> (Project_id.t -> Tag_name.t -> 'r, 'r, unit, unit) Spec.no_body
+  unit -> (Project_id.t -> Tag_name.t -> 'r, 'r, unit) Spec.wire_no_body
 (** Delete a project tag. *)

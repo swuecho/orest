@@ -50,15 +50,22 @@ let find_operation operations ~method_ ~target =
    documented with a string schema is not checked. *)
 let is_json media_types = List.mem "application/json" media_types
 
-let response_schema (operation : Api_contract.operation) status =
-  match
-    List.find_opt
-      (fun (response : Api_contract.response) ->
-        String.equal response.status (string_of_int status))
-      operation.responses
-  with
-  | Some response when is_json response.media_types -> response.schema
-  | Some _ | None -> None
+let find_response (operation : Api_contract.operation) status =
+  let status_code = string_of_int status in
+  List.find_opt
+    (fun (response : Api_contract.response) -> String.equal response.status status_code)
+    operation.responses
+
+let has_default_response (operation : Api_contract.operation) =
+  List.exists
+    (fun (response : Api_contract.response) -> String.equal response.status "default")
+    operation.responses
+
+(* Server-level middleware responses that apply across operations rather than belonging
+   to any individual operation's error catalogue: conditional-GET 304 from [Http_cache]
+   and 429 from [Rate_limit]. *)
+let is_server_level_status (operation : Api_contract.operation) status =
+  status = 429 || (status = 304 && operation.meth = `GET)
 
 let violation ~operation_id ~direction message =
   [ { operation_id; direction; errors = [ { Json_schema.path = "$"; message } ] } ]
@@ -88,15 +95,24 @@ let check_response operations ~method_ ~target ~status ~body =
   match find_operation operations ~method_ ~target with
   | None -> []
   | Some operation -> (
-      match response_schema operation status with
-      | None -> []
-      | Some schema ->
-          if String.trim body = "" then
-            violation ~operation_id:operation.operation_id ~direction:`Response
-              "has no body for a documented JSON response"
+      match find_response operation status with
+      | None ->
+          if has_default_response operation || is_server_level_status operation status
+          then []
           else
-            validate_json schema ~operation_id:operation.operation_id
-              ~direction:`Response body)
+            violation ~operation_id:operation.operation_id ~direction:`Response
+              (Printf.sprintf "status %d is not documented" status)
+      | Some response when not (is_json response.media_types) -> []
+      | Some response -> (
+          match response.schema with
+          | None -> []
+          | Some schema ->
+              if String.trim body = "" then
+                violation ~operation_id:operation.operation_id ~direction:`Response
+                  "has no body for a documented JSON response"
+              else
+                validate_json schema ~operation_id:operation.operation_id
+                  ~direction:`Response body))
 
 let send handler operations ?token_scheme ?token ?json ?headers ?method_ target =
   let method_ = Option.value method_ ~default:`GET in

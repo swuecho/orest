@@ -248,7 +248,6 @@ let allowed_project_deps = function
           "app_kernel";
           "orest_web";
           "orest_domain";
-          "orest_application";
           "validation_support";
           "openapi";
           "dto_support";

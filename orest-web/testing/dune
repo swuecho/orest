@@ -3,4 +3,12 @@
  (flags
   (:standard -open Openapi))
  (public_name orest-web.testing)
- (libraries openapi api_client dream lwt lwt.unix uri yojson))
+ (libraries
+  openapi
+  api_client
+  orest_web_client
+  dream
+  lwt
+  lwt.unix
+  uri
+  yojson))

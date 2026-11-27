@@ -105,18 +105,6 @@ type update_project_input = {
 }
 [@@deriving request_codec] [@@openapi.component "UpdateProjectRequest"]
 
-let validate_tag (request : tag_request) =
-  let open Validation.Syntax in
-  let+ display_name = validate_optional_text "displayName" request.display_name
-  and+ color = validate_optional_text "color" request.color in
-  ({
-     display_name;
-     color;
-     protected = Option.value request.protected ~default:false;
-     position = Option.value request.position ~default:0;
-   }
-    : Workspace_service.tag_input)
-
 let team_member_of (member : Team_member.t) : team_member =
   {
     user_id = User_id.to_int64 member.user_id;
@@ -140,42 +128,12 @@ let project_tag_of (tag : Project_tag.t) : project_tag =
     position = tag.position;
   }
 
-let me_of ~user_id ~username ~email (view : Workspace_service.me) : me =
-  {
-    id = User_id.to_int64 user_id;
-    username;
-    email;
-    teams =
-      List.map
-        (fun (entry : Workspace_service.team_view) ->
-          ({
-             id = Team_id.to_int64 entry.team.id;
-             slug = Team_slug.to_string entry.team.slug;
-             name = entry.team.name;
-             role = Team_role.to_string entry.role;
-           }
-            : me_team))
-        view.teams;
-    projects =
-      List.map
-        (fun (entry : Workspace_service.project_view) ->
-          ({
-             id = Project_id.to_int64 entry.project.id;
-             team_id = Team_id.to_int64 entry.project.team_id;
-             slug = Project_slug.to_string entry.project.slug;
-             name = entry.project.name;
-             role = Option.map Team_role.to_string entry.role;
-           }
-            : me_project))
-        view.projects;
-  }
-
 let create_team_body = create_team_input_codec
 let update_team_body = update_team_input_codec
 let member_body = member_input_codec
 let create_project_body = create_project_input_codec
 let update_project_body = update_project_input_codec
-let tag_body = tag_request_codec |> Api_codec.Request.and_then validate_tag
+let tag_body = tag_request_codec
 
 let team_codec =
   Api_codec.Response.make ~encode:Team.to_yojson ~decode:Team.of_yojson

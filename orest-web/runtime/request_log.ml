@@ -31,19 +31,25 @@ let line ~color ~timestamp ~status ~duration_ms ~method_ ~target ~request_id ~tr
 
 let middleware inner request =
   let started = Unix.gettimeofday () in
-  let open Lwt.Syntax in
-  let* response = inner request in
-  let status = Dream.status response |> Dream.status_to_int in
-  let duration_ms = (Unix.gettimeofday () -. started) *. 1000. in
-  let request_id = Option.value (Request_id.current request) ~default:"-" in
-  let trace_id =
-    match Request_trace.current request with
-    | Some context -> context.trace_id
-    | None -> "-"
+  let emit status =
+    let duration_ms = (Unix.gettimeofday () -. started) *. 1000. in
+    let request_id = Option.value (Request_id.current request) ~default:"-" in
+    let trace_id =
+      match Request_trace.current request with
+      | Some context -> context.trace_id
+      | None -> "-"
+    in
+    Printf.eprintf "%s\n%!"
+      (line ~color:(Lazy.force color_enabled) ~timestamp:(timestamp started) ~status
+         ~duration_ms
+         ~method_:(Dream.method_to_string (Dream.method_ request))
+         ~target:(Dream.target request) ~request_id ~trace_id)
   in
-  Printf.eprintf "%s\n%!"
-    (line ~color:(Lazy.force color_enabled) ~timestamp:(timestamp started) ~status
-       ~duration_ms
-       ~method_:(Dream.method_to_string (Dream.method_ request))
-       ~target:(Dream.target request) ~request_id ~trace_id);
-  Lwt.return response
+  Lwt.try_bind
+    (fun () -> inner request)
+    (fun response ->
+      emit (Dream.status response |> Dream.status_to_int);
+      Lwt.return response)
+    (fun exn ->
+      emit (match exn with Lwt.Canceled -> 499 | _ -> 500);
+      Lwt.fail exn)

@@ -59,6 +59,9 @@ let id =
   make ~schema:string_schema ~print:Int64.to_string ~parse:(fun value ->
       of_option (Int64.of_string_opt (String.trim value)))
 
+let branded_id ~component ~of_int64 ~to_int64 =
+  map of_int64 to_int64 (brand ~component id)
+
 (* Fifteen significant digits read naturally and are exact for most values; seventeen
    are always exact. *)
 let print_float value =

@@ -124,6 +124,7 @@ is derived, and the doc comment is the reading interface.
 | orest_web_runtime | Server | Process-level HTTP serving shared by every API built on the framework: the standard | orest-web/runtime/server.mli |
 | orest_web_runtime | Server_settings | Plain server settings: a programmatic record, with no environment dependency. | orest-web/runtime/server_settings.mli |
 | orest_web_runtime | Server_shutdown | Tracks in-flight requests while a Dream server shuts down. | orest-web/runtime/server_shutdown.mli |
+| orest_web_testing | Client_assert | Assertions over typed {!Orest_web_client.Client} call results, independent of a test | orest-web/testing/client_assert.mli |
 | orest_web_testing | Conformance | The operation whose path template and method match [target], ignoring a query | orest-web/testing/conformance.mli |
 | orest_web_testing | Http_assert | Assertions over in-process HTTP replies, independent of a test runner. Failures | orest-web/testing/http_assert.mli |
 | orest_web_testing | Http_harness | In-process requests against any [Dream.handler], without a socket. | orest-web/testing/http_harness.mli |
@@ -154,7 +155,7 @@ The suites a reviewer reads; each case is named after the behavior it pins.
 | orest-web/examples/starter/test | notes_test.ml | The test drives the same handler [Server.run] serves, in process and without a |
 | orest-web/test | client_test.ml | The client interpreter against the same specs the server implements, over the |
 | orest-web/test | codec_policy_test.ml | Request and response codecs, [Api_codec.Request.and_then], and error policies. |
-| orest-web/test | conformance_test.ml |  |
+| orest-web/test | conformance_test.ml | Server-level 304 on GET and 429 are allowed without per-operation documentation. |
 | orest-web/test | contract_mock_test.ml |  |
 | orest-web/test | endpoint_test.ml | A test client reads the raw JSON, so the wire type is the JSON itself. |
 | orest-web/test | endpoint_type_safety_test.ml | The build root is the directory holding the framework's compiled interfaces. The |
@@ -188,7 +189,7 @@ The suites a reviewer reads; each case is named after the behavior it pins.
 | test | app_telemetry_test.ml |  |
 | test | architecture_map_test.sh |  |
 | test | config_test.ml |  |
-| test | derived_request_test.ml | Every derived codec works in both directions: what a client encodes, a server |
+| test | derived_request_test.ml | Hygienic PPX expansion: every deriver compiles without [open Orest_web]. |
 | test | dev_workflow_test.sh |  |
 | test | doc_examples_test.sh |  |
 | test | dto_support_test.ml |  |

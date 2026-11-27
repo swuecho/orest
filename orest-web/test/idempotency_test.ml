@@ -128,6 +128,181 @@ let test_contract _ =
       assert_bool "optional" (not parameter.required)
   | _ -> assert_failure "one documented header"
 
+let test_auth_runs_before_idempotency _ =
+  let counter = ref 0 in
+  let started = ref 0 in
+  let inner = Idempotency.memory () in
+  let store : Idempotency.store =
+    {
+      start =
+        (fun ~key ~fingerprint ->
+          incr started;
+          inner.start ~key ~fingerprint);
+      finish = inner.finish;
+      abandon = inner.abandon;
+    }
+  in
+  let bearer =
+    Authentication.bearer (fun token ->
+        if String.equal token "good" then App_effect.return "alice"
+        else App_effect.fail App_error.Unauthorized)
+  in
+  let endpoint =
+    Endpoint.implement ~auth:bearer.required
+      (Spec.post ~idempotent:true ~operation_id:"createProtectedOrder"
+         ~security:(Authentication.security bearer.required)
+         ~body:text_body
+         ~response:(Response.json ~status:`Created Api_codec.Response.string)
+         Route.(root / "orders"))
+      (fun _principal text ->
+        incr counter;
+        App_effect.return (Printf.sprintf "%s #%d" text !counter))
+  in
+  let served =
+    Server.handler ~logger:false ~idempotency:store ~title:"Test API"
+      Server_settings.default ~shutdown:(Server_shutdown.create ()) [ endpoint ]
+  in
+  (* Unauthenticated requests fail 401 before touching the idempotency store. *)
+  let unauth = post served ~key:"k-auth" "/orders" {|"tea"|} in
+  assert_equal 401 unauth.status;
+  assert_equal 0 !started;
+  let bad_token =
+    post served ~key:"k-auth"
+      ~headers:[ ("Authorization", "Bearer bad") ]
+      "/orders" {|"tea"|}
+  in
+  assert_equal 401 bad_token.status;
+  assert_equal 0 !started;
+  let ok =
+    post served ~key:"k-auth"
+      ~headers:[ ("Authorization", "Bearer good") ]
+      "/orders" {|"tea"|}
+  in
+  assert_equal 201 ok.status;
+  assert_equal 1 !started;
+  assert_equal 1 !counter
+
+let test_memory_max_entries _ =
+  assert_raises (Invalid_argument "Idempotency.memory: max_entries must be at least 1")
+    (fun () -> ignore (Idempotency.memory ~max_entries:0 ()));
+  let store = Idempotency.memory ~max_entries:2 () in
+  let ans label = { Idempotency.status = 200; headers = []; body = label } in
+  assert_equal Idempotency.Started
+    (Lwt_main.run (store.start ~key:"k1" ~fingerprint:"a"));
+  Lwt_main.run (store.finish ~key:"k1" (ans "1"));
+  assert_equal Idempotency.Started
+    (Lwt_main.run (store.start ~key:"k2" ~fingerprint:"a"));
+  Lwt_main.run (store.finish ~key:"k2" (ans "2"));
+  (* Inserting a third key evicts the oldest (k1) while keeping k2. *)
+  assert_equal Idempotency.Started
+    (Lwt_main.run (store.start ~key:"k3" ~fingerprint:"a"));
+  Lwt_main.run (store.finish ~key:"k3" (ans "3"));
+  assert_equal
+    (Idempotency.Replay (ans "2"))
+    (Lwt_main.run (store.start ~key:"k2" ~fingerprint:"a"));
+  assert_equal Idempotency.Started
+    (Lwt_main.run (store.start ~key:"k1" ~fingerprint:"a"))
+
+let test_content_length_fast_reject _ =
+  let read_called = ref false in
+  let body : Http.body =
+    {
+      read =
+        (fun () ->
+          read_called := true;
+          Lwt.return (Some {|"tea"|}));
+      close = (fun () -> Lwt.return_unit);
+    }
+  in
+  let endpoint =
+    Endpoint.implement ~auth:Authentication.public
+      (Spec.post ~idempotent:true ~max_body_bytes:10 ~operation_id:"createOrder"
+         ~security:Authentication.Security.public ~body:text_body
+         ~response:(Response.json ~status:`Created Api_codec.Response.string)
+         Route.(root / "orders"))
+      (fun () text -> App_effect.return text)
+  in
+  let request =
+    Http.request ~meth:`POST ~target:"/orders"
+      ~headers:
+        [
+          ("Content-Type", "application/json");
+          ("Content-Length", "100");
+          (Idempotency.header, "k-big");
+        ]
+      ~idempotency:(Idempotency.memory ()) ~body ()
+  in
+  let response = Lwt_main.run (Endpoint.handle endpoint request) in
+  assert_equal 413 (Http.status_to_int response.status);
+  assert_bool "body stream was not read when Content-Length exceeded limit"
+    (not !read_called)
+
+let test_multiple_cookie_headers_scoped _ =
+  let counter = ref 0 in
+  let endpoint =
+    Endpoint.implement ~auth:Authentication.public
+      (Spec.post ~idempotent:true ~operation_id:"createOrder"
+         ~security:Authentication.Security.public ~body:text_body
+         ~response:(Response.json ~status:`Created Api_codec.Response.string)
+         Route.(root / "orders"))
+      (fun () text ->
+        incr counter;
+        App_effect.return (Printf.sprintf "%s #%d" text !counter))
+  in
+  let store = Idempotency.memory () in
+  let run cookies =
+    let headers =
+      ("Content-Type", "application/json")
+      :: (Idempotency.header, "k-cookie")
+      :: List.map (fun value -> ("Cookie", value)) cookies
+    in
+    Lwt_main.run
+      (Endpoint.handle endpoint
+         (Http.request ~meth:`POST ~target:"/orders" ~headers ~idempotency:store
+            ~body:(Http.string_body {|"tea"|}) ()))
+  in
+  let first = run [ "theme=dark"; "session=alice" ] in
+  let second = run [ "theme=dark"; "session=bob" ] in
+  assert_bool "distinct second Cookie headers do not share a key"
+    (first.body <> second.body)
+
+let test_abandon_runs_with_fresh_deadline _ =
+  let abandon_budget = ref None in
+  let inner = Idempotency.memory () in
+  let store : Idempotency.store =
+    {
+      start = inner.start;
+      finish = inner.finish;
+      abandon =
+        (fun ~key ->
+          abandon_budget := App_effect.remaining ();
+          inner.abandon ~key);
+    }
+  in
+  let endpoint =
+    Endpoint.implement ~auth:Authentication.public
+      (Spec.post ~idempotent:true ~operation_id:"createOrder"
+         ~security:Authentication.Security.public ~body:text_body
+         ~response:(Response.json ~status:`Created Api_codec.Response.string)
+         Route.(root / "orders"))
+      (fun () _text -> Lwt.fail Lwt.Canceled)
+  in
+  let request =
+    Http.request ~meth:`POST ~target:"/orders"
+      ~headers:
+        [ ("Content-Type", "application/json"); (Idempotency.header, "k-cancel") ]
+      ~idempotency:store ~body:(Http.string_body {|"tea"|}) ()
+  in
+  assert_raises Lwt.Canceled (fun () ->
+      Lwt_main.run
+        (App_effect.run_with_deadline
+           (Unix.gettimeofday () -. 10.0)
+           (fun () -> Endpoint.handle endpoint request)));
+  match !abandon_budget with
+  | Some remaining ->
+      assert_bool "abandon saw a fresh positive cleanup deadline" (remaining > 0.0)
+  | None -> assert_failure "expected abandon to run with a cleanup deadline"
+
 let () =
   run_test_tt_main
     ("idempotency"
@@ -138,4 +313,9 @@ let () =
            "server error frees the key" >:: test_server_error_frees_key;
            "store" >:: test_store;
            "contract" >:: test_contract;
+           "auth runs before idempotency" >:: test_auth_runs_before_idempotency;
+           "memory max_entries" >:: test_memory_max_entries;
+           "content-length fast reject" >:: test_content_length_fast_reject;
+           "multiple cookie headers scoped" >:: test_multiple_cookie_headers_scoped;
+           "abandon runs with fresh deadline" >:: test_abandon_runs_with_fresh_deadline;
          ])

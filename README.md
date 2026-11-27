@@ -228,8 +228,9 @@ runs always execute the selected suite; all-test runs use Dune's test cache.
 The test watcher uses `_build_test_watch` and stays active after failures. Stop
 it with Ctrl-C. Override its directory with `BUILD_DIR` or `TEST_WATCH_BUILD_DIR`.
 
-`make dev` requires Docker Compose and Migra
-(`opam install migra`). It starts only the Compose database, then runs the API
+`make dev` requires Docker Compose and `qb-migrate`
+(installed by `opam install . --deps-only --with-test --with-dev-setup`). It starts only
+the Compose database, then runs the API
 locally at `http://localhost:8080/docs`. Ctrl-C stops the API; the database and
 its data remain available. Run `docker compose stop db` to stop the database.
 The development watcher uses `_build_dev`, independently of editor builds.

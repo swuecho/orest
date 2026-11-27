@@ -39,40 +39,56 @@ let middleware ~telemetry inner request =
       in
       Request_trace.set request { trace_id = span.trace_id; span_id = span.span_id };
       App_telemetry.with_span span (fun () ->
-          let open Lwt.Syntax in
-          let* response = inner request in
-          let status = Dream.status response |> Dream.status_to_int in
-          let operation = Endpoint_operation.current request in
-          (* [http.route] is the low-cardinality route template; the concrete path is
-             reported only when no endpoint matched, so a 404 is still debuggable. *)
-          let route_attributes =
-            match operation with
-            | Some operation -> [ ("http.route", operation.route) ]
-            | None -> [ ("url.path", concrete) ]
+          let finish_span ?status outcome =
+            let operation = Endpoint_operation.current request in
+            (* [http.route] is the low-cardinality route template; the concrete path is
+               reported only when no endpoint matched, so a 404 is still debuggable. *)
+            let route_attributes =
+              match operation with
+              | Some operation -> [ ("http.route", operation.route) ]
+              | None -> [ ("url.path", concrete) ]
+            in
+            let operation_attributes =
+              match operation with
+              | Some operation -> [ ("operation.id", operation.operation_id) ]
+              | None -> []
+            in
+            let request_attributes =
+              match Request_id.current request with
+              | Some request_id -> [ ("request.id", request_id) ]
+              | None -> []
+            in
+            let status_attributes =
+              match status with
+              | Some status -> [ ("http.response.status_code", string_of_int status) ]
+              | None -> []
+            in
+            let name =
+              match operation with
+              | Some operation -> operation.operation_id
+              | None -> method_ ^ " " ^ concrete
+            in
+            App_telemetry.finish ~name
+              {
+                span with
+                attributes =
+                  span.attributes @ status_attributes @ route_attributes
+                  @ operation_attributes @ request_attributes;
+              }
+              outcome
           in
-          let operation_attributes =
-            match operation with
-            | Some operation -> [ ("operation.id", operation.operation_id) ]
-            | None -> []
-          in
-          let request_attributes =
-            match Request_id.current request with
-            | Some request_id -> [ ("request.id", request_id) ]
-            | None -> []
-          in
-          let name =
-            match operation with
-            | Some operation -> operation.operation_id
-            | None -> method_ ^ " " ^ concrete
-          in
-          App_telemetry.finish ~name
-            {
-              span with
-              attributes =
-                span.attributes
-                @ [ ("http.response.status_code", string_of_int status) ]
-                @ route_attributes @ operation_attributes @ request_attributes;
-            }
-            (outcome_of_status status);
-          Dream.set_header response Request_trace.trace_header span.trace_id;
-          Lwt.return response))
+          Lwt.try_bind
+            (fun () -> inner request)
+            (fun response ->
+              let status = Dream.status response |> Dream.status_to_int in
+              finish_span ~status (outcome_of_status status);
+              Dream.set_header response Request_trace.trace_header span.trace_id;
+              Lwt.return response)
+            (fun exn ->
+              let outcome =
+                match exn with
+                | Lwt.Canceled -> `Error "canceled"
+                | exn -> `Error (Printexc.to_string exn)
+              in
+              finish_span outcome;
+              Lwt.fail exn)))

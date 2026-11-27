@@ -37,6 +37,117 @@ let expression_attribute name attributes =
 let has_attribute names attributes =
   List.exists (fun attribute -> List.mem (attribute_name attribute) names) attributes
 
+let is_json_field_type = function
+  | {
+      ptyp_desc =
+        Ptyp_constr
+          ( {
+              txt =
+                ( Ldot (Lident "Json_field", "t")
+                | Ldot (Ldot (Lident ("Orest_web" | "Dto_support"), "Json_field"), "t")
+                  );
+              _;
+            },
+            [ item ] );
+      _;
+    } ->
+      Some item
+  | _ -> None
+
+let snake_to_camel name =
+  let len = String.length name in
+  let buf = Buffer.create len in
+  let upper = ref false in
+  for i = 0 to len - 1 do
+    match name.[i] with
+    | '_' when Buffer.length buf > 0 -> upper := true
+    | '_' -> Buffer.add_char buf '_'
+    | c ->
+        Buffer.add_char buf (if !upper then Char.uppercase_ascii c else c);
+        upper := false
+  done;
+  Buffer.contents buf
+
+let rename_all_strategy attributes =
+  List.find_map
+    (fun attribute ->
+      if String.equal (attribute_name attribute) "openapi.rename_all" then
+        match attribute.attr_payload with
+        | PStr
+            [
+              {
+                pstr_desc =
+                  Pstr_eval
+                    ( {
+                        pexp_desc = Pexp_constant (Pconst_string ("camelCase", _, _));
+                        _;
+                      },
+                      _ );
+                _;
+              };
+            ] ->
+            Some (attribute.attr_loc, snake_to_camel)
+        | _ ->
+            Location.raise_errorf ~loc:attribute.attr_loc
+              "openapi.rename_all: expected \"camelCase\""
+      else None)
+    attributes
+
+(* [@@openapi.rename_all "camelCase"] injects [@key "..."] on record fields before any
+   deriver runs, so [ppx_deriving_yojson], [openapi_schema], [request_codec], [patch],
+   and [request_decoder] all see the same wire names. *)
+let apply_rename_all_to_declaration declaration =
+  match rename_all_strategy declaration.ptype_attributes with
+  | None -> declaration
+  | Some (attr_loc, rename) -> (
+      match declaration.ptype_kind with
+      | Ptype_record fields ->
+          let open Ast_builder.Default in
+          let fields =
+            List.map
+              (fun field ->
+                if has_attribute [ "key"; "header"; "decoder" ] field.pld_attributes
+                then field
+                else
+                  let renamed = rename field.pld_name.txt in
+                  if String.equal renamed field.pld_name.txt then field
+                  else
+                    let loc = field.pld_loc in
+                    let key_attr =
+                      {
+                        attr_name = { txt = "key"; loc };
+                        attr_payload = PStr [ pstr_eval ~loc (estring ~loc renamed) [] ];
+                        attr_loc = loc;
+                      }
+                    in
+                    { field with pld_attributes = field.pld_attributes @ [ key_attr ] })
+              fields
+          in
+          let ptype_attributes =
+            List.filter
+              (fun a -> not (String.equal (attribute_name a) "openapi.rename_all"))
+              declaration.ptype_attributes
+          in
+          { declaration with ptype_kind = Ptype_record fields; ptype_attributes }
+      | _ ->
+          Location.raise_errorf ~loc:attr_loc
+            "openapi.rename_all: only record types are supported")
+
+let rename_all_mapper =
+  object
+    inherit Ast_traverse.map as super
+
+    method! type_declaration declaration =
+      let declaration = super#type_declaration declaration in
+      apply_rename_all_to_declaration declaration
+  end
+
+let rename_all_structure structure = rename_all_mapper#structure structure
+
+let () =
+  Driver.register_transformation "openapi_rename_all"
+    ~preprocess_impl:rename_all_structure
+
 let expression_of_json ~loc json =
   let open Ast_builder.Default in
   pexp_apply ~loc
@@ -109,30 +220,33 @@ let field_constraints field =
 
 let rec schema_expression core_type =
   let loc = core_type.ptyp_loc in
-  match core_type.ptyp_desc with
-  | Ptyp_constr ({ txt = Lident ("string" | "bytes"); _ }, []) ->
-      expression_of_json ~loc (assoc [ ("type", `String "string") ])
-  | Ptyp_constr ({ txt = Lident ("int" | "int32" | "int64" | "nativeint"); _ }, []) ->
-      expression_of_json ~loc (assoc [ ("type", `String "integer") ])
-  | Ptyp_constr ({ txt = Lident "float"; _ }, []) ->
-      expression_of_json ~loc (assoc [ ("type", `String "number") ])
-  | Ptyp_constr ({ txt = Lident "bool"; _ }, []) ->
-      expression_of_json ~loc (assoc [ ("type", `String "boolean") ])
-  | Ptyp_constr ({ txt = Lident ("list" | "array"); _ }, [ item ]) ->
-      runtime_call ~loc "array" [ schema_expression item ]
-  | Ptyp_constr ({ txt = Lident "option"; _ }, [ item ]) ->
-      runtime_call ~loc "nullable" [ schema_expression item ]
-  | Ptyp_constr ({ txt = Ldot (Lident "Json_field", "t"); _ }, [ item ]) ->
-      runtime_call ~loc "nullable" [ schema_expression item ]
-  | Ptyp_constr ({ txt = Lapply _; _ }, []) ->
-      Location.raise_errorf ~loc
-        "openapi_schema: applied module types are not supported"
-  | Ptyp_constr ({ txt = identifier; _ }, []) ->
-      Ast_builder.Default.pexp_ident ~loc { txt = generated_longident identifier; loc }
-  | Ptyp_constr (_, _ :: _) ->
-      Location.raise_errorf ~loc
-        "openapi_schema: parameterized named types are not supported"
-  | _ -> Location.raise_errorf ~loc "openapi_schema: unsupported field type"
+  match is_json_field_type core_type with
+  | Some item -> runtime_call ~loc "nullable" [ schema_expression item ]
+  | None -> (
+      match core_type.ptyp_desc with
+      | Ptyp_constr ({ txt = Lident ("string" | "bytes"); _ }, []) ->
+          expression_of_json ~loc (assoc [ ("type", `String "string") ])
+      | Ptyp_constr ({ txt = Lident ("int" | "int32" | "int64" | "nativeint"); _ }, [])
+        ->
+          expression_of_json ~loc (assoc [ ("type", `String "integer") ])
+      | Ptyp_constr ({ txt = Lident "float"; _ }, []) ->
+          expression_of_json ~loc (assoc [ ("type", `String "number") ])
+      | Ptyp_constr ({ txt = Lident "bool"; _ }, []) ->
+          expression_of_json ~loc (assoc [ ("type", `String "boolean") ])
+      | Ptyp_constr ({ txt = Lident ("list" | "array"); _ }, [ item ]) ->
+          runtime_call ~loc "array" [ schema_expression item ]
+      | Ptyp_constr ({ txt = Lident "option"; _ }, [ item ]) ->
+          runtime_call ~loc "nullable" [ schema_expression item ]
+      | Ptyp_constr ({ txt = Lapply _; _ }, []) ->
+          Location.raise_errorf ~loc
+            "openapi_schema: applied module types are not supported"
+      | Ptyp_constr ({ txt = identifier; _ }, []) ->
+          Ast_builder.Default.pexp_ident ~loc
+            { txt = generated_longident identifier; loc }
+      | Ptyp_constr (_, _ :: _) ->
+          Location.raise_errorf ~loc
+            "openapi_schema: parameterized named types are not supported"
+      | _ -> Location.raise_errorf ~loc "openapi_schema: unsupported field type")
 
 let record_schema_expression ~loc ?component fields =
   let open Ast_builder.Default in
@@ -288,7 +402,8 @@ let response_codec_structure ~ctxt (_recursive, declarations) =
       let name = declaration.ptype_name.txt in
       let expr =
         pexp_apply ~loc
-          (pexp_ident ~loc { txt = Longident.parse "Api_codec.Response.make"; loc })
+          (pexp_ident ~loc
+             { txt = Longident.parse "Orest_web.Api_codec.Response.make"; loc })
           [
             (Labelled "encode", evar ~loc (name ^ "_to_yojson"));
             (Labelled "decode", evar ~loc (name ^ "_of_yojson"));
@@ -342,13 +457,14 @@ let rec constraint_json ~loc typ value =
              pexp_fun ~loc Nolabel None (ppat_any ~loc) (pexp_variant ~loc "Null" None);
              values;
            ])
-  | Ptyp_constr ({ txt = Ldot (Lident "Json_field", "t"); _ }, [ item ]) ->
+  | _ when Option.is_some (is_json_field_type typ) ->
+      let item = Option.get (is_json_field_type typ) in
       pexp_match ~loc value
         [
           case
             ~lhs:
               (ppat_construct ~loc
-                 { txt = Longident.parse "Json_field.Value"; loc }
+                 { txt = Longident.parse "Orest_web.Json_field.Value"; loc }
                  (Some (pvar ~loc "item")))
             ~guard:None
             ~rhs:(constraint_json ~loc item (evar ~loc "item"));
@@ -361,12 +477,13 @@ let rec constraint_json ~loc typ value =
 
 let validate_constraints field constraints =
   let rec concrete typ =
-    match typ.ptyp_desc with
-    | Ptyp_constr
-        ({ txt = Lident "option" | Ldot (Lident "Json_field", "t"); _ }, [ item ]) ->
-        concrete item
-    | Ptyp_constr ({ txt = Lident name; _ }, _) -> name
-    | _ -> "custom"
+    match is_json_field_type typ with
+    | Some item -> concrete item
+    | None -> (
+        match typ.ptyp_desc with
+        | Ptyp_constr ({ txt = Lident "option"; _ }, [ item ]) -> concrete item
+        | Ptyp_constr ({ txt = Lident name; _ }, _) -> name
+        | _ -> "custom")
   in
   let kind = concrete field.pld_type in
   List.iter
@@ -435,11 +552,13 @@ let checked_validator ~loc ~type_name ~next fields =
             in
             let schema = expression_of_json ~loc (`Assoc constraints) in
             let schema =
-              match field.pld_type.ptyp_desc with
-              | Ptyp_constr
-                  ({ txt = Lident "option" | Ldot (Lident "Json_field", "t"); _ }, _) ->
-                  runtime_call ~loc "nullable" [ schema ]
-              | _ -> schema
+              match is_json_field_type field.pld_type with
+              | Some _ -> runtime_call ~loc "nullable" [ schema ]
+              | None -> (
+                  match field.pld_type.ptyp_desc with
+                  | Ptyp_constr ({ txt = Lident "option"; _ }, _) ->
+                      runtime_call ~loc "nullable" [ schema ]
+                  | _ -> schema)
             in
             Some
               (pexp_tuple ~loc
@@ -454,7 +573,7 @@ let checked_validator ~loc ~type_name ~next fields =
       let check =
         pexp_apply ~loc
           (pexp_ident ~loc
-             { txt = Longident.parse "Api_codec.Request.check_fields"; loc })
+             { txt = Longident.parse "Orest_web.Api_codec.Request.check_fields"; loc })
           [ (Nolabel, elist ~loc checks) ]
       in
       let body =
@@ -498,16 +617,34 @@ let field_conversion field =
   | None, Some validate -> Some (Validate validate)
   | None, None -> None
 
-type shape = Plain | Optional | Listed
+type shape =
+  | Plain
+  | Optional
+  | Listed
+  | Optional_listed
+  | Json_field
+  | Json_field_listed
 
 let field_shape field =
-  match field.pld_type.ptyp_desc with
-  | Ptyp_constr ({ txt = Lident "option"; _ }, [ _ ]) -> Optional
-  | Ptyp_constr ({ txt = Lident "list"; _ }, [ _ ]) -> Listed
-  | Ptyp_constr ({ txt = Lident "array" | Ldot (Lident "Json_field", "t"); _ }, _) ->
-      Location.raise_errorf ~loc:field.pld_loc
-        "request_codec: a parsed field is a value, an option, or a list"
-  | _ -> Plain
+  let reject () =
+    Location.raise_errorf ~loc:field.pld_loc
+      "request_codec: a parsed field is a value, an option, a list, or a Json_field.t"
+  in
+  let inner_shape ~plain ~listed item =
+    match item.ptyp_desc with
+    | Ptyp_constr ({ txt = Lident "list"; _ }, [ _ ]) -> listed
+    | Ptyp_constr ({ txt = Lident "array"; _ }, _) -> reject ()
+    | _ -> plain
+  in
+  match is_json_field_type field.pld_type with
+  | Some item -> inner_shape ~plain:Json_field ~listed:Json_field_listed item
+  | None -> (
+      match field.pld_type.ptyp_desc with
+      | Ptyp_constr ({ txt = Lident "option"; _ }, [ item ]) ->
+          inner_shape ~plain:Optional ~listed:Optional_listed item
+      | Ptyp_constr ({ txt = Lident "list"; _ }, [ _ ]) -> Listed
+      | Ptyp_constr ({ txt = Lident "array"; _ }, _) -> reject ()
+      | _ -> Plain)
 
 let wire_field ~loc field =
   match field_conversion field with
@@ -515,16 +652,19 @@ let wire_field ~loc field =
   | Some _ ->
       let open Ast_builder.Default in
       let string = ptyp_constr ~loc { txt = Lident "string"; loc } [] in
-      let wrap container =
-        ptyp_constr ~loc { txt = Lident container; loc } [ string ]
+      let wrap container inner =
+        ptyp_constr ~loc { txt = Longident.parse container; loc } [ inner ]
       in
       {
         field with
         pld_type =
           (match field_shape field with
           | Plain -> string
-          | Optional -> wrap "option"
-          | Listed -> wrap "list");
+          | Optional -> wrap "option" string
+          | Listed -> wrap "list" string
+          | Optional_listed -> wrap "option" (wrap "list" string)
+          | Json_field -> wrap "Orest_web.Json_field.t" string
+          | Json_field_listed -> wrap "Orest_web.Json_field.t" (wrap "list" string));
         pld_attributes =
           List.filter
             (fun attribute ->
@@ -539,24 +679,55 @@ let conversion_expression ~loc field conversion value =
       (string_attribute "key" field.pld_attributes)
   in
   let validation name =
-    pexp_ident ~loc { txt = Ldot (Lident "Validation", name); loc }
+    pexp_ident ~loc { txt = Longident.parse ("Orest_web.Validation." ^ name); loc }
+  in
+  let json_field_traverse =
+    pexp_ident ~loc { txt = Longident.parse "Orest_web.Json_field.traverse"; loc }
   in
   let labelled_field = (Labelled "field", estring ~loc key) in
   match (conversion, field_shape field) with
-  | Parse parse, shape ->
-      let name =
-        match shape with
-        | Plain -> "parsed"
-        | Optional -> "optional_parsed"
-        | Listed -> "parsed_list"
-      in
-      pexp_apply ~loc (validation name)
+  | Parse parse, Plain ->
+      pexp_apply ~loc (validation "parsed")
         [ labelled_field; (Nolabel, parse); (Nolabel, value) ]
+  | Parse parse, Optional ->
+      pexp_apply ~loc
+        (validation "optional_parsed")
+        [ labelled_field; (Nolabel, parse); (Nolabel, value) ]
+  | Parse parse, Listed ->
+      pexp_apply ~loc (validation "parsed_list")
+        [ labelled_field; (Nolabel, parse); (Nolabel, value) ]
+  | Parse parse, Optional_listed ->
+      pexp_apply ~loc (validation "optional")
+        [
+          ( Nolabel,
+            pexp_apply ~loc (validation "parsed_list")
+              [ labelled_field; (Nolabel, parse) ] );
+          (Nolabel, value);
+        ]
+  | Parse parse, Json_field ->
+      pexp_apply ~loc json_field_traverse
+        [
+          ( Nolabel,
+            pexp_apply ~loc (validation "parsed") [ labelled_field; (Nolabel, parse) ]
+          );
+          (Nolabel, value);
+        ]
+  | Parse parse, Json_field_listed ->
+      pexp_apply ~loc json_field_traverse
+        [
+          ( Nolabel,
+            pexp_apply ~loc (validation "parsed_list")
+              [ labelled_field; (Nolabel, parse) ] );
+          (Nolabel, value);
+        ]
   | Validate rule, Plain -> pexp_apply ~loc rule [ labelled_field; (Nolabel, value) ]
   | Validate rule, Optional ->
       pexp_apply ~loc (validation "optional")
         [ (Nolabel, pexp_apply ~loc rule [ labelled_field ]); (Nolabel, value) ]
-  | Validate _, Listed ->
+  | Validate rule, Json_field ->
+      pexp_apply ~loc json_field_traverse
+        [ (Nolabel, pexp_apply ~loc rule [ labelled_field ]); (Nolabel, value) ]
+  | Validate _, (Listed | Optional_listed | Json_field_listed) ->
       Location.raise_errorf ~loc:field.pld_loc
         "request_codec: [@validate] on a list is not supported; use [@parse]"
 
@@ -565,7 +736,8 @@ let conversion_expression ~loc field conversion value =
 let conversion_function ~loc ~type_name ~wire_name fields =
   let open Ast_builder.Default in
   let syntax name =
-    pexp_ident ~loc { txt = Ldot (Ldot (Lident "Validation", "Syntax"), name); loc }
+    pexp_ident ~loc
+      { txt = Longident.parse ("Orest_web.Validation.Syntax." ^ name); loc }
   in
   let variable field = "field_" ^ field.pld_name.txt in
   let read field =
@@ -629,7 +801,8 @@ let request_codec_structure ~ctxt (_recursive, declarations) =
   let codec ~name ~wire_name ~fields ~next =
     let body =
       pexp_apply ~loc
-        (pexp_ident ~loc { txt = Longident.parse "Api_codec.Request.make"; loc })
+        (pexp_ident ~loc
+           { txt = Longident.parse "Orest_web.Api_codec.Request.make"; loc })
         [
           (Labelled "decode", evar ~loc (wire_name ^ "_of_yojson"));
           (Labelled "encode", evar ~loc (wire_name ^ "_to_yojson"));
@@ -650,7 +823,9 @@ let request_codec_structure ~ctxt (_recursive, declarations) =
       then
         [
           codec ~name ~wire_name:name ~fields
-            ~next:(pexp_ident ~loc { txt = Ldot (Lident "Validation", "valid"); loc });
+            ~next:
+              (pexp_ident ~loc
+                 { txt = Longident.parse "Orest_web.Validation.valid"; loc });
         ]
       else begin
         if declaration.ptype_params <> [] then
@@ -718,12 +893,10 @@ let patch_structure ~ctxt (_recursive, declarations) =
         | Ptype_record fields -> fields
         | _ -> Location.raise_errorf ~loc "patch: expected an editable-field record"
       in
-      List.iter
-        (fun field ->
-          if has_attribute [ "parse"; "validate" ] field.pld_attributes then
-            Location.raise_errorf ~loc:field.pld_loc
-              "patch: [@parse] and [@validate] are not supported on a patch field")
-        fields;
+      let has_conversions =
+        List.exists (fun field -> Option.is_some (field_conversion field)) fields
+      in
+      let string_type = ptyp_constr ~loc { txt = Lident "string"; loc } [] in
       let fields =
         List.map
           (fun field ->
@@ -732,10 +905,21 @@ let patch_structure ~ctxt (_recursive, declarations) =
               | Ptyp_constr ({ txt = Lident "option"; _ }, [ item ]) -> (true, item)
               | _ -> (false, field.pld_type)
             in
+            let wire_item =
+              match field_conversion field with
+              | None -> item
+              | Some _ -> (
+                  match item.ptyp_desc with
+                  | Ptyp_constr ({ txt = Lident "list"; _ }, [ _ ]) ->
+                      ptyp_constr ~loc { txt = Lident "list"; loc } [ string_type ]
+                  | _ -> string_type)
+            in
             let typ =
               ptyp_constr ~loc
                 {
-                  txt = Longident.parse (if nullable then "Json_field.t" else "option");
+                  txt =
+                    Longident.parse
+                      (if nullable then "Orest_web.Json_field.t" else "option");
                   loc;
                 }
                 [ item ]
@@ -746,11 +930,11 @@ let patch_structure ~ctxt (_recursive, declarations) =
                    {
                      txt =
                        Longident.parse
-                         (if nullable then "Json_field.of_yojson"
-                          else "Json_field.present_of_yojson");
+                         (if nullable then "Orest_web.Json_field.of_yojson"
+                          else "Orest_web.Json_field.present_of_yojson");
                      loc;
                    })
-                [ (Nolabel, decoder_expression item) ]
+                [ (Nolabel, decoder_expression wire_item) ]
             in
             let encoder =
               pexp_apply ~loc
@@ -758,17 +942,18 @@ let patch_structure ~ctxt (_recursive, declarations) =
                    {
                      txt =
                        Longident.parse
-                         (if nullable then "Json_field.to_yojson"
-                          else "Json_field.present_to_yojson");
+                         (if nullable then "Orest_web.Json_field.to_yojson"
+                          else "Orest_web.Json_field.present_to_yojson");
                      loc;
                    })
-                [ (Nolabel, encoder_expression item) ]
+                [ (Nolabel, encoder_expression wire_item) ]
             in
             let default =
               pexp_construct ~loc
                 {
                   txt =
-                    Longident.parse (if nullable then "Json_field.Absent" else "None");
+                    Longident.parse
+                      (if nullable then "Orest_web.Json_field.Absent" else "None");
                   loc;
                 }
                 None
@@ -795,13 +980,14 @@ let patch_structure ~ctxt (_recursive, declarations) =
             })
           fields
       in
+      let deriving_source =
+        if has_conversions then "type t = { x : int } [@@deriving request_codec]"
+        else
+          "type t = { x : int } [@@deriving to_yojson, of_yojson { strict = true }, \
+           openapi_schema, request_codec]"
+      in
       let deriving =
-        match
-          Parse.implementation
-            (Lexing.from_string
-               "type t = { x : int } [@@deriving to_yojson, of_yojson { strict = true \
-                }, openapi_schema, request_codec]")
-        with
+        match Parse.implementation (Lexing.from_string deriving_source) with
         | [ { pstr_desc = Pstr_type (_, [ d ]); _ } ] -> d.ptype_attributes
         | _ -> Location.raise_errorf ~loc "patch: invalid internal deriving declaration"
       in
@@ -830,16 +1016,12 @@ let patch_structure ~ctxt (_recursive, declarations) =
             let label = { txt = Lident field.pld_name.txt; loc } in
             let original = pexp_field ~loc (evar ~loc "current") label in
             let change = pexp_field ~loc (evar ~loc "patch") label in
-            let nullable =
-              match field.pld_type.ptyp_desc with
-              | Ptyp_constr ({ txt = Ldot (Lident "Json_field", "t"); _ }, _) -> true
-              | _ -> false
-            in
+            let nullable = Option.is_some (is_json_field_type field.pld_type) in
             let changed =
               if nullable then
                 pexp_apply ~loc
                   (pexp_ident ~loc
-                     { txt = Longident.parse "Json_field.to_option"; loc })
+                     { txt = Longident.parse "Orest_web.Json_field.to_option"; loc })
                   [ (Nolabel, change) ]
               else change
             in
@@ -891,7 +1073,7 @@ let () =
 
 let decoder_ident ~loc name =
   Ast_builder.Default.pexp_ident ~loc
-    { txt = Ldot (Lident "Request_decoder", name); loc }
+    { txt = Longident.parse ("Orest_web.Request_decoder." ^ name); loc }
 
 let scalar_codec ~loc field core_type =
   match expression_attribute "codec" field.pld_attributes with
@@ -907,7 +1089,7 @@ let scalar_codec ~loc field core_type =
             },
             [] ) ->
           Ast_builder.Default.pexp_ident ~loc
-            { txt = Ldot (Lident "Scalar_codec", name); loc }
+            { txt = Longident.parse ("Orest_web.Scalar_codec." ^ name); loc }
       | _ ->
           Location.raise_errorf ~loc:field.pld_loc
             "request_decoder: field %s needs [@codec <Scalar_codec.t>]; only string, \
@@ -994,7 +1176,7 @@ let request_decoder_expression ~loc ~type_name fields =
   let record_type = ptyp_constr ~loc { txt = Lident type_name; loc } [] in
   let syntax name =
     pexp_ident ~loc
-      { txt = Ldot (Ldot (Lident "Request_decoder", "Syntax"), name); loc }
+      { txt = Longident.parse ("Orest_web.Request_decoder.Syntax." ^ name); loc }
   in
   let variable field = "field_" ^ field.pld_name.txt in
   let fielded field =
@@ -1032,7 +1214,7 @@ let request_decoder_expression ~loc ~type_name fields =
         (pexp_apply ~loc (syntax "let+")
            [ (Nolabel, combined); (Nolabel, pexp_fun ~loc Nolabel None pattern record) ])
         (ptyp_constr ~loc
-           { txt = Ldot (Lident "Request_decoder", "t"); loc }
+           { txt = Longident.parse "Orest_web.Request_decoder.t"; loc }
            [ record_type; record_type ])
 
 let request_decoder_structure ~ctxt (_recursive, declarations) =

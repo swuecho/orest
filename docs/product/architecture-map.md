@@ -20,7 +20,7 @@ graph are project libraries only; external dependencies are omitted.
 | lifecycle_support | orest-web.lifecycle | support/lifecycle |  |
 | openapi | orest-web.openapi | support/openapi |  |
 | orest_account_web |  | lib/web/account | app_kernel, orest_api, orest_web, orest_domain, orest_application, validation_support, openapi, dto_support |
-| orest_api |  | lib/api | app_kernel, orest_web, orest_domain, orest_application, validation_support, openapi, dto_support |
+| orest_api |  | lib/api | app_kernel, orest_web, orest_domain, validation_support, openapi, dto_support |
 | orest_app |  | lib/app | app_kernel, openapi, orest_api, orest_config, orest_domain, orest_ports, orest_application, orest_web, orest_web_runtime, orest_account_web, orest_registry_web, orest_workspace_web |
 | orest_application |  | lib/application | app_kernel, orest_domain, orest_ports |
 | orest_config |  | lib/config | env_config, orest_web, orest_web_runtime, orest_web_env |
@@ -34,7 +34,7 @@ graph are project libraries only; external dependencies are omitted.
 | orest_web_client | orest-web.client | orest-web/client | orest_web, api_client, openapi |
 | orest_web_env | orest-web.env | orest-web/env | orest_web, orest_web_runtime, env_config |
 | orest_web_runtime | orest-web.runtime | orest-web/runtime | orest_web, app_kernel, api_client, openapi |
-| orest_web_testing | orest-web.testing | orest-web/testing | openapi, api_client |
+| orest_web_testing | orest-web.testing | orest-web/testing | openapi, api_client, orest_web_client |
 | orest_web_tools | orest-web.tools | orest-web/tools | orest_web, orest_web_runtime, app_kernel, api_contract_diff, openapi |
 | orest_workspace_web |  | lib/web/workspace | app_kernel, orest_api, orest_web, orest_domain, orest_application, validation_support, openapi |
 | otel_telemetry | orest-web-otel | support/otel_telemetry | app_kernel, api_client, api_client_unix |
@@ -121,7 +121,6 @@ graph LR
   orest_api --> orest_workspace_web
   orest_app --> orest_test_support
   orest_application --> orest_account_web
-  orest_application --> orest_api
   orest_application --> orest_app
   orest_application --> orest_registry_web
   orest_application --> orest_test_support
@@ -161,6 +160,7 @@ graph LR
   orest_web --> starter
   orest_web --> starter_app
   orest_web_client --> orest_test_support
+  orest_web_client --> orest_web_testing
   orest_web_env --> orest_config
   orest_web_runtime --> framework_readme
   orest_web_runtime --> orest_app

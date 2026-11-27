@@ -1,8 +1,8 @@
 # Project setup
 
 This guide sets up the Orest registry API project for local
-development. The commands mirror the important parts of GitHub Actions and
-pin the same qb revision used by CI.
+development. The commands mirror GitHub Actions and pin the same `qb`
+branch/revision used by CI.
 
 ## Prerequisites
 
@@ -12,21 +12,33 @@ Install the following tools:
 - OPAM
 - OCaml 5.4
 - Dune 3.19 or newer
-- PostgreSQL client libraries
+- PostgreSQL client libraries (`libpq`)
+- `libpg_query` (PostgreSQL's parser, required by `qb-migrate` and `qb-pg-parse`)
 - `pkg-config`
 - `libev`
+- Docker Compose (for the local PostgreSQL database used by `make dev` and `make check`)
+- Node 22 (optional; required for `make dev-ui`, `make check-client`, and `make verify`)
 
 On macOS with Homebrew:
 
 ```sh
-brew install opam libev libpq pkgconf
+brew install opam libev libpq libpg_query pkgconf
 ```
 
 On Debian or Ubuntu:
 
 ```sh
 sudo apt-get update
-sudo apt-get install --yes opam libev-dev libpq-dev pkg-config
+sudo apt-get install --yes opam libev-dev libpq-dev pkg-config build-essential
+```
+
+Debian/Ubuntu does not ship `libpg_query` as a system package, so build and install
+the version pinned in `.github/workflows/ci.yml` (`LIBPG_QUERY_VERSION`):
+
+```sh
+git clone --depth 1 --branch 17-6.1.0 https://github.com/pganalyze/libpg_query.git /tmp/libpg_query
+make -C /tmp/libpg_query -j"$(nproc)"
+sudo make -C /tmp/libpg_query install
 ```
 
 Initialize OPAM if this is a new installation, then create or select an OCaml
@@ -53,10 +65,8 @@ ocamlc -version
 
 ## Clone and pin qb
 
-qb is not on opam yet. Clone it beside this repository and pin its packages; keeping
+`qb` is not on opam yet. Clone it beside this repository and pin its packages; keeping
 it in a stable location matters because the pins refer to that directory.
-`qb-pg-parse` and `qb-migrate` need libpg_query, Postgres's parser
-(`brew install libpg_query`, or build it from source as CI does).
 
 ```sh
 cd ..
@@ -67,15 +77,16 @@ for package in qb qb-lwt qb-pg-parse qb-migrate; do
 done
 ```
 
-The pinned revision must follow `QB_VERSION` in `.github/workflows/ci.yml`.
+Keep `../qb` on the branch or revision named by `QB_VERSION` in
+`.github/workflows/ci.yml`.
 
 ## Install OCaml dependencies
 
-Install the dependencies declared in `orest.opam`, including test and
-development tools:
+Install the dependencies declared in the repository's `.opam` files, including test,
+dev (`ocamlformat`, `qb-migrate`), and documentation (`odoc`) tools:
 
 ```sh
-opam install . --deps-only --with-test --with-dev-setup
+opam install . --deps-only --with-test --with-dev-setup --with-doc
 ```
 
 Homebrew installs `libpq` as keg-only. If OPAM reports that
@@ -84,38 +95,43 @@ its metadata path exposed:
 
 ```sh
 PKG_CONFIG_PATH="$(brew --prefix libpq)/lib/pkgconfig" \
-  opam install . --deps-only --with-test --with-dev-setup
+  opam install . --deps-only --with-test --with-dev-setup --with-doc
 ```
 
 ## Build and test
 
-Run all commands through the active OPAM environment:
+Application tests run against PostgreSQL (creating a fresh database per test process
+from `db/migrations/`), so start the Compose database first or point `DATABASE_URL` at
+a PostgreSQL server where the test user may create databases:
 
 ```sh
+docker compose up -d db
 make check
 # Apply formatting fixes and regenerate the derived maps when needed:
 make fix
 ```
 
-The unit tests do not require PostgreSQL. `make check` uses the same command as
-CI and never rewrites source files. Use `make help` for focused test and watch
-commands. If a watcher is already running, use
-`make check BUILD_DIR=_build_check` to avoid Dune lock contention.
+`make check` uses the same command as CI and never rewrites source files. To run only
+the reusable HTTP framework tests without PostgreSQL, use `make test-framework`. Run
+`make verify` for everything CI enforces (`check` + `docs` + `check-client`, requiring
+`odoc` and Node 22). Use `make help` for focused test and watch commands. If a watcher
+is already running, use `make check BUILD_DIR=_build_check` to avoid Dune lock
+contention.
 
 ## Run with PostgreSQL
 
 For the everyday development loop, install Docker Compose, then run:
 
 ```sh
-opam install migra
 make dev
 ```
 
 This checks the toolchain and API configuration, waits for the Compose database
-to become healthy, applies pending migrations, and starts a local API watcher.
-There is no API container image to build. Visit `http://localhost:8080/docs`.
-Ctrl-C stops the watcher and API while retaining the database and its data;
-`docker compose stop db` stops that database without deleting it.
+to become healthy, applies pending migrations with `qb-migrate`, and starts a local
+API watcher. There is no API container image to build. Visit
+`http://localhost:8080/docs`. Ctrl-C stops the watcher and API while retaining the
+database and its data; `docker compose stop db` stops that database without deleting
+it.
 
 Use `make doctor` when setup fails. It reports missing tools, compile errors,
 invalid configuration, occupied API ports, and database connectivity problems.
@@ -148,16 +164,20 @@ host port 5439:
 docker compose up -d db
 ```
 
-Install the migration tool, apply migrations, and start the server:
+Apply migrations with `qb-migrate` (installed with `--with-dev-setup` above) and start
+the server:
 
 ```sh
-opam install migra
 DATABASE_URL=postgresql://orest:orest@localhost:5439/orest \
-  opam exec -- migra migrate --dir db/migrations
+  opam exec -- qb-migrate up -m db/migrations
 DATABASE_URL=postgresql://orest:orest@localhost:5439/orest \
 JWT_SECRET=local-development-secret \
   opam exec -- dune exec ./bin/main.exe
 ```
+
+If you are upgrading a legacy database that was previously migrated with `migra`,
+adopt its migration history once with `scripts/adopt_migra_database.sh` before running
+`qb-migrate`.
 
 The API is then available at:
 
@@ -183,8 +203,15 @@ database — and, optionally, the observability stack — in Compose. See
 
 ## Regenerate database queries
 
+`qb-pg-parse` is optional and not installed by `orest.opam`. Install it once from the
+pinned `qb` repository before regenerating queries:
+
+```sh
+opam install qb-pg-parse
+```
+
 After changing a file in `db/queries/` or `db/migrations/`, regenerate the
-checked-in `lib/infrastructure/queries.ml` (needs `qb-pg-parse`):
+checked-in `lib/infrastructure/queries.ml`:
 
 ```sh
 make generate-queries
@@ -205,13 +232,15 @@ using a different switch. Refresh the environment and reinstall dependencies:
 
 ```sh
 eval "$(opam env)"
-opam install . --deps-only --with-test --with-dev-setup
+opam install . --deps-only --with-test --with-dev-setup --with-doc
 ```
 
-### `qb` or `qb-lwt` is an unknown package
+### `qb`, `qb-lwt`, or `qb-migrate` is an unknown package or fails to build
 
-qb is not obtained from the configured OPAM repository. Repeat the pinning step
-above before installing dependencies.
+`qb` is not obtained from the configured OPAM repository; repeat the pinning step
+above before installing dependencies. If `qb-migrate` or `qb-pg-parse` fails during
+C compilation or linking, make sure `libpg_query` is installed and visible to the
+compiler/linker (on macOS, check `brew list libpg_query`).
 
 ### Dune cannot connect to `_build/.rpc/dune`
 

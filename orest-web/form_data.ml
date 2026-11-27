@@ -5,6 +5,41 @@ type file = { name : string; filename : string; content_type : string; data : st
 type t = { fields : (string * string) list; files : file list }
 
 let empty = { fields = []; files = [] }
+let field form name = List.assoc_opt name form.fields
+
+let fields form name =
+  List.filter_map
+    (fun (key, value) -> if String.equal key name then Some value else None)
+    form.fields
+
+let files form name =
+  List.filter
+    (fun (file : file) ->
+      String.equal file.name name && not (String.equal file.filename ""))
+    form.files
+
+let file form name = List.nth_opt (files form name) 0
+
+let required_field ~name form =
+  match field form name with
+  | Some value -> Validation.valid value
+  | None -> Validation.invalid name "is required"
+
+let parse_field ~name codec form =
+  match field form name with
+  | None -> Validation.invalid name "is required"
+  | Some value ->
+      Scalar_codec.parse codec value
+      |> Result.map_error (fun msg -> [ { Validation.field = name; message = msg } ])
+
+let parse_optional_field ~name codec form =
+  match field form name with
+  | None -> Validation.valid None
+  | Some value ->
+      Scalar_codec.parse codec value
+      |> Result.map Option.some
+      |> Result.map_error (fun msg -> [ { Validation.field = name; message = msg } ])
+
 let urlencoded = "application/x-www-form-urlencoded"
 let multipart = "multipart/form-data"
 let ( let* ) = Result.bind

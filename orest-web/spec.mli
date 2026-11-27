@@ -33,6 +33,15 @@ type ('fn, 'r, 'bw, 'b, 'out, 'ow) t
 type ('fn, 'r, 'out, 'ow) no_body = ('fn, 'r, unit, unit, 'out, 'ow) t
 (** A spec whose request carries no body: [get], [delete]. *)
 
+type ('fn, 'r, 'body, 'out) wire = ('fn, 'r, 'body, 'body, 'out, 'out) t
+(** A wire-level spec where server and client share the request body and response wire
+    types. Controllers attach server-only domain validation and response projection
+    through {!validate_body} and {!contramap_response}, keeping the API contract library
+    free of server application types. *)
+
+type ('fn, 'r, 'out) wire_no_body = ('fn, 'r, unit, unit, 'out, 'out) t
+(** A wire-level spec whose request carries no body. *)
+
 val get :
   ?tags:string list ->
   ?policy:Error_policy.t ->
@@ -111,6 +120,125 @@ val max_body_bytes : ('fn, 'r, 'bw, 'b, 'out, 'ow) t -> int option
 val idempotent : ('fn, 'r, 'bw, 'b, 'out, 'ow) t -> bool
 (** Whether the operation accepts an [Idempotency-Key] ({!Idempotency}): [post] and
     [patch] take [~idempotent:true], which also documents the optional header. *)
+
+(** {2 Server-side adaptation}
+
+    Keep wire specs independent of server application types, then adapt the validated
+    body and handler output where the endpoint is implemented. Neither combinator alters
+    the documented contract or the client's wire types. *)
+
+val validate_body :
+  ('b -> 'next Validation.t) ->
+  ('fn, 'r, 'bw, 'b, 'out, 'ow) t ->
+  ('fn, 'r, 'bw, 'next, 'out, 'ow) t
+(** [validate_body check spec] chains [check] onto [spec]'s request-body validation (via
+    {!Api_codec.Request.and_then}), changing the body type the handler receives without
+    altering the wire format or OpenAPI schema. *)
+
+val contramap_response :
+  ('next -> 'out) -> ('fn, 'r, 'bw, 'b, 'out, 'ow) t -> ('fn, 'r, 'bw, 'b, 'next, 'ow) t
+(** [contramap_response f spec] adapts the handler's return value before rendering (via
+    {!Response.contramap}), changing what the handler returns without altering the wire
+    format, client decoding, or OpenAPI schema. *)
+
+(** {2 Scoped builders}
+
+    A feature module often shares [tags], [security], [policy], and a route prefix
+    across all its operations. {!Scope} binds those defaults once into polymorphic
+    builders so individual specs only name what differs. *)
+
+module type SCOPE = sig
+  type 'a prefix
+  (** The handler-argument prefix added by {!scope}: ['a] for a static or empty prefix,
+      or [param -> 'a] for a parameterized prefix such as [/api/projects/:project]. *)
+
+  val tags : string list
+  val security : Api_contract.security
+  val policy : Error_policy.t option
+  val scope : ('h, 'r) Route.t -> ('h prefix, 'r) Route.t
+end
+
+(** Empty defaults for {!Scope}: no tags, {!Authentication.Security.public}, default
+    error policy, and the identity route prefix. Include it inside a {!Scope} argument
+    and override only the fields a feature shares. *)
+module Defaults : sig
+  type 'a prefix = 'a
+
+  val tags : string list
+  val security : Api_contract.security
+  val policy : Error_policy.t option
+  val scope : ('h, 'r) Route.t -> ('h, 'r) Route.t
+end
+
+module Scope (S : SCOPE) : sig
+  val get :
+    ?tags:string list ->
+    ?policy:Error_policy.t ->
+    ?description:string ->
+    ?deprecated:bool ->
+    ?summary:string ->
+    ?security:Api_contract.security ->
+    operation_id:string ->
+    response:('out, 'ow) Response.success ->
+    ('fn, 'r) Route.t ->
+    ('fn S.prefix, 'r, 'out, 'ow) no_body
+
+  val delete :
+    ?tags:string list ->
+    ?policy:Error_policy.t ->
+    ?description:string ->
+    ?deprecated:bool ->
+    ?summary:string ->
+    ?security:Api_contract.security ->
+    operation_id:string ->
+    response:('out, 'ow) Response.success ->
+    ('fn, 'r) Route.t ->
+    ('fn S.prefix, 'r, 'out, 'ow) no_body
+
+  val post :
+    ?tags:string list ->
+    ?policy:Error_policy.t ->
+    ?description:string ->
+    ?deprecated:bool ->
+    ?max_body_bytes:int ->
+    ?idempotent:bool ->
+    ?summary:string ->
+    ?security:Api_contract.security ->
+    operation_id:string ->
+    body:('bw, 'b) Api_codec.Request.t ->
+    response:('out, 'ow) Response.success ->
+    ('fn, 'r) Route.t ->
+    ('fn S.prefix, 'r, 'bw, 'b, 'out, 'ow) t
+
+  val put :
+    ?tags:string list ->
+    ?policy:Error_policy.t ->
+    ?description:string ->
+    ?deprecated:bool ->
+    ?max_body_bytes:int ->
+    ?summary:string ->
+    ?security:Api_contract.security ->
+    operation_id:string ->
+    body:('bw, 'b) Api_codec.Request.t ->
+    response:('out, 'ow) Response.success ->
+    ('fn, 'r) Route.t ->
+    ('fn S.prefix, 'r, 'bw, 'b, 'out, 'ow) t
+
+  val patch :
+    ?tags:string list ->
+    ?policy:Error_policy.t ->
+    ?description:string ->
+    ?deprecated:bool ->
+    ?max_body_bytes:int ->
+    ?idempotent:bool ->
+    ?summary:string ->
+    ?security:Api_contract.security ->
+    operation_id:string ->
+    body:('bw, 'b) Api_codec.Request.t ->
+    response:('out, 'ow) Response.success ->
+    ('fn, 'r) Route.t ->
+    ('fn S.prefix, 'r, 'bw, 'b, 'out, 'ow) t
+end
 
 (** {2 Lists of specs} *)
 

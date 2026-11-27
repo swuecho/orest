@@ -110,6 +110,19 @@ let test_clients_behind_proxy_are_limited_apart _ =
   (* Prepending a fresh address does not buy a new window. *)
   assert_equal 429 (status [ "192.0.2.99, 198.51.100.1" ])
 
+let test_burst_over_sweep_threshold _ =
+  let limiter = Rate_limit.create ~limit:1 ~window_seconds:60. () in
+  let started = Unix.gettimeofday () in
+  for i = 1 to 12_000 do
+    assert_equal (Ok ()) (Rate_limit.check ~now:0. limiter (Printf.sprintf "k%d" i))
+  done;
+  let elapsed = Unix.gettimeofday () -. started in
+  assert_bool
+    (Printf.sprintf "12k unique keys took %.3fs (expected < 1.0s)" elapsed)
+    (elapsed < 1.0);
+  (* Once the window passes, expired keys are swept and allowed again. *)
+  assert_equal (Ok ()) (Rate_limit.check ~now:61. limiter "k1")
+
 let suite =
   "rate limit"
   >::: [
@@ -123,6 +136,7 @@ let suite =
          "proxy chain" >:: test_proxy_chain;
          "clients behind proxy are limited apart"
          >:: test_clients_behind_proxy_are_limited_apart;
+         "burst over sweep threshold" >:: test_burst_over_sweep_threshold;
        ]
 
 let () = run_test_tt_main suite

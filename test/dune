@@ -329,6 +329,9 @@
  (libraries
   ounit2
   orest_api
+  orest_account_web
+  orest_registry_web
+  orest_workspace_web
   orest_web
   orest_application
   orest_domain

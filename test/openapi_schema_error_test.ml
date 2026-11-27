@@ -98,15 +98,36 @@ let test_parsed_fields _ =
     [
       "type t = { n : Slug.t [@parse Slug.parse] [@validate check] }";
       "type t = { n : string list [@validate check] }";
+      "type t = { n : string list option [@validate check] }";
       "type t = { n : Slug.t array [@parse Slug.parse] }";
-      "type t = { n : Slug.t Json_field.t [@parse Slug.parse] }";
       "type t = { n : Slug.t [@parse] }";
     ];
-  assert_bool "parsed values, options, and lists are accepted"
+  assert_bool "parsed values, options, lists, and Json_field.t are accepted"
     (not
        (rejects
           "type t = { a : Slug.t [@parse Slug.parse]; b : string option [@validate \
-           check]; c : Slug.t list [@parse Slug.parse]; d : int }"))
+           check]; c : Slug.t list [@parse Slug.parse]; d : Slug.t Json_field.t \
+           [@parse Slug.parse]; e : string Json_field.t [@validate check]; f : Slug.t \
+           list option [@parse Slug.parse]; g : int }"))
+
+let test_rename_all_errors _ =
+  let rejects source =
+    let structure = Ppxlib.Parse.implementation (Lexing.from_string source) in
+    try
+      ignore (Ppx_openapi_schema.rename_all_structure structure);
+      false
+    with Ppxlib.Location.Error _ -> true
+  in
+  List.iter
+    (fun source -> assert_bool source (rejects source))
+    [
+      "type t = { created_at : string } [@@openapi.rename_all \"kebab\"]";
+      "type t = { created_at : string } [@@openapi.rename_all]";
+      "type t = A | B [@@openapi.rename_all \"camelCase\"]";
+    ];
+  assert_bool "camelCase on a record is accepted"
+    (not
+       (rejects "type t = { created_at : string } [@@openapi.rename_all \"camelCase\"]"))
 
 let suite =
   "openapi-schema-errors"
@@ -116,6 +137,7 @@ let suite =
          "invalid constraints" >:: test_constraints;
          "request decoder errors" >:: test_request_decoder;
          "parsed field errors" >:: test_parsed_fields;
+         "rename_all errors" >:: test_rename_all_errors;
        ]
 
 let () = run_test_tt_main suite

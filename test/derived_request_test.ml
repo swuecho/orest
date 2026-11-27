@@ -1,4 +1,24 @@
 open OUnit2
+
+(* Hygienic PPX expansion: every deriver compiles without [open Orest_web]. *)
+module Hygienic_without_open = struct
+  let parse_nonempty value =
+    if String.trim value <> "" then Ok (String.trim value) else Error "can't be blank"
+
+  type item = { item_name : string; item_note : string option }
+  [@@deriving yojson, openapi_schema, response_codec, patch]
+  [@@openapi.rename_all "camelCase"]
+
+  type create_item = {
+    display_name : string; [@parse parse_nonempty]
+    optional_note : string option; [@parse parse_nonempty] [@default None]
+  }
+  [@@deriving request_codec] [@@openapi.rename_all "camelCase"]
+
+  type query_filter = { page_size : int [@default 20] }
+  [@@deriving request_decoder] [@@openapi.rename_all "camelCase"]
+end
+
 open Orest_web
 
 type editable = {
@@ -329,6 +349,122 @@ let test_parsed_wire _ =
   | Some payload -> assert_equal (Ok wire) (Api_codec.Request.decode codec payload)
   | None -> assert_failure "a required body is always sent"
 
+(* [@@openapi.rename_all "camelCase"] and [@parse]/[@validate] on [@@deriving patch]. *)
+type camel_dto = {
+  first_name : string;
+  created_at : string option;
+  explicit_key : string; [@key "customName"]
+}
+[@@deriving yojson, openapi_schema, response_codec] [@@openapi.rename_all "camelCase"]
+
+type validated_editable = {
+  display_slug : slug; [@parse parse_slug]
+  display_title : string; [@validate blank_checked]
+  optional_bio : string option; [@validate blank_checked]
+  alt_slug : slug option; [@parse parse_slug]
+  tag_slugs : slug list; [@parse parse_slug]
+  view_count : int; [@openapi.min "0"]
+}
+[@@deriving patch]
+[@@patch.component "ValidatedEditablePatch"]
+[@@openapi.rename_all "camelCase"]
+
+let test_rename_all_and_hygiene _ =
+  let value : camel_dto =
+    { first_name = "Ada"; created_at = Some "2026-01-01"; explicit_key = "k" }
+  in
+  let json = camel_dto_to_yojson value in
+  assert_equal
+    (`Assoc
+       [
+         ("firstName", `String "Ada");
+         ("createdAt", `String "2026-01-01");
+         ("customName", `String "k");
+       ])
+    json;
+  assert_equal (Ok value) (camel_dto_of_yojson json);
+  assert_equal (Ok ()) (Json_schema.validate ~schema:camel_dto_openapi_schema json);
+  (* Hygienic module compiled without [open Orest_web] and respects camelCase. *)
+  let query_params =
+    Request_decoder.parameters Hygienic_without_open.query_filter_decoder
+  in
+  assert_equal [ "pageSize" ]
+    (List.map (fun (p : Api_contract.parameter) -> p.name) query_params);
+  let hygienic_json =
+    Api_codec.Response.encode Hygienic_without_open.item_response
+      { item_name = "a"; item_note = None }
+  in
+  assert_equal (`Assoc [ ("itemName", `String "a"); ("itemNote", `Null) ]) hygienic_json;
+  match
+    Api_codec.Request.decode Hygienic_without_open.create_item_codec
+      (Api_codec.Request.Json
+         (`Assoc [ ("displayName", `String "  Ada "); ("optionalNote", `String "hi") ]))
+  with
+  | Ok wire -> (
+      match Api_codec.Request.validate Hygienic_without_open.create_item_codec wire with
+      | Ok item ->
+          assert_equal "Ada" item.display_name;
+          assert_equal (Some "hi") item.optional_note
+      | Error _ -> assert_failure "valid hygienic create_item rejected")
+  | Error message -> assert_failure message
+
+let test_validated_patch _ =
+  let decode_and_validate json =
+    let codec = validated_editable_patch_codec in
+    match
+      Api_codec.Request.decode codec
+        (Api_codec.Request.Json (Yojson.Safe.from_string json))
+    with
+    | Error message -> `Malformed message
+    | Ok wire -> (
+        match Api_codec.Request.validate codec wire with
+        | Ok patch -> `Valid patch
+        | Error errors ->
+            `Invalid (List.map (fun (e : Validation.error) -> e.field) errors))
+  in
+  let current : validated_editable =
+    {
+      display_slug = Slug "old";
+      display_title = "Old";
+      optional_bio = Some "Existing bio";
+      alt_slug = Some (Slug "alt");
+      tag_slugs = [ Slug "one" ];
+      view_count = 5;
+    }
+  in
+  (* Empty patch leaves everything unchanged. *)
+  (match decode_and_validate "{}" with
+  | `Valid patch -> assert_equal current (validated_editable_apply_patch current patch)
+  | _ -> assert_failure "empty patch should be valid");
+  (* Validated/parsed updates and null-clearing on nullable fields. *)
+  (match
+     decode_and_validate
+       {|{"displaySlug":"fresh","displayTitle":"  New ","optionalBio":null,"altSlug":"beta","tagSlugs":["x","y"],"viewCount":10}|}
+   with
+  | `Valid patch ->
+      let updated = validated_editable_apply_patch current patch in
+      assert_equal (Slug "fresh") updated.display_slug;
+      assert_equal "New" updated.display_title;
+      assert_equal None updated.optional_bio;
+      assert_equal (Some (Slug "beta")) updated.alt_slug;
+      assert_equal [ Slug "x"; Slug "y" ] updated.tag_slugs;
+      assert_equal 10 updated.view_count
+  | _ -> assert_failure "valid patch was rejected");
+  (* Explicit null on a non-nullable field is a structural 400 error. *)
+  (match decode_and_validate {|{"displaySlug":null}|} with
+  | `Malformed _ -> ()
+  | _ -> assert_failure "non-nullable parsed patch field cannot be null");
+  (* Independent field errors accumulate with their camelCase wire names. *)
+  assert_equal
+    (`Invalid [ "displaySlug"; "displayTitle"; "optionalBio"; "altSlug"; "tagSlugs[1]" ])
+    (decode_and_validate
+       {|{"displaySlug":"BAD","displayTitle":" ","optionalBio":" ","altSlug":"NO","tagSlugs":["ok","NO"]}|});
+  (* Component name and schema constraints are preserved on the wire schema. *)
+  let schema = Api_codec.Request.schema validated_editable_patch_codec in
+  assert_equal (`String "ValidatedEditablePatch")
+    (Yojson.Safe.Util.member "x-component-name" schema);
+  assert_equal (`Invalid [ "viewCount" ]) (decode_and_validate {|{"viewCount":-1}|})
+
 let () =
   run_test_tt_main
     ("derived requests"
@@ -341,4 +477,6 @@ let () =
            "query round trip" >:: test_query_round_trip;
            "parsed fields" >:: test_parsed_fields;
            "parsed wire" >:: test_parsed_wire;
+           "rename_all and hygiene" >:: test_rename_all_and_hygiene;
+           "validated patch" >:: test_validated_patch;
          ])

@@ -6,21 +6,8 @@ open OUnit2
    checked against the contract. *)
 
 let run = Lwt_main.run
-
-let ok = function
-  | Ok value -> value
-  | Error error ->
-      assert_failure
-        (Format.asprintf "unexpected %a" Orest_web_client.Client.pp_error error)
-
-let expect_status expected = function
-  | Error (Orest_web_client.Client.Status { status; _ }) when status = expected -> ()
-  | Ok _ -> assert_failure (Printf.sprintf "expected %d, got a success" expected)
-  | Error error ->
-      assert_failure
-        (Format.asprintf "expected %d, got %a" expected Orest_web_client.Client.pp_error
-           error)
-
+let ok = Orest_web_testing.Client_assert.ok
+let expect_status = Orest_web_testing.Client_assert.status
 let call = Orest_web_client.Client.call
 
 let contains haystack needle =

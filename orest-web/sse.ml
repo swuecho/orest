@@ -12,12 +12,16 @@ type !'a t = { produce : ('a event -> unit Lwt.t) -> unit Lwt.t }
 let make produce = { produce }
 let of_list events = make (fun send -> Lwt_list.iter_s send events)
 
-(* A field value ends at a line break, so [name] and [id] keep only what precedes one;
-   [data] is split into a line each. *)
+(* A field value ends at a line break (LF or CR), so [name] and [id] keep only what
+   precedes one; [data] is split into a line each. *)
 let first_line value =
-  match String.index_from_opt value 0 '\n' with
-  | Some i -> String.sub value 0 i
-  | None -> value
+  let stop =
+    match (String.index_opt value '\n', String.index_opt value '\r') with
+    | Some a, Some b -> Some (min a b)
+    | Some i, None | None, Some i -> Some i
+    | None, None -> None
+  in
+  match stop with Some i -> String.sub value 0 i | None -> value
 
 let format encode event =
   let buffer = Buffer.create 64 in
@@ -41,17 +45,25 @@ let format encode event =
 
 let keep_alive = ": keep-alive\n\n"
 
+let split_lines body =
+  let n = String.length body in
+  let rec go start i acc =
+    if i >= n then List.rev (String.sub body start (n - start) :: acc)
+    else
+      match body.[i] with
+      | '\n' -> go (i + 1) (i + 1) (String.sub body start (i - start) :: acc)
+      | '\r' ->
+          let next = if i + 1 < n && body.[i + 1] = '\n' then i + 2 else i + 1 in
+          go next next (String.sub body start (i - start) :: acc)
+      | _ -> go start (i + 1) acc
+  in
+  go 0 0 []
+
 (* The event stream interpretation of the HTML standard: lines end at LF, CR, or CRLF;
    a blank line dispatches; [:] starts a comment; a field's value drops one leading
    space. *)
 let parse body =
-  let lines =
-    String.split_on_char '\n' body
-    |> List.map (fun line ->
-        if String.ends_with ~suffix:"\r" line then
-          String.sub line 0 (String.length line - 1)
-        else line)
-  in
+  let lines = split_lines body in
   let empty = ([], None, None, None) in
   let dispatch (data, name, id, retry) events =
     match data with

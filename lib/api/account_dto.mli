@@ -28,18 +28,16 @@ val update_request_of_yojson : Yojson.Safe.t -> (update_request, string) result
 val login_request_openapi_schema : Yojson.Safe.t
 val registration_request_openapi_schema : Yojson.Safe.t
 val update_request_openapi_schema : Yojson.Safe.t
-val validate_login : login_request -> Account_input.credentials Validation.t
+val login_request_codec : (login_request, login_request) Api_codec.Request.t
 
-val validate_registration :
-  registration_request -> Account_input.registration Validation.t
+val registration_request_codec :
+  (registration_request, registration_request) Api_codec.Request.t
 
-val validate_update : update_request -> Account_input.update Validation.t
-val login_codec : (login_request, Account_input.credentials) Api_codec.Request.t
+val update_request_codec : (update_request, update_request) Api_codec.Request.t
 
-val registration_codec :
-  (registration_request, Account_input.registration) Api_codec.Request.t
+val update_fields_patch_codec :
+  (update_fields_patch, update_fields_patch) Api_codec.Request.t
 
-val update_codec : (update_request, Account_input.update) Api_codec.Request.t
 val response_openapi_schema : Yojson.Safe.t
 val response : Account.t -> string -> Yojson.Safe.t
 val response_with_token : Account.t * string -> Yojson.Safe.t

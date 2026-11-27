@@ -42,10 +42,12 @@ val check_response :
   status:int ->
   body:string ->
   failure list
-(** Validates a JSON response body against the schema documented for [status] on the
-    matched operation. An undocumented status, a response that is not JSON (such as a
-    handler-built [default] response), or an operation with no schema for it, yields no
-    failure; a documented JSON response with an empty body is a failure. *)
+(** Validates a response against the matched operation's documented responses. A
+    documented JSON response is validated against its schema (and an empty body fails);
+    a documented non-JSON response or one with no schema passes. An undocumented status
+    is a failure unless the operation documents a [default] response (such as
+    {!Orest_web.Response.http}) or the status is a server-level middleware response
+    ([304] on [GET] or [429]). *)
 
 val send :
   Dream.handler ->

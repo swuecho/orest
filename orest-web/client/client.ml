@@ -18,6 +18,11 @@ let make ?(token = fun () -> None) ?(headers = []) ~transport ~base_url () =
   in
   { token; headers; transport; base_url }
 
+let with_token token client = { client with token }
+let with_headers headers client = { client with headers = client.headers @ headers }
+
+type 'a response = { status : int; headers : (string * string) list; value : 'a }
+
 type error =
   | Status of {
       status : int;
@@ -58,14 +63,15 @@ let authorization client (security : Api_contract.security) =
 (* The framework's default error body is [{"error", "code", ...}]; another policy's body
    is kept whole in [body]. *)
 let status_error (response : Api_client.response) =
-  let field name =
+  let fields =
     match Yojson.Safe.from_string response.body with
-    | `Assoc fields -> (
-        match List.assoc_opt name fields with
-        | Some (`String value) -> Some value
-        | _ -> None)
+    | `Assoc fields -> fields
+    | _ | (exception Yojson.Json_error _) -> []
+  in
+  let field name =
+    match List.assoc_opt name fields with
+    | Some (`String value) -> Some value
     | _ -> None
-    | exception Yojson.Json_error _ -> None
   in
   Status
     {
@@ -75,33 +81,41 @@ let status_error (response : Api_client.response) =
       body = response.body;
     }
 
-let call client spec =
+let send client spec target wire =
   let contract = Spec.contract spec in
+  let content_type, body =
+    match Api_codec.Request.encode (Spec.body spec) wire with
+    | None -> ([], None)
+    | Some (Api_codec.Request.Json json) ->
+        ([ ("Content-Type", "application/json") ], Some (Yojson.Safe.to_string json))
+    | Some (Api_codec.Request.Form form) ->
+        let content_type, body = Form_data.encode form in
+        ([ ("Content-Type", content_type) ], Some body)
+  in
+  let request : Api_client.request =
+    {
+      method_ = method_name contract.meth;
+      url = client.base_url ^ Route.render target;
+      headers =
+        client.headers @ target.headers
+        @ authorization client contract.security
+        @ content_type;
+      body;
+    }
+  in
+  let+ response = client.transport request in
+  match response with
+  | Error diagnostic -> Error (Transport diagnostic)
+  | Ok response when response.status >= 200 && response.status < 300 -> (
+      match Response.Internal.decode (Spec.response spec) response.body with
+      | Ok value -> Ok { status = response.status; headers = response.headers; value }
+      | Error message -> Error (Invalid_response message))
+  | Ok response -> Error (status_error response)
+
+let call_response client spec =
+  Route.format (Spec.route spec) (fun target wire -> send client spec target wire)
+
+let call client spec =
   Route.format (Spec.route spec) (fun target wire ->
-      let content_type, body =
-        match Api_codec.Request.encode (Spec.body spec) wire with
-        | None -> ([], None)
-        | Some (Api_codec.Request.Json json) ->
-            ([ ("Content-Type", "application/json") ], Some (Yojson.Safe.to_string json))
-        | Some (Api_codec.Request.Form form) ->
-            let content_type, body = Form_data.encode form in
-            ([ ("Content-Type", content_type) ], Some body)
-      in
-      let request : Api_client.request =
-        {
-          method_ = method_name contract.meth;
-          url = client.base_url ^ Route.render target;
-          headers =
-            client.headers @ target.headers
-            @ authorization client contract.security
-            @ content_type;
-          body;
-        }
-      in
-      let+ response = client.transport request in
-      match response with
-      | Error diagnostic -> Error (Transport diagnostic)
-      | Ok response when response.status >= 200 && response.status < 300 ->
-          Response.Internal.decode (Spec.response spec) response.body
-          |> Result.map_error (fun message -> Invalid_response message)
-      | Ok response -> Error (status_error response))
+      let+ result = send client spec target wire in
+      Result.map (fun response -> response.value) result)

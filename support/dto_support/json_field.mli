@@ -26,6 +26,10 @@ val openapi_schema : Yojson.Safe.t -> Yojson.Safe.t
 
 val map : ('a -> 'b) -> 'a t -> 'b t
 
+val traverse : ('a -> ('b, 'e) result) -> 'a t -> ('b t, 'e) result
+(** [traverse f field] applies [f] when [field] is [Value v], leaving [Absent] and
+    [Null] unchanged. *)
+
 val to_option : 'a t -> 'a option option
 (** [Absent] is [None]; [Null] is [Some None]; [Value v] is [Some (Some v)]. *)
 
