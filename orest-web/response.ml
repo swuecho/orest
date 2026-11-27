@@ -19,6 +19,12 @@ type ('a, 'wire) json_response = {
 
 type http_response = { http_description : string; http_media_types : string list }
 
+type ('a, 'wire) events_response = {
+  event_codec : ('a, 'wire) Api_codec.Response.t;
+  events_description : string;
+  keep_alive : float option;
+}
+
 (* The success representations are one type so an endpoint builder has a single
    [~response] argument. [No_content] is the only bodyless success; [Http] hands the
    whole response to the handler. *)
@@ -26,6 +32,7 @@ type ('output, 'wire) success =
   | Json : ('output, 'wire) json_response -> ('output, 'wire) success
   | No_content : unit header list -> (unit, unit) success
   | Http : http_response -> (Http.response, string) success
+  | Events : ('a, 'wire) events_response -> ('a Sse.t, 'wire Sse.event list) success
 
 (* A fixed header is just a header whose value ignores the output. One constructor means
    a reader never has to choose between [response_header] and [derived_response_header]. *)
@@ -88,6 +95,17 @@ let http ?(description = "Response rendered by the handler") ~media_types () =
   if media_types = [] then invalid_arg "Response.http: media_types must not be empty";
   Http { http_description = description; http_media_types = media_types }
 
+let events ?(keep_alive = Some 15.) ?description codec =
+  let events_description =
+    match description with
+    | Some description -> description
+    | None -> (
+        match component_name (Api_codec.Response.schema codec) with
+        | Some name -> "A stream of " ^ name ^ " events"
+        | None -> "A stream of events")
+  in
+  Events { event_codec = codec; events_description; keep_alive }
+
 let string_schema = `Assoc [ ("type", `String "string") ]
 
 (* The contract keeps the header's name, description, and schema; the value is only
@@ -114,6 +132,28 @@ let render : type output wire. (output, wire) success -> output -> Http.response
         (Yojson.Safe.to_string (Api_codec.Response.encode json.codec output))
   | No_content headers -> Http.empty ~headers:(emit_headers headers output) `No_Content
   | Http _ -> output
+  | Events events ->
+      let encode value =
+        Yojson.Safe.to_string (Api_codec.Response.encode events.event_codec value)
+      in
+      (* Proxies buffer a response unless told otherwise; an event must arrive when it
+         is sent. *)
+      Http.stream ~status:`OK ~content_type:"text/event-stream"
+        ~headers:[ ("Cache-Control", "no-cache"); ("X-Accel-Buffering", "no") ]
+        (fun write ->
+          let send event = write (Sse.format encode event) in
+          let produce = Sse.Internal.run output send in
+          match events.keep_alive with
+          | None -> produce
+          | Some period ->
+              let open Lwt.Syntax in
+              let rec beat () =
+                let* () = Lwt_unix.sleep period in
+                let* () = write Sse.keep_alive in
+                beat ()
+              in
+              (* The beat never ends on its own: the stream ends with the producer. *)
+              Lwt.pick [ produce; beat () ])
 
 let document : type output wire. (output, wire) success -> t = function
   | Json json ->
@@ -130,6 +170,11 @@ let document : type output wire. (output, wire) success -> t = function
   | Http http ->
       documented ~schema:string_schema ~media_types:http.http_media_types
         ~status:"default" ~description:http.http_description ()
+  | Events events ->
+      documented
+        ~schema:(Api_codec.Response.schema events.event_codec)
+        ~media_types:[ "text/event-stream" ] ~status:"200"
+        ~description:events.events_description ()
 
 (* A client's half of [render]: the wire value a success body carries. A [204] has no
    body to read. *)
@@ -139,6 +184,18 @@ let decode : type output wire. (output, wire) success -> string -> (wire, string
   match success with
   | No_content _ -> Ok ()
   | Http _ -> Ok body
+  | Events events ->
+      Sse.parse body
+      |> List.fold_left
+           (fun acc (event : string Sse.event) ->
+             Result.bind acc (fun decoded ->
+                 match Yojson.Safe.from_string event.data with
+                 | exception Yojson.Json_error message -> Error message
+                 | json ->
+                     Api_codec.Response.decode events.event_codec json
+                     |> Result.map (fun data -> { event with Sse.data } :: decoded)))
+           (Ok [])
+      |> Result.map List.rev
   | Json json -> (
       match Yojson.Safe.from_string body with
       | value -> Api_codec.Response.decode json.codec value

@@ -5,7 +5,7 @@
    names the service module, the service's [create] signature names the ports it needs,
    each port is implemented by the infrastructure module whose `.mli` returns its type,
    the adapter names the [Queries.*] it runs, and each query name is a [`-- name:`] in
-   a [db/queries/*.sql] file. This reads those conventions back, following the service's local
+   a [db/queries/*.sql] file (or a [~name:] in [lib/infrastructure/queries_by_hand.ml]). This reads those conventions back, following the service's local
    helpers so the port methods (and therefore the queries) are the ones the operation
    actually reaches. `--check` verifies the conventions so a rename fails the build
    rather than printing a wrong chain. See docs/decisions/0002-handler-to-sql-trace.md. *)
@@ -369,36 +369,59 @@ let adapters_of module_name =
       | None -> false)
   |> List.map (fun path -> Filename.remove_extension path ^ ".ml")
 
+(* The statements an adapter runs: [Queries.<name>] from db/queries/*.sql, or
+   [Queries_by_hand.<name>] for the few written by hand. A statement is a lowercase
+   function; a lowercase name ending in [_row] is a row type, not a statement. *)
 let query_names text =
   let names = ref [] in
-  let needle = "Queries." in
-  let rec scan from =
-    match Orest_web_tools.Files.find_substring_from text needle from with
-    | None -> ()
-    | Some at ->
-        let start = at + String.length needle in
-        let stop = ref start in
-        while !stop < String.length text && is_ident_char text.[!stop] do
-          incr stop
-        done;
-        let name = String.sub text start (!stop - start) in
-        (* A query module is capitalized and used as [Queries.<Name>.execute]; a row type
-           is lowercase and used as [Queries.registry_entry_row]. *)
-        let capitalized =
-          String.length name > 0 && name.[0] >= 'A' && name.[0] <= 'Z'
-        in
-        let used_as_module = !stop < String.length text && text.[!stop] = '.' in
-        if capitalized && used_as_module then names := name :: !names;
-        scan (at + 1)
+  let scan_for needle =
+    let rec scan from =
+      match Orest_web_tools.Files.find_substring_from text needle from with
+      | None -> ()
+      | Some at ->
+          let start = at + String.length needle in
+          let stop = ref start in
+          while !stop < String.length text && is_ident_char text.[!stop] do
+            incr stop
+          done;
+          let name = String.sub text start (!stop - start) in
+          let lowercase =
+            String.length name > 0 && name.[0] >= 'a' && name.[0] <= 'z'
+          in
+          let row_type = String.ends_with ~suffix:"_row" name in
+          (* [Queries_by_hand.] also contains [Queries], but not [Queries.]. *)
+          if lowercase && not row_type then names := name :: !names;
+          scan (at + 1)
+    in
+    scan 0
   in
-  scan 0;
+  scan_for "Queries.";
+  scan_for "Queries_by_hand.";
   List.rev !names |> List.sort_uniq String.compare
 
-(* Each [-- name:] in the query files sqlc reads ([queries: db/queries] in sqlc.yaml),
-   with the file it is in. *)
+(* Each statement's name, with the file it is in: every [-- name:] in the query files
+   qb-pg-parse reads (db/queries/*.sql), and every [~name:"..."] in the statements
+   written by hand. *)
+let hand_written_queries = "lib/infrastructure/queries_by_hand.ml"
+
 let sql_names () =
   let names = ref [] in
   let needle = "-- name: " in
+  (let text = Orest_web_tools.Files.read_file hand_written_queries in
+   let marker = "~name:\"" in
+   let rec scan from =
+     match Orest_web_tools.Files.find_substring_from text marker from with
+     | None -> ()
+     | Some at -> (
+         let start = at + String.length marker in
+         match String.index_from_opt text start '"' with
+         | None -> ()
+         | Some stop ->
+             names :=
+               (String.sub text start (stop - start), hand_written_queries) :: !names;
+             scan stop)
+   in
+   scan 0);
   List.iter
     (fun file ->
       List.iter

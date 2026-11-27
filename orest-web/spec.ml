@@ -7,6 +7,7 @@ type ('fn, 'r, 'bw, 'b, 'out, 'ow) t = {
   response : ('out, 'ow) Response.success;
   policy : Error_policy.t;
   max_body_bytes : int option;
+  idempotent : bool;
   contract : Api_contract.operation;
 }
 
@@ -63,10 +64,32 @@ let document_body body ~policy =
   | Api_codec.Request.Optional _ -> documented false
   | Api_codec.Request.Ignored _ -> (None, [])
 
+(* The header an idempotent operation accepts. It is documented here and read by the
+   endpoint, not decoded by the route, so the handler never sees it. *)
+let idempotency_key_parameter : Api_contract.parameter =
+  {
+    name = Idempotency.header;
+    location = `Header;
+    required = false;
+    description =
+      Some
+        "A unique value for this request. A retry with the same key is answered with \
+         the first response instead of running again.";
+    schema =
+      `Assoc
+        [
+          ("type", `String "string");
+          ("minLength", `Int 1);
+          ("maxLength", `Int Idempotency.max_key_length);
+        ];
+  }
+
 let make meth ?(tags = []) ?(policy = Error_policy.make ()) ?description
-    ?(deprecated = false) ?max_body_bytes ?summary ~security ~operation_id ~body
-    ~response route =
-  let parameters = Route.parameters route in
+    ?(deprecated = false) ?max_body_bytes ?(idempotent = false) ?summary ~security
+    ~operation_id ~body ~response route =
+  let parameters =
+    Route.parameters route @ if idempotent then [ idempotency_key_parameter ] else []
+  in
   check_unique_parameters ~operation_id parameters;
   let request_body, request_errors = document_body body ~policy in
   (* A public operation never authenticates, so it cannot answer 401, and it has no
@@ -103,7 +126,7 @@ let make meth ?(tags = []) ?(policy = Error_policy.make ()) ?description
       security;
     }
   in
-  { route; body; response; policy; max_body_bytes; contract }
+  { route; body; response; policy; max_body_bytes; idempotent; contract }
 
 (* Each builder is eta-expanded: a partial application of [make] would be weakly
    polymorphic, fixing its types at the first use. *)
@@ -117,20 +140,20 @@ let delete ?tags ?policy ?description ?deprecated ?summary ~security ~operation_
   make `DELETE ?tags ?policy ?description ?deprecated ?summary ~security ~operation_id
     ~body:Api_codec.Request.no_body ~response route
 
-let post ?tags ?policy ?description ?deprecated ?max_body_bytes ?summary ~security
-    ~operation_id ~body ~response route =
-  make `POST ?tags ?policy ?description ?deprecated ?max_body_bytes ?summary ~security
-    ~operation_id ~body ~response route
+let post ?tags ?policy ?description ?deprecated ?max_body_bytes ?idempotent ?summary
+    ~security ~operation_id ~body ~response route =
+  make `POST ?tags ?policy ?description ?deprecated ?max_body_bytes ?idempotent ?summary
+    ~security ~operation_id ~body ~response route
 
 let put ?tags ?policy ?description ?deprecated ?max_body_bytes ?summary ~security
     ~operation_id ~body ~response route =
   make `PUT ?tags ?policy ?description ?deprecated ?max_body_bytes ?summary ~security
     ~operation_id ~body ~response route
 
-let patch ?tags ?policy ?description ?deprecated ?max_body_bytes ?summary ~security
-    ~operation_id ~body ~response route =
-  make `PATCH ?tags ?policy ?description ?deprecated ?max_body_bytes ?summary ~security
-    ~operation_id ~body ~response route
+let patch ?tags ?policy ?description ?deprecated ?max_body_bytes ?idempotent ?summary
+    ~security ~operation_id ~body ~response route =
+  make `PATCH ?tags ?policy ?description ?deprecated ?max_body_bytes ?idempotent
+    ?summary ~security ~operation_id ~body ~response route
 
 let contract spec = spec.contract
 let route spec = spec.route
@@ -138,6 +161,7 @@ let body spec = spec.body
 let response spec = spec.response
 let policy spec = spec.policy
 let max_body_bytes spec = spec.max_body_bytes
+let idempotent spec = spec.idempotent
 
 type any = Any : ('fn, 'r, 'bw, 'b, 'out, 'ow) t -> any
 

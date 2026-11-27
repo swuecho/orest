@@ -10,6 +10,13 @@
 val default_max_json_body_bytes : int
 (** 1 MiB, used when neither the endpoint nor the request sets a limit. *)
 
+val body_limit_for : ?max_bytes:int -> Http.request -> int
+(** The limit a body is read under: [max_bytes] when given, else the server's configured
+    limit, else {!default_max_json_body_bytes}. *)
+
+val read_body : max_bytes:int -> Http.request -> (string, Request_error.t) result Lwt.t
+(** The whole body, or [Payload_too_large] as soon as it exceeds [max_bytes]. *)
+
 val decode_body :
   ?max_bytes:int ->
   (Yojson.Safe.t -> ('a, string) result) ->

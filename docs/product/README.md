@@ -4,6 +4,7 @@ Use these guides to work on and operate the registry API.
 
 ## Start here
 
+- [Your first API in 15 minutes](first-api-in-15-minutes.md)
 - [Reading guide](reading-guide.md)
 - [Glossary](glossary.md)
 - [Project setup](setup.md)
@@ -38,7 +39,7 @@ Use these guides to work on and operate the registry API.
 - [Request deadlines and telemetry](observability-and-deadlines.md)
 - [Contract checks and the mock server](contract-checks.md)
 - [The executable contract](executable-contract.md)
-- [Generating the query modules with sqlc-ocaml](sqlc-generation.md)
+- [Typed queries with qb](typed-queries.md)
 - [Registry web UI (`ui/`)](../../ui/README.md)
 
 ## Domain, application, and infrastructure
@@ -47,7 +48,6 @@ Use these guides to work on and operate the registry API.
 - [Structured application error model](structured-error-model.md)
 - [Scoped application resource lifecycle](scoped-resource-lifecycle.md)
 - [Database query and row-decoding combinators](database-decoding-combinators.md)
-- [Typed sqlc query cardinality](typed-query-cardinality.md)
 - [Design: teams, projects, and collaborative entries](team-and-projects-design.md)
 
 ## Design background

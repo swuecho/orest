@@ -1,158 +1,133 @@
--- Teams, projects, their members and roles, and project tags.
+-- Teams, projects, their members and roles, and project tags. list_project_users
+-- unions several subqueries, which qb-pg-parse doesn't type: it is written by hand
+-- in lib/infrastructure/queries_by_hand.ml.
 
--- name: CreateTeam :one
+-- name: create_team
 INSERT INTO teams (slug, name, is_personal, created_by)
-VALUES ($1, $2, $3, $4)
+VALUES (:slug, :name, :is_personal, :created_by)
 RETURNING id, slug, name, is_personal, created_by, created_at;
 
--- name: GetTeamById :many
+-- name: get_team_by_id
 SELECT id, slug, name, is_personal, created_by, created_at
 FROM teams
-WHERE id = $1;
+WHERE id = :id;
 
--- name: GetTeamBySlug :many
+-- name: get_team_by_slug
 SELECT id, slug, name, is_personal, created_by, created_at
 FROM teams
-WHERE slug = $1;
+WHERE slug = :slug;
 
--- name: ListTeamsForUser :many
+-- name: list_teams_for_user
 SELECT t.id, t.slug, t.name, t.is_personal, t.created_by, t.created_at
 FROM teams t
 JOIN team_members m ON m.team_id = t.id
-WHERE m.user_id = $1
+WHERE m.user_id = :user_id
 ORDER BY t.name;
 
--- name: UpdateTeam :many
+-- name: update_team
 UPDATE teams
-SET name = $1
-WHERE id = $2
+SET name = :name
+WHERE id = :id
 RETURNING id, slug, name, is_personal, created_by, created_at;
 
--- name: DeleteTeam :exec
-DELETE FROM teams WHERE id = $1;
+-- name: delete_team
+DELETE FROM teams WHERE id = :id;
 
--- name: AddTeamMember :exec
+-- name: add_team_member
 INSERT INTO team_members (team_id, user_id, role)
-VALUES ($1, $2, $3)
+VALUES (:team_id, :user_id, :role)
 ON CONFLICT (team_id, user_id) DO UPDATE SET role = EXCLUDED.role;
 
--- name: RemoveTeamMember :exec
-DELETE FROM team_members WHERE team_id = $1 AND user_id = $2;
+-- name: remove_team_member
+DELETE FROM team_members WHERE team_id = :team_id AND user_id = :user_id;
 
--- name: ListTeamMembers :many
+-- name: list_team_members
 SELECT team_id, user_id, role, created_at
 FROM team_members
-WHERE team_id = $1
+WHERE team_id = :team_id
 ORDER BY created_at;
 
--- name: GetTeamRole :many
-SELECT role FROM team_members WHERE team_id = $1 AND user_id = $2;
+-- name: get_team_role
+SELECT role FROM team_members WHERE team_id = :team_id AND user_id = :user_id;
 
--- name: CreateProject :one
+-- name: create_project
 INSERT INTO projects (team_id, slug, name, description, created_by)
-VALUES ($1, $2, $3, $4, $5)
+VALUES (:team_id, :slug, :name, :description?, :created_by)
 RETURNING id, team_id, slug, name, description, settings, created_by,
           created_at, archived_at;
 
--- name: GetProjectById :many
+-- name: get_project_by_id
 SELECT id, team_id, slug, name, description, settings, created_by, created_at,
        archived_at
 FROM projects
-WHERE id = $1;
+WHERE id = :id;
 
--- name: GetProjectBySlug :many
+-- name: get_project_by_slug
 SELECT id, team_id, slug, name, description, settings, created_by, created_at,
        archived_at
 FROM projects
-WHERE slug = $1;
+WHERE slug = :slug;
 
--- name: ListProjectsForUser :many
+-- name: list_projects_for_user
 SELECT p.id, p.team_id, p.slug, p.name, p.description, p.settings, p.created_by,
        p.created_at, p.archived_at
 FROM projects p
-LEFT JOIN team_members tm ON tm.team_id = p.team_id AND tm.user_id = $1
-LEFT JOIN project_members pm ON pm.project_id = p.id AND pm.user_id = $1
-WHERE tm.user_id = $1 OR pm.user_id = $1
+LEFT JOIN team_members tm ON tm.team_id = p.team_id AND tm.user_id = :user_id
+LEFT JOIN project_members pm ON pm.project_id = p.id AND pm.user_id = :user_id
+WHERE tm.user_id = :user_id OR pm.user_id = :user_id
 ORDER BY p.name;
 
--- name: UpdateProject :many
+-- name: update_project
 UPDATE projects
-SET name = $1,
-    description = $2
-WHERE id = $3
+SET name = :name,
+    description = :description?
+WHERE id = :id
 RETURNING id, team_id, slug, name, description, settings, created_by,
           created_at, archived_at;
 
--- name: DeleteProject :exec
-DELETE FROM projects WHERE id = $1;
+-- name: delete_project
+DELETE FROM projects WHERE id = :id;
 
--- name: AddProjectMember :exec
+-- name: add_project_member
 INSERT INTO project_members (project_id, user_id, role)
-VALUES ($1, $2, $3)
+VALUES (:project_id, :user_id, :role)
 ON CONFLICT (project_id, user_id) DO UPDATE SET role = EXCLUDED.role;
 
--- name: RemoveProjectMember :exec
-DELETE FROM project_members WHERE project_id = $1 AND user_id = $2;
+-- name: remove_project_member
+DELETE FROM project_members WHERE project_id = :project_id AND user_id = :user_id;
 
--- name: ListProjectMembers :many
+-- name: list_project_members
 SELECT project_id, user_id, role, created_at
 FROM project_members
-WHERE project_id = $1
+WHERE project_id = :project_id
 ORDER BY created_at;
 
--- name: GetProjectRole :many
-SELECT role FROM project_members WHERE project_id = $1 AND user_id = $2;
+-- name: get_project_role
+SELECT role FROM project_members WHERE project_id = :project_id AND user_id = :user_id;
 
--- name: ListTeamUsers :many
+-- name: list_team_users
 SELECT u.id, u.username, u.email, u.image
 FROM app_users u
 JOIN team_members tm ON tm.user_id = u.id
-WHERE tm.team_id = $1
+WHERE tm.team_id = :team_id
 ORDER BY u.username;
 
--- name: ListProjectUsers :many
-SELECT DISTINCT u.id, u.username, u.email, u.image
-FROM app_users u
-WHERE u.id IN (
-  SELECT pm.user_id FROM project_members pm WHERE pm.project_id = $1
-  UNION
-  SELECT o.user_id FROM registry_entry_owners o
-    JOIN registry_entries e ON e.id = o.entry_id WHERE e.project_id = $1
-  UNION
-  SELECT w.user_id FROM registry_entry_watchers w
-    JOIN registry_entries e ON e.id = w.entry_id WHERE e.project_id = $1
-  UNION
-  SELECT c.author_id FROM registry_entry_comments c
-    JOIN registry_entries e ON e.id = c.entry_id WHERE e.project_id = $1
-  UNION
-  SELECT v.author_id FROM registry_entry_versions v
-    JOIN registry_entries e ON e.id = v.entry_id WHERE e.project_id = $1
-  UNION
-  SELECT a.actor_id FROM registry_activity a
-    WHERE a.project_id = $1 AND a.actor_id IS NOT NULL
-  UNION
-  SELECT c.resolved_by FROM registry_entry_comments c
-    JOIN registry_entries e ON e.id = c.entry_id
-    WHERE e.project_id = $1 AND c.resolved_by IS NOT NULL
-)
-ORDER BY u.username;
-
--- name: UpsertProjectTag :exec
+-- name: upsert_project_tag
 INSERT INTO project_tags
   (project_id, name, display_name, color, protected, position, created_by)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+VALUES (:project_id, :name, :display_name?, :color?, :protected, :position, :created_by?)
 ON CONFLICT (project_id, name)
 DO UPDATE SET display_name = EXCLUDED.display_name,
               color = EXCLUDED.color,
               protected = EXCLUDED.protected,
               position = EXCLUDED.position;
 
--- name: ListProjectTags :many
+-- name: list_project_tags
 SELECT project_id, name, display_name, color, protected, position, created_by,
        created_at
 FROM project_tags
-WHERE project_id = $1
+WHERE project_id = :project_id
 ORDER BY position, name;
 
--- name: DeleteProjectTag :exec
-DELETE FROM project_tags WHERE project_id = $1 AND name = $2;
+-- name: delete_project_tag
+DELETE FROM project_tags WHERE project_id = :project_id AND name = :name;

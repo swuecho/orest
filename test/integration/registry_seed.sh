@@ -14,14 +14,14 @@ case "$database_name" in
     ;;
 esac
 
-for command in psql migra; do
+for command in psql qb-migrate; do
   if ! command -v "$command" >/dev/null 2>&1; then
     echo "Required command is missing: $command" >&2
     exit 127
   fi
 done
 
-migra migrate --dir db/migrations
+qb-migrate up -m db/migrations
 
 # The seed is owned by the oldest app_users row, so make sure one exists.
 if [ "$(psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -Atqc 'SELECT count(*) FROM app_users')" = "0" ]; then

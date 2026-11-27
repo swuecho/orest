@@ -1,4 +1,3 @@
--- +migrate up
 CREATE TABLE todos (
   id BIGSERIAL PRIMARY KEY,
   title TEXT NOT NULL,
@@ -59,12 +58,3 @@ CREATE INDEX articles_created_at_idx ON articles(created_at DESC);
 CREATE INDEX comments_article_id_idx ON comments(article_id);
 CREATE INDEX follows_followed_id_idx ON follows(followed_id);
 CREATE INDEX favorites_article_id_idx ON favorites(article_id);
-
--- +migrate down
-DROP TABLE comments;
-DROP TABLE favorites;
-DROP TABLE article_tags;
-DROP TABLE articles;
-DROP TABLE follows;
-DROP TABLE app_users;
-DROP TABLE todos;

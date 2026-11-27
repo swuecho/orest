@@ -117,6 +117,13 @@ module Response : sig
   val list : ('domain, 'wire) t -> ('domain list, 'wire list) t
   val string : (string, string) t
 
+  type 'a page = { items : 'a list; next_cursor : string option }
+  (** One page of a cursor-paginated list; see {!Page}. *)
+
+  val page : ?component:string -> ('domain, 'wire) t -> ('domain page, 'wire page) t
+  (** [page codec] encodes [{"items": [...], "next_cursor": "..." | null}], each item
+      with [codec], registered as [component] when given. *)
+
   val wrap : ?component:string -> key:string -> ('domain, 'wire) t -> ('domain, 'wire) t
   (** [wrap ~key codec] encodes as the single-key object [{key: codec}], the envelope
       shape of [{"user": ...}] or [{"comments": [...]}], with the matching object schema

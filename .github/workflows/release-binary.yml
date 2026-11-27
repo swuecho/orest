@@ -23,7 +23,11 @@ env:
   # code uses Result.Syntax, which reached the stdlib in 5.4, and this
   # is the only version the project is built against.
   OCAML_COMPILER: "5.4"
-  SQLC_OCAML_VERSION: v0.0.2
+  # qb is not on opam yet: CI pins it from this repository and ref.
+  QB_REPO: https://github.com/swuecho/qb.git
+  QB_VERSION: main
+  # qb-migrate links libpg_query, Postgres's parser, built from this tag.
+  LIBPG_QUERY_VERSION: 17-6.1.0
 
 jobs:
   bundle:
@@ -45,41 +49,28 @@ jobs:
         uses: actions/cache@v4
         with:
           path: _opam
-          key: opam-${{ runner.os }}-${{ runner.arch }}-${{ env.OCAML_COMPILER }}-release-${{ hashFiles('orest.opam') }}-${{ env.SQLC_OCAML_VERSION }}
+          key: opam-${{ runner.os }}-${{ runner.arch }}-${{ env.OCAML_COMPILER }}-release-${{ hashFiles('orest.opam') }}-${{ env.QB_VERSION }}
 
-      - name: Pin the sqlc OCaml runtime
+      - name: Build libpg_query, which qb-migrate parses migrations with
         run: |
-          git clone --quiet --depth 1 --branch "$SQLC_OCAML_VERSION" \
-            https://github.com/swuecho/sqlc-ocaml.git "$RUNNER_TEMP/sqlc-ocaml"
-          opam pin add --no-action sqlc-ocaml-runtime-lwt "$RUNNER_TEMP/sqlc-ocaml/runtime"
+          git clone --quiet --depth 1 --branch "$LIBPG_QUERY_VERSION" \
+            https://github.com/pganalyze/libpg_query.git "$RUNNER_TEMP/libpg_query"
+          make -C "$RUNNER_TEMP/libpg_query" -j"$(nproc)"
+          sudo make -C "$RUNNER_TEMP/libpg_query" install
+      - name: Pin qb
+        run: |
+          git clone --quiet --depth 1 --branch "$QB_VERSION" "$QB_REPO" "$RUNNER_TEMP/qb"
+          for package in qb qb-lwt qb-pg-parse qb-migrate; do
+            opam pin add --no-action "$package" "$RUNNER_TEMP/qb"
+          done
 
       - run: opam install . --deps-only
       - run: opam exec -- dune build --profile release ./bin/main.exe
 
-      # The published migra binary resolves its Caqti driver through findlib at
-      # run time (it depends on caqti-dynload and treats drivers as optional),
-      # which a host without an opam tree cannot satisfy. Build it from source
-      # with the PostgreSQL driver linked in, so the executable is complete.
-      - name: Build migra with the PostgreSQL driver linked in
-        # setup-ocaml creates a local switch in the workspace, which is only
-        # selected while the working directory is inside it; this step builds
-        # from a source tree unpacked elsewhere.
-        env:
-          OPAMSWITCH: ${{ github.workspace }}
-        run: |
-          set -euo pipefail
-          opam install caqti-driver-postgresql
-          opam source migra --dir="$RUNNER_TEMP/migra"
-          cd "$RUNNER_TEMP/migra"
-          # Link the driver so it registers itself at link time, and -linkall so
-          # the linker cannot drop a module reached only by that registration
-          # side effect.
-          sed -i 's/^  caqti-dynload$/  caqti-dynload\n  caqti-driver-postgresql/' bin/dune
-          sed -i '1s/^(executable$/(executable\n (link_flags (-linkall))/' bin/dune
-          cat bin/dune
-          opam install . --deps-only
-          opam exec -- dune build --profile release ./bin/main.exe
-          cp _build/default/bin/main.exe "$GITHUB_WORKSPACE/migra.exe"
+      # qb-migrate links the PostgreSQL driver and libpg_query (a static library), so the
+      # installed executable runs on a host without an opam tree.
+      - run: opam install qb-migrate
+      - run: cp "$(opam exec -- which qb-migrate)" qb-migrate.exe
 
       - uses: actions/setup-node@v4
         with:
@@ -105,11 +96,12 @@ jobs:
           set -euo pipefail
           mkdir -p bundle/bin bundle/lib bundle/db bundle/ui
           cp _build/default/bin/main.exe bundle/bin/orest
-          cp migra.exe bundle/bin/migra
-          chmod +x bundle/bin/orest bundle/bin/migra
+          cp qb-migrate.exe bundle/bin/qb-migrate
+          cp scripts/adopt_migra_database.sh bundle/bin/adopt-migra-database
+          chmod +x bundle/bin/orest bundle/bin/qb-migrate
           # Carry every non-glibc shared library, so the host needs no build
           # dependencies installed as root (it has libpq but not libev).
-          for binary in bundle/bin/orest bundle/bin/migra; do
+          for binary in bundle/bin/orest bundle/bin/qb-migrate; do
             ldd "$binary" | awk '/=> \//{print $3}'
           done | sort -u \
             | grep -vE '/(libc|libm|libpthread|libdl|librt|libresolv|ld-linux)[.-]' \

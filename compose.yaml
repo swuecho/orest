@@ -22,10 +22,10 @@ services:
     build:
       context: .
       args:
-        EXAMPLE_BASE_IMAGE: ${EXAMPLE_BASE_IMAGE:-sqlc-ocaml-example-base:local}
+        EXAMPLE_BASE_IMAGE: ${EXAMPLE_BASE_IMAGE:-orest-base:local}
     environment:
       DATABASE_URL: postgresql://orest:orest@db:5432/orest
-    entrypoint: ["opam", "exec", "--", "migra", "migrate", "--dir", "db/migrations"]
+    entrypoint: ["opam", "exec", "--", "qb-migrate", "up", "-m", "db/migrations"]
     depends_on:
       db:
         condition: service_healthy
@@ -35,7 +35,7 @@ services:
     build:
       context: .
       args:
-        EXAMPLE_BASE_IMAGE: ${EXAMPLE_BASE_IMAGE:-sqlc-ocaml-example-base:local}
+        EXAMPLE_BASE_IMAGE: ${EXAMPLE_BASE_IMAGE:-orest-base:local}
     environment:
       DATABASE_URL: postgresql://orest:orest@db:5432/orest
       # Export spans to the collector; see observability/.

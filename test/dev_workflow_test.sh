@@ -17,9 +17,9 @@ cat > "$fixture/bin/opam" <<'MOCK'
 printf 'opam %s\n' "$*" >> "$WORKFLOW_LOG"
 case "$*" in
   *'-- --database') exit "${DATABASE_FAILURE:-0}" ;;
-  *'sh migra') exit "${MISSING_MIGRA:-0}" ;;
+  *'sh qb-migrate') exit "${MISSING_MIGRATE:-0}" ;;
   *'exec --no-build'*check_environment.exe*) exit "${CONFIG_FAILURE:-0}" ;;
-  *'migra migrate'*) exit "${MIGRATION_FAILURE:-0}" ;;
+  *'qb-migrate up'*) exit "${MIGRATION_FAILURE:-0}" ;;
   *--watch*)
     printf 'watch port=%s\n' "$PORT" >> "$WORKFLOW_LOG" ;;
 esac
@@ -38,9 +38,9 @@ reset_log() { : > "$WORKFLOW_LOG"; }
 reset_log
 PORT=19081 sh scripts/dev.sh > "$fixture/output" 2>&1
 contains 'docker compose up --detach --wait --wait-timeout 60 db'
-contains 'migra migrate --dir db/migrations'
+contains 'qb-migrate up -m db/migrations'
 contains 'watch port=19081'
-awk '/docker compose up/ { db=NR } /migra migrate/ { migration=NR }
+awk '/docker compose up/ { db=NR } /qb-migrate up/ { migration=NR }
      /--watch/ { watch=NR } END { exit !(db < migration && migration < watch) }' "$WORKFLOW_LOG"
 
 reset_log
@@ -48,7 +48,7 @@ DATABASE_URL=postgresql://example.test/custom DOCKER_FAILURE=1 \
   PORT=19082 \
   sh scripts/dev.sh > "$fixture/output" 2>&1
 absent 'docker '
-contains 'migra migrate'
+contains 'qb-migrate up'
 contains '--watch'
 contains 'watch port=19082'
 
@@ -63,21 +63,21 @@ if CONFIG_FAILURE=1 sh scripts/dev.sh > "$fixture/output" 2>&1; then
   echo 'A failed preflight must prevent database changes' >&2; exit 1
 fi
 absent 'docker compose up'
-absent 'migra migrate'
+absent 'qb-migrate up'
 absent '--watch'
 
 reset_log
-if MISSING_MIGRA=1 sh scripts/dev.sh > "$fixture/output" 2>&1; then
+if MISSING_MIGRATE=1 sh scripts/dev.sh > "$fixture/output" 2>&1; then
   echo 'Missing migration tooling must prevent startup' >&2; exit 1
 fi
 absent 'docker compose up'
-absent 'migra migrate'
+absent 'qb-migrate up'
 
 reset_log
 if DOCKER_FAILURE=1 sh scripts/dev.sh > "$fixture/output" 2>&1; then
   echo 'Unavailable Docker must prevent managed startup' >&2; exit 1
 fi
-absent 'migra migrate'
+absent 'qb-migrate up'
 absent '--watch'
 
 reset_log

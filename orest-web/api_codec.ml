@@ -148,6 +148,50 @@ module Response = struct
       schema = `Assoc [ ("type", `String "string") ];
     }
 
+  type 'a page = { items : 'a list; next_cursor : string option }
+
+  let page ?component codec =
+    let items = list codec in
+    {
+      encode =
+        (fun page ->
+          `Assoc
+            [
+              ("items", items.encode page.items);
+              ( "next_cursor",
+                match page.next_cursor with Some c -> `String c | None -> `Null );
+            ]);
+      decode =
+        (function
+        | `Assoc fields -> (
+            let next_cursor =
+              match List.assoc_opt "next_cursor" fields with
+              | Some (`String c) -> Ok (Some c)
+              | Some `Null | None -> Ok None
+              | Some _ -> Error "next_cursor: expected a string or null"
+            in
+            match (List.assoc_opt "items" fields, next_cursor) with
+            | Some value, Ok next_cursor ->
+                Result.map (fun items -> { items; next_cursor }) (items.decode value)
+            | None, _ -> Error "missing items"
+            | _, Error message -> Error message)
+        | _ -> Error "expected an object");
+      schema =
+        Openapi_schema_runtime.record ?component ~required:[ "items"; "next_cursor" ]
+          [
+            ("items", items.schema);
+            ( "next_cursor",
+              `Assoc
+                [
+                  ("type", `List [ `String "string"; `String "null" ]);
+                  ( "description",
+                    `String
+                      "The cursor of the next page, to send as the cursor parameter; \
+                       null on the last page." );
+                ] );
+          ];
+    }
+
   let wrap ?component ~key codec =
     {
       encode = (fun value -> `Assoc [ (key, codec.encode value) ]);

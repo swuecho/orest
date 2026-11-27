@@ -1,7 +1,7 @@
 # Orest registry API
 
 A config, template, and prompt registry built with OCaml 5, Dream, Lwt,
-PostgreSQL, sqlc-ocaml, Caqti 2.x, Argon2id, Yojson, and Dune. The HTTP layer is
+PostgreSQL, qb, Caqti 2.x, Argon2id, Yojson, and Dune. The HTTP layer is
 `orest-web` (`orest_web`), a reusable typed-endpoint framework that
 derives its OpenAPI document from the same endpoint descriptors used to build
 the Dream routes.
@@ -16,6 +16,8 @@ authorized against that account.
 Documentation is split by purpose so application guidance is not mixed with the
 OCaml curriculum:
 
+- [Your first API in 15 minutes](docs/product/first-api-in-15-minutes.md) runs the
+  starter and adds a field, a query parameter and a test to it. Start here.
 - [Product documentation](docs/product/README.md) covers setup, architecture,
   API conventions, database integration, testing, and operations.
 - [OCaml curriculum](docs/learning/README.md) covers the language, type system,
@@ -57,16 +59,18 @@ orest-web/runtime/           orest_web_runtime: serving, middleware, probes, shu
 orest-web/env/               orest_web_env: optional environment-backed server settings
 orest-web/testing/           orest_web_testing: HTTP harness, assertions, conformance
 bin/                         Application entry point: configuration, signals, PostgreSQL
+starter/                     Template for a new API on PostgreSQL: orest-web + qb (see its README)
 lib/app/                     Composition of ports, services, controllers, and middleware
 lib/config/                  Environment-backed configuration
 lib/domain/                  Framework-independent domain types
 lib/application/             Use-case services, security, and input structures
 lib/ports/                   Outbound interfaces required by application services
-lib/infrastructure/          PostgreSQL adapters and sqlc-generated queries
+lib/infrastructure/          PostgreSQL adapters and qb-generated queries
 support/app_kernel/          App_error and App_effect, shared by every layer
 support/env_config/          Applicative environment-variable loading
 support/dto_support/         Json_field and Timestamp wire types for DTOs
-support/postgres_support/    Pool, typed queries, error classification (functor over sqlc), [%stored_row] ppx
+support/orest_qb/            orest-web-qb: the pool, qb statements, changesets, transactions, error classification
+support/postgres_support/    Stored-value decoding and the [%stored_row] ppx
 support/jwt_support/         HS256 tokens
 support/argon2_support/      Argon2id password hashing
 support/openapi/             Operation contract, JSON Schema builders and validator, OpenAPI renderer
@@ -149,15 +153,11 @@ process exits with status 2.
 
 ## Local development
 
-For a complete machine setup, including native packages, the CI-pinned
-`sqlc-ocaml` runtime, OPAM dependencies, and troubleshooting, see
+For a complete machine setup, including native packages, the pinned qb
+packages, OPAM dependencies, and troubleshooting, see
 [docs/product/setup.md](docs/product/setup.md).
 
-The `sqlc-ocaml` repository is expected to be a sibling directory containing
-`bin/sqlc-gen-ocaml`:
-
 ```sh
-sqlc generate
 dune build
 DATABASE_URL=postgresql://hwu@localhost:5432/hwu dune exec ./bin/main.exe
 ```
@@ -166,15 +166,17 @@ Apply pending versioned migrations to the configured database:
 
 ```sh
 DATABASE_URL=postgresql://hwu@localhost:5432/hwu \
-  migra migrate --dir db/migrations
+  qb-migrate up -m db/migrations
 ```
 
-`db/schema.sql` remains the schema snapshot consumed by sqlc. Runtime database
-changes must be added as a new file under `db/migrations`; never edit a
-migration after it has been applied because Migra validates stored checksums.
+The migrations are also the schema the queries in `db/queries/` are typed from (see
+[typed queries](docs/product/typed-queries.md)). Database changes must be added as a
+new file under `db/migrations`; never edit a migration after it has been applied
+because qb-migrate checks the text of every applied file. A database migrated by migra
+before the switch to qb is adopted once with `scripts/adopt_migra_database.sh`.
 
 Alternatively, run the API in a container. That needs a base image built outside
-this repository and tagged `sqlc-ocaml-example-base:local`, so the `api` and
+this repository and tagged `orest-base:local`, so the `api` and
 `migrate` services are behind the `api` Compose profile; the default
 `docker compose up` starts only the database and the observability stack:
 
@@ -257,13 +259,13 @@ rules to follow when adding a feature or reusable framework module.
 `Database` is the shared PostgreSQL runtime used by every adapter. It owns
 pool creation and draining, connection checkout, transaction execution,
 driver-error translation, and readiness validation. Repository modules should
-use `Database.execute` for individual generated queries and
-`Database.with_transaction` for workflows that share a connection, rather than
-calling the sqlc runtime's pool API directly.
+use `Database.execute_one`, `execute_first`, `execute_list` and `execute` for
+individual generated statements and `Database.with_transaction` for workflows that
+share a connection, rather than using a Caqti pool directly.
 
-Each generated query descriptor carries the stable name declared in the SQL
-source. `Database.execute database Queries.ListRegistryEntries.query params`
-uses that name automatically. Caqti and PostgreSQL failures are classified as
+Each generated statement carries the name declared in the SQL source.
+`Database.execute_first database (Queries.get_registry_entry ~id)` reports that name
+in its span and errors. Caqti and PostgreSQL failures are classified as
 unavailable, timeout, constraint violation, or unexpected; detailed diagnostics
 are logged but never returned to API clients.
 

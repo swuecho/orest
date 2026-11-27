@@ -9,4 +9,6 @@ what the code does. Current behavior is in the
 - [Phase 2 plan: collaborative entries](phase-2-collaboration-plan.md)
 - [Registry plan: config, template, and prompt management](registry-plan.md)
 - [Typed payloads plan](typed-payloads-plan.md)
+- [Typed sqlc query cardinality](typed-query-cardinality.md), superseded by
+  [0007](../decisions/0007-qb-replaces-sqlc.md)
 - [UI team redesign plan](ui-team-redesign-plan.md)

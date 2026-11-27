@@ -1,8 +1,10 @@
-ARG EXAMPLE_BASE_IMAGE=sqlc-ocaml-example-base:local
+ARG EXAMPLE_BASE_IMAGE=orest-base:local
 FROM ${EXAMPLE_BASE_IMAGE}
 
 WORKDIR /home/opam/app
-RUN opam install -y passe base64 digestif hex migra ppx_deriving_yojson httpun-lwt-unix
+# qb, qb-lwt and qb-migrate are not on opam: the base image pins them from the qb
+# repository (see docs/product/setup.md).
+RUN opam install -y passe base64 digestif hex ppx_deriving_yojson httpun-lwt-unix
 COPY --chown=opam:opam dune-project ./
 COPY --chown=opam:opam *.opam ./
 COPY --chown=opam:opam db/migrations ./db/migrations

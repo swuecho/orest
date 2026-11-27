@@ -1,9 +1,6 @@
-(** The project's PostgreSQL access: {!Postgres_database.Make} applied to the
-    sqlc-generated {!Queries}. *)
+(** The project's PostgreSQL access: {!Orest_qb.Database}, running the statements
+    [qb-pg-parse] generates into {!Queries} from [db/queries/*.sql]. *)
 
-include
-  Postgres_database.S
-    with type ('params, 'result, 'cardinality) query =
-      ('params, 'result, 'cardinality) Queries.query
-     and type one = Queries.one
-     and type many = Queries.many
+include module type of struct
+  include Orest_qb.Database
+end

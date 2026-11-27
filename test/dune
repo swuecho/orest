@@ -88,13 +88,16 @@
    -open
    Orest_ports
    -open
-   Orest_infrastructure))
+   Orest_infrastructure
+   -open
+   Orest_qb))
  (libraries
   orest_domain
   orest_ports
   app_kernel
   orest_infrastructure
   postgres_support
+  orest_qb
   orest_web
   caqti
   caqti-driver-postgresql

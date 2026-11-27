@@ -1,5 +1,5 @@
 ; The migrations the test database is built from, in order, embedded so a test needs no
-; path to them. Building from the migrations rather than db/schema.sql gives the tests
+; path to them. Building from the migrations gives the tests
 ; the database production runs on.
 
 (rule

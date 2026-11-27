@@ -17,11 +17,11 @@ fail() { printf 'FAIL  %s\n' "$1"; failed=1; }
 
 if command -v opam >/dev/null 2>&1; then
   pass 'OPAM is available'
-  for tool in dune ocamlformat migra; do
+  for tool in dune ocamlformat qb-migrate; do
     if opam exec -- sh -c 'command -v "$1" >/dev/null' sh "$tool" 2>/dev/null; then
       pass "$tool is available in the active switch"
     else
-      fail "$tool is missing. Run: opam install . --deps-only --with-test --with-dev-setup && opam install migra"
+      fail "$tool is missing. Run: opam install . --deps-only --with-test --with-dev-setup (qb-migrate comes from the pinned qb repository; see docs/product/setup.md)"
     fi
   done
   if opam exec -- dune build --build-dir "${DOCTOR_BUILD_DIR:-_build_doctor}" \

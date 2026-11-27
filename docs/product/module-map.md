@@ -64,21 +64,15 @@ is derived, and the doc comment is the reading interface.
 | orest_domain | Username | Wire codec: a plain JSON string. | lib/domain/username.mli |
 | orest_domain | Wire | Wire codecs for the domain's opaque value types. | lib/domain/wire.mli |
 | orest_infrastructure | Argon2_password_hasher | The Argon2id implementation of {!Password_hasher}. | lib/infrastructure/argon2_password_hasher.mli |
-| orest_infrastructure | Database | The project's PostgreSQL access: {!Postgres_database.Make} applied to the | lib/infrastructure/database.mli |
+| orest_infrastructure | Database | The project's PostgreSQL access: {!Orest_qb.Database}, running the statements | lib/infrastructure/database.mli |
 | orest_infrastructure | Jwt_token_service | [create ~now ~secret ~lifetime] issues HS256 tokens that expire [lifetime] seconds | lib/infrastructure/jwt_token_service.mli |
 | orest_infrastructure | Postgres_account_repository | The PostgreSQL adapter for {!Account_port}. | lib/infrastructure/postgres_account_repository.mli |
 | orest_infrastructure | Postgres_api_key_repository | PostgreSQL adapter for machine credentials. | lib/infrastructure/postgres_api_key_repository.mli |
 | orest_infrastructure | Postgres_entry_repository | PostgreSQL adapter for the registry aggregate. | lib/infrastructure/postgres_entry_repository.mli |
 | orest_infrastructure | Postgres_transaction | The PostgreSQL adapter for {!Transaction_port}: the scoped-database transaction | lib/infrastructure/postgres_transaction.mli |
 | orest_infrastructure | Postgres_workspace_repository | PostgreSQL adapter for the workspace port. | lib/infrastructure/postgres_workspace_repository.mli |
-| orest_infrastructure | Queries | Every generated query and the shared types, in one module. | lib/infrastructure/queries.mli |
-| orest_infrastructure | Queries_accounts | Queries from [accounts.sql]. | lib/infrastructure/queries_accounts.mli |
-| orest_infrastructure | Queries_api_keys | Queries from [api_keys.sql]. | lib/infrastructure/queries_api_keys.mli |
-| orest_infrastructure | Queries_entries | Queries from [entries.sql]. | lib/infrastructure/queries_entries.mli |
-| orest_infrastructure | Queries_types | Types shared by the generated query modules; included in {!Queries}. | lib/infrastructure/queries_types.mli |
-| orest_infrastructure | Queries_workspaces | Queries from [workspaces.sql]. | lib/infrastructure/queries_workspaces.mli |
+| orest_infrastructure | Queries_by_hand | The statements [qb-pg-parse] does not type, written with [Qb.Stmt.make] and typed by | lib/infrastructure/queries_by_hand.mli |
 | orest_infrastructure | Random_api_key_secret | The production machine-credential generator. | lib/infrastructure/random_api_key_secret.mli |
-| orest_infrastructure | Sqlc_runtime | (no doc comment) | lib/infrastructure/sqlc_runtime.mli |
 | orest_ports | Account_port | Persistence for the application's accounts. | lib/ports/account_port.mli |
 | orest_ports | Api_key_port | Persistence for machine credentials. | lib/ports/api_key_port.mli |
 | orest_ports | Api_key_secret | Minting and hashing machine credentials. | lib/ports/api_key_secret.mli |
@@ -88,6 +82,9 @@ is derived, and the doc comment is the reading interface.
 | orest_ports | Token_service | Issuing and verifying bearer tokens. | lib/ports/token_service.mli |
 | orest_ports | Transaction_port | The application-level transaction boundary. | lib/ports/transaction_port.mli |
 | orest_ports | Workspace_port | Outbound capability for teams and projects: membership, roles, project settings, and | lib/ports/workspace_port.mli |
+| orest_qb | Database | PostgreSQL through qb, as [App_effect] values: a connection pool, qb statements and | support/orest_qb/database.mli |
+| orest_qb | Idempotency_store | An {!Orest_web.Idempotency.store} in PostgreSQL, shared by every instance of a | support/orest_qb/idempotency_store.mli |
+| orest_qb | Postgres_error | Translation from Caqti/PostgreSQL errors to stable application failures. | support/orest_qb/postgres_error.mli |
 | orest_registry_web | Registry_controller | HTTP delivery for the registry feature. | lib/web/registry/registry_controller.mli |
 | orest_web | Api_codec | JSON conversion, domain validation, and OpenAPI schema kept in one typed value, in | orest-web/api_codec.mli |
 | orest_web | App_effect | The effect every handler returns, re-exported so [open Orest_web] is enough. | orest-web/app_effect.mli |
@@ -97,16 +94,21 @@ is derived, and the doc comment is the reading interface.
 | orest_web | Error_policy | How errors are answered and documented: the HTTP status of every application and | orest-web/error_policy.mli |
 | orest_web | Form_data | HTML form bodies: [application/x-www-form-urlencoded] and [multipart/form-data]. | orest-web/form_data.mli |
 | orest_web | Http | Transport-neutral HTTP requests and responses. | orest-web/http.mli |
+| orest_web | Idempotency | Idempotency keys: a client retries a [POST] or [PATCH] without doing it twice. | orest-web/idempotency.mli |
 | orest_web | Json_field | The tri-state PATCH field, re-exported so [open Orest_web] is enough. | orest-web/json_field.mli |
+| orest_web | Page | Cursor (keyset) pagination. | orest-web/page.mli |
 | orest_web | Request_body | Bounded reading and decoding of JSON and HTML form request bodies. | orest-web/request_body.mli |
 | orest_web | Request_decoder | Typed query and header inputs, decoded for a server and encoded for a client. | orest-web/request_decoder.mli |
 | orest_web | Response | Successful and documented responses. | orest-web/response.mli |
 | orest_web | Route | Typed route patterns. | orest-web/route.mli |
 | orest_web | Scalar_codec | Scalar wire codecs: parse a string, print it back, and document it in OpenAPI. | orest-web/scalar_codec.mli |
 | orest_web | Spec | An endpoint described without its handler: method, route, inputs, body, response, | orest-web/spec.mli |
+| orest_web | Sse | Server-Sent Events: a response that keeps sending events to the client. | orest-web/sse.mli |
 | orest_web | Validation | Accumulating validation, re-exported so [open Orest_web] is enough. | orest-web/validation.mli |
 | orest_web_client | Client | The client interpreter for endpoint specs. | orest-web/client/client.mli |
 | orest_web_env | Orest_web_env | Environment-backed server settings, split out of the framework core so [Orest_web] | orest-web/env/orest_web_env.mli |
+| orest_web_runtime | Compression | gzip response compression. | orest-web/runtime/compression.mli |
+| orest_web_runtime | Conditional_get | Entity tags and conditional [GET] (RFC 9110 §8.8.3, §13.1.2). | orest-web/runtime/conditional_get.mli |
 | orest_web_runtime | Contract_mock | A mock server generated from the contract. | orest-web/runtime/contract_mock.mli |
 | orest_web_runtime | Cors | Cross-origin policy and middleware. | orest-web/runtime/cors.mli |
 | orest_web_runtime | Dream_adapter | The Dream interpreter for transport-neutral endpoints. | orest-web/runtime/dream_adapter.mli |
@@ -139,8 +141,6 @@ is derived, and the doc comment is the reading interface.
 | orest_web_tools | Source_index | Where a name the contract carries is declared in the source. | orest-web/tools/source_index.mli |
 | orest_workspace_web | Workspace_controller | HTTP delivery for the workspace feature: teams, projects, membership, and the tag | lib/web/workspace/workspace_controller.mli |
 | otel_telemetry | Otel_telemetry | Export {!App_kernel.App_telemetry} spans over OTLP/HTTP. | support/otel_telemetry/otel_telemetry.mli |
-| postgres_support | Postgres_database | PostgreSQL connection pooling, typed query execution, transactions, and readiness, | support/postgres_support/postgres_database.mli |
-| postgres_support | Postgres_error | Translation from Caqti/PostgreSQL errors to stable application failures. | support/postgres_support/postgres_error.mli |
 | postgres_support | Stored_value | Safe conversion of values read from persistent storage into domain types. | support/postgres_support/stored_value.mli |
 | starter | Notes | A notes API: the smallest complete feature built on orest-web. | orest-web/examples/starter/src/notes.mli |
 | validation_support | Validation | Reusable predicates for string validation. These inspect the value passed to them; | support/validation/validation.mli |
@@ -161,8 +161,11 @@ The suites a reviewer reads; each case is named after the behavior it pins.
 | orest-web/test | error_registry_test.ml | The application-error registry is an immutable value, so this suite can run alongside |
 | orest-web/test | form_data_test.ml | HTML form bodies as browsers send them: URL-encoded fields with repeated Rails-style |
 | orest-web/test | http_assert_test.ml |  |
+| orest-web/test | http_cache_test.ml | Conditional GET and gzip compression, through the standard stack: tags, 304s, which |
+| orest-web/test | idempotency_test.ml | Idempotency keys: a retry replays the first answer, a reused key is refused, keys are |
 | orest-web/test | json_schema_test.ml | A float with no fractional part is an integer in JSON Schema. |
 | orest-web/test | openapi_test.ml | A test client reads the raw JSON, so the wire type is the JSON itself. |
+| orest-web/test | page_test.ml | Cursor pagination: cursors round-trip, the query inputs, of_rows, and a paged |
 | orest-web/test | property_test.ml | Properties the core codecs must hold for every input, not just the examples the other |
 | orest-web/test | rate_limit_test.ml | The fixed-window limiter, and how it finds the client behind a trusted proxy. |
 | orest-web/test | request_log_test.ml | Dream's logger pads a fixed-width level and source column, which leaves a wide gap; |
@@ -170,10 +173,12 @@ The suites a reviewer reads; each case is named after the behavior it pins.
 | orest-web/test | server_rendered_test.ml | What a server-rendered application (ADR 0005) needs from the framework, end to end |
 | orest-web/test | server_shutdown_test.ml |  |
 | orest-web/test | server_test.ml | The standard stack assembled by Server.handler, driven in-process through |
+| orest-web/test | sse_test.ml | Server-Sent Events: the wire format, a stream served through the standard stack, |
 | orest-web/test | telemetry_test.ml | A parameterized route reports its template, not the concrete path, so the attribute |
 | orest-web/test | tools_test.ml | The contract tools' command line, run in-process over a two-operation contract: every |
 | support/api_client_unix/test | net_test.ml | End-to-end tests for the network transport. An httpun server is started on an |
 | support/api_contract_diff/test | contract_diff_test.ml | A scalar carrying the generated-client annotations the diff must ignore. |
+| support/orest_qb/test | idempotency_store_test.ml | The PostgreSQL idempotency store, on a database of its own: the store's outcomes, |
 | support/otel_telemetry/test | otel_telemetry_test.ml |  |
 | support/postgres_support/test | derivation_test.ml |  |
 | test | account_test.ml | Account flows through the full application handler over PostgreSQL. |

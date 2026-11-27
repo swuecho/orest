@@ -4,6 +4,7 @@
   (:standard -open App_kernel))
  (libraries
   orest_infrastructure
+  qb
   app_kernel
   caqti
   caqti-lwt

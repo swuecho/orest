@@ -29,6 +29,7 @@ depends: [
   "ocaml" {>= "5.4"}
   "dune" {>= "3.19"}
   "dream"
+  "decompress" {>= "1.5"}
   "lwt"
   "logs"
   "yojson"

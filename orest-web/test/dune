@@ -23,7 +23,11 @@
   client_test
   form_data_test
   server_rendered_test
-  tools_test)
+  tools_test
+  sse_test
+  http_cache_test
+  page_test
+  idempotency_test)
  (flags
   (:standard
    -open
@@ -60,6 +64,8 @@
   lwt
   lwt.unix
   dream
+  decompress.de
+  decompress.gz
   str
   logs
   ptime

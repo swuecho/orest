@@ -15,10 +15,10 @@ TEST_WATCH_BUILD_DIR ?= _build_test_watch
 # The framework packages build in release mode in their own directory, so a dependency
 # missing from an .opam file or a library reaching into the application fails here.
 PACKAGE_BUILD_DIR ?= _build_package
-FRAMEWORK_PACKAGES := orest-web,orest-web-client-unix,orest-web-otel
+FRAMEWORK_PACKAGES := orest-web,orest-web-client-unix,orest-web-otel,orest-web-qb
 # The test directories the packages' run-test fields name; the application's tests are
 # not part of any framework package.
-FRAMEWORK_TEST_DIRS := orest-web support/api_contract_diff support/api_client_unix support/otel_telemetry
+FRAMEWORK_TEST_DIRS := orest-web support/api_contract_diff support/api_client_unix support/otel_telemetry support/orest_qb
 TEST ?=
 # The framework's contract tools over this application's specs, one command each.
 API_TOOL = $(DUNE) exec --build-dir "$(BUILD_DIR)" ./scripts/api_tool.exe --
@@ -82,7 +82,7 @@ help:
 	@echo "run             Start the API using environment configuration"
 	@echo "openapi         Export the API contract without starting the server"
 	@echo "mock            Serve the contract as a mock on :8080 without a database"
-	@echo "generate-queries Regenerate lib/infrastructure/queries*.ml with sqlc-ocaml"
+	@echo "generate-queries Regenerate lib/infrastructure/queries.ml with qb-pg-parse"
 	@echo "seed-demo       Load registry demo data (idempotent)"
 	@echo "Set BUILD_DIR=_build_check to work alongside a running watcher."
 	@echo "Set CLIENT_BUILD_DIR to move the client export off its own build directory."
@@ -316,16 +316,12 @@ openapi:
 mock:
 	$(API_TOOL) mock --port 8080
 
-# Regenerate the sqlc-ocaml query modules from db/schema.sql and db/queries/*.sql.
-# Requires the sqlc CLI and a built plugin (see sqlc.yaml); see
-# docs/product/sqlc-generation.md.
+# Regenerate lib/infrastructure/queries.ml from db/queries/*.sql and the migrations, and
+# promote it into the source tree. Needs qb-pg-parse (and libpg_query); see
+# docs/product/typed-queries.md. `dune test` fails while the committed copy is stale.
 generate-queries:
-	@command -v sqlc >/dev/null 2>&1 || { echo "sqlc is not installed (https://sqlc.dev)"; exit 2; }
-	@test -x ../sqlc-ocaml/bin/sqlc-gen-ocaml || { \
-	  echo "Build the plugin first:"; \
-	  echo "  (cd ../sqlc-ocaml && go build -o bin/sqlc-gen-ocaml ./cmd/sqlc-gen-ocaml)"; \
-	  exit 2; }
-	sqlc generate
+	@command -v qb-pg-parse >/dev/null 2>&1 || { echo "qb-pg-parse is not installed; see docs/product/typed-queries.md"; exit 2; }
+	$(DUNE) build @lib/infrastructure/runtest --auto-promote
 
 seed-demo:
 	@sh scripts/seed_demo.sh

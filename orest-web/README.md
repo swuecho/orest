@@ -320,13 +320,17 @@ the record. A decoder for a type the record cannot describe is written by hand w
 The core modules are under `Orest_web`; the serving modules (`Server`,
 `Server_settings`, `Cors`, `Security_headers`, `Rate_limit`, `Request_log`,
 `Request_telemetry`, `Request_trace`, `Request_deadline`, `Router`, `Signals`,
-`Server_shutdown`, `Health`, `Api_docs`, `Contract_mock`) are under
+`Server_shutdown`, `Health`, `Api_docs`, `Contract_mock`, `Conditional_get`,
+`Compression`) are under
 `Orest_web_runtime`.
 
 | Module | Owns |
 | --- | --- |
-| `Http` | The transport-neutral request and response the core runs over: the method, the request target and path, the peer address, headers, cookies (RFC 6265 pairs, values never decoded), query, matched path parameters, a pull-stream body, the request id, and the body limit in; status, headers (repeated names such as `Set-Cookie` kept), and body out, built with `json`, `html`, `bytes`, `redirect`, or `empty`. `Http.status` is structurally Dream's status type. |
+| `Http` | The transport-neutral request and response the core runs over: the method, the request target and path, the peer address, headers, cookies (RFC 6265 pairs, values never decoded), query, matched path parameters, a pull-stream body, the request id, the body limit, and the idempotency store in; status, headers (repeated names such as `Set-Cookie` kept), and a body sent whole or written as it is produced out, built with `json`, `html`, `bytes`, `redirect`, `empty`, or `stream`. `Http.status` is structurally Dream's status type. |
 | `Form_data` | HTML form bodies: `parse_urlencoded`, `parse_multipart ~boundary` (RFC 7578, written in the core), and `encode`. A form is ordered fields and files with repeated names allowed, so `user[ids][]=1&user[ids][]=2` arrives as two fields; nesting bracketed names is left to the application. |
+| `Sse` | Server-Sent Events: the `event` a handler sends (data, name, id, retry), the producer `Sse.t` it returns for `Response.events`, and the `text/event-stream` wire format, written by `format` and read back by `parse`. |
+| `Page` | Cursor pagination: typed opaque cursors (`cursor`, `int_cursor`, `string_cursor`), the `cursor` and `limit` query inputs (`query`), the page envelope (`response`), and `of_rows` for a `limit + 1` fetch. |
+| `Idempotency` | Idempotency keys for `post`/`patch ~idempotent:true`: the store interface the server keeps them in, and `memory`, the store for one instance. |
 | `Route` | Typed route patterns. `Route.(root / "items" /: id)` has a type that lists its path parameters as leading handler arguments; the route pattern, the OpenAPI parameters, and the decoder come from that one value. `Route.scope` prepends a shared parameterized prefix, and `/?` adds a `Request_decoder` as one more argument for query and header inputs. `Route.format` is the client direction: from the same arguments it renders the path, query, and headers that `Route.apply` reads back. Rejects malformed segments and repeated parameter names, within a route and across `scope`. |
 | `Scalar_codec` | The scalar wire codecs shared by path parameters and query/header inputs: `string`, `nonempty_string`, `int`, `int32`, `int64`, `id`, `float`, `bool`, `uuid`, `date`, `date_time`, `enumeration`, `or_else`, and `refine`/`map` for opaque domain types. Every codec also prints: `print` is a right inverse of `parse`, so `map` and `refine` take the inverse conversion (`map Entry_id.of_int64 Entry_id.to_int64 id`) and a client renders exactly what the server parses back. |
 | `Request_decoder` | Query and header inputs built from `Scalar_codec`. Decoders compose applicatively: independent decoders combined with `and+` are all evaluated and their errors reported together, and `default` supplies a value for an optional parameter. A decoder joins a route with `Route.( /? )`, so its value is a handler argument after the path parameters. `[@@deriving request_decoder]` builds one from a record, one field per input. Decoders also encode: `('r, 'a) t` reads an `'a` from a request and writes an `'r` back, and `field` names the getter each input of a record encodes from. |
@@ -346,6 +350,8 @@ The core modules are under `Orest_web`; the serving modules (`Server`,
 | `Cors` | The cross-origin policy and middleware. |
 | `Security_headers` | Response security headers (HSTS, `nosniff`, referrer policy, frame options, CSP); applied by `Server.handler` and configurable through `Server_settings`. |
 | `Rate_limit` | An in-memory fixed-window limiter; `middleware` answers `429` with a `Retry-After` header. |
+| `Conditional_get` | `ETag`s for successful `GET`s and `304 Not Modified` for a matching `If-None-Match`; applied by `Server.handler` unless `~etag:false`. |
+| `Compression` | gzip for textual responses a client accepts it for, with `Vary: Accept-Encoding` and a `-gzip` validator; applied by `Server.handler` unless `~compression:false`. |
 | `Server_settings` | Plain server settings with `default` and `make`; the environment-backed specification lives in the optional `orest_web_env` library. |
 | `Router` | `404`, `405`, and `HEAD` fallbacks, including the `Allow` header, answered by the error policy. |
 | `Server` | `handler` (the standard stack: correlation, logging, CORS, body limit, typed endpoints, optional docs, extra routes, and a top-level exception boundary) and `run`. `handler`/`run` take `~policy` so the endpoint error policy also renders `404`, `405`, and middleware failures; `~routes` mounts extra Dream routes before the fallbacks, and `~docs:false` leaves `/openapi.json` and `/docs` unmounted. |
@@ -499,6 +505,66 @@ other's registrations and a test needs no process isolation. The status
 catalogues are single-case tables: the description documented in OpenAPI and
 the status `status_of_error` answers with come from one value, so they cannot
 drift.
+
+## Streams, caching, pagination, and idempotency
+
+**Server-Sent Events.** `Response.events codec` makes a `GET` a stream: the handler
+returns an `Sse.t`, a producer given `send`, and each event's data is encoded with the
+codec and written as soon as it is sent. A comment goes out after 15 seconds of
+silence (`~keep_alive`) so proxies keep the connection open, and the stream ends when
+the producer does or the client leaves. The contract documents `text/event-stream`
+with the schema of one event's data.
+
+```ocaml
+let countdown =
+  Endpoint.implement ~auth:Authentication.public
+    (Spec.get ~operation_id:"countdown" ~security:Authentication.Security.public
+       ~response:(Response.events Api_codec.Response.string)
+       Route.(root / "countdown"))
+    (fun () () ->
+      App_effect.return
+        (Sse.make (fun send ->
+             Lwt_list.iter_s
+               (fun n -> send (Sse.event ~id:(string_of_int n) (string_of_int n)))
+               [ 3; 2; 1 ])))
+```
+
+**ETags and compression.** `Server.handler` tags every `200` answer to a `GET` with a
+digest of its body and answers a matching `If-None-Match` with `304`
+(`Conditional_get`), and gzips textual bodies of 1 KiB or more for clients that accept
+it (`Compression`). A handler's own `ETag` header wins. Both leave a stream alone, and
+`~etag:false` or `~compression:false` turns either off. Caching policy stays the
+application's: add `Cache-Control` with `Response.header`.
+
+**Cursor pagination.** `Page.query cursor` adds the `cursor` and `limit` query inputs,
+and `Page.response codec` answers `{"items": [...], "next_cursor": ...}`. A cursor
+holds the sort key of the last item sent, so the next page is "rows after that key":
+fetch `limit + 1` rows and `Page.of_rows` keeps `limit` and makes the next cursor from
+the last one. A forged or foreign cursor is a `422` on `cursor`.
+
+```ocaml
+let numbers =
+  Endpoint.implement ~auth:Authentication.public
+    (Spec.get ~operation_id:"listNumbers" ~security:Authentication.Security.public
+       ~response:
+         (Response.json
+            (Page.response
+               (Api_codec.Response.contramap string_of_int Api_codec.Response.string)))
+       Route.(root / "numbers" /? Page.query Page.int_cursor))
+    (fun (page : int Page.request) () () ->
+      let after = Option.value page.after ~default:0 in
+      let rows = List.init (page.limit + 1) (fun i -> after + i + 1) in
+      App_effect.return (Page.of_rows Page.int_cursor ~limit:page.limit ~key:Fun.id rows))
+```
+
+**Idempotency keys.** `Spec.post ~idempotent:true` (or `patch`) lets a client send an
+`Idempotency-Key` and retry safely: the first request with a key runs and its answer
+is kept; a retry with the same key and body gets that answer back with
+`Idempotent-Replayed: true`; the same key with another body is a `422`, and a retry
+while the first still runs a `409`. Keys are kept per credential and per operation,
+and a `5xx` is not kept, so a retry after a server failure runs again. The server keeps
+them in memory by default; several instances share one through `~idempotency`, such as
+the PostgreSQL store in `orest-web-qb` (`Orest_qb.Idempotency_store`).
 
 ## Middleware
 

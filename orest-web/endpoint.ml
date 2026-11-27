@@ -45,6 +45,78 @@ let read_body body max_bytes request =
       | Ok None -> Ok absent
       | Ok (Some raw) -> validate raw)
 
+(* An operation that accepts an [Idempotency-Key] runs a request with a new key, replays
+   the stored response of a repeated one, and refuses a key reused for other content or
+   still running. The body is read once, here, to fingerprint the request, and handed on
+   as it was read. A key is scoped to the operation and the request's credentials. *)
+let idempotent ~operation_id ~policy ~max_body_bytes handle request =
+  let open Lwt.Syntax in
+  let invalid message =
+    Lwt.return
+      (Error_policy.respond_error policy request
+         (App_error.Invalid_input [ { field = Idempotency.header; message } ]))
+  in
+  match (Http.header request Idempotency.header, Http.idempotency request) with
+  | None, _ | _, None -> handle request
+  | Some key, Some _ when key = "" || String.length key > Idempotency.max_key_length ->
+      invalid (Printf.sprintf "must be 1 to %d characters" Idempotency.max_key_length)
+  | Some key, Some (store : Idempotency.store) -> (
+      let max_bytes = Request_body.body_limit_for ?max_bytes:max_body_bytes request in
+      let* body = Request_body.read_body ~max_bytes request in
+      match body with
+      | Error error ->
+          Lwt.return (Error_policy.respond_request_error policy request error)
+      | Ok body -> (
+          let request = Http.with_body request (Http.string_body body) in
+          let credentials =
+            String.concat "\000"
+              [
+                Option.value (Http.header request "Authorization") ~default:"";
+                Option.value (Http.header request "Cookie") ~default:"";
+              ]
+          in
+          let key =
+            String.concat ":"
+              [ operation_id; Digest.to_hex (Digest.string credentials); key ]
+          in
+          let fingerprint =
+            Digest.to_hex
+              (Digest.string (String.concat "\000" [ Http.target request; body ]))
+          in
+          let* outcome = store.start ~key ~fingerprint in
+          match outcome with
+          | Idempotency.Mismatch -> invalid "was already used for a different request"
+          | Idempotency.In_progress ->
+              Lwt.return
+                (Error_policy.respond_error policy request
+                   (App_error.Conflict Idempotency.header))
+          | Idempotency.Replay (stored : Idempotency.response) ->
+              Lwt.return
+                {
+                  Http.status = Http.int_to_status stored.status;
+                  headers = stored.headers @ [ ("Idempotent-Replayed", "true") ];
+                  body = stored.body;
+                  stream = None;
+                }
+          | Idempotency.Started ->
+              (* A server error, or a stream that cannot be stored, leaves the key free
+                 so a retry runs again. *)
+              Lwt.try_bind
+                (fun () -> handle request)
+                (fun (response : Http.response) ->
+                  let status = Http.status_to_int response.status in
+                  let+ () =
+                    if status >= 500 || Option.is_some response.stream then
+                      store.abandon ~key
+                    else
+                      store.finish ~key
+                        { status; headers = response.headers; body = response.body }
+                  in
+                  response)
+                (fun exn ->
+                  let* () = store.abandon ~key in
+                  Lwt.fail exn)))
+
 let implement spec ~auth handler =
   let open Lwt.Syntax in
   let contract = Spec.contract spec in
@@ -86,6 +158,10 @@ let implement spec ~auth handler =
                 match result with
                 | Ok output -> Response.Internal.render response output
                 | Error error -> Error_policy.respond_error policy request error)))
+  in
+  let handle =
+    if Spec.idempotent spec then idempotent ~operation_id ~policy ~max_body_bytes handle
+    else handle
   in
   (* Exceptions escaping a handler never reach a server's default error page. They are
      rendered by the endpoint's own error responder as an unexpected infrastructure

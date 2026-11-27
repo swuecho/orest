@@ -1,4 +1,3 @@
--- +migrate up
 -- Machine credentials: long-lived bearer tokens for services. Only the SHA-256 of
 -- the secret is stored; the short prefix is for display and identification.
 CREATE TABLE api_keys (
@@ -14,6 +13,3 @@ CREATE TABLE api_keys (
 );
 
 CREATE INDEX api_keys_user_idx ON api_keys(user_id, created_at DESC);
-
--- +migrate down
-DROP TABLE IF EXISTS api_keys;
