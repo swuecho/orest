@@ -24,47 +24,53 @@ Ordinary operation needs no root: the service runs as an unprivileged user from
 its home directory. Root is needed only to create the database role, install
 the systemd unit, and edit the Caddy configuration.
 
-## Why the build happens in CI
+## Static Linux binaries on Alpine/musl
 
-The binary must match the host's glibc, and OCaml does not cross-compile
-conveniently. Building on the host is impractical on 1 vCPU with under 1 GB of
-RAM, and building on an arm64 developer machine means emulating linux/amd64,
-which is slow enough to discourage deploying at all.
+Building on the host is impractical on 1 vCPU with under 1 GB of RAM, and linking
+dynamically against a runner's glibc ties the binary to a specific Ubuntu release
+and forces the bundle to carry shared libraries.
+
+Instead, [`deploy/Dockerfile.static`](../../deploy/Dockerfile.static) builds
+fully static Linux binaries on Alpine (`ocaml/opam:alpine-ocaml-5.4`, musl libc)
+using the `static` profile in the root [`dune`](../../dune) file. Every C
+dependency (`libpq`, `OpenSSL`, `libev`, `GMP`, `zlib`, and `libpg_query`) is
+linked from static `.a` archives (`-ccopt -static -ccopt -no-pie`), and the
+build verifies with `file` that every emitted executable is statically linked.
 
 [`.github/workflows/release-binary.yml`](../../.github/workflows/release-binary.yml)
-builds on a native x86-64 runner instead. Two details of it are load-bearing:
+runs that Dockerfile via Docker Buildx on `ubuntu-latest` (with GitHub Actions
+layer caching), and a developer can run the same build locally — including from
+macOS — with `make release-binary`. Two details are load-bearing:
 
-- **The runner is pinned to `ubuntu-22.04`, not `ubuntu-latest`.** The host is
-  Ubuntu 22.04 (glibc 2.35); `ubuntu-latest` is 24.04 (glibc 2.39), and a
-  binary built there will not start on the host.
+- **No glibc coupling, no bundled `.so` files.** The binaries run on Ubuntu
+  22.04, Ubuntu 24.04, Debian, Alpine, or a `scratch` container with no
+  `LD_LIBRARY_PATH` and no runtime packages installed on the host.
 - **The generated TypeScript client is regenerated before the UI build.** The
   client and `openapi.json` are gitignored, so a clean checkout has no `@api`
-  modules and the UI typecheck fails. The workflow runs the same
-  `scripts/generate_client.sh` the Makefile uses.
+  modules and the UI typecheck fails. The workflow runs the exported static
+  `api_tool` binary to write `openapi.json`, then regenerates the client and
+  builds `ui/`.
 
-The workflow publishes one `orest-bundle.tar.gz` containing the server binary,
-`migra`, the shared libraries the host lacks, the migrations, and the built UI.
+The workflow publishes one `orest-bundle.tar.gz` containing the static server
+binary, static `qb-migrate`, the one-time `adopt-migra-database` helper, the
+migrations, and the built UI.
 
-## Two binaries, two linking problems
+## Two binaries, static linking
 
-Neither executable can assume anything is installed on the host, and each
-needed different work to get there.
+Neither executable can assume anything is installed on the host.
 
-**`orest` needs its shared libraries carried alongside it.** The host has
-`libpq` but not `libev`, which Lwt uses. Rather than install build dependencies
-as root, the workflow copies every non-glibc library the binaries resolve into
-`lib/`, and the systemd unit sets `LD_LIBRARY_PATH` to it.
+**`orest` links PostgreSQL's static client archives explicitly.** Alpine ships
+`libpq.a` alongside `libpgcommon_shlib.a` and `libpgport_shlib.a` (which export
+the un-suffixed encoding helpers `libpq.a` calls), plus static archives for
+OpenSSL, `libev`, GMP, and `zlib`. The `static` Dune profile passes those
+archives together with `-ccopt -static -ccopt -no-pie`, producing a single
+executable with `ldd` reporting `not a dynamic executable`.
 
-**`migra` needed to be relinked.** The published `migra` depends on
-`caqti-dynload` and lists the database drivers under `depopts`, so it resolves
-`caqti-driver-postgresql` through findlib *at run time*. On a host with no opam
-tree it aborts looking for the build machine's `_opam` path. The workflow
-therefore builds migra from source with two changes to its `bin/dune`:
-`caqti-driver-postgresql` is added to `libraries`, so the driver registers
-itself at link time, and `(link_flags (-linkall))` is added so the linker cannot
-drop a module that is reached only by that registration side effect. The result
-is self-contained, which is verifiable by running it with `OCAMLFIND_CONF`
-unset.
+**`qb-migrate` is built with the same `static` profile.** It already links
+`caqti-driver-postgresql` directly (so it needs no findlib or opam tree at
+runtime) and `libpg_query.a` (Postgres's SQL parser, compiled from source inside
+`deploy/Dockerfile.static`). Building it with the same static profile produces a
+matching self-contained executable.
 
 ## Layout on the host
 
@@ -73,12 +79,13 @@ user can replace it:
 
 ```text
 ~/apps/orest/
-  bin/{orest,migra}   the two executables
-  lib/                bundled shared libraries (LD_LIBRARY_PATH)
-  db/migrations/      applied by migra before the service starts
-  ui/                 static files, served directly by Caddy
-  orest.env           configuration and secrets, mode 600
-  deploy/             the unit, the Caddyfile, and the privileged scripts
+  bin/orest                  statically linked API server
+  bin/qb-migrate             statically linked migration runner
+  bin/adopt-migra-database   one-time helper for hosts migrating from migra
+  db/migrations/             applied by qb-migrate before the service starts
+  ui/                        static files, served directly by Caddy
+  orest.env                  configuration and secrets, mode 600
+  deploy/                    the unit, the Caddyfile, and the privileged scripts
 ```
 
 `orest.env` holds `DATABASE_URL`, `JWT_SECRET`, and `PORT`; it is the only file

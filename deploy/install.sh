@@ -4,7 +4,7 @@
 #
 #   ./install.sh path/to/orest-bundle.tar.gz
 #
-# Safe to re-run: it replaces the binaries, libraries, migrations, and UI, and
+# Safe to re-run: it replaces the binaries, migrations, and UI, and
 # leaves orest.env alone once it exists.
 
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
@@ -19,6 +19,8 @@ if [ -z "$bundle" ] || [ ! -f "$bundle" ]; then
 fi
 
 mkdir -p "$APP_DIR"
+# Remove any bundled shared libraries left behind by an earlier dynamic release.
+rm -rf "$APP_DIR/lib"
 tar -xzf "$bundle" -C "$APP_DIR"
 chmod +x "$APP_DIR/bin/orest" "$APP_DIR/bin/qb-migrate" "$APP_DIR/bin/adopt-migra-database"
 

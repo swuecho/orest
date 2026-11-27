@@ -17,10 +17,18 @@ deployment has this shape. This file is the runbook.
   `CADDY_MANAGE_SITE=0`.
 - **PostgreSQL**, reachable from the host. The scripts create a role and a
   database in an existing cluster; they do not install or tune a server.
-- **A matching distribution.** The bundle is built on Ubuntu 22.04 (glibc 2.35)
-  and runs on that or anything newer. For an older host, change `runs-on` in the
-  workflow to match it. Nothing else needs to be installed: the bundle carries
-  the shared libraries the host is likely to lack.
+- **Any modern Linux host matching the target architecture** (`linux/amd64` by
+  default, or `linux/arm64` via workflow dispatch). The binaries are statically
+  linked on Alpine/musl, so they have no glibc version requirement and carry no
+  shared libraries.
+
+You can also build the exact same static binaries locally (including from macOS)
+with Docker Buildx:
+
+```sh
+make release-binary                             # linux/amd64 -> dist/bin/
+make release-binary RELEASE_PLATFORM=linux/arm64
+```
 
 ## First deployment
 
@@ -117,5 +125,5 @@ journalctl -u orest -n 50 --no-pager
 - **The service fails on start with a database error.** Check that
   `DATABASE_URL` in `orest.env` matches the role `bootstrap.sh` created, and
   that the cluster accepts password authentication from the host.
-- **The binary will not execute at all.** The bundle was built for a newer glibc
-  than the host has. Match `runs-on` in the workflow to the host's distribution.
+- **The binary will not execute at all.** Check that the bundle's architecture
+  (`linux/amd64` vs. `linux/arm64`) matches the host (`uname -m`).

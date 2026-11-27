@@ -1,0 +1,12 @@
+_build
+_build_*
+_opam
+.git
+.github
+client/node_modules
+client/src/generated
+ui/node_modules
+ui/dist
+openapi.json
+deploy/deploy.env
+dist

@@ -19,6 +19,8 @@ FRAMEWORK_PACKAGES := orest-web,orest-web-client-unix,orest-web-otel,orest-web-q
 # The test directories the packages' run-test fields name; the application's tests are
 # not part of any framework package.
 FRAMEWORK_TEST_DIRS := orest-web support/api_contract_diff support/api_client_unix support/otel_telemetry support/orest_qb
+RELEASE_PLATFORM ?= linux/amd64
+RELEASE_DIR ?= dist
 TEST ?=
 # The framework's contract tools over this application's specs, one command each.
 API_TOOL = $(DUNE) exec --build-dir "$(BUILD_DIR)" ./scripts/api_tool.exe --
@@ -35,7 +37,7 @@ else
 TEST_COMMAND = runtest --build-dir "$(BUILD_DIR)" $(TEST_WATCH_FLAGS)
 endif
 
-.PHONY: help tests-and-format repo-check dev dev-ui doctor build test test-watch validate-test test-framework package-check check check-client client client-watch contract-check contract-baseline routes schemas errors conventions hygiene docs-check trace trace-check architecture architecture-rules module-map quickstart-check review new-dto new-endpoint verify docs observability-up observability-down format fix clean-builds watch run openapi mock seed-demo generate-queries mutation
+.PHONY: help tests-and-format repo-check dev dev-ui doctor build test test-watch validate-test test-framework package-check check check-client client client-watch contract-check contract-baseline routes schemas errors conventions hygiene docs-check trace trace-check architecture architecture-rules module-map quickstart-check review new-dto new-endpoint verify docs observability-up observability-down format fix clean-builds watch run openapi mock seed-demo generate-queries mutation release-binary
 
 help:
 	@echo "dev             Start the database, migrate, and restart the API on edits"
@@ -84,6 +86,7 @@ help:
 	@echo "mock            Serve the contract as a mock on :8080 without a database"
 	@echo "generate-queries Regenerate lib/infrastructure/queries.ml with qb-pg-parse"
 	@echo "seed-demo       Load registry demo data (idempotent)"
+	@echo "release-binary  Build static Linux binaries into $(RELEASE_DIR)/bin/ (needs Docker Buildx)"
 	@echo "Set BUILD_DIR=_build_check to work alongside a running watcher."
 	@echo "Set CLIENT_BUILD_DIR to move the client export off its own build directory."
 
@@ -325,6 +328,14 @@ generate-queries:
 
 seed-demo:
 	@sh scripts/seed_demo.sh
+
+# Build fully static Alpine/musl Linux binaries (orest, qb-migrate, api_tool) into
+# $(RELEASE_DIR)/bin/ using the same Dockerfile CI uses. Override RELEASE_PLATFORM
+# (e.g. linux/arm64) or RELEASE_DIR as needed.
+release-binary:
+	docker buildx build --platform "$(RELEASE_PLATFORM)" \
+		-f deploy/Dockerfile.static \
+		--output "type=local,dest=$(RELEASE_DIR)" .
 
 .PHONY: test-transactions
 test-transactions:
