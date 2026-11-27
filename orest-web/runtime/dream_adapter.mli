@@ -37,8 +37,8 @@ val limit_json_body : max_bytes:int -> Dream.middleware
     as {!Orest_web.Http.body_limit} without being threaded through the builders. *)
 
 val streamed : Dream.response -> bool
-(** Whether the response's body is a stream ({!Orest_web.Http.val-stream}), written as it is
-    produced. Middleware that reads the whole body, such as {!Conditional_get} and
+(** Whether the response's body is a stream ({!Orest_web.Http.val-stream}), written as
+    it is produced. Middleware that reads the whole body, such as {!Conditional_get} and
     {!Compression}, leaves a streamed response alone. *)
 
 val idempotency_store : Idempotency.store -> Dream.middleware

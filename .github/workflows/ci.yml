@@ -18,7 +18,7 @@ env:
   OCAML_COMPILER: "5.4"
   # qb is not on opam yet: CI pins it from this repository and ref.
   QB_REPO: https://github.com/swuecho/qb.git
-  QB_VERSION: main
+  QB_VERSION: master
   # qb-migrate links libpg_query, Postgres's parser, built from this tag.
   LIBPG_QUERY_VERSION: 17-6.1.0
 
