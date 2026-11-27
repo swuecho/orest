@@ -62,7 +62,7 @@ val parse_urlencoded : string -> (t, string) result
 val parse_multipart : boundary:string -> string -> (t, string) result
 (** Parses a [multipart/form-data] body (RFC 7578) delimited by [boundary], the unquoted
     value of the [Content-Type] parameter (see {!multipart_boundary}). A part whose
-    [Content-Disposition] has a [filename] parameter is a {!file}, even when the
+    [Content-Disposition] has a [filename] parameter is a {!type:file}, even when the
     filename is empty; every other part is a field whose value is the part's bytes.
     Lines end with CRLF. A preamble before the first delimiter and an epilogue after the
     last are ignored. In a quoted parameter, a backslash escapes a following quote or

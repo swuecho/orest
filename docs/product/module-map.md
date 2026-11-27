@@ -124,6 +124,7 @@ is derived, and the doc comment is the reading interface.
 | orest_web_runtime | Server | Process-level HTTP serving shared by every API built on the framework: the standard | orest-web/runtime/server.mli |
 | orest_web_runtime | Server_settings | Plain server settings: a programmatic record, with no environment dependency. | orest-web/runtime/server_settings.mli |
 | orest_web_runtime | Server_shutdown | Tracks in-flight requests while a Dream server shuts down. | orest-web/runtime/server_shutdown.mli |
+| orest_web_testing | Client_assert | Assertions over typed {!Orest_web_client.Client} call results, independent of a test | orest-web/testing/client_assert.mli |
 | orest_web_testing | Conformance | The operation whose path template and method match [target], ignoring a query | orest-web/testing/conformance.mli |
 | orest_web_testing | Http_assert | Assertions over in-process HTTP replies, independent of a test runner. Failures | orest-web/testing/http_assert.mli |
 | orest_web_testing | Http_harness | In-process requests against any [Dream.handler], without a socket. | orest-web/testing/http_harness.mli |
