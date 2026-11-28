@@ -28,5 +28,4 @@
   validation_support
   openapi
   dto_support
-  dream
   yojson))

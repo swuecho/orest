@@ -18,5 +18,4 @@
   lwt
   lwt.unix
   yojson
-  dream
   ounit2))
