@@ -9,18 +9,14 @@ let outcome_of_status status =
 
 (* The concrete path without its query string. It is only reported when no endpoint
    matched, so a 404 is debuggable; a matched request reports the route template. *)
-let concrete_path request =
-  let target = Dream.target request in
-  match String.index_opt target '?' with
-  | Some index -> String.sub target 0 index
-  | None -> target
+let concrete_path request = Http.path request
 
 let middleware ~telemetry inner request =
   App_telemetry.with_telemetry telemetry (fun () ->
-      let method_ = Dream.method_to_string (Dream.method_ request) in
+      let method_ = Http.method_to_string (Http.meth request) in
       let concrete = concrete_path request in
       let incoming_trace =
-        match Dream.header request "traceparent" with
+        match Http.header request "traceparent" with
         | Some value -> App_telemetry.parse_traceparent value
         | None -> None
       in
@@ -80,10 +76,10 @@ let middleware ~telemetry inner request =
           Lwt.try_bind
             (fun () -> inner request)
             (fun response ->
-              let status = Dream.status response |> Dream.status_to_int in
+              let status = Http.status_to_int response.Http.status in
               finish_span ~status (outcome_of_status status);
-              Dream.set_header response Request_trace.trace_header span.trace_id;
-              Lwt.return response)
+              Lwt.return
+                (Http.set_header response Request_trace.trace_header span.trace_id))
             (fun exn ->
               let outcome =
                 match exn with

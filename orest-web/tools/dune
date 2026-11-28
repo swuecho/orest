@@ -22,7 +22,6 @@
   app_kernel
   api_contract_diff
   openapi
-  dream
   lwt
   lwt.unix
   unix

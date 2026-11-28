@@ -1,3 +1,16 @@
+let html_escape text =
+  let buffer = Buffer.create (String.length text) in
+  String.iter
+    (function
+      | '&' -> Buffer.add_string buffer "&amp;"
+      | '<' -> Buffer.add_string buffer "&lt;"
+      | '>' -> Buffer.add_string buffer "&gt;"
+      | '"' -> Buffer.add_string buffer "&quot;"
+      | '\'' -> Buffer.add_string buffer "&#39;"
+      | c -> Buffer.add_char buffer c)
+    text;
+  Buffer.contents buffer
+
 let scalar_html ~title =
   Printf.sprintf
     {|<!doctype html>
@@ -18,7 +31,7 @@ let scalar_html ~title =
     </script>
   </body>
 </html>|}
-    (Dream.html_escape title)
+    (html_escape title)
 
 let routes ~title ?(version = "1.0.0") ?(servers = []) endpoints =
   let specification =
@@ -28,9 +41,11 @@ let routes ~title ?(version = "1.0.0") ?(servers = []) endpoints =
   in
   let html = scalar_html ~title in
   [
-    Dream.get "/openapi.json" (fun _request -> Dream.json specification);
-    Dream.get "/docs" (fun _request -> Dream.html html);
-    (* [Server.strip_head_body] discards the body; these only make Dream match HEAD. *)
-    Dream.head "/openapi.json" (fun _request -> Dream.json specification);
-    Dream.head "/docs" (fun _request -> Dream.html html);
+    Router.get "/openapi.json" (fun _request ->
+        Lwt.return (Http.json ~status:`OK specification));
+    Router.get "/docs" (fun _request -> Lwt.return (Http.html ~status:`OK html));
+    (* [Server.strip_head_body] discards the body; these only make the router match HEAD. *)
+    Router.head "/openapi.json" (fun _request ->
+        Lwt.return (Http.json ~status:`OK specification));
+    Router.head "/docs" (fun _request -> Lwt.return (Http.html ~status:`OK html));
   ]

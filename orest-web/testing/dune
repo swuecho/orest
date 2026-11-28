@@ -1,13 +1,13 @@
 (library
  (name orest_web_testing)
  (flags
-  (:standard -open Openapi))
+  (:standard -open Openapi -open Orest_web))
  (public_name orest-web.testing)
  (libraries
   openapi
+  orest_web
   api_client
   orest_web_client
-  dream
   lwt
   lwt.unix
   uri

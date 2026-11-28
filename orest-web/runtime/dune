@@ -11,13 +11,15 @@
   (:standard -open Openapi -open App_kernel -open Orest_web))
  (libraries
   orest_web
+  orest_http_cohttp
   app_kernel
   api_client
   openapi
   ptime
-  dream
   decompress.de
   decompress.gz
+  logs
+  logs.fmt
   lwt
   lwt.unix
   unix

@@ -24,7 +24,6 @@
   app_kernel
   validation_support
   openapi
-  dream
   yojson))
 
 (rule
@@ -52,7 +51,6 @@
   validation_support
   dto_support
   openapi
-  dream
   yojson))
 
 (rule
@@ -82,7 +80,6 @@
   app_kernel
   validation_support
   openapi
-  dream
   lwt
   lwt.unix
   yojson))

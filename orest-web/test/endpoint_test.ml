@@ -119,7 +119,7 @@ let test_configured_body_limit _ =
   assert_equal (Error Request_error.Payload_too_large) (decode ~body_limit:4 ());
   assert_equal (Ok "x") (decode ~body_limit:64 ())
 
-(* The Dream adapter carries the server's configured limit to the endpoint. *)
+(* The runtime middleware carries the server's configured limit to the endpoint. *)
 let test_dream_body_limit _ =
   let endpoint =
     Endpoint.implement ~auth:Authentication.public
@@ -132,30 +132,34 @@ let test_dream_body_limit _ =
       (fun () _name -> App_effect.return ())
   in
   let status handler =
-    Dream.request ~method_:`POST
-      ~headers:[ ("Content-Type", "application/json") ]
-      {|{"name":"x"}|}
-    |> handler |> Lwt_main.run |> Dream.status |> Dream.status_to_int
+    let response =
+      Http.request ~meth:`POST
+        ~headers:[ ("Content-Type", "application/json") ]
+        ~body:(Http.string_body {|{"name":"x"}|})
+        ()
+      |> handler |> Lwt_main.run
+    in
+    Http.status_to_int response.Http.status
   in
-  let handler = Dream_adapter.handler endpoint in
+  let handler = Router.handler endpoint in
   assert_equal 204 (status handler);
-  assert_equal 413 (status (Dream_adapter.limit_json_body ~max_bytes:4 handler));
-  assert_equal 204 (status (Dream_adapter.limit_json_body ~max_bytes:64 handler))
+  assert_equal 413 (status (Router.limit_json_body ~max_bytes:4 handler));
+  assert_equal 204 (status (Router.limit_json_body ~max_bytes:64 handler))
 
 let test_missing_token _ =
-  let request = Dream.request "" in
+  let request = Http.request () in
   let authenticate _ = assert_failure "authentication should not run" in
   assert_equal (Error App_error.Missing_token)
     (Authentication.resolve (token authenticate).required (Http.request ())
     |> Lwt_main.run);
   let response =
-    Dream_adapter.respond_error (Error_policy.make ()) request App_error.Missing_token
+    Router.respond_error (Error_policy.make ()) request App_error.Missing_token
     |> Lwt_main.run
   in
-  assert_equal 401 (Dream.status response |> Dream.status_to_int);
+  assert_equal 401 (Http.status_to_int response.status);
   assert_equal
     (`Assoc [ ("error", `String "unauthorized"); ("code", `String "unauthorized") ])
-    (Dream.body response |> Lwt_main.run |> Yojson.Safe.from_string)
+    (Yojson.Safe.from_string response.body)
 
 let authenticated_user = { id = 42 }
 
@@ -281,15 +285,15 @@ let test_authenticated_patch_builder _ =
   | Api_contract.Required_token _ -> ()
   | _ -> assert_failure "expected a required token");
   let request =
-    Dream.request
+    Http.request
       ~headers:
         [ ("Authorization", "Token valid-token"); ("Content-Type", "application/json") ]
-      {|{"name":"Alice"}|}
+      ~body:(Http.string_body {|{"name":"Alice"}|})
+      ()
   in
-  let rendered = Dream_adapter.handler endpoint request |> Lwt_main.run in
-  assert_equal 200 (Dream.status rendered |> Dream.status_to_int);
-  assert_equal (`String "Alice")
-    (Dream.body rendered |> Lwt_main.run |> Yojson.Safe.from_string)
+  let rendered = Router.handler endpoint request |> Lwt_main.run in
+  assert_equal 200 (Http.status_to_int rendered.status);
+  assert_equal (`String "Alice") (Yojson.Safe.from_string rendered.body)
 
 let test_typed_authentication_precedes_body_error _ =
   let authentication_called = ref false in
@@ -305,12 +309,12 @@ let test_typed_authentication_precedes_body_error _ =
     json_response ~description:"test" ~schema:(`Assoc []) (fun _ -> `Null)
   in
   let request =
-    Dream.request
+    Http.request
       ~headers:
         [
           ("Authorization", "Token invalid-token"); ("Content-Type", "application/json");
         ]
-      "{"
+      ~body:(Http.string_body "{") ()
   in
   let endpoint =
     Endpoint.implement ~auth:(token authenticate).required
@@ -319,8 +323,8 @@ let test_typed_authentication_precedes_body_error _ =
          Route.(root / "test"))
       (fun _ _ -> Lwt_result.return ())
   in
-  let rendered = Dream_adapter.handler endpoint request |> Lwt_main.run in
-  assert_equal 401 (Dream.status rendered |> Dream.status_to_int);
+  let rendered = Router.handler endpoint request |> Lwt_main.run in
+  assert_equal 401 (Http.status_to_int rendered.status);
   assert_bool "authentication must run before body decoding" !authentication_called
 
 let article_query_request =
@@ -438,11 +442,11 @@ let test_authentication_precedes_request_decoder _ =
       (fun () _ -> Lwt_result.return ())
   in
   let rendered =
-    Dream_adapter.handler endpoint
-      (Dream.request ~headers:[ ("Authorization", "Token invalid-token") ] "")
+    Router.handler endpoint
+      (Http.request ~headers:[ ("Authorization", "Token invalid-token") ] ())
     |> Lwt_main.run
   in
-  assert_equal 401 (Dream.status rendered |> Dream.status_to_int);
+  assert_equal 401 (Http.status_to_int rendered.status);
   assert_bool "request decoder must not run before authentication" (not !decoder_called)
 
 let test_request_decoder_precedes_body _ =
@@ -465,9 +469,13 @@ let test_request_decoder_precedes_body _ =
         operation_called := true;
         Lwt_result.return ())
   in
-  let request = Dream.request ~headers:[ ("Content-Type", "application/json") ] "{" in
-  let rendered = Dream_adapter.handler endpoint request |> Lwt_main.run in
-  assert_equal 422 (Dream.status rendered |> Dream.status_to_int);
+  let request =
+    Http.request
+      ~headers:[ ("Content-Type", "application/json") ]
+      ~body:(Http.string_body "{") ()
+  in
+  let rendered = Router.handler endpoint request |> Lwt_main.run in
+  assert_equal 422 (Http.status_to_int rendered.status);
   assert_bool "operation must not run after request decoding fails"
     (not !operation_called)
 
@@ -490,10 +498,13 @@ let test_body_validation_precedes_operation _ =
         Lwt_result.return ())
   in
   let request =
-    Dream.request ~headers:[ ("Content-Type", "application/json") ] {|{"name":"   "}|}
+    Http.request
+      ~headers:[ ("Content-Type", "application/json") ]
+      ~body:(Http.string_body {|{"name":"   "}|})
+      ()
   in
-  let rendered = Dream_adapter.handler endpoint request |> Lwt_main.run in
-  assert_equal 422 (Dream.status rendered |> Dream.status_to_int);
+  let rendered = Router.handler endpoint request |> Lwt_main.run in
+  assert_equal 422 (Http.status_to_int rendered.status);
   assert_bool "operation must not run after body validation fails"
     (not !operation_called)
 
@@ -513,9 +524,9 @@ let test_policy_drives_errors_and_documentation _ =
   in
   let policy =
     Error_policy.make ~error_responses:[ documented_error ] ~error_body
-      ~error_status:(fun _ -> Dream.int_to_status 418)
+      ~error_status:(fun _ -> Http.int_to_status 418)
       ~request_error_body
-      ~request_error_status:(fun _ -> Dream.int_to_status 419)
+      ~request_error_status:(fun _ -> Http.int_to_status 419)
       ()
   in
   let response =
@@ -528,8 +539,8 @@ let test_policy_drives_errors_and_documentation _ =
          Route.(root / "test"))
       (fun _ -> Lwt_result.fail App_error.Unauthorized)
   in
-  let rendered = Dream_adapter.handler endpoint (Dream.request "") |> Lwt_main.run in
-  assert_equal 418 (Dream.status rendered |> Dream.status_to_int);
+  let rendered = Router.handler endpoint (Http.request ()) |> Lwt_main.run in
+  assert_equal 418 (Http.status_to_int rendered.status);
   assert_bool "policy responder must handle application errors" !responder_called;
   assert_equal [ "200"; "418" ]
     ((Endpoint.contract endpoint).responses
@@ -542,9 +553,13 @@ let test_policy_drives_errors_and_documentation _ =
          Route.(root / "test"))
       (fun _ _ -> Lwt_result.return ())
   in
-  let malformed = Dream.request ~headers:[ ("Content-Type", "application/json") ] "{" in
-  let rendered = Dream_adapter.handler body_endpoint malformed |> Lwt_main.run in
-  assert_equal 419 (Dream.status rendered |> Dream.status_to_int);
+  let malformed =
+    Http.request
+      ~headers:[ ("Content-Type", "application/json") ]
+      ~body:(Http.string_body "{") ()
+  in
+  let rendered = Router.handler body_endpoint malformed |> Lwt_main.run in
+  assert_equal 419 (Http.status_to_int rendered.status);
   assert_bool "policy request responder must handle request errors"
     !request_responder_called
 
@@ -553,8 +568,8 @@ let test_handler_exception_uses_error_policy _ =
     json_response ~description:"test" ~schema:(`Assoc []) (fun () -> `Null)
   in
   let status endpoint =
-    Dream_adapter.handler endpoint (Dream.request "") |> Lwt_main.run |> fun rendered ->
-    (Dream.status rendered |> Dream.status_to_int, Dream.body rendered |> Lwt_main.run)
+    Router.handler endpoint (Http.request ()) |> Lwt_main.run |> fun rendered ->
+    (Http.status_to_int rendered.status, rendered.body)
   in
   let raising =
     Endpoint.implement ~auth:Authentication.public
@@ -586,7 +601,7 @@ let test_handler_exception_uses_error_policy _ =
       (Spec.get
          ~policy:
            (Error_policy.make ~error_body
-              ~error_status:(fun _ -> Dream.int_to_status 418)
+              ~error_status:(fun _ -> Http.int_to_status 418)
               ())
          ~summary:"test" ~operation_id:"policyRaisingHandler" ~response
          ~security:Authentication.Security.public
@@ -679,10 +694,10 @@ let test_typed_route_derives_pattern_and_parameters _ =
        (fun (parameter : Api_contract.parameter) ->
          (parameter.name, parameter.location, parameter.required, parameter.description))
        contract.parameters);
-  let router = Dream.router (Dream_adapter.routes [ endpoint ]) in
+  let router = Router.router (Router.routes [ endpoint ]) in
   let call target =
-    let rendered = router (Dream.request ~target "") |> Lwt_main.run in
-    (Dream.status rendered |> Dream.status_to_int, Dream.body rendered |> Lwt_main.run)
+    let rendered = router (Http_harness.request target) |> Lwt_main.run in
+    (Http.status_to_int rendered.status, rendered.body)
   in
   assert_equal (200, {|"42:7"|}) (call "/items/42/notes/7");
   (* Every invalid path parameter is reported, labelled with its name. *)
@@ -692,8 +707,8 @@ let test_typed_route_derives_pattern_and_parameters _ =
     )
     (call "/items/nope/notes/nah")
 
-(* A target rendered by [Route.format] reaches Dream's router and decodes back to the
-   same arguments, so its percent-encoding matches Dream's decoding. *)
+(* A target rendered by [Route.format] reaches the router and decodes back to the
+   same arguments, so its percent-encoding matches the router's decoding. *)
 let test_format_targets_reach_dream _ =
   let slug = Route.param ~name:"slug" Scalar_codec.string in
   let tag = Request_decoder.optional_query ~name:"tag" Scalar_codec.string in
@@ -709,16 +724,12 @@ let test_format_targets_reach_dream _ =
          ~security:Authentication.Security.public (route ()))
       (fun slug tag () -> Lwt_result.return (slug, tag))
   in
-  let router = Dream.router (Dream_adapter.routes [ endpoint ]) in
+  let router = Router.router (Router.routes [ endpoint ]) in
   let call slug tag =
     let (target : Route.target) = Route.format (route ()) Fun.id slug tag in
-    let target =
-      match target.query with
-      | [] -> target.path
-      | query -> target.path ^ "?" ^ Dream.to_form_urlencoded query
-    in
-    router (Dream.request ~target "")
-    |> Lwt_main.run |> Dream.body |> Lwt_main.run |> Yojson.Safe.from_string
+    let target = Route.render target in
+    let response = router (Http_harness.request target) |> Lwt_main.run in
+    Yojson.Safe.from_string response.body
   in
   List.iter
     (fun (slug, tag) ->
@@ -749,12 +760,12 @@ let test_route_and_query_errors_accumulate _ =
   assert_equal [ "id"; "limit" ]
     ((Endpoint.contract endpoint).parameters
     |> List.map (fun (parameter : Api_contract.parameter) -> parameter.name));
-  let router = Dream.router (Dream_adapter.routes [ endpoint ]) in
-  let rendered = router (Dream.request ~target:"/items/nope" "") |> Lwt_main.run in
-  assert_equal 422 (Dream.status rendered |> Dream.status_to_int);
+  let router = Router.router (Router.routes [ endpoint ]) in
+  let rendered = router (Http_harness.request "/items/nope") |> Lwt_main.run in
+  assert_equal 422 (Http.status_to_int rendered.status);
   assert_equal
     {|{"error":"id is invalid, limit is required","code":"invalid_input","details":[{"field":"id","message":"is invalid"},{"field":"limit","message":"is required"}]}|}
-    (Dream.body rendered |> Lwt_main.run)
+    rendered.body
 
 let test_route_segments_are_validated _ =
   let rejected segment =
@@ -782,7 +793,7 @@ let test_duplicate_routes_and_operation_ids_are_rejected _ =
          ~security:Authentication.Security.public route) (fun _ -> Lwt_result.return ())
   in
   let rejected fragment endpoints =
-    match Dream_adapter.routes endpoints with
+    match Router.routes endpoints with
     | exception Invalid_argument message ->
         assert_bool
           (Printf.sprintf "expected %S in %S" fragment message)
@@ -790,7 +801,7 @@ let test_duplicate_routes_and_operation_ids_are_rejected _ =
     | _ -> assert_failure ("expected rejection for " ^ fragment)
   in
   ignore
-    (Dream_adapter.routes
+    (Router.routes
        [
          endpoint ~operation_id:"a" Route.(root / "a");
          endpoint ~operation_id:"b" Route.(root / "b");
@@ -883,11 +894,11 @@ let test_no_content_headers _ =
       (fun _ () -> Lwt_result.return ())
   in
   let rendered =
-    Dream_adapter.handler endpoint (Dream.request ~method_:`POST "") |> Lwt_main.run
+    Router.handler endpoint (Http.request ~meth:`POST ()) |> Lwt_main.run
   in
-  assert_equal 204 (Dream.status rendered |> Dream.status_to_int);
-  assert_equal "" (Lwt_main.run (Dream.body rendered));
-  assert_equal (Some "cleared") (Dream.header rendered "X-Resource");
+  assert_equal 204 (Http.status_to_int rendered.status);
+  assert_equal "" rendered.body;
+  assert_equal (Some "cleared") (Http.response_header rendered "X-Resource");
   let success =
     (Endpoint.contract endpoint).responses
     |> List.find (fun (response : Api_contract.response) -> response.status = "204")
@@ -911,8 +922,8 @@ let test_json_response_headers _ =
          Route.(root / "cache"))
       (fun _ -> Lwt_result.return ())
   in
-  let rendered = Dream_adapter.handler endpoint (Dream.request "") |> Lwt_main.run in
-  assert_equal (Some "no-store") (Dream.header rendered "Cache-Control");
+  let rendered = Router.handler endpoint (Http.request ()) |> Lwt_main.run in
+  assert_equal (Some "no-store") (Http.response_header rendered "Cache-Control");
   let success =
     (Endpoint.contract endpoint).responses
     |> List.find (fun (response : Api_contract.response) -> response.status = "200")
@@ -945,22 +956,22 @@ let test_optional_request_body _ =
   let run ?json () =
     let request =
       match json with
-      | None -> Dream.request ~method_:`POST ""
+      | None -> Http.request ~meth:`POST ()
       | Some json ->
-          Dream.request ~method_:`POST
+          Http.request ~meth:`POST
             ~headers:[ ("Content-Type", "application/json") ]
-            json
+            ~body:(Http.string_body json) ()
     in
-    Dream_adapter.handler endpoint request |> Lwt_main.run
+    Router.handler endpoint request |> Lwt_main.run
   in
   let absent = run () in
-  assert_equal `OK (Dream.status absent);
+  assert_equal `OK absent.status;
   assert_equal None !seen;
   let present = run ~json:{|{"name":"x"}|} () in
-  assert_equal `OK (Dream.status present);
+  assert_equal `OK present.status;
   assert_equal (Some "x") !seen;
   let malformed = run ~json:"{" () in
-  assert_equal `Bad_Request (Dream.status malformed);
+  assert_equal `Bad_Request malformed.status;
   match (Endpoint.contract endpoint).request_body with
   | Some { Api_contract.required = false; _ } -> ()
   | _ -> assert_failure "optional request body must be documented as not required"
@@ -978,13 +989,13 @@ let test_no_body _ =
       (fun _ () -> Lwt_result.return ())
   in
   let rendered =
-    Dream_adapter.handler endpoint
-      (Dream.request ~method_:`POST
+    Router.handler endpoint
+      (Http.request ~meth:`POST
          ~headers:[ ("Content-Type", "application/json") ]
-         "{")
+         ~body:(Http.string_body "{") ())
     |> Lwt_main.run
   in
-  assert_equal `No_Content (Dream.status rendered);
+  assert_equal `No_Content rendered.status;
   let contract = Endpoint.contract endpoint in
   assert_equal None contract.request_body;
   assert_bool "no request-error statuses"
@@ -1077,14 +1088,15 @@ let test_derived_response_headers _ =
       (fun _ body -> Lwt_result.return body)
   in
   let created =
-    Dream_adapter.handler endpoint
-      (Dream.request ~method_:`POST
+    Router.handler endpoint
+      (Http.request ~meth:`POST
          ~headers:[ ("Content-Type", "application/json") ]
-         {|{"name":"42"}|})
+         ~body:(Http.string_body {|{"name":"42"}|})
+         ())
     |> Lwt_main.run
   in
-  assert_equal (Some "/items/42") (Dream.header created "Location");
-  assert_equal (Some "\"42\"") (Dream.header created "ETag");
+  assert_equal (Some "/items/42") (Http.response_header created "Location");
+  assert_equal (Some "\"42\"") (Http.response_header created "ETag");
   let success =
     (Endpoint.contract endpoint).responses
     |> List.find (fun (response : Api_contract.response) -> response.status = "201")

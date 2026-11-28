@@ -270,15 +270,17 @@ let canonical_name entries =
   fun dep -> Option.value (List.assoc_opt dep aliases) ~default:dep
 
 (* External libraries a library must never list. The framework core runs endpoints over
-   [Http] values only, so any server interpreter can serve it; Dream belongs to
-   [orest_web_runtime] alone, and [orest_api], the client, and its transport types stay
-   linkable by a client (docs/decisions/0004). *)
+   [Http] values only, so any server backend can serve it; [cohttp-lwt-unix] belongs to
+   [orest_http_cohttp] alone, and [orest_api], the client, its transport types, and the
+   in-process test harness stay linkable without an HTTP server (docs/decisions/0004,
+   docs/decisions/0009). *)
 let forbidden_external_deps =
   [
-    ("orest_web", [ "dream" ]);
-    ("orest_api", [ "dream" ]);
-    ("orest_web_client", [ "dream" ]);
-    ("api_client", [ "dream" ]);
+    ("orest_web", [ "dream"; "cohttp-lwt-unix" ]);
+    ("orest_api", [ "dream"; "cohttp-lwt-unix" ]);
+    ("orest_web_client", [ "dream"; "cohttp-lwt-unix" ]);
+    ("orest_web_testing", [ "dream"; "cohttp-lwt-unix" ]);
+    ("api_client", [ "dream"; "cohttp-lwt-unix" ]);
   ]
 
 let external_violations entry =

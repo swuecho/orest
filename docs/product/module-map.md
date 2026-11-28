@@ -63,6 +63,7 @@ is derived, and the doc comment is the reading interface.
 | orest_domain | User_id | Wire codec for the branded [UserId] component. | lib/domain/user_id.mli |
 | orest_domain | Username | Wire codec: a plain JSON string. | lib/domain/username.mli |
 | orest_domain | Wire | Wire codecs for the domain's opaque value types. | lib/domain/wire.mli |
+| orest_http_cohttp | Orest_http_cohttp | HTTP/1.1 server backend over [cohttp-lwt-unix] for {!Orest_web.Http.handler}. | support/orest_http_cohttp/orest_http_cohttp.mli |
 | orest_infrastructure | Argon2_password_hasher | The Argon2id implementation of {!Password_hasher}. | lib/infrastructure/argon2_password_hasher.mli |
 | orest_infrastructure | Database | The project's PostgreSQL access: {!Orest_qb.Database}, running the statements | lib/infrastructure/database.mli |
 | orest_infrastructure | Jwt_token_service | [create ~now ~secret ~lifetime] issues HS256 tokens that expire [lifetime] seconds | lib/infrastructure/jwt_token_service.mli |
@@ -112,8 +113,7 @@ is derived, and the doc comment is the reading interface.
 | orest_web_runtime | Conditional_get | Entity tags and conditional [GET] (RFC 9110 §8.8.3, §13.1.2). | orest-web/runtime/conditional_get.mli |
 | orest_web_runtime | Contract_mock | A mock server generated from the contract. | orest-web/runtime/contract_mock.mli |
 | orest_web_runtime | Cors | Cross-origin policy and middleware. | orest-web/runtime/cors.mli |
-| orest_web_runtime | Dream_adapter | The Dream interpreter for transport-neutral endpoints. | orest-web/runtime/dream_adapter.mli |
-| orest_web_runtime | Endpoint_operation | The operation id and route template that {!Dream_adapter.handler} records. | orest-web/runtime/endpoint_operation.mli |
+| orest_web_runtime | Endpoint_operation | The operation id and route template that {!Router.handler} records. | orest-web/runtime/endpoint_operation.mli |
 | orest_web_runtime | Health | Liveness and readiness probes. | orest-web/runtime/health.mli |
 | orest_web_runtime | Rate_limit | An in-memory, fixed-window rate limiter. | orest-web/runtime/rate_limit.mli |
 | orest_web_runtime | Request_deadline | A per-request deadline. | orest-web/runtime/request_deadline.mli |
@@ -121,14 +121,15 @@ is derived, and the doc comment is the reading interface.
 | orest_web_runtime | Request_log | The single-line request access log. | orest-web/runtime/request_log.mli |
 | orest_web_runtime | Request_telemetry | The request-level telemetry span. | orest-web/runtime/request_telemetry.mli |
 | orest_web_runtime | Request_trace | The trace id of the current request. | orest-web/runtime/request_trace.mli |
+| orest_web_runtime | Router | HTTP path routing and endpoint dispatch over {!Orest_web.Http}. | orest-web/runtime/router.mli |
 | orest_web_runtime | Security_headers | Response security headers. | orest-web/runtime/security_headers.mli |
 | orest_web_runtime | Server | Process-level HTTP serving shared by every API built on the framework: the standard | orest-web/runtime/server.mli |
 | orest_web_runtime | Server_settings | Plain server settings: a programmatic record, with no environment dependency. | orest-web/runtime/server_settings.mli |
-| orest_web_runtime | Server_shutdown | Tracks in-flight requests while a Dream server shuts down. | orest-web/runtime/server_shutdown.mli |
+| orest_web_runtime | Server_shutdown | Tracks in-flight requests while a server shuts down. | orest-web/runtime/server_shutdown.mli |
 | orest_web_testing | Client_assert | Assertions over typed {!Orest_web_client.Client} call results, independent of a test | orest-web/testing/client_assert.mli |
 | orest_web_testing | Conformance | The operation whose path template and method match [target], ignoring a query | orest-web/testing/conformance.mli |
 | orest_web_testing | Http_assert | Assertions over in-process HTTP replies, independent of a test runner. Failures | orest-web/testing/http_assert.mli |
-| orest_web_testing | Http_harness | In-process requests against any [Dream.handler], without a socket. | orest-web/testing/http_harness.mli |
+| orest_web_testing | Http_harness | In-process requests against any {!Orest_web.Http.handler}, without a socket. | orest-web/testing/http_harness.mli |
 | orest_web_testing | Openapi_assert | Structural validation of a generated OpenAPI 3.1 document. | orest-web/testing/openapi_assert.mli |
 | orest_web_tools | Cli | One command line for every contract tool. | orest-web/tools/cli.mli |
 | orest_web_tools | Command | Subcommands of one executable: a name, a one-line summary, and a function from the | orest-web/tools/command.mli |
@@ -180,6 +181,7 @@ The suites a reviewer reads; each case is named after the behavior it pins.
 | orest-web/test | tools_test.ml | The contract tools' command line, run in-process over a two-operation contract: every |
 | support/api_client_unix/test | net_test.ml | End-to-end tests for the network transport. An httpun server is started on an |
 | support/api_contract_diff/test | contract_diff_test.ml | A scalar carrying the generated-client annotations the diff must ignore. |
+| support/orest_http_cohttp/test | orest_http_cohttp_test.ml |  |
 | support/orest_qb/test | idempotency_store_test.ml | The PostgreSQL idempotency store, on a database of its own: the store's outcomes, |
 | support/otel_telemetry/test | otel_telemetry_test.ml |  |
 | support/postgres_support/test | derivation_test.ml |  |

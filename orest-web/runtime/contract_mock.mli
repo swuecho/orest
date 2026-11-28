@@ -11,7 +11,7 @@
     not application state, and should be replaced by a real implementation when a test
     needs behaviour. *)
 
-val handler : Api_contract.operation list -> Dream.handler
+val handler : Api_contract.operation list -> Http.handler
 
 val example : Yojson.Safe.t -> Yojson.Safe.t
 (** An example value for a JSON Schema, for callers that want the generator directly. *)

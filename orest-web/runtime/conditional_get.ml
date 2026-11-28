@@ -26,30 +26,27 @@ let matches ~if_none_match tag =
 let kept_on_not_modified =
   [ "cache-control"; "content-location"; "date"; "etag"; "expires"; "vary" ]
 
-let not_modified response =
+let not_modified (response : Http.response) =
   let headers =
-    Dream.all_headers response
+    response.headers
     |> List.filter (fun (name, _) ->
         List.mem (String.lowercase_ascii name) kept_on_not_modified)
   in
-  Dream.response ~status:`Not_Modified ~headers ""
+  Http.empty ~headers `Not_Modified
 
 let middleware handler request =
-  let* response = handler request in
-  match Dream.method_ request with
-  | (`GET | `HEAD)
-    when Dream.status response = `OK && not (Dream_adapter.streamed response) -> (
-      let* tag =
-        match Dream.header response "ETag" with
-        | Some tag -> Lwt.return tag
+  let+ response = handler request in
+  match Http.meth request with
+  | (`GET | `HEAD) when response.Http.status = `OK && not (Http.is_streamed response)
+    -> (
+      let response, tag =
+        match Http.response_header response "ETag" with
+        | Some tag -> (response, tag)
         | None ->
-            let+ body = Dream.body response in
-            let tag = etag_of_body body in
-            Dream.set_header response "ETag" tag;
-            tag
+            let tag = etag_of_body response.body in
+            (Http.set_header response "ETag" tag, tag)
       in
-      match Dream.header request "If-None-Match" with
-      | Some if_none_match when matches ~if_none_match tag ->
-          Lwt.return (not_modified response)
-      | _ -> Lwt.return response)
-  | _ -> Lwt.return response
+      match Http.header request "If-None-Match" with
+      | Some if_none_match when matches ~if_none_match tag -> not_modified response
+      | _ -> response)
+  | _ -> response

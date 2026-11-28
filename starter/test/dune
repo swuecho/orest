@@ -18,6 +18,7 @@
  (libraries
   starter_app
   orest-web-qb
+  orest-web
   orest-web.runtime
   orest-web.testing
   caqti
@@ -27,5 +28,4 @@
   unix
   lwt
   lwt.unix
-  dream
   yojson))

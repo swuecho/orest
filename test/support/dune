@@ -54,7 +54,6 @@
   orest_app
   orest_web_client
   openapi
-  dream
   caqti
   caqti-lwt
   caqti-lwt.unix

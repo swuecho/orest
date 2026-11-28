@@ -12,11 +12,15 @@ let settings : Server_settings.t =
 type reply = { status : int; headers : (string * string) list; body : string }
 
 let send handler ?(headers = []) ?(method_ = `GET) ?(body = "") target =
-  let response = Dream.test handler (Dream.request ~method_ ~target ~headers body) in
+  let response =
+    Http.test handler
+      (Http.request ~meth:method_ ~target ~client:"127.0.0.1:0" ~headers
+         ~body:(Http.string_body body) ())
+  in
   {
-    status = Dream.status_to_int (Dream.status response);
-    headers = Dream.all_headers response;
-    body = Lwt_main.run (Dream.body response);
+    status = Http.status_to_int response.status;
+    headers = response.headers;
+    body = Lwt_main.run (Http.read_response_body response);
   }
 
 let header_values name reply =
@@ -219,9 +223,7 @@ let test_http_response_is_sent_unchanged _ =
   assert_equal ~printer:int 302 moved.status;
   assert_equal (Some "/rooms/1") (header "Location" moved);
   let client =
-    Client.make
-      ~transport:(Dream_adapter.transport handler)
-      ~base_url:"http://localhost" ()
+    Client.make ~transport:(Router.transport handler) ~base_url:"http://localhost" ()
   in
   match Lwt_main.run (Client.call client (show_room ()) 7) with
   | Ok body -> assert_equal "<h1>Room 7</h1>" body
@@ -412,7 +414,7 @@ let test_client_encodes_forms _ =
     Client.make
       ~transport:(fun request ->
         seen := request.headers;
-        Dream_adapter.transport handler request)
+        Router.transport handler request)
       ~base_url:"http://localhost" ()
   in
   let call message =
@@ -475,7 +477,7 @@ let test_cookie_authentication _ =
       ~token:(fun () -> Some "abc--def")
       ~transport:(fun request ->
         seen := request.headers;
-        Dream_adapter.transport handler request)
+        Router.transport handler request)
       ~base_url:"http://localhost" ()
   in
   (match Lwt_main.run (Client.call client (list_rooms ())) with

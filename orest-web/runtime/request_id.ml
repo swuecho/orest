@@ -1,11 +1,7 @@
 open Lwt.Syntax
 
 let request_id_header = "X-Request-Id"
-
-let request_id_field : string Dream.field =
-  Dream.new_field ~name:"request_id" ~show_value:Fun.id ()
-
-let current request = Dream.field request request_id_field
+let current request = Http.request_id request
 let random_state = lazy (Random.State.make_self_init ())
 
 let generate_request_id () =
@@ -23,11 +19,10 @@ let acceptable_request_id value =
    response. Installed outermost, so router 404s and error responses carry the id too. *)
 let correlate inner request =
   let id =
-    match Dream.header request request_id_header with
+    match Http.header request request_id_header with
     | Some value when acceptable_request_id value -> value
     | _ -> generate_request_id ()
   in
-  Dream.set_field request request_id_field id;
-  let* response = inner request in
-  Dream.set_header response request_id_header id;
-  Lwt.return response
+  let request = Http.with_request_id request id in
+  let+ response = inner request in
+  Http.set_header response request_id_header id

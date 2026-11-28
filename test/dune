@@ -149,7 +149,6 @@
   orest_app
   orest_test_support
   ounit2
-  dream
   yojson))
 
 (test
@@ -188,7 +187,6 @@
   orest_web_client
   ptime
   ounit2
-  dream
   yojson))
 
 (test
@@ -221,7 +219,6 @@
   orest_app
   orest_test_support
   ounit2
-  dream
   yojson))
 
 (test

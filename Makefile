@@ -15,10 +15,10 @@ TEST_WATCH_BUILD_DIR ?= _build_test_watch
 # The framework packages build in release mode in their own directory, so a dependency
 # missing from an .opam file or a library reaching into the application fails here.
 PACKAGE_BUILD_DIR ?= _build_package
-FRAMEWORK_PACKAGES := orest-web,orest-web-client-unix,orest-web-otel,orest-web-qb
+FRAMEWORK_PACKAGES := orest-web,orest-http-cohttp,orest-web-client-unix,orest-web-otel,orest-web-qb
 # The test directories the packages' run-test fields name; the application's tests are
 # not part of any framework package.
-FRAMEWORK_TEST_DIRS := orest-web support/api_contract_diff support/api_client_unix support/otel_telemetry support/orest_qb
+FRAMEWORK_TEST_DIRS := orest-web support/orest_http_cohttp support/api_contract_diff support/api_client_unix support/otel_telemetry support/orest_qb
 RELEASE_PLATFORM ?= linux/amd64
 RELEASE_DIR ?= dist
 TEST ?=

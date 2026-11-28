@@ -6,9 +6,9 @@ let test_waits_for_active_request _ =
   let handler _request =
     let open Lwt.Syntax in
     let* () = finish_request in
-    Dream.empty `OK
+    Lwt.return (Http.empty `OK)
   in
-  let request = Dream.request "" in
+  let request = Http.request () in
   let active = Server_shutdown.middleware tracker handler request in
   Server_shutdown.begin_shutdown tracker;
   assert_bool "shutdown should wait for the active request"
@@ -33,9 +33,9 @@ let test_bounded_wait _ =
   let handler _request =
     let open Lwt.Syntax in
     let* () = never_finishes in
-    Dream.empty `OK
+    Lwt.return (Http.empty `OK)
   in
-  let _active = Server_shutdown.middleware tracker handler (Dream.request "") in
+  let _active = Server_shutdown.middleware tracker handler (Http.request ()) in
   Server_shutdown.begin_shutdown tracker;
   assert_equal `Timed_out
     (Server_shutdown.await_drained_within ~timeout:0.01 tracker |> Lwt_main.run);

@@ -29,7 +29,7 @@ let compiler_command build source =
   in
   String.concat ""
     [
-      "ocamlfind ocamlc -c -package dream,lwt.unix,yojson";
+      "ocamlfind ocamlc -c -package lwt.unix,yojson";
       include_directory "orest-web/.orest_web.objs/byte";
       include_directory "support/app_kernel/.app_kernel.objs/byte";
       include_directory "support/openapi/.openapi.objs/byte";

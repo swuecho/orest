@@ -184,7 +184,7 @@ let test_cancelled_request_finishes_span _ =
   let middleware = Request_telemetry.middleware ~telemetry in
   let handler = middleware (fun _request -> Lwt.fail Lwt.Canceled) in
   assert_raises Lwt.Canceled (fun () ->
-      Lwt_main.run (handler (Dream.request "/cancel")));
+      Lwt_main.run (handler (Http.request ~target:"/cancel" ())));
   match !spans with
   | [ span ] ->
       assert_equal App_telemetry.Server span.kind;

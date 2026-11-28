@@ -176,12 +176,14 @@ let test_typed_json_endpoint _ =
       (fun _ body -> Lwt.return (Ok (body * 2)))
   in
   let http_response =
-    Dream.request ~headers:[ ("Content-Type", "application/json") ] {|{"value":3}|}
-    |> Dream_adapter.handler endpoint
-    |> Lwt_main.run
+    Http.request
+      ~headers:[ ("Content-Type", "application/json") ]
+      ~body:(Http.string_body {|{"value":3}|})
+      ()
+    |> Router.handler endpoint |> Lwt_main.run
   in
-  assert_equal `Created (Dream.status http_response);
-  assert_equal {|{"doubled":6}|} (Lwt_main.run (Dream.body http_response));
+  assert_equal `Created http_response.status;
+  assert_equal {|{"doubled":6}|} http_response.body;
   let operation =
     Openapi_document.json [ Endpoint.contract endpoint ]
     |> assoc "paths" |> assoc "/double" |> assoc "post"
@@ -215,17 +217,18 @@ let test_validated_json_endpoint _ =
       (fun _ body -> Lwt.return (Ok body))
   in
   let run body =
-    Dream.request ~headers:[ ("Content-Type", "application/json") ] body
-    |> Dream_adapter.handler endpoint
-    |> Lwt_main.run
+    Http.request
+      ~headers:[ ("Content-Type", "application/json") ]
+      ~body:(Http.string_body body) ()
+    |> Router.handler endpoint |> Lwt_main.run
   in
   let malformed = run {|{"name":1}|} in
-  assert_equal `Bad_Request (Dream.status malformed);
+  assert_equal `Bad_Request malformed.status;
   let invalid = run {|{"name":"   "}|} in
-  assert_equal 422 (Dream.status invalid |> Dream.status_to_int);
+  assert_equal 422 (Http.status_to_int invalid.status);
   let valid = run {|{"name":" Alice "}|} in
-  assert_equal `OK (Dream.status valid);
-  assert_equal {|"Alice"|} (Lwt_main.run (Dream.body valid))
+  assert_equal `OK valid.status;
+  assert_equal {|"Alice"|} valid.body
 
 (* The default policy documents every status the shared error policy can answer with,
    in the framework's error body; public endpoints omit 401 and 403, and request errors

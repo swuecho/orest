@@ -577,8 +577,8 @@ The first list entry is outermost:
 
 ```ocaml
 (* Two pass-through middlewares standing in for real ones. *)
-let metrics : Dream.middleware = fun next request -> next request
-let resolve_tenant : Dream.middleware = fun next request -> next request
+let metrics : Orest_web.Http.middleware = fun next request -> next request
+let resolve_tenant : Orest_web.Http.middleware = fun next request -> next request
 
 let serve_with_middleware ~service =
   Server.run ~middleware:[ metrics; resolve_tenant ] ~title:"Items API"
@@ -599,7 +599,12 @@ those routes.
 ```ocaml
 let serve_with_home ~service =
   Server.run ~policy
-    ~routes:[ Dream.get "/" (fun _ -> Dream.respond "hello") ]
+    ~routes:
+      [
+        Orest_web_runtime.Router.get "/" (fun _ ->
+            Lwt.return
+              (Orest_web.Http.bytes ~status:`OK ~content_type:"text/plain" "hello"));
+      ]
     ~docs:false ~title:"Items API" Server_settings.default (endpoints ~service)
 ```
 

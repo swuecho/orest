@@ -59,7 +59,9 @@ let endpoint =
       App_effect.return (1, name))
 
 let () =
-  let handler = Dream.router (Orest_web_runtime.Dream_adapter.routes [ endpoint ]) in
+  let handler =
+    Orest_web_runtime.Router.router (Orest_web_runtime.Router.routes [ endpoint ])
+  in
   List.iter
     (fun (label, json) ->
       let reply =

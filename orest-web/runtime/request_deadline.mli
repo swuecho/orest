@@ -9,8 +9,8 @@
     failure. *)
 
 val middleware :
-  respond:(Dream.request -> App_error.t -> Dream.response Lwt.t) ->
+  respond:(Http.request -> App_error.t -> Http.response Lwt.t) ->
   request_timeout_seconds:float option ->
-  Dream.middleware
+  Http.middleware
 (** [middleware ~respond ~request_timeout_seconds] is the deadline watchdog. With [None]
     it is the identity. *)

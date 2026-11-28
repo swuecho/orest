@@ -99,29 +99,33 @@ let success_response (operation : Api_contract.operation) =
 
 let respond (operation : Api_contract.operation) =
   match success_response operation with
-  | None -> Dream.empty `No_Content
+  | None -> Lwt.return (Http.empty `No_Content)
   | Some (response : Api_contract.response) -> (
-      let code = Option.value (int_of_string_opt response.status) ~default:200 in
+      let status =
+        Http.int_to_status
+          (Option.value (int_of_string_opt response.status) ~default:200)
+      in
       match (response.schema, response.media_types) with
       | Some schema, "application/json" :: _ ->
-          Dream.json ~code (Yojson.Safe.to_string (example_at schema))
+          Lwt.return (Http.json ~status (Yojson.Safe.to_string (example_at schema)))
       | Some _, media_type :: _ ->
-          Dream.respond ~code ~headers:[ ("Content-Type", media_type) ] ""
-      | Some _, [] | None, _ -> Dream.respond ~code "")
+          Lwt.return (Http.bytes ~status ~content_type:media_type "")
+      | Some _, [] | None, _ -> Lwt.return (Http.empty status))
 
 let route (operation : Api_contract.operation) =
   let handler _request = respond operation in
   match operation.meth with
-  | `GET -> Dream.get operation.path handler
-  | `POST -> Dream.post operation.path handler
-  | `PUT -> Dream.put operation.path handler
-  | `PATCH -> Dream.patch operation.path handler
-  | `DELETE -> Dream.delete operation.path handler
+  | `GET -> Router.get operation.path handler
+  | `POST -> Router.post operation.path handler
+  | `PUT -> Router.put operation.path handler
+  | `PATCH -> Router.patch operation.path handler
+  | `DELETE -> Router.delete operation.path handler
 
 let handler operations =
-  Dream.router
+  Router.router
     (List.map route operations
     @ [
-        Dream.any "/**" (fun _request ->
-            Dream.json ~status:`Not_Found {|{"error":"not found","code":"not_found"}|});
+        Router.any "/**" (fun _request ->
+            Lwt.return
+              (Http.json ~status:`Not_Found {|{"error":"not found","code":"not_found"}|}));
       ])

@@ -56,8 +56,8 @@ let auth =
       else App_effect.fail App_error.Unauthorized)
 
 let handler =
-  Dream.router
-    (Dream_adapter.routes
+  Router.router
+    (Router.routes
        [
          Endpoint.implement (get_item ()) ~auth:Authentication.public
            (fun slug verbose () -> App_effect.return { slug; verbose; owner = None });
@@ -85,8 +85,7 @@ let handler =
 let client ?token () =
   Client.make
     ~token:(fun () -> token)
-    ~transport:(Dream_adapter.transport handler)
-    ~base_url:"http://localhost/" ()
+    ~transport:(Router.transport handler) ~base_url:"http://localhost/" ()
 
 let run computation = Lwt_main.run computation
 
@@ -155,7 +154,7 @@ let test_token_only_where_documented _ =
       ~token:(fun () -> Some "secret")
       ~transport:(fun request ->
         seen := request.headers;
-        Dream_adapter.transport handler request)
+        Router.transport handler request)
       ~base_url:"http://localhost" ()
   in
   ignore (run (Client.call recording (get_item ()) "x" false));

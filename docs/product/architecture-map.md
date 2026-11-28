@@ -25,6 +25,7 @@ graph are project libraries only; external dependencies are omitted.
 | orest_application |  | lib/application | app_kernel, orest_domain, orest_ports |
 | orest_config |  | lib/config | env_config, orest_web, orest_web_runtime, orest_web_env |
 | orest_domain |  | lib/domain | openapi |
+| orest_http_cohttp | orest-http-cohttp | support/orest_http_cohttp | orest_web |
 | orest_infrastructure |  | lib/infrastructure | app_kernel, orest_domain, orest_ports, postgres_support, orest_qb, jwt_support, argon2_support, validation_support |
 | orest_ports |  | lib/ports | orest_domain, app_kernel, validation_support |
 | orest_qb | orest-web-qb | support/orest_qb | app_kernel, validation_support, orest_web, lifecycle_support |
@@ -33,8 +34,8 @@ graph are project libraries only; external dependencies are omitted.
 | orest_web | orest-web | orest-web | app_kernel, validation_support, dto_support, openapi |
 | orest_web_client | orest-web.client | orest-web/client | orest_web, api_client, openapi |
 | orest_web_env | orest-web.env | orest-web/env | orest_web, orest_web_runtime, env_config |
-| orest_web_runtime | orest-web.runtime | orest-web/runtime | orest_web, app_kernel, api_client, openapi |
-| orest_web_testing | orest-web.testing | orest-web/testing | openapi, api_client, orest_web_client |
+| orest_web_runtime | orest-web.runtime | orest-web/runtime | orest_web, orest_http_cohttp, app_kernel, api_client, openapi |
+| orest_web_testing | orest-web.testing | orest-web/testing | openapi, orest_web, api_client, orest_web_client |
 | orest_web_tools | orest-web.tools | orest-web/tools | orest_web, orest_web_runtime, app_kernel, api_contract_diff, openapi |
 | orest_workspace_web |  | lib/web/workspace | app_kernel, orest_api, orest_web, orest_domain, orest_application, validation_support, openapi |
 | otel_telemetry | orest-web-otel | support/otel_telemetry | app_kernel, api_client, api_client_unix |
@@ -136,6 +137,7 @@ graph LR
   orest_domain --> orest_registry_web
   orest_domain --> orest_test_support
   orest_domain --> orest_workspace_web
+  orest_http_cohttp --> orest_web_runtime
   orest_infrastructure --> orest_test_support
   orest_ports --> orest_app
   orest_ports --> orest_application
@@ -149,12 +151,14 @@ graph LR
   orest_web --> orest_api
   orest_web --> orest_app
   orest_web --> orest_config
+  orest_web --> orest_http_cohttp
   orest_web --> orest_qb
   orest_web --> orest_registry_web
   orest_web --> orest_test_support
   orest_web --> orest_web_client
   orest_web --> orest_web_env
   orest_web --> orest_web_runtime
+  orest_web --> orest_web_testing
   orest_web --> orest_web_tools
   orest_web --> orest_workspace_web
   orest_web --> starter

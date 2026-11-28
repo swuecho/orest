@@ -140,7 +140,8 @@ contents. These requests execute whenever the documentation examples run.
 let endpoints =
   [ get_greeting; create_greeting; list_greetings; delete_greeting ]
 
-let handler = Dream.router (Orest_web_runtime.Dream_adapter.routes endpoints)
+let handler =
+  Orest_web_runtime.Router.router (Orest_web_runtime.Router.routes endpoints)
 let contracts = Endpoint.contracts endpoints
 
 let () =

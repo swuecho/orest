@@ -1,10 +1,9 @@
 (** Transport-neutral HTTP requests and responses.
 
-    The core decodes, authenticates, and answers endpoints over these values only, so it
-    depends on no HTTP server. A server interpreter converts its own request into a
-    {!type-request} and the returned {!type-response} back; the Dream one is
-    [Orest_web_runtime.Dream_adapter]. A test builds a request directly with
-    {!val:request}. *)
+    The core, runtime middleware, router, and test harness all operate over these values
+    directly, so none of them depend on a specific HTTP server. A server backend such as
+    [Orest_http_cohttp] translates wire requests into {!type-request} and writes
+    {!type-response} back. A test builds a request directly with {!val:request}. *)
 
 type status =
   [ `Continue
@@ -76,6 +75,20 @@ type meth =
 (** A request method. [`Other] carries any other method name as received, such as
     ["CONNECT"]. *)
 
+val method_to_string : meth -> string
+(** Canonical uppercase HTTP method name, such as ["GET"]. *)
+
+val string_to_method : string -> meth
+(** Parses an HTTP method name into {!type-meth}; unknown names become [`Other]. *)
+
+module Field : sig
+  type 'a t
+  (** A typed key for per-request metadata shared between middleware and handlers (for
+      example, the matched endpoint operation or trace context). *)
+
+  val create : ?name:string -> unit -> 'a t
+end
+
 type request
 
 val request :
@@ -120,6 +133,9 @@ val header : request -> string -> string option
 val headers : request -> string -> string list
 (** Every value of a header, matched case-insensitively, in order. *)
 
+val all_headers : request -> (string * string) list
+(** Every request header in order. *)
+
 val query : request -> string -> string option
 (** The first value of a query parameter. *)
 
@@ -143,10 +159,23 @@ val request_id : request -> string option
 val body_limit : request -> int option
 val body : request -> body
 val idempotency : request -> Idempotency.store option
+val field : request -> 'a Field.t -> 'a option
+
+val set_field : request -> 'a Field.t -> 'a -> unit
+(** Attaches [value] to [request] under [field]. The field store is shared across
+    functional copies of the same request (such as {!with_body} or {!with_path_params})
+    so an outer middleware can read metadata set by an inner handler after it returns.
+*)
 
 val with_body : request -> body -> request
 (** The same request with another body: what an interpreter passes on after reading the
     body itself. *)
+
+val with_path_params : request -> (string * string) list -> request
+val with_request_id : request -> string -> request
+val with_body_limit : request -> int -> request
+val with_idempotency : request -> Idempotency.store -> request
+val with_client : request -> string -> request
 
 type stream = (string -> unit Lwt.t) -> unit Lwt.t
 (** A body written gradually. The server calls it once with [write], which sends a chunk
@@ -219,3 +248,32 @@ val stream :
 (** A response whose body is written as it is produced, such as [text/event-stream]:
     [headers] followed by [Content-Type: content_type]. Middleware that needs the whole
     body (an [ETag], compression) leaves it alone. *)
+
+val response_header : response -> string -> string option
+(** The first value of a response header, matched case-insensitively. *)
+
+val response_headers : response -> string -> string list
+(** Every value of a response header, matched case-insensitively, in order. *)
+
+val add_header : response -> string -> string -> response
+(** Appends a header pair without replacing existing headers of the same name. *)
+
+val set_header : response -> string -> string -> response
+(** Replaces every existing header of the same name (case-insensitively) with one entry.
+*)
+
+val set_body : response -> string -> response
+(** Replaces the response body with a buffered string and clears any stream. *)
+
+val with_status : response -> [< status ] -> response
+val is_streamed : response -> bool
+
+val read_response_body : response -> string Lwt.t
+(** Returns the full response body as a string, collecting chunks when {!is_streamed} is
+    [true]. Intended for in-process testing and transports. *)
+
+type handler = request -> response Lwt.t
+type middleware = handler -> handler
+
+val test : handler -> request -> response
+(** Runs one request through [handler] in-process with [Lwt_main.run]. *)

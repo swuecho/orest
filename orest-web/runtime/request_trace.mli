@@ -10,10 +10,10 @@ type context = { trace_id : string; span_id : string }
 val trace_header : string
 (** The response header carrying the trace id, ["X-Trace-Id"]. *)
 
-val current : Dream.request -> context option
+val current : Http.request -> context option
 (** The current request's trace and span id, once the telemetry middleware has started
     the request span. *)
 
-val set : Dream.request -> context -> unit
+val set : Http.request -> context -> unit
 (** Records the context. Called by the telemetry middleware; exposed so a lower-level
     integration can seed it. *)

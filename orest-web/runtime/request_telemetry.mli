@@ -6,4 +6,4 @@
     [Server] span per request with the method, path, response status, and — when a typed
     endpoint matched — the operation id. *)
 
-val middleware : telemetry:App_telemetry.t -> Dream.middleware
+val middleware : telemetry:App_telemetry.t -> Http.middleware
