@@ -94,45 +94,66 @@ implementations.
 
 ## Configuration
 
-The application recognizes these environment variables:
+Every variable has a local development default. Invalid values for any of them
+are reported together at startup and the process exits with status 2.
 
-- `DATABASE_URL`
-- `DATABASE_STATEMENT_TIMEOUT_MS` (defaults to 0, no timeout; a positive value
+### Essential
+
+Core settings for connecting to PostgreSQL, signing tokens, and binding the HTTP
+server:
+
+- `DATABASE_URL` (defaults to `postgresql://orest:orest@localhost:5439/orest`)
+- `JWT_SECRET` (set this to a strong secret of at least 16 characters outside
+  local development)
+- `PUBLIC_API_URL` (defaults to `http://localhost:8080`)
+- `INTERFACE` (defaults to `0.0.0.0`)
+- `PORT` (defaults to `8080`)
+
+### Production and tuning
+
+Sensible defaults work out of the box; adjust these when deploying behind a
+reverse proxy or tuning limits and timeouts:
+
+- `TRUSTED_PROXIES` (comma-separated IP addresses; empty by default. Set it to
+  the address of the reverse proxy in front of the API, such as `127.0.0.1` for
+  the Caddy deployment, so the rate limiter reads the client from
+  `X-Forwarded-For` instead of seeing every request as the proxy's)
+- `SECURITY_HEADERS` (defaults to `true`; set to `false` to omit the response
+  security headers, for example when an edge proxy sets them)
+- `JWT_LIFETIME_SECONDS` (defaults to `604800`, seven days)
+- `MAX_JSON_BODY_BYTES` (defaults to `1048576` bytes)
+- `REQUEST_TIMEOUT_SECONDS` (unset by default; a positive value sets a
+  per-request deadline. A request that outlives it is cancelled and answered
+  as a retryable timeout, and database queries run under the remaining budget)
+- `DATABASE_STATEMENT_TIMEOUT_MS` (defaults to `0`, no timeout; a positive value
   sets PostgreSQL `statement_timeout` on every pooled connection, so a statement
   that runs longer is aborted and answered as a retryable timeout)
-- `PUBLIC_API_URL`
-- `INTERFACE`
-- `PORT`
-- `CORS_ALLOW_ORIGIN`
+- `SHUTDOWN_TIMEOUT_SECONDS` (defaults to `30`; longest wait for in-flight
+  requests before the database pool is released)
+
+### Add-ons
+
+Optional features you only need to configure when enabling browser cross-origin
+access or OpenTelemetry export:
+
+#### CORS
+
+- `CORS_ALLOW_ORIGIN` (defaults to `*`)
 - `CORS_ALLOW_METHODS` (comma-separated; defaults to the framework's methods)
 - `CORS_ALLOW_HEADERS` (comma-separated; defaults to `Accept, Authorization,
   Content-Type, X-Request-Id`)
 - `CORS_EXPOSE_HEADERS` (comma-separated; defaults to `X-Request-Id,
   X-Trace-Id`)
-- `CORS_ALLOW_CREDENTIALS` (defaults to true; ignored for a wildcard origin)
-- `CORS_MAX_AGE_SECONDS` (defaults to 86400)
-- `JWT_SECRET` (set this to a strong secret outside local development)
-- `JWT_LIFETIME_SECONDS` (defaults to 604800, seven days)
-- `MAX_JSON_BODY_BYTES` (defaults to 1048576 bytes)
-- `SECURITY_HEADERS` (defaults to true; set to false to omit the response security
-  headers, for example when an edge proxy sets them)
+- `CORS_ALLOW_CREDENTIALS` (defaults to `true`; ignored for a wildcard origin)
+- `CORS_MAX_AGE_SECONDS` (defaults to `86400`)
+
+#### OpenTelemetry
+
 - `OTEL_EXPORTER_OTLP_ENDPOINT` (unset by default; an OpenTelemetry collector
   base URL. When set, spans are exported as OTLP/HTTP to
   `<endpoint>/v1/traces`)
 - `OTEL_SERVICE_NAME` (defaults to `orest`; the OTLP `service.name` resource
   attribute)
-- `REQUEST_TIMEOUT_SECONDS` (unset by default; a positive value sets a
-  per-request deadline. A request that outlives it is cancelled and answered
-  as a retryable timeout, and database queries run under the remaining budget)
-- `SHUTDOWN_TIMEOUT_SECONDS` (defaults to 30; longest wait for in-flight
-  requests before the database pool is released)
-- `TRUSTED_PROXIES` (comma-separated IP addresses; empty by default. Set it to
-  the address of the reverse proxy in front of the API, such as `127.0.0.1` for
-  the Caddy deployment, so the rate limiter reads the client from
-  `X-Forwarded-For` instead of seeing every request as the proxy's)
-
-Invalid values for any of these are reported together at startup and the
-process exits with status 2.
 
 ## Security
 
