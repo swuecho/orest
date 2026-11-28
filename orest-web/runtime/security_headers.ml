@@ -30,20 +30,23 @@ let none =
     content_security_policy = None;
   }
 
-let set response name = function
-  | Some value -> Dream.set_header response name value
-  | None -> ()
+let set name value response =
+  match value with
+  | Some value -> Http.set_header response name value
+  | None -> response
 
 let apply headers response =
-  set response "Strict-Transport-Security" headers.hsts;
-  if headers.content_type_options then
-    Dream.set_header response "X-Content-Type-Options" "nosniff";
-  set response "Referrer-Policy" headers.referrer_policy;
-  set response "X-Frame-Options" headers.frame_options;
-  set response "Content-Security-Policy" headers.content_security_policy;
   response
+  |> set "Strict-Transport-Security" headers.hsts
+  |> (fun r ->
+  if headers.content_type_options then
+    Http.set_header r "X-Content-Type-Options" "nosniff"
+  else r)
+  |> set "Referrer-Policy" headers.referrer_policy
+  |> set "X-Frame-Options" headers.frame_options
+  |> set "Content-Security-Policy" headers.content_security_policy
 
 let middleware headers inner request =
   let open Lwt.Syntax in
-  let* response = inner request in
-  Lwt.return (apply headers response)
+  let+ response = inner request in
+  apply headers response

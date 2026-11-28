@@ -57,7 +57,7 @@ let test_policy _ =
          Route.(root / "items"))
       (fun _ _ -> App_effect.fail (App_error.Not_found "item"))
   in
-  let handler = Dream.router (Dream_adapter.routes [ endpoint ]) in
+  let handler = Router.router (Router.routes [ endpoint ]) in
   let check json status body =
     let reply = Http_harness.send handler ~method_:`POST ~json "/items" in
     assert_equal status reply.status;

@@ -11,5 +11,4 @@
   app_kernel
   validation_support
   openapi
-  yojson
-  dream))
+  yojson))

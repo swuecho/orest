@@ -18,16 +18,16 @@ val pp_failure : Format.formatter -> failure -> unit
 
 val find_operation :
   Api_contract.operation list ->
-  method_:Dream.method_ ->
+  method_:Http.meth ->
   target:string ->
   Api_contract.operation option
 (** The operation whose path template and method match [target], ignoring a query
-    string. [target] is the concrete request path; the operation's path uses Dream's
+    string. [target] is the concrete request path; the operation's path uses the
     [/:name] parameter form. *)
 
 val check_request :
   Api_contract.operation list ->
-  method_:Dream.method_ ->
+  method_:Http.meth ->
   target:string ->
   json:string option ->
   failure list
@@ -37,7 +37,7 @@ val check_request :
 
 val check_response :
   Api_contract.operation list ->
-  method_:Dream.method_ ->
+  method_:Http.meth ->
   target:string ->
   status:int ->
   body:string ->
@@ -50,13 +50,13 @@ val check_response :
     ([304] on [GET] or [429]). *)
 
 val send :
-  Dream.handler ->
+  Http.handler ->
   Api_contract.operation list ->
   ?token_scheme:string ->
   ?token:string ->
   ?json:string ->
   ?headers:(string * string) list ->
-  ?method_:Dream.method_ ->
+  ?method_:Http.meth ->
   string ->
   Http_harness.reply
 (** [send handler operations ...] is {!Http_harness.send}, but the response body is

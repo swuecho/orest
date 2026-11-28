@@ -12,7 +12,7 @@
     {!Conditional_get} ignores the suffix when it compares. A streamed response is never
     buffered or compressed, so Server-Sent Events still arrive one at a time. *)
 
-val middleware : ?min_bytes:int -> Dream.middleware
+val middleware : ?min_bytes:int -> Http.middleware
 
 val accepts_gzip : string -> bool
 (** Whether an [Accept-Encoding] value accepts [gzip] ([gzip] or [*] with a non-zero

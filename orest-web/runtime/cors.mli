@@ -19,11 +19,11 @@ val default : t
     allowed, and a one-day preflight cache. Change a field with
     [{ Cors.default with allow_headers = ... }]. *)
 
-val middleware : allow_origin:string -> cors:t -> Dream.middleware
+val middleware : allow_origin:string -> cors:t -> Http.middleware
 (** [middleware ~allow_origin ~cors inner] runs [inner] and adds the CORS response
     headers. A configured allow-list echoes the request's [Origin] only when it matches
     (omitting [Access-Control-Allow-Origin] otherwise) and adds [Vary: Origin]; the
     wildcard form omits credentials. *)
 
-val preflight : Dream.handler
+val preflight : Http.handler
 (** An OPTIONS handler that answers [204]. *)

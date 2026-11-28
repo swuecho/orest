@@ -26,13 +26,13 @@ let split_origins value =
    [Vary: Origin]. The wildcard form never carries credentials. *)
 let middleware ~allow_origin ~(cors : t) inner request =
   let open Lwt.Syntax in
-  let* response = inner request in
+  let+ response = inner request in
   let allowed = split_origins allow_origin in
   let wildcard = List.mem "*" allowed in
   let selected =
     if wildcard then Some "*"
     else
-      match Dream.header request "Origin" with
+      match Http.header request "Origin" with
       | Some origin when List.mem origin allowed -> Some origin
       | _ -> None
   in
@@ -51,11 +51,12 @@ let middleware ~allow_origin ~(cors : t) inner request =
         @ (if credentials then [ ("Access-Control-Allow-Credentials", "true") ] else [])
         @ vary
         @
-        match Dream.method_ request with
+        match Http.meth request with
         | `OPTIONS -> [ ("Access-Control-Max-Age", string_of_int cors.max_age_seconds) ]
         | _ -> [])
   in
-  List.iter (fun (name, value) -> Dream.add_header response name value) headers;
-  Lwt.return response
+  List.fold_left
+    (fun response (name, value) -> Http.add_header response name value)
+    response headers
 
-let preflight _request = Dream.empty `No_Content
+let preflight _request = Lwt.return (Http.empty `No_Content)

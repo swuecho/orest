@@ -16,14 +16,14 @@ let test_status_and_message _ =
   assert_equal "quota exceeded" (Error_policy.error_message error)
 
 let test_response_status _ =
-  let request = Dream.request "" in
-  let response = Dream_adapter.respond_error policy request error |> Lwt_main.run in
-  assert_equal `Payment_Required (Dream.status response)
+  let request = Http.request () in
+  let response = Router.respond_error policy request error |> Lwt_main.run in
+  assert_equal `Payment_Required response.status
 
 let test_catalogue_includes_registered_status _ =
   let statuses =
     List.map
-      (fun (status, _) -> Dream.status_to_int status)
+      (fun (status, _) -> Http.status_to_int status)
       (Error_policy.error_catalogue ~registry ())
   in
   assert_bool "registered status is documented" (List.mem 402 statuses)
@@ -65,10 +65,11 @@ let test_error_codes_are_stable _ =
     (Error_policy.request_error_code (Request_error.Malformed_body "x"))
 
 let test_response_body_carries_code _ =
-  let request = Dream.request "" in
+  let request = Http.request () in
   let body =
-    Dream_adapter.respond_error policy request error
-    |> Lwt_main.run |> Dream.body |> Lwt_main.run |> Yojson.Safe.from_string
+    Router.respond_error policy request error
+    |> Lwt_main.run |> Http.read_response_body |> Lwt_main.run
+    |> Yojson.Safe.from_string
   in
   match body with
   | `Assoc fields -> (

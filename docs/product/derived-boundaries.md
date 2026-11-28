@@ -87,7 +87,9 @@ let invite_endpoint =
       App_effect.return (String.concat " " ([ role; invite.name ] @ Option.to_list invite.note)))
 
 let () =
-  let handler = Dream.router (Orest_web_runtime.Dream_adapter.routes [ invite_endpoint ]) in
+  let handler =
+    Orest_web_runtime.Router.router (Orest_web_runtime.Router.routes [ invite_endpoint ])
+  in
   let send json = Http_harness.send handler ~method_:`POST ~json "/invites" in
   Http_assert.json (`String "admin Ada") (send {|{"role":"admin","name":" Ada "}|});
   let invalid = send {|{"role":"owner","name":"","note":""}|} in
@@ -148,7 +150,8 @@ let endpoint =
        Route.(root / "settings"))
     (fun () patch -> App_effect.return (apply patch))
 
-let handler = Dream.router (Orest_web_runtime.Dream_adapter.routes [ endpoint ])
+let handler =
+  Orest_web_runtime.Router.router (Orest_web_runtime.Router.routes [ endpoint ])
 
 let () =
   let send json = Http_harness.send handler ~method_:`PATCH ~json "/settings" in

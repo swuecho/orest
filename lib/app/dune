@@ -38,5 +38,4 @@
   orest_account_web
   orest_registry_web
   orest_workspace_web
-  dream
   unix))

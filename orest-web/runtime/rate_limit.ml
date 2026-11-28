@@ -16,11 +16,11 @@ let create ~limit ~window_seconds () =
     invalid_arg "Rate_limit.create: window_seconds must be positive";
   { limit; window_seconds; table = Hashtbl.create 64; last_sweep = Float.neg_infinity }
 
-(* [Dream.client] is [address:port]; the port changes on every connection, so a limiter
+(* [Http.client] is [address:port]; the port changes on every connection, so a limiter
    keyed on it would never see a repeat. Strip it. An IPv6 address is bracketed; the
    brackets are dropped too, so the result has the form of an [X-Forwarded-For] entry. *)
 let peer_address request =
-  let client = Dream.client request in
+  let client = Option.value (Http.client request) ~default:"" in
   match (String.index_opt client '[', String.index_opt client ']') with
   | Some open_, Some close when open_ < close ->
       String.sub client (open_ + 1) (close - open_ - 1)
@@ -36,7 +36,7 @@ let is_trusted trusted_proxies text =
   | exception Failure _ -> false
 
 let forwarded_for request =
-  Dream.headers request "X-Forwarded-For"
+  Http.headers request "X-Forwarded-For"
   |> List.concat_map (String.split_on_char ',')
   |> List.map String.trim
   |> List.filter (fun entry -> not (String.equal entry ""))
@@ -92,8 +92,7 @@ let middleware ?(policy = Error_policy.make ())
       | Ok () -> inner request
       | Error retry_after ->
           let open Lwt.Syntax in
-          let* response =
-            Dream_adapter.respond_error policy request App_error.Too_many_requests
+          let+ response =
+            Router.respond_error policy request App_error.Too_many_requests
           in
-          Dream.set_header response "Retry-After" (string_of_int retry_after);
-          Lwt.return response)
+          Http.set_header response "Retry-After" (string_of_int retry_after))

@@ -49,7 +49,7 @@ let group cases ~code_of ~status_of ~scope =
   List.iter
     (fun (origin, error) ->
       let code = code_of error in
-      let status = Dream.status_to_int (status_of error) in
+      let status = Http.status_to_int (status_of error) in
       match Hashtbl.find_opt table code with
       | Some (_, origins) -> Hashtbl.replace table code (status, origins @ [ origin ])
       | None -> Hashtbl.add table code (status, [ origin ]))
@@ -74,7 +74,7 @@ let rows () =
       ~status_of:Error_policy.status_of_error ~scope:(fun status ->
         let documented =
           Error_policy.error_catalogue ()
-          |> List.map (fun (status, _) -> Dream.status_to_int status)
+          |> List.map (fun (status, _) -> Http.status_to_int status)
         in
         if List.mem status documented then "operation" else "router")
   in

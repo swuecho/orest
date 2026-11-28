@@ -41,7 +41,7 @@ val api_title : string
 (** The title of the OpenAPI document and the documentation page. *)
 
 val auth_rate_limit :
-  trusted_proxies:Unix.inet_addr list -> Rate_limit.t -> Dream.middleware
+  trusted_proxies:Unix.inet_addr list -> Rate_limit.t -> Http.middleware
 (** [auth_rate_limit ~trusted_proxies t] limits the credential endpoints
     ([POST /api/users] and [POST /api/users/login]) by client address, so repeated
     password hashing cannot be used to exhaust the process. A request from one of
@@ -55,7 +55,7 @@ val handler :
   shutdown:Server_shutdown.t ->
   runtime:runtime ->
   ports ->
-  Dream.handler
+  Http.handler
 (** {!Server.handler} over {!endpoints}: the complete HTTP handler with the framework's
     standard middleware stack. The executable serves the same composition through
     {!Server.run}. *)

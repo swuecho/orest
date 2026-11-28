@@ -6,12 +6,9 @@
 
 type operation = { operation_id : string; route : string }
 
-let field : operation Dream.field =
-  Dream.new_field ~name:"operation"
-    ~show_value:(fun operation -> operation.operation_id)
-    ()
+let field : operation Http.Field.t = Http.Field.create ~name:"operation" ()
 
 let set request ~operation_id ~route =
-  Dream.set_field request field { operation_id; route }
+  Http.set_field request field { operation_id; route }
 
-let current request = Dream.field request field
+let current request = Http.field request field

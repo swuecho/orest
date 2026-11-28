@@ -280,8 +280,9 @@ let test_cors_is_configurable _ =
 let test_application_middleware_wraps_the_router _ =
   let seen = ref [] in
   let marker _inner request =
-    seen := Dream.method_ request :: !seen;
-    Dream.respond ~status:`Accepted "short-circuited"
+    seen := Http.meth request :: !seen;
+    Lwt.return
+      (Http.bytes ~status:`Accepted ~content_type:"text/plain" "short-circuited")
   in
   let handler =
     Server.handler ~logger:false ~middleware:[ marker ] ~title:"Test API" settings
@@ -330,8 +331,8 @@ let test_head_reuses_get_without_body _ =
 
 let test_top_level_exception_boundary _ =
   let handler =
-    Dream_adapter.guard (Error_policy.make ()) ~component:"server"
-      ~operation:"middleware" (fun _request -> failwith "boom")
+    Router.guard (Error_policy.make ()) ~component:"server" ~operation:"middleware"
+      (fun _request -> failwith "boom")
   in
   let reply = Http_harness.send handler "/anything" in
   assert_equal 500 reply.status;
@@ -366,7 +367,10 @@ let test_policy_renders_fallbacks _ =
     (Http_harness.json wrong)
 
 let test_extra_routes_are_mounted _ =
-  let extra = Dream.get "/extra" (fun _request -> Dream.respond "extra") in
+  let extra =
+    Router.get "/extra" (fun _request ->
+        Lwt.return (Http.bytes ~status:`OK ~content_type:"text/plain" "extra"))
+  in
   let handler =
     Server.handler ~logger:false ~title:"Test API" ~routes:[ extra ] settings
       ~shutdown:(Server_shutdown.create ()) endpoints

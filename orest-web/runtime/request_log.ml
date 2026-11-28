@@ -42,13 +42,13 @@ let middleware inner request =
     Printf.eprintf "%s\n%!"
       (line ~color:(Lazy.force color_enabled) ~timestamp:(timestamp started) ~status
          ~duration_ms
-         ~method_:(Dream.method_to_string (Dream.method_ request))
-         ~target:(Dream.target request) ~request_id ~trace_id)
+         ~method_:(Http.method_to_string (Http.meth request))
+         ~target:(Http.target request) ~request_id ~trace_id)
   in
   Lwt.try_bind
     (fun () -> inner request)
     (fun response ->
-      emit (Dream.status response |> Dream.status_to_int);
+      emit (Http.status_to_int response.Http.status);
       Lwt.return response)
     (fun exn ->
       emit (match exn with Lwt.Canceled -> 499 | _ -> 500);

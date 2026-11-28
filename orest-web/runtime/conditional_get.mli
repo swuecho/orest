@@ -7,9 +7,10 @@
 
     Tags are compared weakly, as [If-None-Match] requires, and a [-gzip] suffix
     {!Compression} added is ignored, so a tag a client received compressed still
-    matches. A streamed response ({!Dream_adapter.streamed}) is never read or tagged. *)
+    matches. A streamed response ({!Orest_web.Http.is_streamed}) is never read or
+    tagged. *)
 
-val middleware : Dream.middleware
+val middleware : Http.middleware
 
 val etag_of_body : string -> string
 (** The quoted strong tag for a body. *)

@@ -1,0 +1,16 @@
+(test
+ (package orest-http-cohttp)
+ (name orest_http_cohttp_test)
+ (action
+  (run %{test} -runner sequential))
+ (libraries
+  orest_http_cohttp
+  orest_web
+  cohttp
+  cohttp-lwt
+  cohttp-lwt-unix
+  lwt
+  lwt.unix
+  unix
+  uri
+  ounit2))

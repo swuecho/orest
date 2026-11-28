@@ -35,7 +35,7 @@ let path_matches template target =
        (fun template target -> is_parameter template || String.equal template target)
        template_segments target_segments
 
-let method_matches (contract : Api_contract.http_method) (request : Dream.method_) =
+let method_matches (contract : Api_contract.http_method) (request : Http.meth) =
   match (contract, request) with
   | `GET, `GET | `POST, `POST | `PUT, `PUT | `PATCH, `PATCH | `DELETE, `DELETE -> true
   | _ -> false
@@ -141,7 +141,7 @@ let fail_on = function
    the response body after it arrives. *)
 let transport operations inner (request : Api_client.request) =
   let open Lwt.Syntax in
-  let method_ = Dream.string_to_method request.method_ in
+  let method_ = Http.string_to_method request.method_ in
   let target =
     match Uri.path_and_query (Uri.of_string request.url) with
     | "" -> "/"

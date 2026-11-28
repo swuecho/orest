@@ -12,33 +12,33 @@ let test_window _ =
   assert_equal (Ok ()) (Rate_limit.check ~now:2. limiter "b");
   assert_equal (Ok ()) (Rate_limit.check ~now:61. limiter "a")
 
+let ok_handler _request =
+  Lwt.return (Http.bytes ~status:`OK ~content_type:"text/plain" "ok")
+
 let test_middleware_answers_429 _ =
   let limiter = Rate_limit.create ~limit:1 ~window_seconds:60. () in
   let middleware = Rate_limit.middleware ~key:(fun _ -> Some "key") limiter in
-  let handler = middleware (fun _request -> Dream.respond "ok") in
-  let first = Lwt_main.run (handler (Dream.request "/x")) in
-  assert_equal 200 (Dream.status first |> Dream.status_to_int);
-  let second = Lwt_main.run (handler (Dream.request "/x")) in
-  assert_equal 429 (Dream.status second |> Dream.status_to_int);
-  assert_bool "Retry-After is set" (Option.is_some (Dream.header second "Retry-After"))
+  let handler = middleware ok_handler in
+  let first = Lwt_main.run (handler (Http.request ~target:"/x" ())) in
+  assert_equal 200 (Http.status_to_int first.status);
+  let second = Lwt_main.run (handler (Http.request ~target:"/x" ())) in
+  assert_equal 429 (Http.status_to_int second.status);
+  assert_bool "Retry-After is set"
+    (Option.is_some (Http.response_header second "Retry-After"))
 
 let test_no_key_is_not_limited _ =
   let limiter = Rate_limit.create ~limit:1 ~window_seconds:60. () in
   let middleware = Rate_limit.middleware ~key:(fun _ -> None) limiter in
-  let handler = middleware (fun _request -> Dream.respond "ok") in
+  let handler = middleware ok_handler in
   for _ = 1 to 5 do
-    let response = Lwt_main.run (handler (Dream.request "/x")) in
-    assert_equal 200 (Dream.status response |> Dream.status_to_int)
+    let response = Lwt_main.run (handler (Http.request ~target:"/x" ())) in
+    assert_equal 200 (Http.status_to_int response.status)
   done
 
 let request_from ?(forwarded_for = []) client =
-  let request =
-    Dream.request
-      ~headers:(List.map (fun value -> ("X-Forwarded-For", value)) forwarded_for)
-      ""
-  in
-  Dream.set_client request client;
-  request
+  Http.request ~client
+    ~headers:(List.map (fun value -> ("X-Forwarded-For", value)) forwarded_for)
+    ()
 
 let proxies = List.map Unix.inet_addr_of_string [ "127.0.0.1"; "::1"; "10.0.0.2" ]
 
@@ -99,10 +99,12 @@ let test_clients_behind_proxy_are_limited_apart _ =
         Some (Rate_limit.client_address ~trusted_proxies:proxies request))
       limiter
   in
-  let handler = middleware (fun _request -> Dream.respond "ok") in
+  let handler = middleware ok_handler in
   let status forwarded_for =
-    Lwt_main.run (handler (request_from ~forwarded_for "127.0.0.1:40000"))
-    |> Dream.status |> Dream.status_to_int
+    let response =
+      Lwt_main.run (handler (request_from ~forwarded_for "127.0.0.1:40000"))
+    in
+    Http.status_to_int response.status
   in
   assert_equal 200 (status [ "198.51.100.1" ]);
   assert_equal 200 (status [ "198.51.100.2" ]);

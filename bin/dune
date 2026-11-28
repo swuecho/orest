@@ -35,5 +35,4 @@
   orest_app
   lifecycle_support
   otel_telemetry
-  hex
-  dream))
+  hex))

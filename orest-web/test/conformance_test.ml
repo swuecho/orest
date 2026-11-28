@@ -37,7 +37,10 @@ let operation () : Api_contract.operation =
 let operations = [ operation () ]
 
 let handler body =
-  Dream.router [ Dream.get "/items/:id" (fun _request -> Dream.json body) ]
+  Router.router
+    [
+      Router.get "/items/:id" (fun _request -> Lwt.return (Http.json ~status:`OK body));
+    ]
 
 let test_find_operation _ =
   assert_bool "matches a concrete path"

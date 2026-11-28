@@ -9,7 +9,7 @@ type t = {
   config : Config.t;
   ports : App.ports;
   shutdown : Server_shutdown.t;
-  handler : Dream.handler;
+  handler : Http.handler;
   operations : Api_contract.operation list;
 }
 (** [operations] is the contract of the endpoints [handler] serves, used by {!send} to
@@ -53,9 +53,9 @@ val request :
   ?token:string ->
   ?json:string ->
   ?headers:(string * string) list ->
-  ?method_:Dream.method_ ->
+  ?method_:Http.meth ->
   string ->
-  Dream.request
+  Http.request
 (** [request target] builds a test request. [token] adds an [Authorization: Bearer]
     header; [json] sets the body and [Content-Type: application/json]. *)
 
@@ -65,14 +65,14 @@ val send :
   ?token:string ->
   ?json:string ->
   ?headers:(string * string) list ->
-  ?method_:Dream.method_ ->
+  ?method_:Http.meth ->
   string ->
   reply
-(** Runs one request through the handler with [Dream.test]. Unless [validate] is
-    [false], the response body is validated against the matched operation's documented
-    schema and a mismatch raises [Failure]; this makes every test that goes through the
-    harness a contract-conformance test. Pass [~validate:false] only to inspect a
-    deliberately non-conformant response. *)
+(** Runs one request through the handler with {!Orest_web.Http.test}. Unless [validate]
+    is [false], the response body is validated against the matched operation's
+    documented schema and a mismatch raises [Failure]; this makes every test that goes
+    through the harness a contract-conformance test. Pass [~validate:false] only to
+    inspect a deliberately non-conformant response. *)
 
 val client : ?token:string -> t -> Orest_web_client.Client.t
 (** A typed client for [Orest_web_client.Client.call], over the in-process handler. Its

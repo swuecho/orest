@@ -5,9 +5,6 @@
 type context = { trace_id : string; span_id : string }
 
 let trace_header = "X-Trace-Id"
-
-let field : context Dream.field =
-  Dream.new_field ~name:"trace_context" ~show_value:(fun context -> context.trace_id) ()
-
-let set request context = Dream.set_field request field context
-let current request = Dream.field request field
+let field : context Http.Field.t = Http.Field.create ~name:"trace_context" ()
+let set request context = Http.set_field request field context
+let current request = Http.field request field

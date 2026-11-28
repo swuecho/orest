@@ -100,17 +100,11 @@ let api_title = "Orest registry API"
    repeated hashing as well as from credential guessing. *)
 let credential_paths = [ "/api/users"; "/api/users/login" ]
 
-let request_path request =
-  let target = Dream.target request in
-  match String.index_opt target '?' with
-  | Some index -> String.sub target 0 index
-  | None -> target
-
 let auth_rate_limit ~trusted_proxies limiter =
   Rate_limit.middleware
     ~key:(fun request ->
-      match Dream.method_ request with
-      | `POST when List.mem (request_path request) credential_paths ->
+      match Http.meth request with
+      | `POST when List.mem (Http.path request) credential_paths ->
           Some ("auth:" ^ Rate_limit.client_address ~trusted_proxies request)
       | _ -> None)
     limiter

@@ -2,7 +2,7 @@ type t = {
   config : Config.t;
   ports : App.ports;
   shutdown : Server_shutdown.t;
-  handler : Dream.handler;
+  handler : Http.handler;
   operations : Api_contract.operation list;
 }
 
@@ -176,8 +176,7 @@ let client ?token harness =
   Orest_web_client.Client.make
     ~token:(fun () -> token)
     ~transport:
-      (Conformance.transport harness.operations
-         (Dream_adapter.transport harness.handler))
+      (Conformance.transport harness.operations (Router.transport harness.handler))
     ~base_url:"http://localhost" ()
 
 let json = Http_harness.json

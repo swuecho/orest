@@ -171,6 +171,61 @@ let string_body text =
 type meth =
   [ `GET | `POST | `PUT | `PATCH | `DELETE | `HEAD | `OPTIONS | `Other of string ]
 
+let method_to_string = function
+  | `GET -> "GET"
+  | `POST -> "POST"
+  | `PUT -> "PUT"
+  | `PATCH -> "PATCH"
+  | `DELETE -> "DELETE"
+  | `HEAD -> "HEAD"
+  | `OPTIONS -> "OPTIONS"
+  | `Other name -> name
+
+let string_to_method = function
+  | "GET" -> `GET
+  | "POST" -> `POST
+  | "PUT" -> `PUT
+  | "PATCH" -> `PATCH
+  | "DELETE" -> `DELETE
+  | "HEAD" -> `HEAD
+  | "OPTIONS" -> `OPTIONS
+  | name -> `Other name
+
+module Field = struct
+  type _ witness = ..
+  type 'a t = { witness : 'a witness; eq : 'b. 'b witness -> ('a, 'b) Type.eq option }
+  type binding = Binding : 'a t * 'a -> binding
+  type store = { mutable entries : binding list }
+
+  let create (type a) ?name:_ () : a t =
+    let module M = struct
+      type _ witness += W : a witness
+    end in
+    let eq : type b. b witness -> (a, b) Type.eq option = function
+      | M.W -> Some Type.Equal
+      | _ -> None
+    in
+    { witness = M.W; eq }
+
+  let empty () = { entries = [] }
+
+  let get (type a) store (field : a t) : a option =
+    List.find_map
+      (fun (Binding (k, v)) ->
+        match field.eq k.witness with
+        | Some Type.Equal -> (Some v : a option)
+        | None -> None)
+      store.entries
+
+  let set (type a) store (field : a t) (value : a) =
+    let rest =
+      List.filter
+        (fun (Binding (k, _)) -> Option.is_none (field.eq k.witness))
+        store.entries
+    in
+    store.entries <- Binding (field, value) :: rest
+end
+
 type request = {
   meth : meth;
   target : string;
@@ -182,6 +237,7 @@ type request = {
   body_limit : int option;
   idempotency : Idempotency.store option;
   body : body;
+  fields : Field.store;
 }
 
 let request ?(meth = `GET) ?(target = "/") ?client ?(headers = []) ?(query = [])
@@ -198,6 +254,7 @@ let request ?(meth = `GET) ?(target = "/") ?client ?(headers = []) ?(query = [])
     body_limit;
     idempotency;
     body;
+    fields = Field.empty ();
   }
 
 let meth request = request.meth
@@ -219,6 +276,7 @@ let headers request name =
     request.headers
 
 let header request name = List.nth_opt (headers request name) 0
+let all_headers request = request.headers
 let query request name = List.assoc_opt name request.query
 
 let queries request name =
@@ -249,7 +307,17 @@ let request_id request = request.request_id
 let body_limit request = request.body_limit
 let body (request : request) = request.body
 let idempotency (request : request) = request.idempotency
+let field (request : request) key = Field.get request.fields key
+let set_field (request : request) key value = Field.set request.fields key value
 let with_body (request : request) body = { request with body }
+let with_path_params (request : request) path_params = { request with path_params }
+let with_request_id (request : request) id = { request with request_id = Some id }
+let with_body_limit (request : request) limit = { request with body_limit = Some limit }
+
+let with_idempotency (request : request) store =
+  { request with idempotency = Some store }
+
+let with_client (request : request) client = { request with client = Some client }
 
 type stream = (string -> unit Lwt.t) -> unit Lwt.t
 
@@ -319,3 +387,40 @@ let stream ?(headers = []) ~status ~content_type write =
     body = "";
     stream = Some write;
   }
+
+let response_headers (response : response) name =
+  let name = String.lowercase_ascii name in
+  List.filter_map
+    (fun (key, value) ->
+      if String.equal (String.lowercase_ascii key) name then Some value else None)
+    response.headers
+
+let response_header response name = List.nth_opt (response_headers response name) 0
+
+let add_header (response : response) name value =
+  { response with headers = response.headers @ [ (name, value) ] }
+
+let set_header (response : response) name value =
+  { response with headers = replacing name value response.headers }
+
+let set_body (response : response) body = { response with body; stream = None }
+let with_status (response : response) status = { response with status :> status }
+let is_streamed (response : response) = Option.is_some response.stream
+
+let read_response_body (response : response) =
+  match response.stream with
+  | None -> Lwt.return response.body
+  | Some produce ->
+      let open Lwt.Syntax in
+      let buffer = Buffer.create 256 in
+      let+ () =
+        produce (fun chunk ->
+            Buffer.add_string buffer chunk;
+            Lwt.return_unit)
+      in
+      Buffer.contents buffer
+
+type handler = request -> response Lwt.t
+type middleware = handler -> handler
+
+let test handler request = Lwt_main.run (handler request)

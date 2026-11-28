@@ -4,7 +4,7 @@
 val handler :
   ?logger:bool ->
   ?policy:Error_policy.t ->
-  ?middleware:(Dream.handler -> Dream.handler) list ->
+  ?middleware:Http.middleware list ->
   ?telemetry:App_telemetry.t ->
   ?etag:bool ->
   ?compression:bool ->
@@ -12,17 +12,17 @@ val handler :
   title:string ->
   ?version:string ->
   ?servers:string list ->
-  ?routes:Dream.route list ->
+  ?routes:Router.route list ->
   ?docs:bool ->
   Server_settings.t ->
   shutdown:Server_shutdown.t ->
   Endpoint.t list ->
-  Dream.handler
+  Http.handler
 (** The complete handler for an endpoint list: shutdown tracking, request correlation
     via [X-Request-Id], request logging (unless [logger] is [false]), CORS with OPTIONS
     preflight, the configured JSON body limit, the API documentation routes under
     [title], and every endpoint. Raises [Invalid_argument] on duplicate routes or
-    operation ids, as {!Dream_adapter.routes} does.
+    operation ids, as {!Router.routes} does.
 
     [policy] is the endpoint error policy (default {!val:Orest_web.Error_policy.make}).
     Its responder renders the router-level fallbacks — [404], [405], and any exception
@@ -31,7 +31,7 @@ val handler :
     correlation, logging, and exception boundary, so each entry sees the request id and
     has its exceptions rendered by the same responder. The first entry is outermost.
 
-    [routes] are extra Dream routes mounted after the typed endpoints and before the
+    [routes] are extra {!Router.route}s mounted after the typed endpoints and before the
     fallbacks, for static assets, redirects, or probes that are not part of the typed
     contract. [docs] (default [true]) mounts [/openapi.json] and [/docs]; pass
     [docs:false] to leave those paths to [routes] or the fallbacks.
@@ -63,15 +63,16 @@ val handler :
 val run :
   ?logger:bool ->
   ?policy:Error_policy.t ->
-  ?middleware:(Dream.handler -> Dream.handler) list ->
+  ?middleware:Http.middleware list ->
   ?telemetry:App_telemetry.t ->
   ?etag:bool ->
   ?compression:bool ->
   ?idempotency:Idempotency.store ->
+  ?reuse_port:bool ->
   title:string ->
   ?version:string ->
   ?servers:string list ->
-  ?routes:Dream.route list ->
+  ?routes:Router.route list ->
   ?docs:bool ->
   Server_settings.t ->
   Endpoint.t list ->
