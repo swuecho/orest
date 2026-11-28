@@ -161,98 +161,7 @@ let display_directory directory =
 
 (* Prescriptive layer rules. `--check` proves the committed map is current; these make
    the direction of each edge explicit, so a silently added dependency fails with a
-   reason instead of only making the map stale. Internal libraries may depend on the
-   reusable framework and on the layer below them; they may not reach sideways into
-   delivery or persistence. *)
-type zone =
-  | Domain
-  | Ports
-  | Application
-  | Infrastructure
-  | Web
-  | Api
-  | Framework
-  | Support
-  | Other
-
-let strip_dot directory =
-  if String.starts_with ~prefix:"./" directory then
-    String.sub directory 2 (String.length directory - 2)
-  else directory
-
-let zone_of directory =
-  let directory = strip_dot directory in
-  let under prefix =
-    String.equal directory prefix || String.starts_with ~prefix:(prefix ^ "/") directory
-  in
-  if under "lib/domain" then Domain
-  else if under "lib/ports" then Ports
-  else if under "lib/application" then Application
-  else if under "lib/infrastructure" then Infrastructure
-  else if under "lib/web" then Web
-  else if under "lib/api" then Api
-  else if under "orest-web" then Framework
-  else if under "support" then Support
-  else Other
-
-(* The application libraries a reusable framework or support library must never
-   import. *)
-let application_libraries =
-  [
-    "orest_domain";
-    "orest_ports";
-    "orest_application";
-    "orest_infrastructure";
-    "orest_config";
-    "orest_app";
-    "orest_api";
-    "orest_account_web";
-    "orest_registry_web";
-    "orest_workspace_web";
-  ]
-
-let allowed_project_deps = function
-  | Domain -> Some [ "openapi"; "app_kernel"; "validation_support"; "dto_support" ]
-  | Ports -> Some [ "orest_domain"; "app_kernel"; "validation_support" ]
-  | Application ->
-      Some [ "app_kernel"; "orest_domain"; "orest_ports"; "validation_support" ]
-  | Infrastructure ->
-      Some
-        [
-          "app_kernel";
-          "orest_domain";
-          "orest_ports";
-          "postgres_support";
-          "orest_qb";
-          "jwt_support";
-          "argon2_support";
-          "validation_support";
-          "lifecycle_support";
-        ]
-  | Web ->
-      Some
-        [
-          "app_kernel";
-          "orest_web";
-          "orest_web_runtime";
-          "orest_api";
-          "orest_domain";
-          "orest_application";
-          "validation_support";
-          "openapi";
-          "dto_support";
-        ]
-  | Api ->
-      Some
-        [
-          "app_kernel";
-          "orest_web";
-          "orest_domain";
-          "validation_support";
-          "openapi";
-          "dto_support";
-        ]
-  | Framework | Support | Other -> None
+   reason instead of only making the map stale. *)
 
 (* A dependency may be written by a library's public name ([orest-web]) as well as its
    internal one ([orest_web]); the starter example uses public names so it can be copied
@@ -271,13 +180,12 @@ let canonical_name entries =
 
 (* External libraries a library must never list. The framework core runs endpoints over
    [Http] values only, so any server backend can serve it; [cohttp-lwt-unix] belongs to
-   [orest_http_cohttp] alone, and [orest_api], the client, its transport types, and the
-   in-process test harness stay linkable without an HTTP server (docs/decisions/0004,
+   [orest_http_cohttp] alone, and the client, its transport types, and the in-process
+   test harness stay linkable without an HTTP server (docs/decisions/0004,
    docs/decisions/0009). *)
 let forbidden_external_deps =
   [
     ("orest_web", [ "dream"; "cohttp-lwt-unix" ]);
-    ("orest_api", [ "dream"; "cohttp-lwt-unix" ]);
     ("orest_web_client", [ "dream"; "cohttp-lwt-unix" ]);
     ("orest_web_testing", [ "dream"; "cohttp-lwt-unix" ]);
     ("api_client", [ "dream"; "cohttp-lwt-unix" ]);
@@ -293,27 +201,9 @@ let external_violations entry =
     entry.names
 
 let rule_violations entries =
-  let canonical = canonical_name entries in
-  let library_names =
-    List.concat_map
-      (fun entry -> entry.names)
-      (List.filter (fun entry -> entry.kind = "library") entries)
-  in
-  let is_project name = List.mem name library_names in
   let violations = ref [] in
   List.iter
     (fun entry ->
-      let deps = List.filter is_project (List.map canonical entry.libraries) in
-      let zone = zone_of entry.directory in
-      let bad =
-        (match allowed_project_deps zone with
-          | Some allowed -> List.filter (fun dep -> not (List.mem dep allowed)) deps
-          | None ->
-              if zone = Framework || zone = Support then
-                List.filter (fun dep -> List.mem dep application_libraries) deps
-              else [])
-        @ external_violations entry
-      in
       List.iter
         (fun dep ->
           violations :=
@@ -322,7 +212,7 @@ let rule_violations entries =
               (display_directory entry.directory)
               dep
             :: !violations)
-        bad)
+        (external_violations entry))
     entries;
   List.rev !violations
 

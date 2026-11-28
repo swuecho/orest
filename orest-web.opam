@@ -38,5 +38,6 @@ depends: [
   "ppx_deriving_yojson"
   "ppxlib"
   "ounit2" {with-test}
+  "ocamlformat" {= "0.29.0" & with-dev-setup}
   "odoc" {with-doc}
 ]
