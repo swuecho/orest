@@ -42,7 +42,11 @@ let handler ?(logger = true) ?(policy = Error_policy.make ()) ?(middleware = [])
   let all_routes =
     (Router.options "/**" Cors.preflight :: documentation)
     @ Router.routes endpoints @ routes
-    @ Router.fallback_routes ~error_responder endpoints
+  in
+  let not_found request = error_responder request (App_error.Not_found "route") in
+  let method_not_allowed names request =
+    let+ response = error_responder request (App_error.Method_not_allowed names) in
+    Http.add_header response "Allow" (String.concat ", " names)
   in
   (* CORS and the HEAD body-stripper sit outside the logging and exception middleware so
      their effect reaches every response. Request logging wraps the exception boundary,
@@ -62,7 +66,9 @@ let handler ?(logger = true) ?(policy = Error_policy.make ()) ?(middleware = [])
   @@ Router.guard policy ~component:"server" ~operation:"middleware"
   @@ Router.limit_json_body ~max_bytes:settings.max_json_body_bytes
   @@ Router.idempotency_store idempotency
-  @@ apply_middleware middleware @@ Router.router all_routes
+  @@ apply_middleware middleware
+  @@ Router.router ~not_found ~method_not_allowed ~head_falls_back_to_get:true
+       all_routes
 
 let wire_handler (handler : Http.handler) (req : Orest_http_cohttp.request) =
   let http_req =

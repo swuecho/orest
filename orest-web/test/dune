@@ -5,6 +5,7 @@
  (package orest-web)
  (names
   http_assert_test
+  router_test
   route_scope_test
   property_test
   codec_policy_test

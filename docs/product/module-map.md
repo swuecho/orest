@@ -121,7 +121,7 @@ is derived, and the doc comment is the reading interface.
 | orest_web_runtime | Request_log | The single-line request access log. | orest-web/runtime/request_log.mli |
 | orest_web_runtime | Request_telemetry | The request-level telemetry span. | orest-web/runtime/request_telemetry.mli |
 | orest_web_runtime | Request_trace | The trace id of the current request. | orest-web/runtime/request_trace.mli |
-| orest_web_runtime | Router | HTTP path routing and endpoint dispatch over {!Orest_web.Http}. | orest-web/runtime/router.mli |
+| orest_web_runtime | Router | Segment-trie HTTP router and endpoint dispatch over {!Orest_web.Http}. | orest-web/runtime/router.mli |
 | orest_web_runtime | Security_headers | Response security headers. | orest-web/runtime/security_headers.mli |
 | orest_web_runtime | Server | Process-level HTTP serving shared by every API built on the framework: the standard | orest-web/runtime/server.mli |
 | orest_web_runtime | Server_settings | Plain server settings: a programmatic record, with no environment dependency. | orest-web/runtime/server_settings.mli |
@@ -173,6 +173,7 @@ The suites a reviewer reads; each case is named after the behavior it pins.
 | orest-web/test | rate_limit_test.ml | The fixed-window limiter, and how it finds the client behind a trusted proxy. |
 | orest-web/test | request_log_test.ml | Dream's logger pads a fixed-width level and source column, which leaves a wide gap; |
 | orest-web/test | route_scope_test.ml | [Route.scope] names a shared prefix route once. These tests pin the two properties a |
+| orest-web/test | router_test.ml |  |
 | orest-web/test | server_rendered_test.ml | What a server-rendered application (ADR 0005) needs from the framework, end to end |
 | orest-web/test | server_shutdown_test.ml |  |
 | orest-web/test | server_test.ml | The standard stack assembled by Server.handler, driven in-process through |

@@ -1,7 +1,9 @@
-(* Flat segment router and endpoint dispatch over [Orest_web.Http]. Supports literal
-   segments, [:param] captures (percent-decoded), and trailing [/**] wildcards. *)
+(* Segment-trie router and endpoint dispatch over [Orest_web.Http]. Supports literal
+   segments, [:param] captures (percent-decoded), and trailing [/**] wildcards with
+   literal > [:param] > [/**] priority and native HEAD / 405 / 404 handling. *)
 
 open Lwt.Syntax
+module String_map = Map.Make (String)
 
 type segment = Literal of string | Param of string | Wildcard
 
@@ -10,6 +12,18 @@ type route = {
   segments : segment list;
   handler : Http.handler;
 }
+
+type leaf = { meth : Http.meth option; handler : Http.handler }
+
+type node = {
+  literals : node String_map.t;
+  params : (string * node) list;
+  wildcards : leaf list;
+  handlers : leaf list;
+}
+
+let empty_node =
+  { literals = String_map.empty; params = []; wildcards = []; handlers = [] }
 
 let split_path path =
   String.split_on_char '/' path |> List.filter (fun s -> not (String.equal s ""))
@@ -34,43 +48,143 @@ let head pattern handler = make_route (Some `HEAD) pattern handler
 let options pattern handler = make_route (Some `OPTIONS) pattern handler
 let any pattern handler = make_route None pattern handler
 
-let match_segments pattern_segments path_segments =
-  let rec loop acc pats segs =
-    match (pats, segs) with
-    | [ Wildcard ], _ -> Some (List.rev acc)
-    | [], [] -> Some (List.rev acc)
-    | Literal expected :: rest_p, actual :: rest_s ->
-        if String.equal expected actual then loop acc rest_p rest_s else None
-    | Param name :: rest_p, actual :: rest_s ->
-        loop ((name, Uri.pct_decode actual) :: acc) rest_p rest_s
-    | _ -> None
-  in
-  loop [] pattern_segments path_segments
+let rec upsert_param name f = function
+  | [] -> [ (name, f empty_node) ]
+  | (n, child) :: rest when String.equal n name -> (n, f child) :: rest
+  | entry :: rest -> entry :: upsert_param name f rest
 
-let method_matches route_meth req_meth =
-  match route_meth with None -> true | Some m -> m = req_meth
+let rec insert node segments leaf =
+  match segments with
+  | [] -> { node with handlers = node.handlers @ [ leaf ] }
+  | [ Wildcard ] -> { node with wildcards = node.wildcards @ [ leaf ] }
+  | Literal seg :: rest ->
+      let child =
+        Option.value (String_map.find_opt seg node.literals) ~default:empty_node
+      in
+      let child = insert child rest leaf in
+      { node with literals = String_map.add seg child node.literals }
+  | Param name :: rest ->
+      let params =
+        upsert_param name (fun child -> insert child rest leaf) node.params
+      in
+      { node with params }
+  | Wildcard :: _ -> { node with wildcards = node.wildcards @ [ leaf ] }
+
+let build_trie routes =
+  List.fold_left
+    (fun root route ->
+      insert root route.segments { meth = route.meth; handler = route.handler })
+    empty_node routes
+
+let find_handler ~head_falls_back_to_get req_meth leaves =
+  let exact =
+    List.find_map
+      (fun leaf ->
+        match leaf.meth with
+        | None -> Some leaf.handler
+        | Some m when m = req_meth -> Some leaf.handler
+        | Some _ -> None)
+      leaves
+  in
+  match exact with
+  | Some _ -> exact
+  | None when head_falls_back_to_get && req_meth = `HEAD ->
+      List.find_map
+        (fun leaf -> match leaf.meth with Some `GET -> Some leaf.handler | _ -> None)
+        leaves
+  | None -> None
+
+let rec match_trie ~head_falls_back_to_get req_meth node segments params =
+  let exact =
+    match segments with
+    | [] -> (
+        match find_handler ~head_falls_back_to_get req_meth node.handlers with
+        | Some handler -> Some (handler, List.rev params)
+        | None -> None)
+    | seg :: rest -> (
+        let literal_match =
+          match String_map.find_opt seg node.literals with
+          | None -> None
+          | Some child -> match_trie ~head_falls_back_to_get req_meth child rest params
+        in
+        match literal_match with
+        | Some _ -> literal_match
+        | None ->
+            let decoded = lazy (Uri.pct_decode seg) in
+            List.find_map
+              (fun (name, child) ->
+                match_trie ~head_falls_back_to_get req_meth child rest
+                  ((name, Lazy.force decoded) :: params))
+              node.params)
+  in
+  match exact with
+  | Some _ -> exact
+  | None -> (
+      match find_handler ~head_falls_back_to_get req_meth node.wildcards with
+      | Some handler -> Some (handler, List.rev params)
+      | None -> None)
+
+(* Collect every method registered on non-wildcard leaves matching [segments], so an
+   unsupported method on a known path answers 405 with a canonical [Allow] header. *)
+let rec collect_allowed_methods node segments acc =
+  match segments with
+  | [] -> List.fold_left (fun acc leaf -> leaf.meth :: acc) acc node.handlers
+  | seg :: rest ->
+      let acc =
+        match String_map.find_opt seg node.literals with
+        | None -> acc
+        | Some child -> collect_allowed_methods child rest acc
+      in
+      List.fold_left
+        (fun acc (_, child) -> collect_allowed_methods child rest acc)
+        acc node.params
+
+let canonical_methods : Http.meth list =
+  [ `GET; `HEAD; `POST; `PUT; `PATCH; `DELETE; `OPTIONS ]
+
+let allowed_names ~head_falls_back_to_get methods =
+  let has m = List.exists (function Some x -> x = m | None -> false) methods in
+  let standard =
+    List.filter_map
+      (fun m ->
+        if has m || (head_falls_back_to_get && m = `HEAD && has `GET) then
+          Some (Http.method_to_string m)
+        else None)
+      canonical_methods
+  in
+  let extras =
+    List.filter_map
+      (function Some (`Other name) -> Some name | Some _ | None -> None)
+      methods
+    |> List.sort_uniq String.compare
+  in
+  standard @ extras
 
 let default_not_found _request = Lwt.return (Http.empty `Not_Found)
 
-let router ?(not_found = default_not_found) routes request =
-  let req_meth = Http.meth request in
-  let path_segments = split_path (Http.path request) in
-  let rec dispatch = function
-    | [] -> not_found request
-    | route :: rest -> (
-        if not (method_matches route.meth req_meth) then dispatch rest
-        else
-          match match_segments route.segments path_segments with
-          | None -> dispatch rest
-          | Some params ->
-              let request =
-                match params with
-                | [] -> request
-                | params -> Http.with_path_params request params
-              in
-              route.handler request)
-  in
-  dispatch routes
+let router ?(not_found = default_not_found) ?method_not_allowed
+    ?(head_falls_back_to_get = false) routes =
+  let trie = build_trie routes in
+  fun request ->
+    let req_meth = Http.meth request in
+    let path_segments = split_path (Http.path request) in
+    match match_trie ~head_falls_back_to_get req_meth trie path_segments [] with
+    | Some (handler, params) ->
+        let request =
+          match params with
+          | [] -> request
+          | params -> Http.with_path_params request params
+        in
+        handler request
+    | None -> (
+        match method_not_allowed with
+        | None -> not_found request
+        | Some reject -> (
+            match collect_allowed_methods trie path_segments [] with
+            | [] -> not_found request
+            | methods ->
+                let names = allowed_names ~head_falls_back_to_get methods in
+                reject names request))
 
 let handler endpoint =
   let contract = Endpoint.contract endpoint in
@@ -92,75 +206,6 @@ let route_of_endpoint endpoint =
 let routes endpoints =
   Endpoint.check_unique endpoints;
   List.map route_of_endpoint endpoints
-
-let http_methods : Api_contract.http_method list =
-  [ `GET; `POST; `PUT; `PATCH; `DELETE ]
-
-let method_name : Api_contract.http_method -> string = function
-  | `GET -> "GET"
-  | `POST -> "POST"
-  | `PUT -> "PUT"
-  | `PATCH -> "PATCH"
-  | `DELETE -> "DELETE"
-
-let register_method method_ pattern h =
-  match method_ with
-  | `GET -> get pattern h
-  | `POST -> post pattern h
-  | `PUT -> put pattern h
-  | `PATCH -> patch pattern h
-  | `DELETE -> delete pattern h
-
-let paths_with_methods endpoints =
-  List.fold_left
-    (fun paths (endpoint : Endpoint.t) ->
-      let operation = Endpoint.contract endpoint in
-      let methods = Option.value ~default:[] (List.assoc_opt operation.path paths) in
-      if List.mem operation.meth methods then paths
-      else
-        (operation.path, operation.meth :: methods)
-        :: List.remove_assoc operation.path paths)
-    [] endpoints
-
-let method_not_allowed ~error_responder names request =
-  let+ response = error_responder request (App_error.Method_not_allowed names) in
-  Http.add_header response "Allow" (String.concat ", " names)
-
-let allowed_names used =
-  List.concat_map
-    (fun method_ ->
-      if List.mem method_ used then
-        method_name method_ :: (if method_ = `GET then [ "HEAD" ] else [])
-      else [])
-    http_methods
-
-let method_not_allowed_routes ~error_responder endpoints =
-  paths_with_methods endpoints
-  |> List.concat_map (fun (path, used) ->
-      let names = allowed_names used in
-      let reject request = method_not_allowed ~error_responder names request in
-      List.filter_map
-        (fun method_ ->
-          if List.mem method_ used then None
-          else Some (register_method method_ path reject))
-        http_methods
-      @ if List.mem `GET used then [] else [ head path reject ])
-
-let head_routes endpoints =
-  List.filter_map
-    (fun endpoint ->
-      let operation = Endpoint.contract endpoint in
-      if operation.meth = `GET then Some (head operation.path (handler endpoint))
-      else None)
-    endpoints
-
-let route_not_found ~error_responder request =
-  error_responder request (App_error.Not_found "route")
-
-let fallback_routes ~error_responder endpoints =
-  head_routes endpoints
-  @ method_not_allowed_routes ~error_responder endpoints
-  @ [ any "/**" (route_not_found ~error_responder) ]
 
 let respond_error policy request error =
   Lwt.return (Error_policy.respond_error policy request error)
