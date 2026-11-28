@@ -13,6 +13,7 @@ let max_key_length = 255
 type entry = {
   fingerprint : string;
   started_at : float;
+  seq : int;
   mutable answer : response option;
 }
 
@@ -21,6 +22,7 @@ let memory ?(ttl = 86_400.) ?(max_entries = 10_000) () =
     invalid_arg "Idempotency.memory: max_entries must be at least 1";
   let entries : (string, entry) Hashtbl.t = Hashtbl.create 64 in
   let last_sweep = ref 0. in
+  let next_seq = ref 0 in
   let sweep_now now =
     last_sweep := now;
     Hashtbl.filter_map_inplace
@@ -35,10 +37,13 @@ let memory ?(ttl = 86_400.) ?(max_entries = 10_000) () =
     Hashtbl.iter
       (fun key entry ->
         match !oldest with
-        | Some (_, ts) when entry.started_at >= ts -> ()
-        | _ -> oldest := Some (key, entry.started_at))
+        | Some (_, ts, seq)
+          when entry.started_at > ts
+               || (Float.equal entry.started_at ts && entry.seq >= seq) ->
+            ()
+        | _ -> oldest := Some (key, entry.started_at, entry.seq))
       entries;
-    Option.iter (fun (key, _) -> Hashtbl.remove entries key) !oldest
+    Option.iter (fun (key, _, _) -> Hashtbl.remove entries key) !oldest
   in
   let start ~key ~fingerprint =
     let now = Unix.gettimeofday () in
@@ -53,7 +58,10 @@ let memory ?(ttl = 86_400.) ?(max_entries = 10_000) () =
           if Hashtbl.length entries >= max_entries then (
             sweep_now now;
             if Hashtbl.length entries >= max_entries then evict_oldest ());
-          Hashtbl.replace entries key { fingerprint; started_at = now; answer = None };
+          let seq = !next_seq in
+          incr next_seq;
+          Hashtbl.replace entries key
+            { fingerprint; started_at = now; seq; answer = None };
           Started
     in
     Lwt.return outcome
