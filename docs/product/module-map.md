@@ -173,7 +173,7 @@ The suites a reviewer reads; each case is named after the behavior it pins.
 | orest-web/test | rate_limit_test.ml | The fixed-window limiter, and how it finds the client behind a trusted proxy. |
 | orest-web/test | request_log_test.ml | Dream's logger pads a fixed-width level and source column, which leaves a wide gap; |
 | orest-web/test | route_scope_test.ml | [Route.scope] names a shared prefix route once. These tests pin the two properties a |
-| orest-web/test | router_test.ml |  |
+| orest-web/test | router_test.ml | Directory request serves index.html. |
 | orest-web/test | server_rendered_test.ml | What a server-rendered application (ADR 0005) needs from the framework, end to end |
 | orest-web/test | server_shutdown_test.ml |  |
 | orest-web/test | server_test.ml | The standard stack assembled by Server.handler, driven in-process through |

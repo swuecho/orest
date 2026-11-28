@@ -16,6 +16,12 @@ type t = {
           outlives it is cancelled and answered as a [Timeout] infrastructure failure.
       *)
   shutdown_timeout_seconds : float;  (** Longest wait for in-flight requests. *)
+  log_format : Request_log.format;
+      (** Access log output format: {!Request_log.Text} (default) or
+          {!Request_log.Json}. *)
+  reuse_port : bool;
+      (** Whether to set [Unix.SO_REUSEPORT] on the listening socket for multi-process
+          scaling on Linux (default [false]). *)
 }
 
 val default : t

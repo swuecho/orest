@@ -20,6 +20,14 @@ val head : string -> Http.handler -> route
 val options : string -> Http.handler -> route
 val any : string -> Http.handler -> route
 
+val static : ?index:string -> ?spa_fallback:string -> root:string -> string -> route
+(** Serves static files from [root] under [prefix] (for example, ["/assets"] or ["/"]).
+    Rejects path traversal ([..], null bytes) and symlinks escaping [root], sets
+    [Content-Type] from the file extension and a strong [ETag] from mtime and size, and
+    answers matching [If-None-Match] with [304 Not Modified] without reading the file.
+    Directory requests look up [index] (default ["index.html"]); when [spa_fallback] is
+    set (for example, [~spa_fallback:"index.html"]), missing files fall back to it. *)
+
 val router :
   ?not_found:Http.handler ->
   ?method_not_allowed:(string list -> Http.handler) ->

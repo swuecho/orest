@@ -31,7 +31,9 @@ let handler ?(logger = true) ?(policy = Error_policy.make ()) ?(middleware = [])
      responder also renders the router-level fallbacks, so a request answered with 404
      or 405 uses the same body and status mapping as a handler error. *)
   let error_responder = Router.respond_error policy in
-  let log = if logger then Request_log.middleware else Fun.id in
+  let log =
+    if logger then Request_log.middleware_with ~format:settings.log_format else Fun.id
+  in
   let compress =
     if compression then Compression.middleware ?min_bytes:None else Fun.id
   in
@@ -109,8 +111,11 @@ let serve ?(reuse_port = false) (settings : Server_settings.t) ~shutdown ~stop h
 let run ?logger ?policy ?middleware ?telemetry ?etag ?compression ?idempotency
     ?reuse_port ~title ?version ?servers ?routes ?docs settings endpoints =
   let shutdown = Server_shutdown.create () in
+  let reuse_port =
+    Option.value reuse_port ~default:(settings : Server_settings.t).reuse_port
+  in
   let handler =
     handler ?logger ?policy ?middleware ?telemetry ?etag ?compression ?idempotency
       ~title ?version ?servers ?routes ?docs settings ~shutdown endpoints
   in
-  Signals.with_stop (fun stop -> serve ?reuse_port settings ~shutdown ~stop handler)
+  Signals.with_stop (fun stop -> serve ~reuse_port settings ~shutdown ~stop handler)

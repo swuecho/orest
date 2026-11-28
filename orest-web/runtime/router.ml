@@ -48,6 +48,123 @@ let head pattern handler = make_route (Some `HEAD) pattern handler
 let options pattern handler = make_route (Some `OPTIONS) pattern handler
 let any pattern handler = make_route None pattern handler
 
+let mime_type_of_path path =
+  match String.lowercase_ascii (Filename.extension path) with
+  | ".html" | ".htm" -> "text/html; charset=utf-8"
+  | ".js" | ".mjs" -> "text/javascript; charset=utf-8"
+  | ".css" -> "text/css; charset=utf-8"
+  | ".json" -> "application/json; charset=utf-8"
+  | ".svg" -> "image/svg+xml"
+  | ".png" -> "image/png"
+  | ".jpg" | ".jpeg" -> "image/jpeg"
+  | ".gif" -> "image/gif"
+  | ".webp" -> "image/webp"
+  | ".ico" -> "image/x-icon"
+  | ".woff" -> "font/woff"
+  | ".woff2" -> "font/woff2"
+  | ".txt" -> "text/plain; charset=utf-8"
+  | ".xml" -> "application/xml; charset=utf-8"
+  | ".map" -> "application/json; charset=utf-8"
+  | _ -> "application/octet-stream"
+
+let safe_relative_segments segments =
+  let valid seg =
+    (not (String.equal seg ""))
+    && (not (String.equal seg "."))
+    && (not (String.equal seg ".."))
+    && (not (String.contains seg '/'))
+    && (not (String.contains seg '\\'))
+    && not (String.contains seg '\000')
+  in
+  let decoded = List.map Uri.pct_decode segments in
+  if List.for_all valid decoded then Some decoded else None
+
+let resolve_within ~real_root rel_segments =
+  let candidate = List.fold_left Filename.concat real_root rel_segments in
+  match Unix.realpath candidate with
+  | exception Unix.Unix_error _ -> None
+  | resolved ->
+      let inside =
+        String.equal resolved real_root
+        || String.starts_with ~prefix:(real_root ^ Filename.dir_sep) resolved
+      in
+      if inside then Some resolved else None
+
+let serve_regular_file request path =
+  match Unix.stat path with
+  | exception Unix.Unix_error _ -> None
+  | stat when stat.Unix.st_kind <> Unix.S_REG -> None
+  | stat ->
+      let etag = Printf.sprintf "\"%x-%x\"" (int_of_float stat.st_mtime) stat.st_size in
+      let response =
+        match Http.header request "If-None-Match" with
+        | Some inm when Conditional_get.matches ~if_none_match:inm etag ->
+            Http.empty ~headers:[ ("ETag", etag) ] `Not_Modified
+        | _ ->
+            let body = In_channel.with_open_bin path In_channel.input_all in
+            Http.bytes ~status:`OK
+              ~headers:[ ("ETag", etag) ]
+              ~content_type:(mime_type_of_path path) body
+      in
+      Some response
+
+let static ?(index = "index.html") ?spa_fallback ~root prefix =
+  let prefix_segments = split_path prefix in
+  let pattern =
+    match prefix_segments with
+    | [] -> "/**"
+    | segs -> "/" ^ String.concat "/" segs ^ "/**"
+  in
+  let rec strip_prefix p s =
+    match (p, s) with
+    | [], rest -> Some rest
+    | a :: pa, b :: sb when String.equal a b -> strip_prefix pa sb
+    | _ -> None
+  in
+  let handler request =
+    match Unix.realpath root with
+    | exception Unix.Unix_error _ -> Lwt.return (Http.empty `Not_Found)
+    | real_root -> (
+        let req_segments = split_path (Http.path request) in
+        let served =
+          match strip_prefix prefix_segments req_segments with
+          | None -> None
+          | Some rel -> (
+              match safe_relative_segments rel with
+              | None -> None
+              | Some rel -> (
+                  let target =
+                    match resolve_within ~real_root rel with
+                    | Some p -> (
+                        match Unix.stat p with
+                        | { Unix.st_kind = Unix.S_DIR; _ } ->
+                            resolve_within ~real_root (rel @ [ index ])
+                        | _ -> Some p
+                        | exception Unix.Unix_error _ -> None)
+                    | None -> None
+                  in
+                  match target with
+                  | Some p -> serve_regular_file request p
+                  | None -> None))
+        in
+        match served with
+        | Some response -> Lwt.return response
+        | None -> (
+            match spa_fallback with
+            | None -> Lwt.return (Http.empty `Not_Found)
+            | Some fallback -> (
+                match safe_relative_segments (split_path fallback) with
+                | None -> Lwt.return (Http.empty `Not_Found)
+                | Some fb_segs -> (
+                    match resolve_within ~real_root fb_segs with
+                    | Some p -> (
+                        match serve_regular_file request p with
+                        | Some response -> Lwt.return response
+                        | None -> Lwt.return (Http.empty `Not_Found))
+                    | None -> Lwt.return (Http.empty `Not_Found)))))
+  in
+  get pattern handler
+
 let rec upsert_param name f = function
   | [] -> [ (name, f empty_node) ]
   | (n, child) :: rest when String.equal n name -> (n, f child) :: rest

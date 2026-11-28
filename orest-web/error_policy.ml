@@ -222,8 +222,7 @@ let request_error_catalogue ?status () =
       (status, description))
   |> by_status
 
-(* The core logs through its own source; a server's reporter (Dream's, in the runtime)
-   prints it with everything else. *)
+(* The core logs through its own source; the runtime installs a Logs reporter on startup. *)
 let log_source = Logs.Src.create "orest.web" ~doc:"orest-web endpoint failures"
 
 module Log = (val Logs.src_log log_source : Logs.LOG)

@@ -50,6 +50,8 @@ let settings : Server_settings.t =
     security_headers = Security_headers.default;
     request_timeout_seconds = None;
     shutdown_timeout_seconds = 1.;
+    log_format = Request_log.Text;
+    reuse_port = false;
   }
 
 let capture () =

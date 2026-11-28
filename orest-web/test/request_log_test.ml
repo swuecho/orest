@@ -40,12 +40,37 @@ let test_color _ =
   assert_bool "no escape when color is off"
     (not (contains (formatted ~color:false ()) "\027["))
 
+let test_json_line _ =
+  let raw =
+    Request_log.json_line ~timestamp:"2026-11-28T05:00:00.000Z" ~status:201
+      ~duration_ms:12.345 ~method_:"POST" ~target:"/api/items"
+      ~operation_id:"createItem" ~request_id:"req-1" ~trace_id:"trace-1" ()
+  in
+  let json = Yojson.Safe.from_string raw in
+  let open Yojson.Safe.Util in
+  assert_equal "2026-11-28T05:00:00.000Z" (json |> member "timestamp" |> to_string);
+  assert_equal 201 (json |> member "status" |> to_int);
+  assert_equal 12.35 (json |> member "duration_ms" |> to_float);
+  assert_equal "POST" (json |> member "method" |> to_string);
+  assert_equal "/api/items" (json |> member "target" |> to_string);
+  assert_equal "createItem" (json |> member "operation_id" |> to_string);
+  assert_equal "req-1" (json |> member "request_id" |> to_string);
+  assert_equal "trace-1" (json |> member "trace_id" |> to_string);
+  let without_op =
+    Request_log.json_line ~timestamp:"2026-11-28T05:00:00.000Z" ~status:404
+      ~duration_ms:0.1 ~method_:"GET" ~target:"/missing" ~request_id:"-" ~trace_id:"-"
+      ()
+    |> Yojson.Safe.from_string
+  in
+  assert_equal `Null (without_op |> member "operation_id")
+
 let suite =
   "request log"
   >::: [
          "fields and order" >:: test_fields;
          "no column gap" >:: test_no_column_gap;
          "status color" >:: test_color;
+         "json line" >:: test_json_line;
        ]
 
 let () = run_test_tt_main suite

@@ -12,9 +12,9 @@
     is logged and answered in the documented error format rather than by a server's
     default error page. Lwt cancellation is propagated unchanged.
 
-    An endpoint is transport-neutral: {!handle} answers an {!type:Http.request}. A
-    server interpreter serves a list of them; the Dream one is
-    [Orest_web_runtime.Dream_adapter]. *)
+    An endpoint is transport-neutral: {!handle} answers an {!type:Http.request}. The
+    runtime router ([Orest_web_runtime.Router]) dispatches requests to a list of them.
+*)
 
 type t
 

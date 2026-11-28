@@ -7,6 +7,8 @@ type t = {
   security_headers : Security_headers.t;
   request_timeout_seconds : float option;
   shutdown_timeout_seconds : float;
+  log_format : Request_log.format;
+  reuse_port : bool;
 }
 
 let default =
@@ -19,4 +21,6 @@ let default =
     security_headers = Security_headers.default;
     request_timeout_seconds = None;
     shutdown_timeout_seconds = 30.;
+    log_format = Request_log.Text;
+    reuse_port = false;
   }

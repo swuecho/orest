@@ -48,6 +48,16 @@ let settings =
     Env_config.variable "SHUTDOWN_TIMEOUT_SECONDS"
       ~default:(string_of_float Server_settings.(default.shutdown_timeout_seconds))
       Env_config.Parse.positive_float
+  and+ log_format =
+    Env_config.variable "LOG_FORMAT" ~default:"text" (fun value ->
+        match String.lowercase_ascii (String.trim value) with
+        | "text" -> Ok Request_log.Text
+        | "json" -> Ok Request_log.Json
+        | _ -> Error "must be \"text\" or \"json\"")
+  and+ reuse_port =
+    Env_config.variable "REUSE_PORT"
+      ~default:(string_of_bool Server_settings.(default.reuse_port))
+      Env_config.Parse.bool
   in
   {
     Server_settings.interface;
@@ -66,4 +76,6 @@ let settings =
       (if security_headers then Security_headers.default else Security_headers.none);
     request_timeout_seconds;
     shutdown_timeout_seconds;
+    log_format;
+    reuse_port;
   }

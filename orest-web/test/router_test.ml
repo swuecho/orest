@@ -57,12 +57,64 @@ let test_head_fallback_and_405_allow _ =
   assert_equal (Some "POST") (List.assoc_opt "Allow" head_on_post.headers);
   assert_equal 404 (Http_harness.send handler "/does-not-exist").status
 
+let with_temp_dir f =
+  let dir = Filename.temp_file "orest_static_" "" in
+  Sys.remove dir;
+  Unix.mkdir dir 0o755;
+  let rec rm path =
+    if Sys.is_directory path then (
+      Array.iter (fun entry -> rm (Filename.concat path entry)) (Sys.readdir path);
+      Unix.rmdir path)
+    else Sys.remove path
+  in
+  Fun.protect ~finally:(fun () -> if Sys.file_exists dir then rm dir) (fun () -> f dir)
+
+let write_file path content =
+  Out_channel.with_open_bin path (fun oc -> output_string oc content)
+
+let test_static_files_etag_traversal_and_spa _ =
+  with_temp_dir (fun root ->
+      write_file (Filename.concat root "index.html") "<h1>Home</h1>";
+      write_file (Filename.concat root "app.js") "console.log(1);";
+      let handler =
+        Router.router [ Router.static ~spa_fallback:"index.html" ~root "/assets" ]
+      in
+      let js = Http_harness.send handler "/assets/app.js" in
+      assert_equal 200 js.status;
+      assert_equal "console.log(1);" js.body;
+      assert_equal (Some "text/javascript; charset=utf-8")
+        (List.assoc_opt "Content-Type" js.headers);
+      let etag =
+        match List.assoc_opt "ETag" js.headers with
+        | Some tag -> tag
+        | None -> assert_failure "expected ETag header"
+      in
+      let cached =
+        Http_harness.send handler ~headers:[ ("If-None-Match", etag) ] "/assets/app.js"
+      in
+      assert_equal 304 cached.status;
+      assert_equal "" cached.body;
+      (* Directory request serves index.html. *)
+      let index = Http_harness.send handler "/assets" in
+      assert_equal 200 index.status;
+      assert_equal "<h1>Home</h1>" index.body;
+      (* Unknown route under /assets falls back to SPA index.html. *)
+      let spa = Http_harness.send handler "/assets/dashboard/settings" in
+      assert_equal 200 spa.status;
+      assert_equal "<h1>Home</h1>" spa.body;
+      (* Path traversal is rejected (without SPA fallback). *)
+      let strict = Router.router [ Router.static ~root "/assets" ] in
+      assert_equal 404 (Http_harness.send strict "/assets/%2e%2e/etc/passwd").status;
+      assert_equal 404 (Http_harness.send strict "/assets/missing.css").status)
+
 let suite =
   "router"
   >::: [
          "literal beats param and wildcard" >:: test_literal_beats_param_and_wildcard;
          "sibling param names backtrack" >:: test_sibling_param_names_backtrack;
          "head fallback and 405 allow" >:: test_head_fallback_and_405_allow;
+         "static files etag traversal and spa"
+         >:: test_static_files_etag_traversal_and_spa;
        ]
 
 let () = run_test_tt_main suite

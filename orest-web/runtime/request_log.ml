@@ -1,8 +1,7 @@
-(* A single-line access log. Dream's own logger prefixes every line with fixed-width
-   level and source columns, which leaves a wide gap and buries the request; this format
-   leads with the timestamp and status, then the fixed-width correlation ids and method,
-   and ends with the target, whose length varies. It writes to stderr at the same place
-   Dream logs, but without Dream's column padding. *)
+(* Single-line access logs in human-readable text or structured JSON format. Writes to
+   stderr so container runtimes and systemd journald capture every request. *)
+
+type format = Text | Json
 
 let color_enabled = lazy (Unix.isatty Unix.stderr)
 
@@ -10,6 +9,11 @@ let timestamp now =
   let tm = Unix.localtime now in
   let milliseconds = int_of_float (Float.rem now 1.0 *. 1000.) in
   Printf.sprintf "%02d:%02d:%02d.%03d" tm.tm_hour tm.tm_min tm.tm_sec milliseconds
+
+let iso_timestamp now =
+  match Ptime.of_float_s now with
+  | Some p -> Ptime.to_rfc3339 ~frac_s:3 ~tz_offset_s:0 p
+  | None -> timestamp now
 
 (* Green for success, cyan for a redirect, yellow for a client error, red for a server
    error. Only used when stderr is a terminal. *)
@@ -29,7 +33,25 @@ let line ~color ~timestamp ~status ~duration_ms ~method_ ~target ~request_id ~tr
   Printf.sprintf "%s  %s  %8.1fms  req=%s trace=%s  %-6s  %s" timestamp status
     duration_ms request_id trace_id method_ target
 
-let middleware inner request =
+let json_line ~timestamp ~status ~duration_ms ~method_ ~target ?operation_id ~request_id
+    ~trace_id () =
+  let rounded_ms = Float.round (duration_ms *. 100.) /. 100. in
+  let fields =
+    [
+      ("timestamp", `String timestamp);
+      ("status", `Int status);
+      ("duration_ms", `Float rounded_ms);
+      ("method", `String method_);
+      ("target", `String target);
+    ]
+    @ (match operation_id with
+      | Some id -> [ ("operation_id", `String id) ]
+      | None -> [])
+    @ [ ("request_id", `String request_id); ("trace_id", `String trace_id) ]
+  in
+  Yojson.Safe.to_string (`Assoc fields)
+
+let middleware_with ~format inner request =
   let started = Unix.gettimeofday () in
   let emit status =
     let duration_ms = (Unix.gettimeofday () -. started) *. 1000. in
@@ -39,11 +61,23 @@ let middleware inner request =
       | Some context -> context.trace_id
       | None -> "-"
     in
-    Printf.eprintf "%s\n%!"
-      (line ~color:(Lazy.force color_enabled) ~timestamp:(timestamp started) ~status
-         ~duration_ms
-         ~method_:(Http.method_to_string (Http.meth request))
-         ~target:(Http.target request) ~request_id ~trace_id)
+    let method_ = Http.method_to_string (Http.meth request) in
+    let target = Http.target request in
+    let formatted =
+      match format with
+      | Text ->
+          line ~color:(Lazy.force color_enabled) ~timestamp:(timestamp started) ~status
+            ~duration_ms ~method_ ~target ~request_id ~trace_id
+      | Json ->
+          let operation_id =
+            Option.map
+              (fun (op : Endpoint_operation.operation) -> op.operation_id)
+              (Endpoint_operation.current request)
+          in
+          json_line ~timestamp:(iso_timestamp started) ~status ~duration_ms ~method_
+            ~target ?operation_id ~request_id ~trace_id ()
+    in
+    Printf.eprintf "%s\n%!" formatted
   in
   Lwt.try_bind
     (fun () -> inner request)
@@ -53,3 +87,5 @@ let middleware inner request =
     (fun exn ->
       emit (match exn with Lwt.Canceled -> 499 | _ -> 500);
       Lwt.fail exn)
+
+let middleware inner request = middleware_with ~format:Text inner request
