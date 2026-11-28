@@ -1,0 +1,31 @@
+; The migrations, embedded so the test builds its database without a path to them.
+
+(rule
+ (deps
+  (glob_files %{project_root}/starter/db/migrations/*.sql))
+ (action
+  (with-stdout-to
+   migrations_sql.ml
+   (progn
+    (echo "let text = {sql|")
+    (cat %{deps})
+    (echo "|sql}\n")))))
+
+(test
+ (name notes_test)
+ (deps
+  (env_var DATABASE_URL))
+ (libraries
+  starter_app
+  orest-web-qb
+  orest-web
+  orest-web.runtime
+  orest-web.testing
+  caqti
+  caqti-lwt
+  caqti-lwt.unix
+  uri
+  unix
+  lwt
+  lwt.unix
+  yojson))

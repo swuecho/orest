@@ -1,0 +1,28 @@
+(library
+ (name orest_web)
+ (flags
+  (:standard
+   -open
+   Openapi
+   -open
+   Dto_support
+   -open
+   App_kernel
+   -open
+   Validation_support))
+ (public_name orest-web)
+ (instrumentation
+  (backend mutaml))
+ (preprocess
+  (pps ppx_deriving_yojson ppx_openapi_schema))
+ (libraries
+  unix
+  app_kernel
+  validation_support
+  dto_support
+  openapi
+  ptime
+  logs
+  lwt
+  lwt.unix
+  yojson))

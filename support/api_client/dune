@@ -1,0 +1,6 @@
+(library
+ (name api_client)
+ (public_name orest-web.api_client)
+ (wrapped true)
+ (modules api_client)
+ (libraries lwt))

@@ -1,0 +1,35 @@
+opam-version: "2.0"
+version: "0.1.0"
+synopsis: "PostgreSQL through qb for orest-web applications"
+description: """
+orest-web-qb runs qb statements, builder queries and changesets as orest-web
+App_effect values: a Caqti connection pool, Db telemetry spans under the request
+deadline, scoped transactions, readiness, and PostgreSQL errors and changeset errors
+mapped to App_error. It is a separate package because it depends on qb and a Caqti
+driver, which the orest-web framework itself does not.
+"""
+maintainer: "orest maintainers"
+authors: "orest contributors"
+license: "MIT"
+homepage: "https://github.com/swuecho/orest"
+bug-reports: "https://github.com/swuecho/orest/issues"
+dev-repo: "git+https://github.com/swuecho/orest.git"
+build: [
+  ["dune" "subst"] {dev}
+  ["dune" "build" "-p" name "-j" jobs]
+]
+run-test: [["dune" "runtest" "-p" name "-j" jobs "support/orest_qb"]]
+depends: [
+  "ocaml" {>= "5.4"}
+  "dune" {>= "3.19"}
+  "orest-web"
+  "qb"
+  "qb-lwt"
+  "lwt"
+  "caqti" {>= "2.0"}
+  "caqti-lwt" {>= "2.0"}
+  "caqti-driver-postgresql" {>= "2.0"}
+  "uri"
+  "yojson"
+  "ounit2" {with-test}
+]

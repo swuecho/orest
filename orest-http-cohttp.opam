@@ -1,0 +1,33 @@
+opam-version: "2.0"
+version: "0.1.0"
+synopsis: "Standalone HTTP/1.1 server backend for orest-web over cohttp-lwt-unix"
+description: """
+orest-http-cohttp serves an Orest_web.Http.handler over HTTP/1.1 using
+cohttp-lwt-unix, supporting explicit interface binding, optional SO_REUSEPORT
+for multi-process scaling, pull-stream request bodies, flushed chunked/SSE
+response streaming, and graceful shutdown.
+"""
+maintainer: "orest maintainers"
+authors: "orest contributors"
+license: "MIT"
+homepage: "https://github.com/swuecho/orest"
+bug-reports: "https://github.com/swuecho/orest/issues"
+dev-repo: "git+https://github.com/swuecho/orest.git"
+build: [
+  ["dune" "subst"] {dev}
+  ["dune" "build" "-p" name "-j" jobs]
+]
+run-test: [["dune" "runtest" "-p" name "-j" jobs "support/orest_http_cohttp"]]
+depends: [
+  "ocaml" {>= "5.4"}
+  "dune" {>= "3.19"}
+  "cohttp" {>= "6.0"}
+  "cohttp-lwt" {>= "6.0"}
+  "cohttp-lwt-unix" {>= "6.0"}
+  "conduit-lwt-unix" {>= "7.0"}
+  "ipaddr"
+  "logs"
+  "lwt"
+  "uri"
+  "ounit2" {with-test}
+]

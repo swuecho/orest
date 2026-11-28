@@ -1,0 +1,14 @@
+(library
+ (name orest_http_cohttp)
+ (public_name orest-http-cohttp)
+ (libraries
+  cohttp
+  cohttp-lwt
+  cohttp-lwt-unix
+  conduit-lwt-unix
+  ipaddr
+  logs
+  lwt
+  lwt.unix
+  unix
+  uri))

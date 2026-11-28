@@ -1,0 +1,66 @@
+(test
+ (name app_effect_test)
+ (flags
+  (:standard -open App_kernel))
+ (libraries app_kernel lwt lwt.unix unix ounit2))
+
+(rule
+ (alias runtest)
+ (deps doc_examples_test.sh)
+ (action
+  (run
+   sh
+   %{dep:doc_examples_test.sh}
+   %{exe:../scripts/extract_doc_examples.exe})))
+
+(rule
+ (alias runtest)
+ (deps architecture_map_test.sh)
+ (action
+  (run sh %{dep:architecture_map_test.sh} %{exe:../scripts/repo_tool.exe})))
+
+(test
+ (name app_telemetry_test)
+ (flags
+  (:standard -open App_kernel))
+ (libraries app_kernel lwt lwt.unix unix ounit2))
+
+(rule
+ (alias runtest)
+ (deps review_test.sh ../scripts/review.sh)
+ (action
+  (run sh %{dep:review_test.sh} %{dep:../scripts/review.sh})))
+
+(test
+ (name env_config_test)
+ (libraries env_config ounit2))
+
+(test
+ (name scoped_resource_test)
+ (libraries lifecycle_support lwt lwt.unix ounit2))
+
+(test
+ (name openapi_schema_test)
+ (flags
+  (:standard -open Openapi))
+ (modules openapi_schema_test)
+ (preprocess
+  (pps ppx_deriving_yojson ppx_openapi_schema))
+ (libraries openapi ounit2 yojson))
+
+(test
+ (name openapi_schema_error_test)
+ (libraries ppx_openapi_schema ppxlib ounit2))
+
+(test
+ (name derived_request_test)
+ (flags
+  (:standard -open Openapi -open Dto_support -open Validation_support))
+ (modules derived_request_test)
+ (preprocess
+  (pps ppx_deriving_yojson ppx_openapi_schema))
+ (libraries ounit2 orest_web validation_support dto_support openapi yojson))
+
+(test
+ (name transaction_scope_test)
+ (libraries lifecycle_support lwt lwt.unix ounit2))

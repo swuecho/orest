@@ -1,0 +1,14 @@
+(executable
+ (name result_syntax_demo)
+ (modules result_syntax_demo))
+
+(executable
+ (name extract_doc_examples)
+ (modules extract_doc_examples))
+
+; The repository's own checks and generators.
+
+(executable
+ (name repo_tool)
+ (modules repo_tool architecture_map module_map hygiene doc_graph scaffold)
+ (libraries orest_web_tools unix))

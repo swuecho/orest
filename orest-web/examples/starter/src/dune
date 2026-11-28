@@ -1,0 +1,11 @@
+(library
+ (name starter)
+ (preprocess
+  (pps ppx_deriving_yojson orest-web.ppx_openapi_schema))
+ (libraries
+  orest-web
+  orest-web.app_kernel
+  orest-web.validation_support
+  orest-web.openapi
+  lwt
+  yojson))

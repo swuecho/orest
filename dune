@@ -1,0 +1,31 @@
+; Make odoc warnings fatal so an unresolved reference, a broken cross-reference, or a
+; malformed documentation comment fails `make docs` instead of scrolling past in the
+; output. See the `(env ...)` stanza in the dune manual.
+;
+; The `static` profile links fully static Linux binaries on Alpine/musl (where libpq,
+; OpenSSL, libev, GMP, and zlib ship `.a` archives), so release artifacts carry no shared
+; libraries and have no glibc version coupling.
+
+(env
+ (static
+  (link_flags
+   (:standard
+    -ccopt
+    -static
+    -ccopt
+    -no-pie
+    -cclib
+    -lpgcommon_shlib
+    -cclib
+    -lpgport_shlib
+    -cclib
+    -lssl
+    -cclib
+    -lcrypto
+    -cclib
+    -lz))
+  (odoc
+   (warnings fatal)))
+ (_
+  (odoc
+   (warnings fatal))))

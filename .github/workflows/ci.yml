@@ -1,0 +1,70 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions: read-all
+
+env:
+  OCAML_COMPILER: "5.4"
+  QB_REPO: https://github.com/swuecho/qb.git
+  QB_VERSION: master
+  LIBPG_QUERY_VERSION: 17-6.1.0
+
+jobs:
+  build-and-unit-test:
+    runs-on: ubuntu-latest
+    # The starter template tests run against PostgreSQL.
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: orest
+          POSTGRES_USER: orest
+          POSTGRES_PASSWORD: orest
+        ports:
+          - 5439:5432
+        options: >-
+          --health-cmd "pg_isready -U orest -d orest"
+          --health-interval 1s
+          --health-timeout 3s
+          --health-retries 30
+    env:
+      DATABASE_URL: postgresql://orest:orest@localhost:5439/orest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install PostgreSQL client library
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes libpq-dev
+      - uses: ocaml/setup-ocaml@v3
+        with:
+          ocaml-compiler: ${{ env.OCAML_COMPILER }}
+          dune-cache: true
+      - name: Restore opam dependencies
+        uses: actions/cache@v4
+        with:
+          path: _opam
+          key: opam-${{ runner.os }}-${{ runner.arch }}-${{ env.OCAML_COMPILER }}-test-dev-${{ hashFiles('*.opam') }}-${{ env.QB_VERSION }}-${{ env.LIBPG_QUERY_VERSION }}
+      - name: Build libpg_query, which qb-migrate parses migrations with
+        run: |
+          git clone --quiet --depth 1 --branch "$LIBPG_QUERY_VERSION" \
+            https://github.com/pganalyze/libpg_query.git "$RUNNER_TEMP/libpg_query"
+          make -C "$RUNNER_TEMP/libpg_query" -j"$(nproc)"
+          sudo make -C "$RUNNER_TEMP/libpg_query" install
+          sudo ldconfig
+      - name: Pin qb
+        run: |
+          git clone --quiet --depth 1 --branch "$QB_VERSION" "$QB_REPO" "$RUNNER_TEMP/qb"
+          for package in qb qb-lwt qb-pg-parse qb-migrate; do
+            opam pin add --no-action "$package" "$RUNNER_TEMP/qb"
+          done
+      - run: opam install . --deps-only --with-test --with-dev-setup --with-doc
+      - run: make check
+      - run: make docs

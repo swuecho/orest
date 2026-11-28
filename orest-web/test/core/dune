@@ -1,0 +1,27 @@
+; The core runs endpoints over Http values, so its own pipeline test links no HTTP
+; server. A Dream dependency added here would hide a Dream dependency in the core.
+
+(test
+ (name http_core_test)
+ (package orest-web)
+ (flags
+  (:standard
+   -open
+   Openapi
+   -open
+   App_kernel
+   -open
+   Validation_support
+   -open
+   Orest_web))
+ (libraries
+  orest_web
+  orest_web_client
+  api_client
+  app_kernel
+  validation_support
+  openapi
+  lwt
+  lwt.unix
+  yojson
+  ounit2))

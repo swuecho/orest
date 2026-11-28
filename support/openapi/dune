@@ -1,0 +1,9 @@
+; The API description: the operation contract, the JSON Schema builders the codecs and
+; the [openapi_schema] ppx emit, a validator for that schema subset, and the OpenAPI
+; document renderer. It knows nothing of Dream or of the endpoint DSL.
+
+(library
+ (name openapi)
+ (public_name orest-web.openapi)
+ (wrapped true)
+ (libraries yojson))

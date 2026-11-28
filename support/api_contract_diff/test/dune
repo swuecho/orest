@@ -1,0 +1,5 @@
+(test
+ (name contract_diff_test)
+ (flags
+  (:standard -open Openapi))
+ (libraries openapi api_contract_diff yojson ounit2))

@@ -1,0 +1,85 @@
+; The Markdown is the source, not a copy of a separately maintained example.
+
+(rule
+ (target endpoint_tutorial.ml)
+ (deps ../../../docs/product/type-indexed-endpoint-tutorial.md)
+ (action
+  (with-stdout-to
+   %{target}
+   (run
+    %{exe:../../../scripts/extract_doc_examples.exe}
+    %{dep:../../../docs/product/type-indexed-endpoint-tutorial.md}))))
+
+(test
+ (name endpoint_tutorial)
+ (flags
+  (:standard -open App_kernel -open Validation_support))
+ (modules endpoint_tutorial)
+ (preprocess
+  (pps ppx_deriving_yojson ppx_openapi_schema))
+ (libraries
+  orest_web
+  orest_web_runtime
+  orest_web_testing
+  app_kernel
+  validation_support
+  openapi
+  yojson))
+
+(rule
+ (target derived_boundaries.ml)
+ (deps ../../../docs/product/derived-boundaries.md)
+ (action
+  (with-stdout-to
+   %{target}
+   (run
+    %{exe:../../../scripts/extract_doc_examples.exe}
+    %{dep:../../../docs/product/derived-boundaries.md}))))
+
+(test
+ (name derived_boundaries)
+ (flags
+  (:standard -open Dto_support -open App_kernel -open Validation_support))
+ (modules derived_boundaries)
+ (preprocess
+  (pps ppx_deriving_yojson ppx_openapi_schema))
+ (libraries
+  orest_web
+  orest_web_runtime
+  orest_web_testing
+  app_kernel
+  validation_support
+  dto_support
+  openapi
+  yojson))
+
+(rule
+ (target framework_readme.ml)
+ (deps ../../README.md)
+ (action
+  (with-stdout-to
+   %{target}
+   (run
+    %{exe:../../../scripts/extract_doc_examples.exe}
+    %{dep:../../README.md}))))
+
+; The framework README is reference material rather than a walkthrough, so it is
+; compiled as a library: every example must typecheck, and nothing needs to run.
+
+(library
+ (name framework_readme)
+ (flags
+  (:standard -open App_kernel -open Validation_support))
+ (modules framework_readme)
+ (preprocess
+  (pps ppx_deriving_yojson ppx_openapi_schema))
+ (libraries
+  orest_web
+  orest_web_runtime
+  orest_web_tools
+  app_kernel
+  validation_support
+  openapi
+  lwt
+  lwt.unix
+  yojson))
