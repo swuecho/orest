@@ -44,8 +44,4 @@ let routes ~title ?(version = "1.0.0") ?(servers = []) endpoints =
     Router.get "/openapi.json" (fun _request ->
         Lwt.return (Http.json ~status:`OK specification));
     Router.get "/docs" (fun _request -> Lwt.return (Http.html ~status:`OK html));
-    (* [Server.strip_head_body] discards the body; these only make the router match HEAD. *)
-    Router.head "/openapi.json" (fun _request ->
-        Lwt.return (Http.json ~status:`OK specification));
-    Router.head "/docs" (fun _request -> Lwt.return (Http.html ~status:`OK html));
   ]
