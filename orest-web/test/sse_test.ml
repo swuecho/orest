@@ -54,7 +54,7 @@ let test_parse _ =
 
 let test_served _ =
   let endpoint =
-    Endpoint.implement ~auth:Authentication.public (spec ()) (fun () () ->
+    Endpoint.implement ~auth:Authentication.public (spec ()) (fun () ->
         App_effect.return
           (Sse.of_list [ Sse.event ~id:"1" "hello"; Sse.event ~name:"done" "bye" ]))
   in
@@ -68,7 +68,7 @@ let test_served _ =
 let test_keep_alive _ =
   let endpoint =
     Endpoint.implement ~auth:Authentication.public (spec ~keep_alive:(Some 0.01) ())
-      (fun () () ->
+      (fun () ->
         App_effect.return
           (Sse.make (fun send ->
                let open Lwt.Syntax in

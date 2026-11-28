@@ -48,24 +48,32 @@ type error =
       status : int;
       code : string option;
       message : string option;
+      details : (string * string) list;
       body : string;
     }
-      (** The server answered with a status outside [2xx]. [code] and [message] are read
-          from the framework's default error body ([{"code", "error"}]) when the body
-          has that shape. *)
+      (** The server answered with a status outside [2xx]. [code], [message], and
+          validation [details] ([(field, message)] pairs) are read from the framework's
+          default error body ([{"code", "error", "details"}]) when the body has that
+          shape. *)
   | Transport of string  (** The transport could not complete the exchange. *)
   | Invalid_response of string
       (** A [2xx] body that the spec's response codec could not decode. *)
 
 val pp_error : Format.formatter -> error -> unit
 
+val to_app_error : component:string -> operation:string -> error -> App_error.t
+(** Map a client failure into an {!Orest_web.App_error.t} for outbound ports inside a
+    server: [401]/[403]/[404]/[409]/[422]/[429] map to their domain/application
+    equivalents, and other statuses, transport errors, and invalid responses map to
+    {!val:Orest_web.App_error.infrastructure_failure}. *)
+
 val call :
-  t -> ('fn, 'bw -> ('ow, error) result Lwt.t, 'bw, 'b, 'out, 'ow) Spec.t -> 'fn
+  t -> ('fn, 'c, 'bw, 'b, 'out, 'ow, ('ow, error) result Lwt.t, 'h, 'c) Spec.t -> 'fn
 (** [call client spec] is the client's half of [Endpoint.implement]: see the module
     description. *)
 
 val call_response :
   t ->
-  ('fn, 'bw -> ('ow response, error) result Lwt.t, 'bw, 'b, 'out, 'ow) Spec.t ->
+  ('fn, 'c, 'bw, 'b, 'out, 'ow, ('ow response, error) result Lwt.t, 'h, 'c) Spec.t ->
   'fn
 (** Like {!call}, returning the HTTP status and headers alongside the decoded value. *)

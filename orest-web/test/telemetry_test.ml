@@ -12,27 +12,27 @@ let endpoints =
       (Spec.get ~summary:"Ping" ~operation_id:"ping" ~response
          ~security:Authentication.Security.public
          Route.(root / "ping"))
-      (fun _ () -> App_effect.return (`String "pong"));
+      (fun _ -> App_effect.return (`String "pong"));
     Endpoint.implement ~auth:Authentication.public
       (Spec.get ~summary:"Item" ~operation_id:"getItem" ~response
          ~security:Authentication.Security.public
          Route.(root / "items" /: Route.param ~name:"id" Scalar_codec.id))
-      (fun _id _ () -> App_effect.return (`String "item"));
+      (fun _id _ -> App_effect.return (`String "item"));
     Endpoint.implement ~auth:Authentication.public
       (Spec.get ~summary:"Boom" ~operation_id:"boom" ~response
          ~security:Authentication.Security.public
          Route.(root / "boom"))
-      (fun _ () -> App_effect.fail (App_error.Conflict "already exists"));
+      (fun _ -> App_effect.fail (App_error.Conflict "already exists"));
     Endpoint.implement ~auth:Authentication.public
       (Spec.get ~summary:"Explode" ~operation_id:"explode" ~response
          ~security:Authentication.Security.public
          Route.(root / "explode"))
-      (fun _ () -> failwith "boom");
+      (fun _ -> failwith "boom");
     Endpoint.implement ~auth:Authentication.public
       (Spec.get ~summary:"Child" ~operation_id:"child" ~response
          ~security:Authentication.Security.public
          Route.(root / "child"))
-      (fun _ () ->
+      (fun _ ->
         let span =
           App_telemetry.start ~kind:App_telemetry.Db ~name:"db child" ~attributes:[]
         in

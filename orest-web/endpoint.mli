@@ -19,7 +19,7 @@
 type t
 
 val implement :
-  ('fn, 'context -> 'b -> 'out App_effect.t, 'bw, 'b, 'out, 'ow) Spec.t ->
+  ('fn, 'context -> 'h, 'bw, 'b, 'out, 'ow, 'out App_effect.t, 'h, 'c) Spec.t ->
   auth:'context Authentication.policy ->
   'fn ->
   t
@@ -41,13 +41,20 @@ type ('auth, 'service) deferred
     handler calls. *)
 
 val defer :
-  ('fn, 'context -> 'b -> 'out App_effect.t, 'bw, 'b, 'out, 'ow) Spec.t ->
+  ('fn, 'context -> 'h, 'bw, 'b, 'out, 'ow, 'out App_effect.t, 'h, 'c) Spec.t ->
   auth:('auth -> 'context Authentication.policy) ->
   ('service -> 'fn) ->
   ('auth, 'service) deferred
 (** [defer spec ~auth handler] is [implement spec ~auth:(auth a) (handler s)] once
     {!bind} supplies [a] and [s]. [auth] is [Fun.id] when the controller is handed its
     policy, or a projection such as [fun scheme -> scheme.required]. *)
+
+val defer_with_policy :
+  ('fn, 'context -> 'h, 'bw, 'b, 'out, 'ow, 'out App_effect.t, 'h, 'c) Spec.t ->
+  ('service -> 'fn) ->
+  ('context Authentication.policy, 'service) deferred
+(** Shorthand for [defer spec ~auth:Fun.id handler] when a controller receives its
+    authentication policy directly. *)
 
 val spec : ('auth, 'service) deferred -> Spec.any
 (** The spec, available before {!bind}. *)

@@ -10,28 +10,75 @@ module Request = struct
     decode : payload -> ('wire, string) result;
     encode : 'wire -> payload option;
     validate : 'wire -> 'domain Validation.t;
+    decode_and_validate :
+      payload ->
+      ('domain, [ `Malformed of string | `Invalid of Validation.error list ]) result;
     schema : Yojson.Safe.t;
     presence : 'domain presence;
   }
 
+  let default_decode_and_validate decode validate payload =
+    match decode payload with
+    | Error message -> Error (`Malformed message)
+    | Ok wire -> (
+        match validate wire with
+        | Ok domain -> Ok domain
+        | Error errors -> Error (`Invalid errors))
+
   let make ~decode ~encode ~validate ~schema =
+    let decode = function
+      | Json json -> decode json
+      | Form _ -> Error "expected a JSON body"
+    in
     {
       media = `Json;
-      decode =
-        (function Json json -> decode json | Form _ -> Error "expected a JSON body");
+      decode;
       encode = (fun wire -> Some (Json (encode wire)));
       validate;
+      decode_and_validate = default_decode_and_validate decode validate;
       schema;
       presence = Required;
     }
 
   let form ~decode ~encode ~validate ~schema =
+    let decode = function
+      | Form form -> decode form
+      | Json _ -> Error "expected a form body"
+    in
     {
       media = `Form;
-      decode =
-        (function Form form -> decode form | Json _ -> Error "expected a form body");
+      decode;
       encode = (fun wire -> Some (Form (encode wire)));
       validate;
+      decode_and_validate = default_decode_and_validate decode validate;
+      schema;
+      presence = Required;
+    }
+
+  let format_validation_errors errors =
+    String.concat ", "
+      (List.map
+         (fun (e : Validation.error) -> Printf.sprintf "%s %s" e.field e.message)
+         errors)
+
+  let form_validated ~decode ~encode ~schema =
+    let decode_and_validate = function
+      | Form form -> (
+          match decode form with
+          | Ok value -> Ok value
+          | Error errors -> Error (`Invalid errors))
+      | Json _ -> Error (`Malformed "expected a form body")
+    in
+    let decode_plain = function
+      | Form form -> Result.map_error format_validation_errors (decode form)
+      | Json _ -> Error "expected a form body"
+    in
+    {
+      media = `Form;
+      decode = decode_plain;
+      encode = (fun wire -> Some (Form (encode wire)));
+      validate = Validation.valid;
+      decode_and_validate;
       schema;
       presence = Required;
     }
@@ -47,6 +94,14 @@ module Request = struct
           decode = codec.decode;
           encode = codec.encode;
           validate = (fun wire -> Result.bind (codec.validate wire) check);
+          decode_and_validate =
+            (fun payload ->
+              match codec.decode_and_validate payload with
+              | Error _ as error -> error
+              | Ok domain -> (
+                  match check domain with
+                  | Ok next -> Ok next
+                  | Error errors -> Error (`Invalid errors)));
           schema = codec.schema;
           presence = Required;
         }
@@ -63,6 +118,8 @@ module Request = struct
             (function
             | None -> Ok None
             | Some wire -> Result.map Option.some (codec.validate wire));
+          decode_and_validate =
+            (fun payload -> Result.map Option.some (codec.decode_and_validate payload));
           schema = codec.schema;
           presence = Optional None;
         }
@@ -73,6 +130,7 @@ module Request = struct
       decode = (fun _ -> Ok ());
       encode = (fun () -> None);
       validate = Validation.valid;
+      decode_and_validate = (fun _ -> Ok ());
       schema = `Null;
       presence = Ignored ();
     }
@@ -80,6 +138,7 @@ module Request = struct
   let decode codec = codec.decode
   let encode codec = codec.encode
   let validate codec = codec.validate
+  let decode_and_validate codec = codec.decode_and_validate
   let schema codec = codec.schema
   let presence codec = codec.presence
   let media codec = codec.media

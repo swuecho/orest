@@ -11,3 +11,8 @@ val status : int -> ('a, Orest_web_client.Client.error) result -> unit
 val error_code : int -> string -> ('a, Orest_web_client.Client.error) result -> unit
 (** Assert that a client call failed with the expected HTTP status and machine-readable
     error [code]. *)
+
+val validation :
+  field:string -> string -> ('a, Orest_web_client.Client.error) result -> unit
+(** Assert that a client call failed with HTTP 422 and a validation detail pairing
+    [field] with the expected message. *)

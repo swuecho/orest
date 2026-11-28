@@ -149,16 +149,16 @@ let test_response_builders _ =
 
 let sign_in =
   Endpoint.implement ~auth:Authentication.public
-    (Spec.post ~security:Authentication.Security.public ~operation_id:"createSession"
-       ~body:Api_codec.Request.no_body ~response:page
+    (Spec.post_no_body ~security:Authentication.Security.public
+       ~operation_id:"createSession" ~response:page
        Route.(root / "session"))
-    (fun () () ->
+    (fun () ->
       App_effect.return
         (Http.redirect ~status:`See_Other
            ~headers:
              [
-               ("Set-Cookie", "session_token=abc--def; path=/; HttpOnly");
-               ("Set-Cookie", "remember=1; path=/; Max-Age=600");
+               Http.set_cookie ~path:"/" ~http_only:true "session_token" "abc--def";
+               Http.set_cookie ~path:"/" ~max_age:600 ~same_site:`Lax "remember" "1";
              ]
            "/rooms"))
 
@@ -167,7 +167,10 @@ let test_set_cookie_headers_stay_separate _ =
   assert_equal ~printer:int 303 reply.status;
   assert_equal (Some "/rooms") (header "Location" reply);
   assert_equal
-    [ "session_token=abc--def; path=/; HttpOnly"; "remember=1; path=/; Max-Age=600" ]
+    [
+      "session_token=abc--def; Path=/; HttpOnly";
+      "remember=1; Path=/; Max-Age=600; SameSite=Lax";
+    ]
     (header_values "Set-Cookie" reply)
 
 (* ---- Handler-built responses in the contract and the client ---- *)
@@ -178,7 +181,7 @@ let show_room () =
     Route.(root / "rooms" /: Route.param ~name:"id" Scalar_codec.int)
 
 let show_room_endpoint =
-  Endpoint.implement ~auth:Authentication.public (show_room ()) (fun id () () ->
+  Endpoint.implement ~auth:Authentication.public (show_room ()) (fun id () ->
       App_effect.return
         (if id = 0 then Http.redirect "/rooms/1"
          else Http.html ~status:`OK (Printf.sprintf "<h1>Room %d</h1>" id)))
@@ -220,7 +223,7 @@ let test_http_response_is_sent_unchanged _ =
       ~transport:(Dream_adapter.transport handler)
       ~base_url:"http://localhost" ()
   in
-  match Lwt_main.run (Client.call client (show_room ()) 7 ()) with
+  match Lwt_main.run (Client.call client (show_room ()) 7) with
   | Ok body -> assert_equal "<h1>Room 7</h1>" body
   | Error error -> assert_failure (Format.asprintf "%a" Client.pp_error error)
 
@@ -440,19 +443,22 @@ let test_client_encodes_forms _ =
 
 let session = Authentication.Security.cookie ~cookie:"session_token" ()
 
+let session_scheme =
+  Authentication.cookie ~cookie:"session_token" (function
+    | "abc--def" -> App_effect.return "ada"
+    | _ -> App_effect.fail App_error.Unauthorized)
+
 let signed_in =
-  Authentication.make ~security:session.required (fun request ->
-      match Http.cookie request "session_token" with
-      | None -> App_effect.fail App_error.Missing_token
-      | Some "abc--def" -> App_effect.return "ada"
-      | Some _ -> App_effect.fail App_error.Unauthorized)
+  Authentication.map_effect
+    (fun auth -> App_effect.return (Authentication.principal auth))
+    session_scheme.required
 
 let list_rooms ?policy () =
   Spec.get ?policy ~security:session.required ~operation_id:"listRooms" ~response:page
     Route.(root / "rooms")
 
 let rooms_endpoint ?policy () =
-  Endpoint.implement ~auth:signed_in (list_rooms ?policy ()) (fun user () ->
+  Endpoint.implement ~auth:signed_in (list_rooms ?policy ()) (fun user ->
       App_effect.return (Http.html ~status:`OK ("rooms of " ^ user)))
 
 let test_cookie_authentication _ =
@@ -472,7 +478,7 @@ let test_cookie_authentication _ =
         Dream_adapter.transport handler request)
       ~base_url:"http://localhost" ()
   in
-  (match Lwt_main.run (Client.call client (list_rooms ()) ()) with
+  (match Lwt_main.run (Client.call client (list_rooms ())) with
   | Ok body -> assert_equal "rooms of ada" body
   | Error error -> assert_failure (Format.asprintf "%a" Client.pp_error error));
   assert_equal (Some "session_token=abc--def") (List.assoc_opt "Cookie" !seen);
@@ -552,7 +558,7 @@ let broken_endpoint =
     (Spec.get ~policy:html_policy ~security:Authentication.Security.public
        ~operation_id:"broken" ~response:page
        Route.(root / "broken"))
-    (fun () () -> raise Template_missing)
+    (fun () -> raise Template_missing)
 
 let test_error_hooks_answer_endpoint_errors _ =
   let handler =

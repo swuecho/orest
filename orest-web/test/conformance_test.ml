@@ -15,6 +15,7 @@ let operation () : Api_contract.operation =
     path = "/items/:id";
     tags = [];
     summary = "";
+    summary_explicit = false;
     description = None;
     operation_id = "getItem";
     deprecated = false;

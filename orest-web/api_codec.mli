@@ -51,6 +51,14 @@ module Request : sig
       files, multipart otherwise. As for {!make}, [encode] is a right inverse of
       [decode]. A [decode] failure is answered as a malformed body. *)
 
+  val form_validated :
+    decode:(Form_data.t -> 'domain Validation.t) ->
+    encode:('domain -> Form_data.t) ->
+    schema:Yojson.Safe.t ->
+    ('domain, 'domain) t
+  (** An HTML form body whose field decoding reports [422] validation errors rather than
+      [400] malformed bodies. Used by {!Form_decoder.to_request_codec}. *)
+
   val and_then :
     ('domain -> 'next Validation.t) -> ('wire, 'domain) t -> ('wire, 'next) t
   (** [and_then check codec] runs [check] on each value [codec] validates, after
@@ -85,6 +93,15 @@ module Request : sig
       for {!no_body}. *)
 
   val validate : ('wire, 'domain) t -> 'wire -> 'domain Validation.t
+
+  val decode_and_validate :
+    ('wire, 'domain) t ->
+    payload ->
+    ('domain, [ `Malformed of string | `Invalid of Validation.error list ]) result
+  (** Decode and validate a parsed payload in one step, distinguishing structural
+      malformed-body errors ([400]) from accumulating field validation errors ([422]).
+  *)
+
   val schema : ('wire, 'domain) t -> Yojson.Safe.t
   val presence : ('wire, 'domain) t -> 'domain presence
 

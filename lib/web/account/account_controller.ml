@@ -73,7 +73,7 @@ let validate_update (request : Account_dto.update_request) =
 let endpoints () : (authentication, Account_service.t) Endpoint.deferred list =
   let login service _ credentials = Account_service.login service credentials in
   let register service _ registration = Account_service.register service registration in
-  let current _service authenticated () =
+  let current _service authenticated =
     App_effect.return
       ( Authentication.principal authenticated,
         Authentication.encoded_token authenticated )

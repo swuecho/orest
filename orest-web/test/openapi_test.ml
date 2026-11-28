@@ -55,7 +55,7 @@ let count status statuses = List.length (List.filter (String.equal status) statu
 let test_path_and_method _ =
   let id = Route.param ~name:"id" Scalar_codec.int64 in
   let document =
-    [ get Route.(root / "items" /: id) (fun _id _ () -> Lwt_result.return ()) ]
+    [ get Route.(root / "items" /: id) (fun _id _ -> Lwt_result.return ()) ]
     |> Endpoint.contracts |> Openapi_document.json
   in
   let paths = assoc "paths" document in
@@ -82,7 +82,7 @@ let test_servers_and_title _ =
     Openapi_document.json ~title:"Test API"
       ~servers:[ "https://api.example.test" ]
       (Endpoint.contracts
-         [ get Route.(root / "health") (fun _ () -> Lwt_result.return ()) ])
+         [ get Route.(root / "health") (fun _ -> Lwt_result.return ()) ])
   in
   assert_equal
     (`List [ `Assoc [ ("url", `String "https://api.example.test") ] ])
@@ -99,7 +99,7 @@ let test_operation_description_and_deprecated _ =
          ~operation_id:"described" ~response:empty_response
          ~security:Authentication.Security.public
          Route.(root / "items"))
-      (fun _ () -> Lwt_result.return ())
+      (fun _ -> Lwt_result.return ())
   in
   let operation =
     operation "/items" "get" (Openapi_document.json [ Endpoint.contract endpoint ])
@@ -124,7 +124,7 @@ let test_response_headers _ =
       (Spec.get ~summary:"Items" ~operation_id:"items" ~response
          ~security:Authentication.Security.public
          Route.(root / "items"))
-      (fun _ () -> Lwt_result.return ())
+      (fun _ -> Lwt_result.return ())
   in
   let header =
     Openapi_document.json [ Endpoint.contract endpoint ]
@@ -234,7 +234,7 @@ let test_default_error_catalogue _ =
   let id = Route.param ~name:"id" Scalar_codec.int64 in
   let document =
     [
-      get Route.(root / "items" /: id) (fun _id _ () -> Lwt_result.return ());
+      get Route.(root / "items" /: id) (fun _id _ -> Lwt_result.return ());
       post ~operation_id:"create" Route.(root / "items");
     ]
     |> Endpoint.contracts |> Openapi_document.json
@@ -278,13 +278,13 @@ let test_security_schemes_are_derived _ =
       (Spec.get ~summary:"Test" ~operation_id ~response:empty_response
          ~security:(Authentication.security auth)
          route)
-      (fun _ () -> Lwt_result.return ())
+      (fun _ -> Lwt_result.return ())
   in
   let document =
     [
       secured ~auth:token.required ~operation_id:"a" Route.(root / "a");
       secured ~auth:bearer.optional ~operation_id:"b" Route.(root / "b");
-      get Route.(root / "c") (fun _ () -> Lwt_result.return ());
+      get Route.(root / "c") (fun _ -> Lwt_result.return ());
     ]
     |> Endpoint.contracts |> Openapi_document.json
   in
@@ -308,17 +308,13 @@ let test_security_schemes_are_derived _ =
     (`List [ `Assoc [ ("BearerAuth", `List []) ]; `Assoc [] ])
     (operation_security "/b");
   let public_only =
-    [ get Route.(root / "c") (fun _ () -> Lwt_result.return ()) ]
+    [ get Route.(root / "c") (fun _ -> Lwt_result.return ()) ]
     |> Endpoint.contracts |> Openapi_document.json
   in
   assert_equal (`Assoc []) (public_only |> assoc "components" |> assoc "securitySchemes")
 
 let test_explicit_error_responses_kept_on_public_route _ =
-  let error_responses =
-    Error_policy.error_responses (Error_policy.make ())
-    |> List.filter (fun (r : Response.t) -> not (String.equal r.status "403"))
-  in
-  let policy = Error_policy.make ~error_responses () in
+  let policy = Error_policy.document_unauthorized (Error_policy.make ()) in
   let statuses =
     [ post ~policy ~operation_id:"login" Route.(root / "login") ]
     |> Endpoint.contracts |> Openapi_document.json |> assoc "paths" |> assoc "/login"
@@ -330,7 +326,7 @@ let test_explicit_error_responses_kept_on_public_route _ =
 let test_generated_document_is_structurally_valid _ =
   let document =
     [
-      get Route.(root / "items") (fun _ () -> Lwt_result.return ());
+      get Route.(root / "items") (fun _ -> Lwt_result.return ());
       post ~operation_id:"create" Route.(root / "items");
     ]
     |> Endpoint.contracts |> Openapi_document.json

@@ -7,8 +7,6 @@ module Create_item = struct
   [@@deriving to_yojson, of_yojson { strict = true }, openapi_schema]
   [@@openapi.component "ExampleCreateItem"]
 
-  let openapi_schema = t_openapi_schema
-
   let validate { name } =
     let name = String.trim name in
     if name = "" then Validation.invalid "name" "must not be empty"
@@ -17,9 +15,8 @@ end
 
 module Item = struct
   type t = { id : int; name : string }
-  [@@deriving yojson, openapi_schema] [@@openapi.component "ExampleItem"]
+  [@@deriving response_codec] [@@openapi.component "ExampleItem"]
 
-  let openapi_schema = t_openapi_schema
   let of_domain (id, name) = { id; name }
 end
 
@@ -44,10 +41,7 @@ let request_codec =
   Api_codec.Request.make ~decode:Create_item.of_yojson ~encode:Create_item.to_yojson
     ~schema:Create_item.openapi_schema ~validate:Create_item.validate
 
-let item_codec =
-  Api_codec.Response.make ~encode:Item.to_yojson ~decode:Item.of_yojson
-    ~schema:Item.openapi_schema
-  |> Api_codec.Response.contramap Item.of_domain
+let item_codec = Api_codec.Response.contramap Item.of_domain Item.response_codec
 
 let response_codec =
   Api_codec.Response.wrap ~key:"item" ~component:"ExampleItemResponse" item_codec

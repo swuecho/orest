@@ -60,7 +60,7 @@ let handler =
     (Dream_adapter.routes
        [
          Endpoint.implement (get_item ()) ~auth:Authentication.public
-           (fun slug verbose () () -> App_effect.return { slug; verbose; owner = None });
+           (fun slug verbose () -> App_effect.return { slug; verbose; owner = None });
          Endpoint.implement (create_item ()) ~auth:auth.required (fun actor name ->
              App_effect.return
                {
@@ -68,7 +68,7 @@ let handler =
                  verbose = false;
                  owner = Some (Authentication.principal actor);
                });
-         Endpoint.implement (delete_item ()) ~auth:auth.required (fun _ _ () ->
+         Endpoint.implement (delete_item ()) ~auth:auth.required (fun _ _ ->
              App_effect.return ());
          Endpoint.implement
            (Spec.get ~security:Authentication.Security.public ~operation_id:"broken"
@@ -79,7 +79,7 @@ let handler =
                       (Api_codec.Response.make ~encode:Fun.id ~decode:Result.ok ~schema)))
               Route.(root / "broken"))
            ~auth:Authentication.public
-           (fun () () -> App_effect.return ());
+           (fun () -> App_effect.return ());
        ])
 
 let client ?token () =
@@ -96,12 +96,10 @@ let expect_ok = function
       assert_failure (Format.asprintf "unexpected %a" Client.pp_error error)
 
 let test_path_and_query _ =
-  let item = run (Client.call (client ()) (get_item ()) "intro" true ()) |> expect_ok in
+  let item = run (Client.call (client ()) (get_item ()) "intro" true) |> expect_ok in
   assert_equal { slug = "intro"; verbose = true; owner = None } item;
   (* A segment that would otherwise end the path or start a query survives. *)
-  let item =
-    run (Client.call (client ()) (get_item ()) "a b/c?d" false ()) |> expect_ok
-  in
+  let item = run (Client.call (client ()) (get_item ()) "a b/c?d" false) |> expect_ok in
   assert_equal "a b/c?d" item.slug
 
 let test_body_and_token _ =
@@ -110,19 +108,33 @@ let test_body_and_token _ =
     |> expect_ok
   in
   assert_equal { slug = "notebook"; verbose = false; owner = Some "ada" } item;
-  run (Client.call (client ~token:"secret" ()) (delete_item ()) "notebook" ())
-  |> expect_ok
+  run (Client.call (client ~token:"secret" ()) (delete_item ()) "notebook") |> expect_ok
 
 let test_status_errors _ =
-  (match run (Client.call (client ()) (create_item ()) "notebook") with
-  | Error (Client.Status { status = 401; code = Some "unauthorized"; _ }) -> ()
+  let unauthorized = run (Client.call (client ()) (create_item ()) "notebook") in
+  (match unauthorized with
+  | Error (Client.Status { status = 401; code = Some "unauthorized"; _ } as err) ->
+      assert_equal App_error.Unauthorized
+        (Client.to_app_error ~component:"items" ~operation:"create" err)
   | _ -> assert_failure "a missing token is a 401 with the unauthorized code");
-  match run (Client.call (client ~token:"secret" ()) (create_item ()) "") with
-  | Error (Client.Status { status = 422; code = Some "invalid_input"; _ }) -> ()
-  | _ -> assert_failure "a blank name is a 422 with the invalid_input code"
+  let blank = run (Client.call (client ~token:"secret" ()) (create_item ()) "") in
+  Orest_web_testing.Client_assert.validation ~field:"name" "can't be blank" blank;
+  match blank with
+  | Error
+      (Client.Status
+         {
+           status = 422;
+           code = Some "invalid_input";
+           details = [ ("name", "can't be blank") ];
+           _;
+         } as err) ->
+      assert_equal
+        (App_error.invalid "name" "can't be blank")
+        (Client.to_app_error ~component:"items" ~operation:"create" err)
+  | _ -> assert_failure "a blank name is a 422 with the invalid_input code and details"
 
 let test_invalid_response _ =
-  match run (Client.call (client ()) (broken ()) ()) with
+  match run (Client.call (client ()) (broken ())) with
   | Error (Client.Invalid_response _) -> ()
   | _ -> assert_failure "a body the codec rejects is an invalid response"
 
@@ -132,7 +144,7 @@ let test_transport_failure _ =
       ~transport:(fun _ -> Lwt.return (Error "connection refused"))
       ~base_url:"http://localhost" ()
   in
-  match run (Client.call failing (get_item ()) "x" false ()) with
+  match run (Client.call failing (get_item ()) "x" false) with
   | Error (Client.Transport "connection refused") -> ()
   | _ -> assert_failure "a transport failure is reported as such"
 
@@ -146,10 +158,10 @@ let test_token_only_where_documented _ =
         Dream_adapter.transport handler request)
       ~base_url:"http://localhost" ()
   in
-  ignore (run (Client.call recording (get_item ()) "x" false ()));
+  ignore (run (Client.call recording (get_item ()) "x" false));
   assert_bool "a public operation is sent no token"
     (not (List.mem_assoc "Authorization" !seen));
-  ignore (run (Client.call recording (delete_item ()) "x" ()));
+  ignore (run (Client.call recording (delete_item ()) "x"));
   assert_equal (Some "Bearer secret") (List.assoc_opt "Authorization" !seen)
 
 let () =

@@ -2,28 +2,33 @@
    catalogue. Validation is pure; authorization lives in the workspace service. *)
 
 type team_member = {
-  user_id : Id.t; [@key "userId"] [@openapi.brand "UserId"]
+  user_id : Id.t; [@openapi.brand "UserId"]
   role : string; [@openapi.enum "owner,admin,member,viewer"]
-  created_at : Timestamp.t; [@key "createdAt"]
+  created_at : Timestamp.t;
 }
-[@@deriving yojson, openapi_schema, response_codec] [@@openapi.component "TeamMember"]
+[@@deriving response_codec]
+[@@openapi.component "TeamMember"]
+[@@openapi.rename_all "camelCase"]
 
 type project_member = {
-  user_id : Id.t; [@key "userId"] [@openapi.brand "UserId"]
+  user_id : Id.t; [@openapi.brand "UserId"]
   role : string; [@openapi.enum "owner,admin,member,viewer"]
-  created_at : Timestamp.t; [@key "createdAt"]
+  created_at : Timestamp.t;
 }
-[@@deriving yojson, openapi_schema, response_codec]
+[@@deriving response_codec]
 [@@openapi.component "ProjectMember"]
+[@@openapi.rename_all "camelCase"]
 
 type project_tag = {
   name : string;
-  display_name : string option; [@key "displayName"] [@default None]
+  display_name : string option; [@default None]
   color : string option; [@default None]
   protected : bool;
   position : int;
 }
-[@@deriving yojson, openapi_schema, response_codec] [@@openapi.component "ProjectTag"]
+[@@deriving response_codec]
+[@@openapi.component "ProjectTag"]
+[@@openapi.rename_all "camelCase"]
 
 type me_team = {
   id : Id.t; [@openapi.brand "TeamId"]
@@ -31,16 +36,18 @@ type me_team = {
   name : string;
   role : string; [@openapi.enum "owner,admin,member,viewer"]
 }
-[@@deriving yojson, openapi_schema, response_codec] [@@openapi.component "MeTeam"]
+[@@deriving response_codec] [@@openapi.component "MeTeam"]
 
 type me_project = {
   id : Id.t; [@openapi.brand "ProjectId"]
-  team_id : Id.t; [@key "teamId"] [@openapi.brand "TeamId"]
+  team_id : Id.t; [@openapi.brand "TeamId"]
   slug : string;
   name : string;
   role : string option; [@openapi.enum "owner,admin,member,viewer"]
 }
-[@@deriving yojson, openapi_schema, response_codec] [@@openapi.component "MeProject"]
+[@@deriving response_codec]
+[@@openapi.component "MeProject"]
+[@@openapi.rename_all "camelCase"]
 
 type me = {
   id : Id.t; [@openapi.brand "UserId"]
@@ -49,16 +56,17 @@ type me = {
   teams : me_team list;
   projects : me_project list;
 }
-[@@deriving yojson, openapi_schema, response_codec] [@@openapi.component "Me"]
+[@@deriving response_codec] [@@openapi.component "Me"]
 
 type tag_request = {
-  display_name : string option; [@key "displayName"] [@default None]
+  display_name : string option; [@default None]
   color : string option; [@default None]
   protected : bool option; [@default None]
   position : int option; [@default None]
 }
-[@@deriving to_yojson, of_yojson { strict = true }, openapi_schema, request_codec]
+[@@deriving request_codec]
 [@@openapi.component "ProjectTagRequest"]
+[@@openapi.rename_all "camelCase"]
 
 let validate_name ~field value =
   Validation.string ~field
@@ -86,10 +94,7 @@ type create_team_input = {
 type update_team_input = { name : string [@validate validate_name] }
 [@@deriving request_codec] [@@openapi.component "UpdateTeamRequest"]
 
-type member_input = {
-  role : Team_role.t;
-      [@parse Team_role.of_string] [@openapi.enum "owner,admin,member,viewer"]
-}
+type member_input = { role : Team_role.t [@wire Team_role] }
 [@@deriving request_codec] [@@openapi.component "MemberRequest"]
 
 type create_project_input = {

@@ -575,6 +575,7 @@ module Snapshot = struct
          path;
          tags = [];
          summary = "";
+         summary_explicit = false;
          description = None;
          operation_id;
          deprecated = false;

@@ -3,17 +3,17 @@
 
 type t = {
   id : Entry_id.t;
-  project_id : Project_id.t; [@key "projectId"]
+  project_id : Project_id.t;
   kind : Entry_kind.t;
   name : Entry_name.t;
   description : string option;
   visibility : Entry_visibility.t;
   status : Entry_status.t;
-  archived_at : Timestamp.t option; [@key "archivedAt"]
-  created_by : User_id.t; [@key "createdBy"]
-  created_at : Timestamp.t; [@key "createdAt"]
-  updated_at : Timestamp.t; [@key "updatedAt"]
+  archived_at : Timestamp.t option;
+  created_by : User_id.t;
+  created_at : Timestamp.t;
+  updated_at : Timestamp.t;
 }
-[@@deriving yojson, openapi_schema] [@@openapi.component "RegistryEntry"]
-
-let openapi_schema = t_openapi_schema
+[@@deriving yojson, openapi_schema]
+[@@openapi.component "RegistryEntry"]
+[@@openapi.rename_all "camelCase"]

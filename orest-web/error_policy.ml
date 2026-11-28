@@ -433,6 +433,19 @@ let error_responses ?security policy =
 
 let request_error_responses policy = policy.request_error_responses
 
+let filter_statuses keep policy =
+  {
+    policy with
+    explicit_responses = true;
+    error_responses =
+      List.filter
+        (fun (response : Response.t) -> keep response.status)
+        policy.error_responses;
+  }
+
+let document_unauthorized policy =
+  filter_statuses (fun status -> not (String.equal status "403")) policy
+
 (* [guard policy handler] is an exception boundary: an exception escaping the handler is
    logged and rendered by [policy] as an unexpected infrastructure failure, so no
    server's default error page is ever shown. [Lwt.Canceled] is not an application

@@ -37,17 +37,17 @@ let create_key ?(name = "ci") ?expires_at harness ~token =
   |> ok
 
 let current_user harness ~token =
-  run (call (Harness.client ~token harness) (Account_api.get_current_user ()) ())
+  run (call (Harness.client ~token harness) (Account_api.get_current_user ()))
 
 let list_keys harness ~token =
-  run (call (Harness.client ~token harness) (Api_key_api.list_api_keys ()) ())
+  run (call (Harness.client ~token harness) (Api_key_api.list_api_keys ()))
 
 let revoke harness ~token id =
   run
     (call
        (Harness.client ~token harness)
        (Api_key_api.revoke_api_key ())
-       (Api_key_id.of_int64 id) ())
+       (Api_key_id.of_int64 id))
 
 let test_create_authenticates_and_lists _ =
   let harness = Harness.create () in
@@ -110,7 +110,7 @@ let test_cannot_revoke_another_users_key _ =
 let test_name_is_required _ =
   let harness = Harness.create () in
   let token = register harness ~username:"alice" ~email:"alice@example.com" in
-  expect_status 422
+  Orest_web_testing.Client_assert.validation ~field:"name" "can't be blank"
     (run
        (call
           (Harness.client ~token harness)
@@ -119,8 +119,7 @@ let test_name_is_required _ =
 
 let test_requires_authentication _ =
   let harness = Harness.create () in
-  expect_status 401
-    (run (call (Harness.client harness) (Api_key_api.list_api_keys ()) ()));
+  expect_status 401 (run (call (Harness.client harness) (Api_key_api.list_api_keys ())));
   expect_status 401
     (run
        (call (Harness.client harness)

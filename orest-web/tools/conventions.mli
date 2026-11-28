@@ -7,7 +7,7 @@ val problems :
   module_layers:(string * string) list ->
   Api_contract.operation list ->
   string list
-(** One message per violation; empty when every convention holds. The sources under
-    [root] are scanned for redundant summaries and for misplaced modules:
-    [module_layers] pairs a module-name suffix, such as ["controller"], with the
-    directory its modules belong under. *)
+(** One message per violation; empty when every convention holds. Redundant explicit
+    summaries are checked directly on each operation's metadata; the sources under
+    [root] are scanned for misplaced modules: [module_layers] pairs a module-name
+    suffix, such as ["controller"], with the directory its modules belong under. *)

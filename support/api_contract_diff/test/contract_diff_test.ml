@@ -20,6 +20,7 @@ let operation ?(parameters = []) ?request_body ?(responses = [])
     path;
     tags = [];
     summary = "";
+    summary_explicit = false;
     description = None;
     operation_id;
     deprecated = false;

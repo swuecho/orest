@@ -91,7 +91,7 @@ let good =
   Endpoint.implement ~auth:Authentication.public
     (Spec.get ~security:Authentication.Security.public ~operation_id:"good" ~response
        Route.root)
-    (fun () () -> Lwt_result.return "good")
+    (fun () -> Lwt_result.return "good")
 |}
     )
 
@@ -103,7 +103,7 @@ let bad =
   Endpoint.implement ~security:() ~auth:Authentication.public
     (Spec.get ~security:Authentication.Security.public ~operation_id:"bad" ~response
        Route.root)
-    (fun () () -> Lwt_result.return "bad")
+    (fun () -> Lwt_result.return "bad")
 |}
     )
     "security"
@@ -128,7 +128,7 @@ let test_query_input_must_match_handler _ =
    ^ {|
 let decoder = Request_decoder.required_query ~name:"n" Scalar_codec.int64
 
-let handler (_params : string) (_actor : unit) () = Lwt_result.return "ok"
+let handler (_params : string) (_actor : unit) = Lwt_result.return "ok"
 
 let bad =
   Endpoint.implement ~auth:Authentication.public
@@ -139,6 +139,19 @@ let bad =
     )
     "string"
 
+let test_get_rejects_trailing_body_argument _ =
+  rejects "get_trailing_body"
+    (prelude
+   ^ {|
+let bad =
+  Endpoint.implement ~auth:Authentication.public
+    (Spec.get ~security:Authentication.Security.public ~operation_id:"bad" ~response
+       Route.root)
+    (fun () () -> Lwt_result.return "bad")
+|}
+    )
+    "too many arguments"
+
 let suite =
   "endpoint-type-safety"
   >::: [
@@ -148,6 +161,8 @@ let suite =
          "spec rejects manual parameters" >:: test_spec_rejects_manual_parameters;
          "method builders are gone" >:: test_method_builders_are_gone;
          "query input matches handler" >:: test_query_input_must_match_handler;
+         "get rejects trailing body argument"
+         >:: test_get_rejects_trailing_body_argument;
        ]
 
 let () = run_test_tt_main suite

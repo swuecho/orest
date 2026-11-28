@@ -25,7 +25,7 @@ let test_prefix_parameter_leads_handler _ =
       (Spec.get ~summary:"Get" ~operation_id:"getItem" ~response
          ~security:Authentication.Security.public
          (scope Route.(root / "items" /: item_id)))
-      (fun project id _ () -> App_effect.return (Printf.sprintf "%Ld/%Ld" project id))
+      (fun project id _ -> App_effect.return (Printf.sprintf "%Ld/%Ld" project id))
   in
   assert_equal "/:project/items/:id" (Endpoint.contract endpoint).path;
   let handler = Dream.router (Dream_adapter.routes [ endpoint ]) in

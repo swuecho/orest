@@ -166,7 +166,11 @@ and skip_group text at =
    argument after the spec, which is either written inline or named by an API module's
    [<name> ()] call. *)
 let handler_after_spec text call =
-  let spec = skip_labels text (call + String.length "Endpoint.defer") in
+  let after_builder = ref (call + String.length "Endpoint.defer") in
+  while !after_builder < String.length text && is_ident_char text.[!after_builder] do
+    incr after_builder
+  done;
+  let spec = skip_labels text !after_builder in
   if spec >= String.length text || text.[spec] <> '(' then None
   else
     let at = skip_labels text (skip_group text spec) in

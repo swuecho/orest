@@ -465,6 +465,142 @@ let test_validated_patch _ =
     (Yojson.Safe.Util.member "x-component-name" schema);
   assert_equal (`Invalid [ "viewCount" ]) (decode_and_validate {|{"viewCount":-1}|})
 
+(* Self-contained [request_codec] and [response_codec], [type t] naming, [@wire M]
+   enum/value codecs, and non-string [@validate]. *)
+module Role = struct
+  type t = Owner | Member
+
+  let of_string = function
+    | "owner" -> Ok Owner
+    | "member" -> Ok Member
+    | other -> Error ("unknown role: " ^ other)
+
+  let of_yojson = function `String s -> of_string s | _ -> Error "expected a string"
+
+  let t_openapi_schema =
+    `Assoc
+      [
+        ("type", `String "string"); ("enum", `List [ `String "owner"; `String "member" ]);
+      ]
+end
+
+module Self_contained_t = struct
+  type t = { display_name : string; count : int }
+  [@@deriving response_codec] [@@openapi.rename_all "camelCase"]
+end
+
+let positive_int ~field value =
+  if value >= 1 then Validation.valid value else Validation.invalid field "must be >= 1"
+
+type wire_and_int_request = {
+  role : Role.t; [@wire Role]
+  backup_role : Role.t option; [@wire Role] [@default None]
+  version : int; [@validate positive_int]
+}
+[@@deriving request_codec] [@@openapi.rename_all "camelCase"]
+
+type plain_self_contained = { label : string } [@@deriving request_codec]
+
+let test_self_contained_wire_and_non_string_validate _ =
+  (* [type t] exposes [openapi_schema] and [response_codec]. *)
+  let encoded =
+    Api_codec.Response.encode Self_contained_t.response_codec
+      { display_name = "Ada"; count = 3 }
+  in
+  assert_equal (`Assoc [ ("displayName", `String "Ada"); ("count", `Int 3) ]) encoded;
+  assert_equal
+    (Ok ({ display_name = "Ada"; count = 3 } : Self_contained_t.t))
+    (Api_codec.Response.decode Self_contained_t.response_codec encoded);
+  assert_equal (Ok ())
+    (Json_schema.validate ~schema:Self_contained_t.openapi_schema encoded);
+  (* Self-contained plain request_codec is strict. *)
+  assert_bool "strict decode"
+    (Result.is_error
+       (Api_codec.Request.decode plain_self_contained_codec
+          (Api_codec.Request.Json (`Assoc [ ("label", `String "x"); ("extra", `Int 1) ]))));
+  (* [@wire Role] derives the enum schema and validates as accumulating 422. *)
+  let schema = Api_codec.Request.schema wire_and_int_request_codec in
+  let role_enum =
+    Yojson.Safe.Util.(schema |> member "properties" |> member "role" |> member "enum")
+  in
+  assert_equal (`List [ `String "owner"; `String "member" ]) role_enum;
+  let run json =
+    match
+      Api_codec.Request.decode wire_and_int_request_codec
+        (Api_codec.Request.Json (Yojson.Safe.from_string json))
+    with
+    | Error msg -> `Malformed msg
+    | Ok wire -> (
+        match Api_codec.Request.validate wire_and_int_request_codec wire with
+        | Ok v -> `Valid v
+        | Error errors ->
+            `Invalid (List.map (fun (e : Validation.error) -> e.field) errors))
+  in
+  (match run {|{"role":"owner","backupRole":"member","version":2}|} with
+  | `Valid (v : wire_and_int_request) ->
+      assert_equal Role.Owner v.role;
+      assert_equal (Some Role.Member) v.backup_role;
+      assert_equal 2 v.version
+  | _ -> assert_failure "expected valid wire_and_int_request");
+  assert_equal
+    (`Invalid [ "role"; "backupRole"; "version" ])
+    (run {|{"role":"bad","backupRole":"nope","version":0}|});
+  match run {|{"role":123,"version":1}|} with
+  | `Malformed _ -> ()
+  | _ -> assert_failure "non-string wire value should be 400 malformed"
+
+type contact_form = {
+  body : string; [@key "message[body]"] [@codec Scalar_codec.nonempty_string]
+  priority : int; [@default 1]
+  tags : string list; [@key "tag"]
+  attachment : Form_data.file option;
+      [@key "message[attachment]"]
+      [@openapi.contentMediaType "application/octet-stream"]
+}
+[@@deriving form_codec] [@@openapi.component "ContactForm"]
+
+let test_derived_form_codec _ =
+  let sample =
+    {
+      body = "Hello";
+      priority = 2;
+      tags = [ "a"; "b" ];
+      attachment =
+        Some
+          {
+            Form_data.name = "message[attachment]";
+            filename = "note.txt";
+            content_type = "text/plain";
+            data = "hi";
+          };
+    }
+  in
+  (* Round-trip encode -> decode. *)
+  let encoded = Form_decoder.encode contact_form_form_decoder sample in
+  assert_equal (Ok sample) (Form_decoder.decode contact_form_form_decoder encoded);
+  (* Missing/invalid fields accumulate as 422 validation errors, not 400. *)
+  (match
+     Api_codec.Request.decode_and_validate contact_form_form_codec
+       (Api_codec.Request.Form
+          { Form_data.fields = [ ("priority", "not-an-int") ]; files = [] })
+   with
+  | Error (`Invalid errors) ->
+      assert_equal
+        [ "message[body]"; "priority" ]
+        (List.map (fun (e : Validation.error) -> e.field) errors)
+  | _ -> assert_failure "expected accumulating 422 validation errors");
+  (* Schema carries required list, component name, and contentMediaType. *)
+  let schema = Api_codec.Request.schema contact_form_form_codec in
+  assert_equal (`String "ContactForm")
+    (Yojson.Safe.Util.member "x-component-name" schema);
+  assert_equal
+    (`List [ `String "message[body]" ])
+    (Yojson.Safe.Util.member "required" schema);
+  assert_equal (`String "application/octet-stream")
+    Yojson.Safe.Util.(
+      schema |> member "properties" |> member "message[attachment]"
+      |> member "contentMediaType")
+
 let () =
   run_test_tt_main
     ("derived requests"
@@ -479,4 +615,7 @@ let () =
            "parsed wire" >:: test_parsed_wire;
            "rename_all and hygiene" >:: test_rename_all_and_hygiene;
            "validated patch" >:: test_validated_patch;
+           "self-contained, @wire, non-string @validate, type t"
+           >:: test_self_contained_wire_and_non_string_validate;
+           "derived form codec" >:: test_derived_form_codec;
          ])

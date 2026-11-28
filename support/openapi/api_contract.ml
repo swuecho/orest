@@ -68,6 +68,7 @@ type operation = {
   path : string;
   tags : string list;
   summary : string;
+  summary_explicit : bool;
   description : string option;
   operation_id : string;
   deprecated : bool;

@@ -4,12 +4,14 @@
 
 open OUnit2
 
-let operation ~meth ~path ~operation_id ~tags ~summary () : Api_contract.operation =
+let operation ?(summary_explicit = false) ~meth ~path ~operation_id ~tags ~summary () :
+    Api_contract.operation =
   {
     meth;
     path;
     tags;
     summary;
+    summary_explicit;
     description = None;
     operation_id;
     deprecated = false;
@@ -128,6 +130,12 @@ let test_conventions =
       in
       assert_equal ~printer:string_of_int 1
         (run ~contracts:[ untagged ] ~root [ "conventions" ]);
+      let redundant =
+        operation ~summary_explicit:true ~meth:`GET ~path:"/items"
+          ~operation_id:"listItems" ~tags:[ "Items" ] ~summary:"List items" ()
+      in
+      assert_equal ~printer:string_of_int 1
+        (run ~contracts:[ redundant ] ~root [ "conventions" ]);
       (* A module is placed by its suffix. *)
       write (Filename.concat root "item_controller.ml") "";
       let module_layers = [ ("controller", Filename.concat root "web") ] in

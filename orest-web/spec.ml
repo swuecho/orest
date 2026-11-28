@@ -1,8 +1,13 @@
 (* An endpoint's description: everything [Endpoint.implement] needs except the handler
    and the authentication policy, and everything the contract is derived from. *)
 
-type ('fn, 'r, 'bw, 'b, 'out, 'ow) t = {
+type ('bw, 'b, 'ret, 'h, 'c) body_arity =
+  | No_body : (unit, unit, 'ret, 'ret, 'ret) body_arity
+  | Body : ('bw, 'b, 'ret, 'b -> 'ret, 'bw -> 'ret) body_arity
+
+type ('fn, 'r, 'bw, 'b, 'out, 'ow, 'ret, 'h, 'c) t = {
   route : ('fn, 'r) Route.t;
+  arity : ('bw, 'b, 'ret, 'h, 'c) body_arity;
   body : ('bw, 'b) Api_codec.Request.t;
   response : ('out, 'ow) Response.success;
   policy : Error_policy.t;
@@ -11,9 +16,19 @@ type ('fn, 'r, 'bw, 'b, 'out, 'ow) t = {
   contract : Api_contract.operation;
 }
 
-type ('fn, 'r, 'out, 'ow) no_body = ('fn, 'r, unit, unit, 'out, 'ow) t
-type ('fn, 'r, 'body, 'out) wire = ('fn, 'r, 'body, 'body, 'out, 'out) t
-type ('fn, 'r, 'out) wire_no_body = ('fn, 'r, unit, unit, 'out, 'out) t
+type ('fn, 'r, 'ret, 'bw, 'b, 'out, 'ow) with_body =
+  ('fn, 'r, 'bw, 'b, 'out, 'ow, 'ret, 'b -> 'ret, 'bw -> 'ret) t
+
+type ('fn, 'r, 'ret, 'out, 'ow) no_body =
+  ('fn, 'r, unit, unit, 'out, 'ow, 'ret, 'ret, 'ret) t
+
+type ('fn, 'r, 'ret, 'body, 'out) wire =
+  ('fn, 'r, 'ret, 'body, 'body, 'out, 'out) with_body
+
+type ('fn, 'r, 'ret, 'bw, 'b, 'out) wire_response =
+  ('fn, 'r, 'ret, 'bw, 'b, 'out, 'out) with_body
+
+type ('fn, 'r, 'ret, 'out) wire_no_body = ('fn, 'r, 'ret, 'out, 'out) no_body
 
 let location_name = function `Path -> "path" | `Query -> "query" | `Header -> "header"
 
@@ -88,7 +103,7 @@ let idempotency_key_parameter : Api_contract.parameter =
 
 let make meth ?(tags = []) ?(policy = Error_policy.make ()) ?description
     ?(deprecated = false) ?max_body_bytes ?(idempotent = false) ?summary ~security
-    ~operation_id ~body ~response route =
+    ~operation_id ~arity ~body ~response route =
   let parameters =
     Route.parameters route @ if idempotent then [ idempotency_key_parameter ] else []
   in
@@ -111,6 +126,7 @@ let make meth ?(tags = []) ?(policy = Error_policy.make ()) ?description
       path = Route.pattern route;
       tags;
       summary = Option.value summary ~default:(humanize_operation_id operation_id);
+      summary_explicit = Option.is_some summary;
       description;
       operation_id;
       deprecated;
@@ -120,37 +136,43 @@ let make meth ?(tags = []) ?(policy = Error_policy.make ()) ?description
       security;
     }
   in
-  { route; body; response; policy; max_body_bytes; idempotent; contract }
+  { route; arity; body; response; policy; max_body_bytes; idempotent; contract }
 
 (* Each builder is eta-expanded: a partial application of [make] would be weakly
    polymorphic, fixing its types at the first use. *)
 let get ?tags ?policy ?description ?deprecated ?summary ~security ~operation_id
     ~response route =
   make `GET ?tags ?policy ?description ?deprecated ?summary ~security ~operation_id
-    ~body:Api_codec.Request.no_body ~response route
+    ~arity:No_body ~body:Api_codec.Request.no_body ~response route
 
 let delete ?tags ?policy ?description ?deprecated ?summary ~security ~operation_id
     ~response route =
   make `DELETE ?tags ?policy ?description ?deprecated ?summary ~security ~operation_id
-    ~body:Api_codec.Request.no_body ~response route
+    ~arity:No_body ~body:Api_codec.Request.no_body ~response route
+
+let post_no_body ?tags ?policy ?description ?deprecated ?idempotent ?summary ~security
+    ~operation_id ~response route =
+  make `POST ?tags ?policy ?description ?deprecated ?idempotent ?summary ~security
+    ~operation_id ~arity:No_body ~body:Api_codec.Request.no_body ~response route
 
 let post ?tags ?policy ?description ?deprecated ?max_body_bytes ?idempotent ?summary
     ~security ~operation_id ~body ~response route =
   make `POST ?tags ?policy ?description ?deprecated ?max_body_bytes ?idempotent ?summary
-    ~security ~operation_id ~body ~response route
+    ~security ~operation_id ~arity:Body ~body ~response route
 
 let put ?tags ?policy ?description ?deprecated ?max_body_bytes ?summary ~security
     ~operation_id ~body ~response route =
   make `PUT ?tags ?policy ?description ?deprecated ?max_body_bytes ?summary ~security
-    ~operation_id ~body ~response route
+    ~operation_id ~arity:Body ~body ~response route
 
 let patch ?tags ?policy ?description ?deprecated ?max_body_bytes ?idempotent ?summary
     ~security ~operation_id ~body ~response route =
   make `PATCH ?tags ?policy ?description ?deprecated ?max_body_bytes ?idempotent
-    ?summary ~security ~operation_id ~body ~response route
+    ?summary ~security ~operation_id ~arity:Body ~body ~response route
 
 let contract spec = spec.contract
 let route spec = spec.route
+let arity spec = spec.arity
 let body spec = spec.body
 let response spec = spec.response
 let policy spec = spec.policy
@@ -158,7 +180,7 @@ let max_body_bytes spec = spec.max_body_bytes
 let idempotent spec = spec.idempotent
 
 let validate_body check spec =
-  { spec with body = Api_codec.Request.and_then check spec.body }
+  { spec with body = Api_codec.Request.and_then check spec.body; arity = Body }
 
 let contramap_response f spec =
   { spec with response = Response.contramap f spec.response }
@@ -194,6 +216,11 @@ module Scope (S : SCOPE) = struct
     delete ~tags ?policy:(resolve_policy policy) ?description ?deprecated ?summary
       ~security ~operation_id ~response (S.scope route)
 
+  let post_no_body ?(tags = S.tags) ?policy ?description ?deprecated ?idempotent
+      ?summary ?(security = S.security) ~operation_id ~response route =
+    post_no_body ~tags ?policy:(resolve_policy policy) ?description ?deprecated
+      ?idempotent ?summary ~security ~operation_id ~response (S.scope route)
+
   let post ?(tags = S.tags) ?policy ?description ?deprecated ?max_body_bytes ?idempotent
       ?summary ?(security = S.security) ~operation_id ~body ~response route =
     post ~tags ?policy:(resolve_policy policy) ?description ?deprecated ?max_body_bytes
@@ -211,7 +238,7 @@ module Scope (S : SCOPE) = struct
       ?idempotent ?summary ~security ~operation_id ~body ~response (S.scope route)
 end
 
-type any = Any : ('fn, 'r, 'bw, 'b, 'out, 'ow) t -> any
+type any = Any : ('fn, 'r, 'bw, 'b, 'out, 'ow, 'ret, 'h, 'c) t -> any
 
 let method_name : Api_contract.http_method -> string = function
   | `GET -> "GET"

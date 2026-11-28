@@ -28,18 +28,36 @@
     Construction raises [Invalid_argument] if two parameters of one operation share a
     name and location, which OpenAPI forbids and which would decode ambiguously. *)
 
-type ('fn, 'r, 'bw, 'b, 'out, 'ow) t
+(** Whether an endpoint accepts a request body, witnessed at the type level so handlers
+    and clients of bodyless operations ([get], [delete], [post_no_body]) do not carry a
+    dummy [()] argument. *)
+type ('bw, 'b, 'ret, 'h, 'c) body_arity =
+  | No_body : (unit, unit, 'ret, 'ret, 'ret) body_arity
+  | Body : ('bw, 'b, 'ret, 'b -> 'ret, 'bw -> 'ret) body_arity
 
-type ('fn, 'r, 'out, 'ow) no_body = ('fn, 'r, unit, unit, 'out, 'ow) t
-(** A spec whose request carries no body: [get], [delete]. *)
+type ('fn, 'r, 'bw, 'b, 'out, 'ow, 'ret, 'h, 'c) t
 
-type ('fn, 'r, 'body, 'out) wire = ('fn, 'r, 'body, 'body, 'out, 'out) t
+type ('fn, 'r, 'ret, 'bw, 'b, 'out, 'ow) with_body =
+  ('fn, 'r, 'bw, 'b, 'out, 'ow, 'ret, 'b -> 'ret, 'bw -> 'ret) t
+(** A spec whose request carries a body: [post], [put], [patch]. *)
+
+type ('fn, 'r, 'ret, 'out, 'ow) no_body =
+  ('fn, 'r, unit, unit, 'out, 'ow, 'ret, 'ret, 'ret) t
+(** A spec whose request carries no body: [get], [delete], [post_no_body]. *)
+
+type ('fn, 'r, 'ret, 'body, 'out) wire =
+  ('fn, 'r, 'ret, 'body, 'body, 'out, 'out) with_body
 (** A wire-level spec where server and client share the request body and response wire
     types. Controllers attach server-only domain validation and response projection
     through {!validate_body} and {!contramap_response}, keeping the API contract library
     free of server application types. *)
 
-type ('fn, 'r, 'out) wire_no_body = ('fn, 'r, unit, unit, 'out, 'out) t
+type ('fn, 'r, 'ret, 'bw, 'b, 'out) wire_response =
+  ('fn, 'r, 'ret, 'bw, 'b, 'out, 'out) with_body
+(** A spec with a validated request body whose response type is shared between server
+    and client. *)
+
+type ('fn, 'r, 'ret, 'out) wire_no_body = ('fn, 'r, 'ret, 'out, 'out) no_body
 (** A wire-level spec whose request carries no body. *)
 
 val get :
@@ -52,7 +70,7 @@ val get :
   operation_id:string ->
   response:('out, 'ow) Response.success ->
   ('fn, 'r) Route.t ->
-  ('fn, 'r, 'out, 'ow) no_body
+  ('fn, 'r, 'ret, 'out, 'ow) no_body
 
 val delete :
   ?tags:string list ->
@@ -64,7 +82,21 @@ val delete :
   operation_id:string ->
   response:('out, 'ow) Response.success ->
   ('fn, 'r) Route.t ->
-  ('fn, 'r, 'out, 'ow) no_body
+  ('fn, 'r, 'ret, 'out, 'ow) no_body
+
+val post_no_body :
+  ?tags:string list ->
+  ?policy:Error_policy.t ->
+  ?description:string ->
+  ?deprecated:bool ->
+  ?idempotent:bool ->
+  ?summary:string ->
+  security:Api_contract.security ->
+  operation_id:string ->
+  response:('out, 'ow) Response.success ->
+  ('fn, 'r) Route.t ->
+  ('fn, 'r, 'ret, 'out, 'ow) no_body
+(** A [POST] operation that triggers an action without reading a request body. *)
 
 val post :
   ?tags:string list ->
@@ -79,7 +111,7 @@ val post :
   body:('bw, 'b) Api_codec.Request.t ->
   response:('out, 'ow) Response.success ->
   ('fn, 'r) Route.t ->
-  ('fn, 'r, 'bw, 'b, 'out, 'ow) t
+  ('fn, 'r, 'ret, 'bw, 'b, 'out, 'ow) with_body
 
 val put :
   ?tags:string list ->
@@ -93,7 +125,7 @@ val put :
   body:('bw, 'b) Api_codec.Request.t ->
   response:('out, 'ow) Response.success ->
   ('fn, 'r) Route.t ->
-  ('fn, 'r, 'bw, 'b, 'out, 'ow) t
+  ('fn, 'r, 'ret, 'bw, 'b, 'out, 'ow) with_body
 
 val patch :
   ?tags:string list ->
@@ -108,18 +140,27 @@ val patch :
   body:('bw, 'b) Api_codec.Request.t ->
   response:('out, 'ow) Response.success ->
   ('fn, 'r) Route.t ->
-  ('fn, 'r, 'bw, 'b, 'out, 'ow) t
+  ('fn, 'r, 'ret, 'bw, 'b, 'out, 'ow) with_body
 
-val contract : ('fn, 'r, 'bw, 'b, 'out, 'ow) t -> Api_contract.operation
-val route : ('fn, 'r, 'bw, 'b, 'out, 'ow) t -> ('fn, 'r) Route.t
-val body : ('fn, 'r, 'bw, 'b, 'out, 'ow) t -> ('bw, 'b) Api_codec.Request.t
-val response : ('fn, 'r, 'bw, 'b, 'out, 'ow) t -> ('out, 'ow) Response.success
-val policy : ('fn, 'r, 'bw, 'b, 'out, 'ow) t -> Error_policy.t
-val max_body_bytes : ('fn, 'r, 'bw, 'b, 'out, 'ow) t -> int option
+val contract : ('fn, 'r, 'bw, 'b, 'out, 'ow, 'ret, 'h, 'c) t -> Api_contract.operation
+val route : ('fn, 'r, 'bw, 'b, 'out, 'ow, 'ret, 'h, 'c) t -> ('fn, 'r) Route.t
 
-val idempotent : ('fn, 'r, 'bw, 'b, 'out, 'ow) t -> bool
-(** Whether the operation accepts an [Idempotency-Key] ({!Idempotency}): [post] and
-    [patch] take [~idempotent:true], which also documents the optional header. *)
+val arity :
+  ('fn, 'r, 'bw, 'b, 'out, 'ow, 'ret, 'h, 'c) t -> ('bw, 'b, 'ret, 'h, 'c) body_arity
+
+val body :
+  ('fn, 'r, 'bw, 'b, 'out, 'ow, 'ret, 'h, 'c) t -> ('bw, 'b) Api_codec.Request.t
+
+val response :
+  ('fn, 'r, 'bw, 'b, 'out, 'ow, 'ret, 'h, 'c) t -> ('out, 'ow) Response.success
+
+val policy : ('fn, 'r, 'bw, 'b, 'out, 'ow, 'ret, 'h, 'c) t -> Error_policy.t
+val max_body_bytes : ('fn, 'r, 'bw, 'b, 'out, 'ow, 'ret, 'h, 'c) t -> int option
+
+val idempotent : ('fn, 'r, 'bw, 'b, 'out, 'ow, 'ret, 'h, 'c) t -> bool
+(** Whether the operation accepts an [Idempotency-Key] ({!Idempotency}): [post],
+    [post_no_body], and [patch] take [~idempotent:true], which also documents the
+    optional header. *)
 
 (** {2 Server-side adaptation}
 
@@ -129,14 +170,16 @@ val idempotent : ('fn, 'r, 'bw, 'b, 'out, 'ow) t -> bool
 
 val validate_body :
   ('b -> 'next Validation.t) ->
-  ('fn, 'r, 'bw, 'b, 'out, 'ow) t ->
-  ('fn, 'r, 'bw, 'next, 'out, 'ow) t
+  ('fn, 'r, 'ret, 'bw, 'b, 'out, 'ow) with_body ->
+  ('fn, 'r, 'ret, 'bw, 'next, 'out, 'ow) with_body
 (** [validate_body check spec] chains [check] onto [spec]'s request-body validation (via
     {!Api_codec.Request.and_then}), changing the body type the handler receives without
     altering the wire format or OpenAPI schema. *)
 
 val contramap_response :
-  ('next -> 'out) -> ('fn, 'r, 'bw, 'b, 'out, 'ow) t -> ('fn, 'r, 'bw, 'b, 'next, 'ow) t
+  ('next -> 'out) ->
+  ('fn, 'r, 'bw, 'b, 'out, 'ow, 'ret, 'h, 'c) t ->
+  ('fn, 'r, 'bw, 'b, 'next, 'ow, 'ret, 'h, 'c) t
 (** [contramap_response f spec] adapts the handler's return value before rendering (via
     {!Response.contramap}), changing what the handler returns without altering the wire
     format, client decoding, or OpenAPI schema. *)
@@ -181,7 +224,7 @@ module Scope (S : SCOPE) : sig
     operation_id:string ->
     response:('out, 'ow) Response.success ->
     ('fn, 'r) Route.t ->
-    ('fn S.prefix, 'r, 'out, 'ow) no_body
+    ('fn S.prefix, 'r, 'ret, 'out, 'ow) no_body
 
   val delete :
     ?tags:string list ->
@@ -193,7 +236,20 @@ module Scope (S : SCOPE) : sig
     operation_id:string ->
     response:('out, 'ow) Response.success ->
     ('fn, 'r) Route.t ->
-    ('fn S.prefix, 'r, 'out, 'ow) no_body
+    ('fn S.prefix, 'r, 'ret, 'out, 'ow) no_body
+
+  val post_no_body :
+    ?tags:string list ->
+    ?policy:Error_policy.t ->
+    ?description:string ->
+    ?deprecated:bool ->
+    ?idempotent:bool ->
+    ?summary:string ->
+    ?security:Api_contract.security ->
+    operation_id:string ->
+    response:('out, 'ow) Response.success ->
+    ('fn, 'r) Route.t ->
+    ('fn S.prefix, 'r, 'ret, 'out, 'ow) no_body
 
   val post :
     ?tags:string list ->
@@ -208,7 +264,7 @@ module Scope (S : SCOPE) : sig
     body:('bw, 'b) Api_codec.Request.t ->
     response:('out, 'ow) Response.success ->
     ('fn, 'r) Route.t ->
-    ('fn S.prefix, 'r, 'bw, 'b, 'out, 'ow) t
+    ('fn S.prefix, 'r, 'ret, 'bw, 'b, 'out, 'ow) with_body
 
   val put :
     ?tags:string list ->
@@ -222,7 +278,7 @@ module Scope (S : SCOPE) : sig
     body:('bw, 'b) Api_codec.Request.t ->
     response:('out, 'ow) Response.success ->
     ('fn, 'r) Route.t ->
-    ('fn S.prefix, 'r, 'bw, 'b, 'out, 'ow) t
+    ('fn S.prefix, 'r, 'ret, 'bw, 'b, 'out, 'ow) with_body
 
   val patch :
     ?tags:string list ->
@@ -237,13 +293,13 @@ module Scope (S : SCOPE) : sig
     body:('bw, 'b) Api_codec.Request.t ->
     response:('out, 'ow) Response.success ->
     ('fn, 'r) Route.t ->
-    ('fn S.prefix, 'r, 'bw, 'b, 'out, 'ow) t
+    ('fn S.prefix, 'r, 'ret, 'bw, 'b, 'out, 'ow) with_body
 end
 
 (** {2 Lists of specs} *)
 
 type any =
-  | Any : ('fn, 'r, 'bw, 'b, 'out, 'ow) t -> any
+  | Any : ('fn, 'r, 'bw, 'b, 'out, 'ow, 'ret, 'h, 'c) t -> any
       (** A spec whose types are forgotten, for a list that tools read. *)
 
 val contracts : any list -> Api_contract.operation list

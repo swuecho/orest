@@ -3,16 +3,14 @@ type login_user = { email : string; password : string }
 [@@openapi.component "LoginUser"]
 
 type login_request = { user : login_user }
-[@@deriving to_yojson, of_yojson { strict = true }, openapi_schema, request_codec]
-[@@openapi.component "LoginRequest"]
+[@@deriving request_codec] [@@openapi.component "LoginRequest"]
 
 type new_user = { username : string; email : string; password : string }
 [@@deriving to_yojson, of_yojson { strict = true }, openapi_schema]
 [@@openapi.component "NewUser"]
 
 type registration_request = { user : new_user }
-[@@deriving to_yojson, of_yojson { strict = true }, openapi_schema, request_codec]
-[@@openapi.component "RegistrationRequest"]
+[@@deriving request_codec] [@@openapi.component "RegistrationRequest"]
 
 (* Nullable wire fields preserve the existing update contract. The generated patch
    keeps omission and null distinct; validation in the controller decides whether null
@@ -27,8 +25,7 @@ type update_fields = {
 [@@deriving patch] [@@patch.component "UpdateUser"]
 
 type update_request = { user : update_fields_patch }
-[@@deriving to_yojson, of_yojson { strict = true }, openapi_schema, request_codec]
-[@@openapi.component "UpdateUserRequest"]
+[@@deriving request_codec] [@@openapi.component "UpdateUserRequest"]
 
 type user = {
   email : string;
@@ -37,7 +34,7 @@ type user = {
   bio : string option; [@openapi.required]
   image : string option; [@openapi.required]
 }
-[@@deriving yojson, openapi_schema, response_codec] [@@openapi.component "User"]
+[@@deriving response_codec] [@@openapi.component "User"]
 
 let user_codec =
   Api_codec.Response.contramap

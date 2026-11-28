@@ -44,7 +44,7 @@ let say_hello =
     (Spec.get ~operation_id:"sayHello" ~security:Authentication.Security.public
        ~response:(Response.json greeting_response)
        Route.(root / "hello" /: name))
-    (fun name () () -> App_effect.return { message = "Hello, " ^ name })
+    (fun name () -> App_effect.return { message = "Hello, " ^ name })
 
 let create_greeting =
   Endpoint.implement ~auth:Authentication.public
@@ -60,7 +60,7 @@ let () =
 ```
 
 A handler takes the route's parameters, then the authentication context (`()` for a
-public endpoint), then the body (`()` for a `get`), and returns an `App_effect.t`
+public endpoint), and — for `post`, `put`, and `patch` — the validated body, and returns an `App_effect.t`
 ([explained below](#handlers-return-an-app_effectt)). Build it as an executable:
 
 ```dune
@@ -134,7 +134,7 @@ let find_greeting =
     (Spec.get ~operation_id:"findGreeting" ~security:Authentication.Security.public
        ~response:(Response.json greeting_response)
        Route.(root / "greetings" /: name))
-    (fun name () () ->
+    (fun name () ->
       let open App_effect.Syntax in
       let* name = find_name name in
       App_effect.return { message = "Hello, " ^ name })
@@ -182,7 +182,7 @@ let endpoints ~(service : item_service) =
       (Spec.get ~operation_id:"getItem" ~response:(Response.json item_codec)
          ~security:Authentication.Security.public
          Route.(root / "items" /: id))
-      (fun id () () -> service.get id);
+      (fun id () -> service.get id);
   ]
 ```
 
@@ -219,7 +219,7 @@ let get_entry =
        ~response:(Response.json Api_codec.Response.string)
        ~security:Authentication.Security.public
        (project Route.(root / "entries" /: entry_id)))
-    (fun project entry () () ->
+    (fun project entry () ->
       App_effect.return (Printf.sprintf "entry %Ld of project %Ld" entry project))
 ```
 
@@ -244,7 +244,7 @@ let item_endpoints ~(service : item_service) =
       (Spec.get ~tags ~operation_id:"getItem" ~response:(Response.json item_codec)
          ~security:(Authentication.security auth)
          Route.(root / "api" / "items" /: id))
-      (fun id _user () -> service.get id);
+      (fun id _user -> service.get id);
   ]
 ```
 
@@ -307,7 +307,7 @@ let list_items =
        ~response:(Response.json (Api_codec.Response.list item_codec))
        ~security:Authentication.Security.public
        Route.(root / "items" /? item_filter_decoder))
-    (fun (_ : item_filter) () () -> App_effect.return [])
+    (fun (_ : item_filter) () -> App_effect.return [])
 ```
 
 `[@decoder e]` reads a field with a whole `Request_decoder.t` instead. This is how a
@@ -521,7 +521,7 @@ let countdown =
     (Spec.get ~operation_id:"countdown" ~security:Authentication.Security.public
        ~response:(Response.events Api_codec.Response.string)
        Route.(root / "countdown"))
-    (fun () () ->
+    (fun () ->
       App_effect.return
         (Sse.make (fun send ->
              Lwt_list.iter_s
@@ -551,7 +551,7 @@ let numbers =
             (Page.response
                (Api_codec.Response.contramap string_of_int Api_codec.Response.string)))
        Route.(root / "numbers" /? Page.query Page.int_cursor))
-    (fun (page : int Page.request) () () ->
+    (fun (page : int Page.request) () ->
       let after = Option.value page.after ~default:0 in
       let rows = List.init (page.limit + 1) (fun i -> after + i + 1) in
       App_effect.return (Page.of_rows Page.int_cursor ~limit:page.limit ~key:Fun.id rows))

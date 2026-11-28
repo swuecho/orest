@@ -21,3 +21,11 @@ let rank = function Owner -> 3 | Admin -> 2 | Member -> 1 | Viewer -> 0
 let max left right = if rank left >= rank right then left else right
 let equal left right = left = right
 let compare left right = Int.compare (rank left) (rank right)
+
+include Wire.String_enum (struct
+  type nonrec t = t
+
+  let all = all
+  let to_string = to_string
+  let of_string = of_string
+end)
