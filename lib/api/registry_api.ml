@@ -191,20 +191,20 @@ let delete_entry_comment () =
     Route.(root / "comments" /: comment_id)
 
 let resolve_entry_comment () =
-  Project.post ~body:Api_codec.Request.no_body
+  Project.post_no_body
     ~response:(Response.json ~description:"Resolved comment" Registry_dto.comment_codec)
     ~summary:"Resolve a comment" ~operation_id:"resolveEntryComment"
     Route.(root / "comments" /: comment_id / "resolve")
 
 let unresolve_entry_comment () =
-  Project.post ~body:Api_codec.Request.no_body
+  Project.post_no_body
     ~response:
       (Response.json ~description:"Unresolved comment" Registry_dto.comment_codec)
     ~summary:"Unresolve a comment" ~operation_id:"unresolveEntryComment"
     Route.(root / "comments" /: comment_id / "unresolve")
 
 let add_entry_owner () =
-  Project.post ~body:Api_codec.Request.no_body
+  Project.post_no_body
     ~response:(entry_detail_response "Added owner")
     ~summary:"Add an owner" ~operation_id:"addEntryOwner"
     Route.(root / "entries" /: entry_id / "owners" /: owner_id)
@@ -216,7 +216,7 @@ let remove_entry_owner () =
     Route.(root / "entries" /: entry_id / "owners" /: owner_id)
 
 let watch_entry () =
-  Project.post ~body:Api_codec.Request.no_body
+  Project.post_no_body
     ~response:(entry_detail_response "Watching")
     ~summary:"Watch an entry" ~operation_id:"watchEntry"
     Route.(root / "entries" /: entry_id / "watch")
@@ -228,7 +228,7 @@ let unwatch_entry () =
     Route.(root / "entries" /: entry_id / "watch")
 
 let star_entry () =
-  Project.post ~body:Api_codec.Request.no_body
+  Project.post_no_body
     ~response:(entry_detail_response "Starred")
     ~summary:"Star an entry" ~operation_id:"starEntry"
     Route.(root / "entries" /: entry_id / "star")

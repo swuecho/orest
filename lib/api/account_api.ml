@@ -15,13 +15,7 @@ let user_response ?status description =
 
 (* Login is public (no Authorization header) yet answers 401 on invalid credentials,
    so it keeps 401 from the default error catalogue while omitting 403. *)
-let login_policy =
-  let error_responses =
-    Error_policy.error_responses (Error_policy.make ())
-    |> List.filter (fun (response : Response.t) ->
-        not (String.equal response.status "403"))
-  in
-  Error_policy.make ~error_responses ()
+let login_policy = Error_policy.document_unauthorized (Error_policy.make ())
 
 let login_user () =
   Api.post ~summary:"Log in" ~operation_id:"loginUser" ~policy:login_policy

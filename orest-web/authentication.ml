@@ -127,11 +127,31 @@ let bearer ?name ?description ?accept authenticate =
   scheme ?name ?description ~kind:Api_contract.Http_bearer ?accept ~scheme:"Bearer"
     authenticate
 
+let cookie ?name ?description ~cookie authenticate =
+  let sec = Security.cookie ?name ?description ~cookie () in
+  let optional =
+    make ~security:sec.optional (fun request ->
+        match Http.cookie request cookie with
+        | None -> App_effect.return None
+        | Some value ->
+            authenticate_token authenticate value |> App_effect.map Option.some)
+  in
+  let required =
+    make ~security:sec.required (fun request ->
+        match Http.cookie request cookie with
+        | None -> App_effect.fail App_error.Missing_token
+        | Some value -> authenticate_token authenticate value)
+  in
+  { optional; required }
+
 let map projection policy =
   {
     policy with
     resolve = (fun request -> App_effect.map projection (policy.resolve request));
   }
+
+let map_effect f policy =
+  { policy with resolve = (fun request -> App_effect.bind (policy.resolve request) f) }
 
 let security policy = policy.security
 let resolve policy = policy.resolve

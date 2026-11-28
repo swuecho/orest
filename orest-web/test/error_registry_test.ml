@@ -41,7 +41,7 @@ let test_endpoint_documents_registered_status _ =
       (Spec.get ~policy ~summary:"Quota" ~operation_id:"getQuota" ~response
          ~security:Authentication.Security.public
          Route.(root / "quota"))
-      (fun _ () -> Lwt_result.return "ok")
+      (fun _ -> Lwt_result.return "ok")
   in
   let statuses =
     List.map

@@ -2,23 +2,24 @@ type api_key = {
   id : Id.t; [@openapi.brand "ApiKeyId"]
   name : string;
   prefix : string;
-  created_at : Timestamp.t; [@key "createdAt"]
-  last_used_at : Timestamp.t option; [@key "lastUsedAt"] [@default None]
-  expires_at : Timestamp.t option; [@key "expiresAt"] [@default None]
-  revoked_at : Timestamp.t option; [@key "revokedAt"] [@default None]
+  created_at : Timestamp.t;
+  last_used_at : Timestamp.t option; [@default None]
+  expires_at : Timestamp.t option; [@default None]
+  revoked_at : Timestamp.t option; [@default None]
 }
-[@@deriving yojson, openapi_schema, response_codec] [@@openapi.component "ApiKey"]
+[@@deriving response_codec]
+[@@openapi.component "ApiKey"]
+[@@openapi.rename_all "camelCase"]
 
-type create_request = {
-  name : string;
-  expires_at : Timestamp.t option; [@key "expiresAt"] [@default None]
-}
-[@@deriving to_yojson, of_yojson { strict = true }, openapi_schema, request_codec]
+type create_request = { name : string; expires_at : Timestamp.t option [@default None] }
+[@@deriving request_codec]
 [@@openapi.component "CreateApiKeyRequest"]
+[@@openapi.rename_all "camelCase"]
 
-type create_response = { api_key : api_key; [@key "apiKey"] secret : string }
-[@@deriving yojson, openapi_schema, response_codec]
+type create_response = { api_key : api_key; secret : string }
+[@@deriving response_codec]
 [@@openapi.component "CreatedApiKey"]
+[@@openapi.rename_all "camelCase"]
 
 let of_domain (key : Api_key.t) : api_key =
   {

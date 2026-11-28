@@ -41,8 +41,8 @@ let specs () = [ Spec.Any (liveness ()); Spec.Any (readiness_spec ()) ]
 
 let endpoints ~readiness =
   [
-    Endpoint.implement (liveness ()) ~auth:Authentication.public (fun () () ->
+    Endpoint.implement (liveness ()) ~auth:Authentication.public (fun () ->
         App_effect.return ());
-    Endpoint.implement (readiness_spec ()) ~auth:Authentication.public (fun () () ->
+    Endpoint.implement (readiness_spec ()) ~auth:Authentication.public (fun () ->
         readiness ());
   ]

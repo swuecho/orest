@@ -15,15 +15,14 @@ let text_endpoint ~operation_id path body =
     (Spec.get ~operation_id ~security:Authentication.Security.public
        ~response:(Response.json Api_codec.Response.string)
        Route.(root / path))
-    (fun () () -> App_effect.return body)
+    (fun () -> App_effect.return body)
 
 let events =
   Endpoint.implement ~auth:Authentication.public
     (Spec.get ~operation_id:"watch" ~security:Authentication.Security.public
        ~response:(Response.events ~keep_alive:None Api_codec.Response.string)
        Route.(root / "watch"))
-    (fun () () ->
-      App_effect.return (Sse.of_list (List.init 50 (fun _ -> Sse.event big))))
+    (fun () -> App_effect.return (Sse.of_list (List.init 50 (fun _ -> Sse.event big))))
 
 let handler ?etag ?compression () =
   Server.handler ~logger:false ?etag ?compression ~title:"Test API"

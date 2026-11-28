@@ -73,11 +73,11 @@ let endpoints ~token database =
   in
   let writer = Authentication.map Authentication.principal writer.required in
   let tags = [ "Notes" ] in
-  let list () () =
+  let list () =
     Database.run ~operation:"list_notes" database (fun db ->
         Qb.(from Table.table |> order_by [ asc Table.id ] |> Qb_lwt.all db))
   in
-  let get id () () = find database id in
+  let get id () = find database id in
   let create _writer input =
     Qb.Changeset.for_insert Table.table
     |> changes input |> validated
@@ -90,7 +90,7 @@ let endpoints ~token database =
     |> changes input |> validated
     |> Database.update_changeset ~operation:"update_note" ~resource:"note" database
   in
-  let delete id _writer () =
+  let delete id _writer =
     let open App_effect.Syntax in
     let* deleted =
       Database.run ~operation:"delete_note" database (fun db ->

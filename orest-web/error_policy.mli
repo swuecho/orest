@@ -79,6 +79,17 @@ val error_responses : ?security:Api_contract.security -> t -> Response.t list
 val request_error_responses : t -> Response.t list
 (** The documented request-error responses, for endpoints that read a body. *)
 
+val filter_statuses : (string -> bool) -> t -> t
+(** [filter_statuses keep policy] derives a policy sharing [policy]'s responders and
+    request-error catalogue while keeping only application-error responses whose status
+    code satisfies [keep], marked explicit so public routes keep the surviving entries.
+*)
+
+val document_unauthorized : t -> t
+(** Derive a policy for a public credential-checking endpoint (such as login): keeps
+    [401] from [policy]'s catalogue while omitting [403], preserving [policy]'s custom
+    responders, schema, and registry. *)
+
 val guard :
   t ->
   component:string ->

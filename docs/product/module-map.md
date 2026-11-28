@@ -93,6 +93,7 @@ is derived, and the doc comment is the reading interface.
 | orest_web | Endpoint | Implemented endpoints: a {!Spec}, its handler, and the authentication policy. | orest-web/endpoint.mli |
 | orest_web | Error_policy | How errors are answered and documented: the HTTP status of every application and | orest-web/error_policy.mli |
 | orest_web | Form_data | HTML form bodies: [application/x-www-form-urlencoded] and [multipart/form-data]. | orest-web/form_data.mli |
+| orest_web | Form_decoder | Typed HTML form bodies, decoded for a server and encoded for a client. | orest-web/form_decoder.mli |
 | orest_web | Http | Transport-neutral HTTP requests and responses. | orest-web/http.mli |
 | orest_web | Idempotency | Idempotency keys: a client retries a [POST] or [PATCH] without doing it twice. | orest-web/idempotency.mli |
 | orest_web | Json_field | The tri-state PATCH field, re-exported so [open Orest_web] is enough. | orest-web/json_field.mli |

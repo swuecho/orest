@@ -14,6 +14,7 @@ let operation ~meth ~path ~operation_id ~status () : Api_contract.operation =
     path;
     tags = [];
     summary = "";
+    summary_explicit = false;
     description = None;
     operation_id;
     deprecated = false;

@@ -9,5 +9,3 @@ type t = {
   image : string option;
 }
 [@@deriving yojson, openapi_schema] [@@openapi.component "UserSummary"]
-
-let openapi_schema = t_openapi_schema

@@ -195,6 +195,21 @@ val redirect : ?headers:(string * string) list -> ?status:status -> string -> re
 val empty : ?headers:(string * string) list -> [< status ] -> response
 (** A response with no body. *)
 
+type same_site = [ `Strict | `Lax | `None ]
+
+val set_cookie :
+  ?path:string ->
+  ?domain:string ->
+  ?max_age:int ->
+  ?http_only:bool ->
+  ?secure:bool ->
+  ?same_site:same_site ->
+  string ->
+  string ->
+  string * string
+(** Build a [("Set-Cookie", ...)] header pair with structured attributes (RFC 6265),
+    avoiding hand-concatenated attribute strings. *)
+
 val stream :
   ?headers:(string * string) list ->
   status:[< status ] ->

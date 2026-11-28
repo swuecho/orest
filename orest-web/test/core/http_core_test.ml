@@ -24,7 +24,7 @@ let get_item =
     (Spec.get ~operation_id:"getItem" ~response:(Response.json item_codec)
        ~security:Authentication.Security.public
        Route.(root / "items" /: item_id /? verbose))
-    (fun id verbose () () -> App_effect.return (id, verbose))
+    (fun id verbose () -> App_effect.return (id, verbose))
 
 let name_of_yojson = function
   | `Assoc [ ("name", `String name) ] -> Ok name
@@ -61,7 +61,7 @@ let failing =
     (Spec.get ~operation_id:"failing" ~response:(Response.json created_codec)
        ~security:Authentication.Security.public
        Route.(root / "failing"))
-    (fun () () -> raise Not_found)
+    (fun () -> raise Not_found)
 
 let handle endpoint request : Http.response =
   Endpoint.handle endpoint request |> Lwt_main.run
@@ -267,10 +267,9 @@ let test_security_must_match _ =
     (Invalid_argument
        "endpoint mismatch: the authentication policy does not match the spec's security")
     (fun () ->
-      Endpoint.implement (spec ()) ~auth:scheme.required (fun _ () ->
-          App_effect.return ()));
+      Endpoint.implement (spec ()) ~auth:scheme.required (fun _ -> App_effect.return ()));
   ignore
-    (Endpoint.implement (spec ()) ~auth:Authentication.public (fun () () ->
+    (Endpoint.implement (spec ()) ~auth:Authentication.public (fun () ->
          App_effect.return ()))
 
 (* [reformat] parses a request's route inputs and prints them back: the canonical form
@@ -322,7 +321,7 @@ let test_spec_scope_and_branded_id _ =
         (Some (`String "ProjectId"))
         (List.assoc_opt "x-component-name" fields)
   | _ -> assert_failure "expected branded schema object");
-  let spec () : (project_id -> 'r, 'r, string) Spec.wire_no_body =
+  let spec () : (project_id -> 'r, 'r, 'ret, string) Spec.wire_no_body =
     Project_scope.get ~operation_id:"getProjectName"
       ~response:(Response.json created_codec)
       Route.(root / "name")
@@ -341,7 +340,7 @@ let test_spec_scope_and_branded_id _ =
   assert_equal "/api/projects/:project" public_contract.path
 
 let test_spec_server_adaptation _ =
-  let wire_spec () : ('r, 'r, string, string) Spec.wire =
+  let wire_spec () : ('r, 'r, 'ret, string, string) Spec.wire =
     Spec.post ~operation_id:"echoUpper" ~security:Authentication.Security.public
       ~body:
         (Api_codec.Request.make ~decode:name_of_yojson ~encode:name_to_yojson
@@ -432,7 +431,7 @@ let test_client_helpers_and_call_response _ =
            body;
          })
   in
-  let spec () : ('r, 'r, string, string) Spec.wire =
+  let spec () : ('r, 'r, 'ret, string, string) Spec.wire =
     Spec.post ~operation_id:"createWidget"
       ~security:(Authentication.security scheme.required)
       ~body:

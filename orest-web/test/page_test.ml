@@ -14,7 +14,7 @@ let endpoint =
                (Api_codec.Response.contramap string_of_int Api_codec.Response.string)))
        Route.(
          root / "numbers" /? Page.query ~default_limit:10 ~max_limit:20 Page.int_cursor))
-    (fun (page : int Page.request) () () ->
+    (fun (page : int Page.request) () ->
       (* What a keyset query does: rows after the key, in key order, limit + 1. *)
       let after = Option.value page.after ~default:0 in
       let rows = List.filter (fun n -> n > after) items in

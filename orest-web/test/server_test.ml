@@ -37,7 +37,7 @@ let endpoints =
       (Spec.get ~security:Authentication.Security.public ~summary:"Ping"
          ~operation_id:"ping" ~response
          Route.(root / "ping"))
-      (fun _ () -> Lwt_result.return "pong");
+      (fun _ -> Lwt_result.return "pong");
     Endpoint.implement ~auth:Authentication.public
       (Spec.post ~security:Authentication.Security.public ~summary:"Name"
          ~operation_id:"createName"
@@ -398,7 +398,7 @@ let test_request_timeout _ =
       (Spec.get ~security:Authentication.Security.public ~summary:"Slow"
          ~operation_id:"slow" ~response
          Route.(root / "slow"))
-      (fun _ () ->
+      (fun _ ->
         let open Lwt.Syntax in
         let+ () = Lwt_unix.sleep 10.0 in
         (Ok (`String "late") : (Yojson.Safe.t, App_error.t) result))

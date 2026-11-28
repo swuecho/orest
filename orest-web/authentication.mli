@@ -104,11 +104,27 @@ val bearer :
 (** The standard [Authorization: Bearer <token>] form, documented as an OpenAPI HTTP
     bearer scheme. Equivalent to [scheme ~kind:Http_bearer ~scheme:"Bearer"]. *)
 
+val cookie :
+  ?name:string ->
+  ?description:string ->
+  cookie:string ->
+  'principal authenticate ->
+  'principal scheme
+(** A credential carried in the cookie named [cookie], documented with
+    {!Security.cookie}. Reads the raw value via {!Http.cookie}, failing with
+    [App_error.Missing_token] when absent on [required]. *)
+
 val map : ('context -> 'projected) -> 'context policy -> 'projected policy
 (** [map projection policy] delivers [projection context] to the handler instead of the
     policy's own context, leaving the documented security unchanged. A controller whose
     handlers only need the acting user projects once — [map user_id scheme.required] has
     type [User_id.t policy] — rather than unwrapping the principal in every handler. *)
+
+val map_effect :
+  ('context -> 'projected App_effect.t) -> 'context policy -> 'projected policy
+(** Effectful {!map}: refines or enriches an authenticated context (for example loading
+    a record or checking an invariant) while leaving the documented security unchanged.
+*)
 
 val security : 'context policy -> Api_contract.security
 val resolve : 'context policy -> Http.request -> 'context App_effect.t

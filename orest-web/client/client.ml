@@ -28,6 +28,7 @@ type error =
       status : int;
       code : string option;
       message : string option;
+      details : (string * string) list;
       body : string;
     }
   | Transport of string
@@ -40,6 +41,34 @@ let pp_error formatter = function
         (match message with Some message -> ": " ^ message | None -> "")
   | Transport diagnostic -> Format.fprintf formatter "transport: %s" diagnostic
   | Invalid_response message -> Format.fprintf formatter "invalid response: %s" message
+
+let to_app_error ~component ~operation = function
+  | Status { status = 422; details = _ :: _ as details; _ } ->
+      App_error.invalid_input
+        (List.map
+           (fun (field, message) -> ({ field; message } : App_error.validation_error))
+           details)
+  | Status { status = 401; _ } -> App_error.Unauthorized
+  | Status { status = 403; message; _ } ->
+      App_error.Forbidden (Option.value message ~default:"Forbidden")
+  | Status { status = 404; message; _ } ->
+      App_error.Not_found (Option.value message ~default:"Not found")
+  | Status { status = 409; message; _ } ->
+      App_error.Conflict (Option.value message ~default:"Conflict")
+  | Status { status = 429; _ } -> App_error.Too_many_requests
+  | Status { status; _ } as error ->
+      let kind =
+        if status = 502 || status = 503 || status = 504 then App_error.Unavailable
+        else App_error.Unexpected
+      in
+      App_error.infrastructure_failure ~component ~operation ~kind
+        ~diagnostic:(Format.asprintf "%a" pp_error error)
+  | Transport diagnostic ->
+      App_error.infrastructure_failure ~component ~operation ~kind:App_error.Unavailable
+        ~diagnostic
+  | Invalid_response diagnostic ->
+      App_error.infrastructure_failure ~component ~operation ~kind:App_error.Unexpected
+        ~diagnostic
 
 let method_name : Api_contract.http_method -> string = function
   | `GET -> "GET"
@@ -73,11 +102,27 @@ let status_error (response : Api_client.response) =
     | Some (`String value) -> Some value
     | _ -> None
   in
+  let details =
+    match List.assoc_opt "details" fields with
+    | Some (`List items) ->
+        List.filter_map
+          (function
+            | `Assoc entry -> (
+                match
+                  (List.assoc_opt "field" entry, List.assoc_opt "message" entry)
+                with
+                | Some (`String name), Some (`String message) -> Some (name, message)
+                | _ -> None)
+            | _ -> None)
+          items
+    | _ -> []
+  in
   Status
     {
       status = response.status;
       code = field "code";
       message = field "error";
+      details;
       body = response.body;
     }
 
@@ -112,10 +157,23 @@ let send client spec target wire =
       | Error message -> Error (Invalid_response message))
   | Ok response -> Error (status_error response)
 
-let call_response client spec =
-  Route.format (Spec.route spec) (fun target wire -> send client spec target wire)
+let call_response (type fn c bw b out ow h) client
+    (spec : (fn, c, bw, b, out, ow, (ow response, error) result Lwt.t, h, c) Spec.t) :
+    fn =
+  match Spec.arity spec with
+  | Spec.No_body ->
+      Route.format (Spec.route spec) (fun target -> send client spec target ())
+  | Spec.Body ->
+      Route.format (Spec.route spec) (fun target wire -> send client spec target wire)
 
-let call client spec =
-  Route.format (Spec.route spec) (fun target wire ->
-      let+ result = send client spec target wire in
-      Result.map (fun response -> response.value) result)
+let call (type fn c bw b out ow h) client
+    (spec : (fn, c, bw, b, out, ow, (ow, error) result Lwt.t, h, c) Spec.t) : fn =
+  match Spec.arity spec with
+  | Spec.No_body ->
+      Route.format (Spec.route spec) (fun target ->
+          let+ result = send client spec target () in
+          Result.map (fun response -> response.value) result)
+  | Spec.Body ->
+      Route.format (Spec.route spec) (fun target wire ->
+          let+ result = send client spec target wire in
+          Result.map (fun response -> response.value) result)

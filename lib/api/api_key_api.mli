@@ -4,20 +4,21 @@
     tools. *)
 
 val list_api_keys :
-  unit -> ('r, 'r, Api_key.t list, Api_key_dto.api_key list) Spec.no_body
+  unit -> ('r, 'r, 'ret, Api_key.t list, Api_key_dto.api_key list) Spec.no_body
 (** List API keys. *)
 
 val create_api_key :
   unit ->
   ( 'r,
     'r,
+    'ret,
     Api_key_dto.create_request,
     Api_key_dto.create_request,
     Api_key.t * string,
     Api_key_dto.create_response )
-  Spec.t
+  Spec.with_body
 (** Create an API key. *)
 
 val revoke_api_key :
-  unit -> (Api_key_id.t -> 'r, 'r, Api_key.t, Api_key_dto.api_key) Spec.no_body
+  unit -> (Api_key_id.t -> 'r, 'r, 'ret, Api_key.t, Api_key_dto.api_key) Spec.no_body
 (** Revoke an API key. *)

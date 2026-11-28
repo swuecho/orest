@@ -22,3 +22,23 @@ let error_code expected expected_code = function
       failwith
         (Format.asprintf "expected HTTP %d (%s), got %a" expected expected_code
            Client.pp_error error)
+
+let validation ~field expected = function
+  | Error (Client.Status { status = 422; details; _ }) ->
+      let messages =
+        List.filter_map
+          (fun (key, message) -> if String.equal key field then Some message else None)
+          details
+      in
+      if not (List.mem expected messages) then
+        failwith
+          (Printf.sprintf "Validation field %S: expected message %S, actual [%s]" field
+             expected
+             (String.concat "; " (List.map (Printf.sprintf "%S") messages)))
+  | Ok _ ->
+      failwith
+        (Printf.sprintf "expected HTTP 422 validation error on %S, got a success" field)
+  | Error error ->
+      failwith
+        (Format.asprintf "expected HTTP 422 validation error on %S, got %a" field
+           Client.pp_error error)

@@ -290,6 +290,28 @@ let redirect ?(headers = []) ?(status = `Found) location =
 let empty ?(headers = []) status =
   { status :> status; headers; body = ""; stream = None }
 
+type same_site = [ `Strict | `Lax | `None ]
+
+let set_cookie ?path ?domain ?max_age ?(http_only = false) ?(secure = false) ?same_site
+    name value =
+  let parts =
+    [ name ^ "=" ^ value ]
+    @ (match path with Some p -> [ "Path=" ^ p ] | None -> [])
+    @ (match domain with Some d -> [ "Domain=" ^ d ] | None -> [])
+    @ (match max_age with
+      | Some seconds -> [ "Max-Age=" ^ string_of_int seconds ]
+      | None -> [])
+    @ (if http_only then [ "HttpOnly" ] else [])
+    @ (if secure then [ "Secure" ] else [])
+    @
+    match same_site with
+    | None -> []
+    | Some `Strict -> [ "SameSite=Strict" ]
+    | Some `Lax -> [ "SameSite=Lax" ]
+    | Some `None -> [ "SameSite=None" ]
+  in
+  ("Set-Cookie", String.concat "; " parts)
+
 let stream ?(headers = []) ~status ~content_type write =
   {
     status :> status;

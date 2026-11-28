@@ -7,12 +7,10 @@ type t = {
   id : Team_id.t;
   slug : Team_slug.t;
   name : string;
-  is_personal : bool; [@key "isPersonal"]
-  created_by : User_id.t; [@key "createdBy"]
-  created_at : Timestamp.t; [@key "createdAt"]
+  is_personal : bool;
+  created_by : User_id.t;
+  created_at : Timestamp.t;
 }
-[@@deriving yojson, openapi_schema] [@@openapi.component "Team"]
-
-(* [ppx_deriving_yojson] names the codec of a [type t] [to_yojson]; the schema deriver
-   names it [t_openapi_schema], so this alias gives the codec the matching name. *)
-let openapi_schema = t_openapi_schema
+[@@deriving yojson, openapi_schema]
+[@@openapi.component "Team"]
+[@@openapi.rename_all "camelCase"]

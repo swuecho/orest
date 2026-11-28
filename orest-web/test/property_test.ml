@@ -188,6 +188,7 @@ let test_snapshot_round_trip _ =
       path = "/widgets/:id";
       tags = [ "Widgets" ];
       summary = "Get a widget";
+      summary_explicit = false;
       description = None;
       operation_id = "getWidget";
       deprecated = false;

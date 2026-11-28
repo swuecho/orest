@@ -5,34 +5,37 @@
 type version_summary = {
   number : int;
   format : string; [@openapi.enum "text,json,yaml,markdown"]
-  content_hash : string; [@key "contentHash"]
+  content_hash : string;
   message : string option;
-  author_id : Id.t; [@key "authorId"] [@openapi.brand "UserId"]
-  created_at : Timestamp.t; [@key "createdAt"]
+  author_id : Id.t; [@openapi.brand "UserId"]
+  created_at : Timestamp.t;
 }
-[@@deriving yojson, openapi_schema, response_codec]
+[@@deriving response_codec]
 [@@openapi.component "RegistryVersionSummary"]
+[@@openapi.rename_all "camelCase"]
 
 type version = {
   number : int;
   content : string;
   format : string; [@openapi.enum "text,json,yaml,markdown"]
-  content_hash : string; [@key "contentHash"]
+  content_hash : string;
   message : string option;
-  author_id : Id.t; [@key "authorId"] [@openapi.brand "UserId"]
-  created_at : Timestamp.t; [@key "createdAt"]
+  author_id : Id.t; [@openapi.brand "UserId"]
+  created_at : Timestamp.t;
 }
-[@@deriving yojson, openapi_schema, response_codec]
+[@@deriving response_codec]
 [@@openapi.component "RegistryVersion"]
+[@@openapi.rename_all "camelCase"]
 
 type tag_assignment = {
   tag : string;
   version : int;
-  assigned_by : Id.t; [@key "assignedBy"] [@openapi.brand "UserId"]
-  assigned_at : Timestamp.t; [@key "assignedAt"]
+  assigned_by : Id.t; [@openapi.brand "UserId"]
+  assigned_at : Timestamp.t;
 }
-[@@deriving yojson, openapi_schema, response_codec]
+[@@deriving response_codec]
 [@@openapi.component "RegistryTagAssignment"]
+[@@openapi.rename_all "camelCase"]
 
 type entry_detail = {
   entry : Entry.t;
@@ -41,49 +44,51 @@ type entry_detail = {
   owners : Id.t list; [@openapi.brand "UserId"]
   watchers : Id.t list; [@openapi.brand "UserId"]
   starred : bool;
-  comment_count : int; [@key "commentCount"]
+  comment_count : int;
 }
-[@@deriving yojson, openapi_schema, response_codec]
+[@@deriving response_codec]
 [@@openapi.component "RegistryEntryDetail"]
+[@@openapi.rename_all "camelCase"]
 
 type save_response = {
-  entry_id : Id.t; [@key "entryId"] [@openapi.brand "EntryId"]
+  entry_id : Id.t; [@openapi.brand "EntryId"]
   version : int;
   created : bool;
-  content_hash : string; [@key "contentHash"]
-  created_at : Timestamp.t; [@key "createdAt"]
+  content_hash : string;
+  created_at : Timestamp.t;
 }
-[@@deriving yojson, openapi_schema, response_codec]
+[@@deriving response_codec]
 [@@openapi.component "RegistrySaveResponse"]
+[@@openapi.rename_all "camelCase"]
 
 type comment = {
   id : Id.t; [@openapi.brand "CommentId"]
-  entry_id : Id.t; [@key "entryId"] [@openapi.brand "EntryId"]
+  entry_id : Id.t; [@openapi.brand "EntryId"]
   version_number : int option; [@key "version"] [@default None]
-  parent_id : Id.t option;
-      [@key "parentId"] [@default None] [@openapi.brand "CommentId"]
-  author_id : Id.t; [@key "authorId"] [@openapi.brand "UserId"]
+  parent_id : Id.t option; [@default None] [@openapi.brand "CommentId"]
+  author_id : Id.t; [@openapi.brand "UserId"]
   body : string;
-  created_at : Timestamp.t; [@key "createdAt"]
-  edited_at : Timestamp.t option; [@key "editedAt"] [@default None]
-  resolved_at : Timestamp.t option; [@key "resolvedAt"] [@default None]
-  resolved_by : Id.t option;
-      [@key "resolvedBy"] [@default None] [@openapi.brand "UserId"]
+  created_at : Timestamp.t;
+  edited_at : Timestamp.t option; [@default None]
+  resolved_at : Timestamp.t option; [@default None]
+  resolved_by : Id.t option; [@default None] [@openapi.brand "UserId"]
 }
-[@@deriving yojson, openapi_schema, response_codec]
+[@@deriving response_codec]
 [@@openapi.component "RegistryComment"]
+[@@openapi.rename_all "camelCase"]
 
 type activity = {
   id : Id.t; [@openapi.brand "ActivityId"]
-  project_id : Id.t; [@key "projectId"] [@openapi.brand "ProjectId"]
-  entry_id : Id.t option; [@key "entryId"] [@default None] [@openapi.brand "EntryId"]
-  actor_id : Id.t option; [@key "actorId"] [@default None] [@openapi.brand "UserId"]
+  project_id : Id.t; [@openapi.brand "ProjectId"]
+  entry_id : Id.t option; [@default None] [@openapi.brand "EntryId"]
+  actor_id : Id.t option; [@default None] [@openapi.brand "UserId"]
   verb : string;
   summary : string;
-  created_at : Timestamp.t; [@key "createdAt"]
+  created_at : Timestamp.t;
 }
-[@@deriving yojson, openapi_schema, response_codec]
+[@@deriving response_codec]
 [@@openapi.component "RegistryActivity"]
+[@@openapi.rename_all "camelCase"]
 
 type create_request = {
   kind : string; [@openapi.enum "config,template,prompt"]
@@ -93,41 +98,39 @@ type create_request = {
   description : string option; [@default None]
   message : string option; [@default None]
 }
-[@@deriving to_yojson, of_yojson { strict = true }, openapi_schema, request_codec]
-[@@openapi.component "CreateRegistryEntryRequest"]
+[@@deriving request_codec] [@@openapi.component "CreateRegistryEntryRequest"]
 
 type save_request = {
   content : string;
   format : string; [@default "text"] [@openapi.enum "text,json,yaml,markdown"]
   message : string option; [@default None]
-  base_version : int option; [@key "baseVersion"] [@default None]
+  base_version : int option; [@default None]
 }
-[@@deriving to_yojson, of_yojson { strict = true }, openapi_schema, request_codec]
+[@@deriving request_codec]
 [@@openapi.component "SaveRegistryVersionRequest"]
+[@@openapi.rename_all "camelCase"]
 
 type create_comment_request = {
   body : string;
   version : int option; [@default None]
-  parent_id : Id.t option; [@key "parentId"] [@default None] [@openapi.brand "CommentId"]
+  parent_id : Id.t option; [@default None] [@openapi.brand "CommentId"]
 }
-[@@deriving to_yojson, of_yojson { strict = true }, openapi_schema, request_codec]
+[@@deriving request_codec]
 [@@openapi.component "CreateRegistryCommentRequest"]
+[@@openapi.rename_all "camelCase"]
 
 type update_comment_request = { body : string }
-[@@deriving to_yojson, of_yojson { strict = true }, openapi_schema, request_codec]
-[@@openapi.component "UpdateRegistryCommentRequest"]
+[@@deriving request_codec] [@@openapi.component "UpdateRegistryCommentRequest"]
 
 type update_request = {
   description : string option; [@default None]
   visibility : string option; [@default None] [@openapi.enum "project,private"]
   status : string option; [@default None] [@openapi.enum "active,archived"]
 }
-[@@deriving to_yojson, of_yojson { strict = true }, openapi_schema, request_codec]
-[@@openapi.component "UpdateRegistryEntryRequest"]
+[@@deriving request_codec] [@@openapi.component "UpdateRegistryEntryRequest"]
 
 type assign_request = { version : int }
-[@@deriving to_yojson, of_yojson { strict = true }, openapi_schema, request_codec]
-[@@openapi.component "AssignRegistryTagRequest"]
+[@@deriving request_codec] [@@openapi.component "AssignRegistryTagRequest"]
 
 let validate_optional_text field value =
   Validation.optional
