@@ -25,5 +25,4 @@
   orest_application
   validation_support
   openapi
-  dream
   yojson))

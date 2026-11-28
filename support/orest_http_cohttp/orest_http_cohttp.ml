@@ -1,9 +1,28 @@
 (* Standalone HTTP/1.1 server over cohttp-lwt-unix. Every Cohttp and Conduit type stays
-   inside this module; callers see only [Orest_web.Http]. *)
+   inside this module; callers see only plain request/response records. *)
 
 open Lwt.Syntax
 
 let log_src = Logs.Src.create "orest.http.cohttp"
+
+type body = { read : unit -> string option Lwt.t; close : unit -> unit Lwt.t }
+type stream = (string -> unit Lwt.t) -> unit Lwt.t
+
+type request = {
+  meth : string;
+  target : string;
+  client : string option;
+  headers : (string * string) list;
+  query : (string * string) list;
+  body : body;
+}
+
+type response = {
+  status : int;
+  headers : (string * string) list;
+  body : string;
+  stream : stream option;
+}
 
 let resolve_interface interface =
   match Unix.inet_addr_of_string interface with
@@ -53,26 +72,18 @@ let query_of_uri uri =
 let request_of_cohttp flow req body =
   let uri = Cohttp.Request.uri req in
   let target = match Uri.path_and_query uri with "" -> "/" | target -> target in
-  let meth =
-    Cohttp.Request.meth req |> Cohttp.Code.string_of_method
-    |> Orest_web.Http.string_to_method
-  in
+  let meth = Cohttp.Request.meth req |> Cohttp.Code.string_of_method in
   let headers = Cohttp.Header.to_list (Cohttp.Request.headers req) in
   let query = query_of_uri uri in
   let client = peer_of_flow flow in
   let stream = Cohttp_lwt.Body.to_stream body in
   let http_body =
-    {
-      Orest_web.Http.read = (fun () -> Lwt_stream.get stream);
-      close = (fun () -> Lwt.return_unit);
-    }
+    { read = (fun () -> Lwt_stream.get stream); close = (fun () -> Lwt.return_unit) }
   in
-  Orest_web.Http.request ~meth ~target ?client ~headers ~query ~body:http_body ()
+  { meth; target; client; headers; query; body = http_body }
 
-let respond_cohttp (response : Orest_web.Http.response) =
-  let status =
-    Cohttp.Code.status_of_code (Orest_web.Http.status_to_int response.status)
-  in
+let respond_cohttp (response : response) =
+  let status = Cohttp.Code.status_of_code response.status in
   let headers = Cohttp.Header.of_list response.headers in
   match response.stream with
   | None ->

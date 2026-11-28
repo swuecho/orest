@@ -64,6 +64,7 @@ jobs:
             https://github.com/pganalyze/libpg_query.git "$RUNNER_TEMP/libpg_query"
           make -C "$RUNNER_TEMP/libpg_query" -j"$(nproc)"
           sudo make -C "$RUNNER_TEMP/libpg_query" install
+          sudo ldconfig
       - name: Pin qb
         run: |
           git clone --quiet --depth 1 --branch "$QB_VERSION" "$QB_REPO" "$RUNNER_TEMP/qb"
@@ -124,6 +125,7 @@ jobs:
             https://github.com/pganalyze/libpg_query.git "$RUNNER_TEMP/libpg_query"
           make -C "$RUNNER_TEMP/libpg_query" -j"$(nproc)"
           sudo make -C "$RUNNER_TEMP/libpg_query" install
+          sudo ldconfig
       - name: Pin qb
         run: |
           git clone --quiet --depth 1 --branch "$QB_VERSION" "$QB_REPO" "$RUNNER_TEMP/qb"

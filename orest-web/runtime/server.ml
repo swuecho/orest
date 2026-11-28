@@ -64,12 +64,28 @@ let handler ?(logger = true) ?(policy = Error_policy.make ()) ?(middleware = [])
   @@ Router.idempotency_store idempotency
   @@ apply_middleware middleware @@ Router.router all_routes
 
+let wire_handler (handler : Http.handler) (req : Orest_http_cohttp.request) =
+  let http_req =
+    Http.request
+      ~meth:(Http.string_to_method req.meth)
+      ~target:req.target ?client:req.client ~headers:req.headers ~query:req.query
+      ~body:{ Http.read = req.body.read; close = req.body.close }
+      ()
+  in
+  let+ resp = handler http_req in
+  {
+    Orest_http_cohttp.status = Http.status_to_int resp.status;
+    headers = resp.headers;
+    body = resp.body;
+    stream = resp.stream;
+  }
+
 let serve ?(reuse_port = false) (settings : Server_settings.t) ~shutdown ~stop handler =
   ensure_logs_reporter ();
   Lwt.finalize
     (fun () ->
       Orest_http_cohttp.serve ~reuse_port ~interface:settings.interface
-        ~port:settings.port ~stop handler)
+        ~port:settings.port ~stop (wire_handler handler))
     (fun () ->
       Server_shutdown.begin_shutdown shutdown;
       let+ outcome =
