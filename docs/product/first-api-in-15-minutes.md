@@ -13,7 +13,7 @@ The times are a guide. Setting up OCaml is not counted; do it first.
 
 ## Before you start
 
-Follow [project setup](setup.md) until `make doctor` passes, then start the database:
+Follow [project setup](setup.md) until `make check` passes, then start the database:
 
 ```sh
 docker compose up -d db

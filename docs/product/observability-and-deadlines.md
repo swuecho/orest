@@ -135,24 +135,14 @@ does not build them.
 - `grafana` — the dashboard, with the Tempo and Prometheus datasources and an
   "Orest API" dashboard provisioned from `observability/`.
 
-Start the stack, then run the API on the host pointed at the collector:
+Point your application at an OTLP/HTTP collector (for example Grafana Tempo +
+Prometheus behind an OpenTelemetry Collector on `localhost:4318`):
 
 ```sh
-make observability-up
-# Grafana:    http://localhost:3300  (anonymous admin)
-# Tempo:      http://localhost:3200
-# Prometheus: http://localhost:9090
-
-# Starts the Compose database and the API watcher, exporting to the collector:
-OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318 make dev
+OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318 \
+  OTEL_SERVICE_NAME=my-api \
+  opam exec -- dune exec ./bin/main.exe
 ```
 
-The collector publishes OTLP on `localhost:4318`, which is why the host API uses
-`http://localhost:4318` while the Compose `api` service (under `--profile api`)
-uses the service name `http://otel-collector:4318`. `make observability-down`
-stops the four observability services and leaves the database running.
-
-Open Grafana, then **Explore → Tempo** to search traces (for example by
-`service.name = orest-api`), or the **Orest API** dashboard for span rate,
-requests by operation, p95 latency, and the 5xx ratio. The collector's config
-lives in `observability/otel-collector.yaml`.
+When `OTEL_EXPORTER_OTLP_ENDPOINT` is unset, telemetry stays a no-op so local runs and
+tests require no collector.

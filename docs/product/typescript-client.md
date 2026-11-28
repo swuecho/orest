@@ -147,5 +147,5 @@ Besides the fetch SDK and the models, the generated client contains a TanStack
 Query layer (`@tanstack/react-query.gen.ts`) and Zod schemas (`zod.gen.ts`),
 emitted by the `'@tanstack/react-query'` and `'zod'` plugins in
 `openapi-ts.config.ts`. The UI consumes them through the `@api/query` and
-`@api/zod` path aliases; see [Frontend data layer](frontend-data-layer.md) for
+`@api/zod` path aliases.
 the query, error, and validation conventions.

@@ -5,18 +5,16 @@ where the reviewer learns why. Delete the prompts and write two or three sentenc
 
 ## What changed
 
-<!-- The behaviour or contract change, in one or two sentences. -->
+<!-- The behaviour or API change, in one or two sentences. -->
 
 ## Why
 
 <!-- The requirement or bug this addresses. Link an issue if there is one. -->
 
-## Contract and architecture
+## Architecture and API surface
 
 <!--
-Run `make review` and paste the summary when the contract, route index, or architecture
-map changes. State explicitly whether a contract change is breaking or compatible, and
-why it is intended.
+Run `make review` and paste the summary when the public API or architecture map changes.
 -->
 
 ## Verification

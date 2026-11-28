@@ -216,8 +216,7 @@ keep reusable policy and request handling in their owning libraries.
 
 `queries/` holds the queries' SQL (one file per repository), `migrations/` contains
 immutable, forward-only database changes that are also the schema the queries are
-typed from, and `seed/`
-holds idempotent development data applied with `make seed-demo`.
+typed from, and `seed/` holds optional idempotent development data.
 
 ### `test`
 

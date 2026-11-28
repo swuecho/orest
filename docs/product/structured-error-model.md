@@ -180,7 +180,7 @@ supplies only body functions (and, rarely, status functions) to `Error_policy.ma
 whose responder also performs the infrastructure-failure logging described below.
 
 The status of every constructor is in the generated
-error index (`contract/errors.md` in `orest-registry`, `make errors`), derived from the same
+generated error index (`Orest_web_tools.Cli` `errors` command), derived from the same
 exhaustive match the server answers with, so it cannot drift. The OpenAPI standard
 error responses include both 500 and 503.
 
@@ -212,7 +212,7 @@ summary and, for validation failures, the structured `details`:
 The code is derived from the error constructor, never from diagnostic text, so a
 client can branch on it without matching message strings. The full code list, with
 statuses and the constructors that produce each one, is the generated
-error index (`contract/errors.md` in `orest-registry`, `make errors`).
+generated error index (`Orest_web_tools.Cli` `errors` command).
 
 A registered application error uses its registered name as its code; an
 unregistered name is answered as `internal_error` to match its status. The
