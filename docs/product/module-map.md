@@ -63,7 +63,7 @@ is derived, and the doc comment is the reading interface.
 | orest_domain | User_id | Wire codec for the branded [UserId] component. | lib/domain/user_id.mli |
 | orest_domain | Username | Wire codec: a plain JSON string. | lib/domain/username.mli |
 | orest_domain | Wire | Wire codecs for the domain's opaque value types. | lib/domain/wire.mli |
-| orest_http_cohttp | Orest_http_cohttp | HTTP/1.1 server backend over [cohttp-lwt-unix] for {!Orest_web.Http.handler}. | support/orest_http_cohttp/orest_http_cohttp.mli |
+| orest_http_cohttp | Orest_http_cohttp | Standalone HTTP/1.1 server backend over [cohttp-lwt-unix]. | support/orest_http_cohttp/orest_http_cohttp.mli |
 | orest_infrastructure | Argon2_password_hasher | The Argon2id implementation of {!Password_hasher}. | lib/infrastructure/argon2_password_hasher.mli |
 | orest_infrastructure | Database | The project's PostgreSQL access: {!Orest_qb.Database}, running the statements | lib/infrastructure/database.mli |
 | orest_infrastructure | Jwt_token_service | [create ~now ~secret ~lifetime] issues HS256 tokens that expire [lifetime] seconds | lib/infrastructure/jwt_token_service.mli |

@@ -5,7 +5,6 @@
   (run %{test} -runner sequential))
  (libraries
   orest_http_cohttp
-  orest_web
   cohttp
   cohttp-lwt
   cohttp-lwt-unix

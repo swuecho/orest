@@ -1,6 +1,13 @@
 open OUnit2
 open Lwt.Syntax
 
+let header_opt (req : Orest_http_cohttp.request) name =
+  let lower = String.lowercase_ascii name in
+  List.find_map
+    (fun (k, v) ->
+      if String.equal (String.lowercase_ascii k) lower then Some v else None)
+    req.headers
+
 let with_server ?(reuse_port = false) handler f =
   Lwt_main.run
     (let stop, wake_stop = Lwt.wait () in
@@ -19,28 +26,37 @@ let with_server ?(reuse_port = false) handler f =
 
 let test_get_post_headers_query_and_peer _ =
   let seen_peer = ref None in
-  let handler request =
-    seen_peer := Orest_web.Http.client request;
-    match Orest_web.Http.meth request with
-    | `GET ->
-        let name = Option.value (Orest_web.Http.query request "name") ~default:"" in
-        let custom =
-          Option.value (Orest_web.Http.header request "X-Test") ~default:""
-        in
+  let handler (request : Orest_http_cohttp.request) =
+    seen_peer := request.client;
+    match request.meth with
+    | "GET" ->
+        let name = Option.value (List.assoc_opt "name" request.query) ~default:"" in
+        let custom = Option.value (header_opt request "X-Test") ~default:"" in
         Lwt.return
-          (Orest_web.Http.json ~status:`OK
-             ~headers:[ ("X-Echo", custom) ]
-             (Printf.sprintf {|{"name":"%s"}|} name))
-    | `POST ->
+          {
+            Orest_http_cohttp.status = 200;
+            headers = [ ("Content-Type", "application/json"); ("X-Echo", custom) ];
+            body = Printf.sprintf {|{"name":"%s"}|} name;
+            stream = None;
+          }
+    | "POST" ->
         let rec read_all acc =
-          let* chunk = (Orest_web.Http.body request).read () in
+          let* chunk = request.body.read () in
           match chunk with
           | None -> Lwt.return (String.concat "" (List.rev acc))
           | Some c -> read_all (c :: acc)
         in
         let* body = read_all [] in
-        Lwt.return (Orest_web.Http.json ~status:`Created body)
-    | _ -> Lwt.return (Orest_web.Http.empty `Method_Not_Allowed)
+        Lwt.return
+          {
+            Orest_http_cohttp.status = 201;
+            headers = [ ("Content-Type", "application/json") ];
+            body;
+            stream = None;
+          }
+    | _ ->
+        Lwt.return
+          { Orest_http_cohttp.status = 405; headers = []; body = ""; stream = None }
   in
   with_server handler (fun port ->
       let uri =
@@ -71,13 +87,18 @@ let test_get_post_headers_query_and_peer _ =
 
 let test_streaming_sse_response _ =
   let handler _request =
-    let response =
-      Orest_web.Http.stream ~status:`OK ~content_type:"text/event-stream" (fun write ->
-          let* () = write "data: one\n\n" in
-          let* () = Lwt_unix.sleep 0.01 in
-          write "data: two\n\n")
-    in
-    Lwt.return response
+    Lwt.return
+      {
+        Orest_http_cohttp.status = 200;
+        headers = [ ("Content-Type", "text/event-stream") ];
+        body = "";
+        stream =
+          Some
+            (fun write ->
+              let* () = write "data: one\n\n" in
+              let* () = Lwt_unix.sleep 0.01 in
+              write "data: two\n\n");
+      }
   in
   with_server handler (fun port ->
       let uri = Uri.of_string (Printf.sprintf "http://127.0.0.1:%d/events" port) in
@@ -94,7 +115,10 @@ let test_reuse_port_allows_two_listeners _ =
     (let stop1, wake1 = Lwt.wait () in
      let stop2, wake2 = Lwt.wait () in
      let port_p, wake_port = Lwt.wait () in
-     let ok _ = Lwt.return (Orest_web.Http.empty `OK) in
+     let ok _ =
+       Lwt.return
+         { Orest_http_cohttp.status = 200; headers = []; body = ""; stream = None }
+     in
      let s1 =
        Orest_http_cohttp.serve ~reuse_port:true ~interface:"127.0.0.1" ~port:0
          ~stop:stop1

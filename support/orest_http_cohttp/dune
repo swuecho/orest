@@ -2,7 +2,6 @@
  (name orest_http_cohttp)
  (public_name orest-http-cohttp)
  (libraries
-  orest_web
   cohttp
   cohttp-lwt
   cohttp-lwt-unix

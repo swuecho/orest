@@ -21,7 +21,6 @@ run-test: [["dune" "runtest" "-p" name "-j" jobs "support/orest_http_cohttp"]]
 depends: [
   "ocaml" {>= "5.4"}
   "dune" {>= "3.19"}
-  "orest-web"
   "cohttp" {>= "6.0"}
   "cohttp-lwt" {>= "6.0"}
   "cohttp-lwt-unix" {>= "6.0"}
