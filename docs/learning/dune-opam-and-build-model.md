@@ -54,13 +54,15 @@ dependencies:
 
 ```lisp
 (library
- (name orest_domain)
- (wrapped true)
- (libraries ptime))
+ (name lifecycle_support)
+ (public_name orest-web.lifecycle)
+ (wrapped false)
+ (libraries lwt))
 ```
 
-This creates the Dune library `orest_domain`. It contains the source
-modules under `lib/domain/` and depends on the Dune library `ptime`.
+This creates the Dune library `lifecycle_support` (installed as
+`orest-web.lifecycle`). It contains the source modules under `support/lifecycle/`
+and depends on the Dune library `lwt`.
 
 ### Dune project
 
@@ -79,10 +81,10 @@ The opam manifest separately requires Dune 3.19 or newer.
 ### opam package
 
 An opam package is a distributable unit with metadata, dependencies, build
-instructions, and version constraints. This repository's package manifest is
-[`orest.opam`](../../orest.opam).
+instructions, and version constraints. This repository's core package manifest is
+[`orest-web.opam`](../../orest-web.opam); each companion package has its own.
 
-The package name comes from the filename: `orest`. It does not need to
+The package name comes from the filename: `orest-web`. It does not need to
 match the Dune project name or any Dune library name.
 
 ### opam switch
@@ -103,50 +105,46 @@ Dune starts at `dune-project`, walks relevant subdirectories, reads files named
 `dune`, and builds one dependency graph. Directory layout does not create
 library boundaries by itself; stanzas do.
 
-This repository deliberately creates several libraries:
+This repository deliberately creates several libraries (the generated
+[architecture map](../product/architecture-map.md) lists them all):
 
 ```text
-orest_domain
+app_kernel, validation_support, dto_support, openapi
         ↑
-orest_ports
+orest_web                      (the core)
         ↑
-orest_application
+orest_web_runtime  ──>  orest_http_cohttp
         ↑
-orest_web
-
-orest_domain + orest_ports
-        ↑
-orest_infrastructure
+starter_app  ──>  orest_qb
 
 all required libraries
         ↑
-bin/main.exe
+starter/bin/main.exe
 ```
 
-That graph enforces much of the intended architecture. For example, the
-domain library lists only `ptime`; it cannot accidentally use an HTTP server
-unless one (`orest-http-cohttp`) is added to its `(libraries ...)` field.
+That graph enforces much of the intended architecture. For example, the core
+`orest_web` does not list `orest_http_cohttp`; it cannot accidentally use an HTTP
+server unless one is added to its `(libraries ...)` field, and
+`make architecture-rules` rejects that.
 
 ## Reading a library stanza
 
-Consider [`lib/web/dune`](../../lib/web/dune):
+Consider [`orest-web/runtime/dune`](../../orest-web/runtime/dune), shortened:
 
 ```lisp
 (library
- (name orest_web)
- (wrapped true)
- (flags
-  (:standard
-   -open Orest_domain
-   -open Orest_ports
-   -open Orest_application))
+ (name orest_web_runtime)
+ (public_name orest-web.runtime)
  (preprocess
-  (pps ppx_deriving_yojson ppx_openapi_schema ppx_derive_validate))
+  (pps ppx_deriving_yojson ppx_openapi_schema))
+ (flags
+  (:standard -open Openapi -open App_kernel -open Orest_web))
  (libraries
-  orest_domain
-  orest_ports
-  orest_application
-  orest_web_runtime
+  orest_web
+  orest_http_cohttp
+  app_kernel
+  openapi
+  lwt
   lwt.unix
   yojson))
 ```
@@ -191,52 +189,53 @@ With:
 
 ```lisp
 (library
- (name orest_domain)
- (wrapped true))
+ (name orest_web_runtime)
+ (wrapped true))   ; the default
 ```
 
-the source unit `Email` is publicly namespaced as:
+the source unit `Server` is publicly namespaced as:
 
 ```ocaml
-Orest_domain.Email
+Orest_web_runtime.Server
 ```
 
-Dune generates the wrapper module `Orest_domain`. This prevents common
+Dune generates the wrapper module `Orest_web_runtime`. This prevents common
 module names from colliding across libraries.
 
-The project often passes `-open Orest_domain`, allowing source code in a
-dependent library to write `Email` rather than the fully qualified name. The
+An application often writes `open Orest_web_runtime` (as `starter/bin/main.ml`
+does) or passes `-open Orest_web` in its dune flags, allowing source code to write
+`Server` rather than the fully qualified name. The
 module still belongs to the wrapper; `-open` only changes name resolution in
 that compilation unit.
 
 An unwrapped library (`(wrapped false)`) makes its listed modules directly
 visible. That is convenient, but it places names into the consumer's top-level
 module namespace and therefore increases collision risk. Every library this
-repository installs is wrapped. Most have one module named after the library
+repository installs is wrapped except `orest-web.lifecycle`, whose two modules
+(`Scoped_resource`, `Transaction_scope`) are deliberately top-level. Most have one module named after the library
 (`api_contract_diff` exports `Api_contract_diff`), so wrapping changes no path. The ones with
 generic module names, or several modules, are opened where they are listed
 (`-open App_kernel`, `-open Validation_support`, `-open Dto_support`,
 `-open Openapi`), and `Orest_web` re-exports
-`App_effect`, `App_error`, `Validation`, and `Json_field`. Only private libraries
-that are never installed, such as `postgres_support`, stay unwrapped.
+`App_effect`, `App_error`, `Validation`, and `Json_field`.
 
 Use wrapped libraries by default. Choose unwrapped libraries only when their
 small, intentional public namespace is part of the design.
 
 ## Executables and tests
 
-[`bin/dune`](../../bin/dune) contains an executable stanza:
+[`starter/bin/dune`](../../starter/bin/dune) contains an executable stanza:
 
 ```lisp
 (executable
  (name main)
- (libraries orest_web orest_web_runtime orest_infrastructure))
+ (libraries starter_app orest-web orest-web-qb orest-web.runtime lwt lwt.unix))
 ```
 
-Its primary native target is `bin/main.exe`. Run it through Dune with:
+Its primary native target is `starter/bin/main.exe`. Run it through Dune with:
 
 ```sh
-opam exec -- dune exec ./bin/main.exe
+opam exec -- dune exec ./starter/bin/main.exe
 ```
 
 The `test` stanza is related to an executable but attaches it to Dune's test
@@ -244,8 +243,8 @@ alias:
 
 ```lisp
 (test
- (name config_test)
- (libraries orest_config ounit2))
+ (name router_test)
+ (libraries orest_web orest_web_runtime ounit2))
 ```
 
 Building the test executable proves that it compiles. Building the `runtest`
@@ -253,7 +252,7 @@ alias executes it and checks the exit status.
 
 ## Targets, aliases, and commands
 
-A target is a concrete build output such as `_build/default/bin/main.exe`. An
+A target is a concrete build output such as `_build/default/starter/bin/main.exe`. An
 alias is a named group of build actions and dependencies.
 
 ### `dune build`
@@ -351,29 +350,18 @@ for the AST-level model.
 
 ## External code generation
 
-Query generation is different from PPX preprocessing. `qb-pg-parse queries` reads
-the migrations in `db/migrations/` and the query files in `db/queries/`, checks each
-query against the schema the migrations build, and writes one module with a typed
-function per query:
+Query generation is different from PPX preprocessing. An application that writes
+its SQL by hand can run `qb-pg-parse queries`, which reads the migrations and the
+query files, checks each query against the schema the migrations build, and writes
+one module with a typed function per query. That module is committed generated
+source, so a build does not need the generator; a dune `rule` enabled only when the
+tool is on the path (`enabled_if %{bin-available:qb-pg-parse}`) writes a fresh copy
+under `_build`, and a `diff` action under `runtest` fails while the committed copy is
+stale. `dune promote` copies the new one into the source tree.
 
-```text
-lib/infrastructure/queries.ml           (committed)
-lib/infrastructure/queries.ml.gen       (in _build, when qb-pg-parse is installed)
-```
-
-`queries.ml` is committed generated source, so a build does not need the generator.
-The rule in [`lib/infrastructure/dune`](../../lib/infrastructure/dune) is enabled only
-when `qb-pg-parse` is on the path (`enabled_if %{bin-available:qb-pg-parse}`): it
-writes `queries.ml.gen`, and a `diff` action under `runtest` fails while the committed
-copy differs. `dune promote`, or `make generate-queries`, copies the new one into the
-source tree.
-
-After changing a migration or a query, run:
-
-```sh
-make generate-queries
-opam exec -- dune runtest
-```
+The starter does not generate queries: it builds them with qb's typed builder (see
+[typed queries](../product/typed-queries.md)), so only the migrations under
+`starter/db/migrations/` are hand-written SQL.
 
 This distinction is essential:
 
@@ -551,9 +539,9 @@ Inspect preprocessed output before changing runtime dependencies.
 
 ### Generated query types do not match SQL
 
-Without `qb-pg-parse` installed, Dune compiles the committed `queries.ml` and
-cannot notice that it is stale. Install it (see [setup](../product/setup.md)), run
-`make generate-queries`, and inspect the diff.
+In an application that commits `qb-pg-parse` output, Dune compiles the committed
+module without the tool and cannot notice that it is stale. Install `qb-pg-parse`,
+run `dune runtest` and `dune promote`, and inspect the diff.
 
 ### Dune reports another instance or RPC problem
 
@@ -583,7 +571,7 @@ contents of a developer machine.
 | Dune stanza | `dune build @all`, affected tests |
 | opam dependency | reinstall dependencies, then build and test |
 | `.ocamlformat` or handwritten OCaml | `dune fmt`, then build and test |
-| SQL query or migration | `make generate-queries`, build, test, migration checks |
+| SQL query or migration | regenerate committed queries (if any), build, test, `qb-migrate up` |
 | PPX implementation | build all PPX consumers and PPX failure tests |
 | OpenAPI DTO or endpoint | export the spec and regenerate/typecheck the client |
 | Migration | migration apply, rerun, and verify, and the integration suite |
@@ -607,24 +595,24 @@ When adding code or a dependency, ask:
 
 ## Exercises
 
-1. Starting from `lib/web/account/account_dto.ml`, trace every Dune library
-   and opam package required to compile it.
+1. Starting from `starter/src/notes.ml`, trace every Dune library and opam
+   package required to compile it.
 2. Remove one direct library from a temporary copy of a Dune stanza and explain
    the resulting error before restoring it.
-3. Compare the module name of `lib/domain/email.ml` inside and outside the
-   wrapped domain library.
+3. Compare the module name of `orest-web/runtime/server.ml` inside and outside
+   the wrapped runtime library.
 4. Use Dune's verbose output to identify the PPX command that preprocesses a
-   web DTO.
+   DTO such as `note_input` in the starter.
 5. Change a query in a temporary branch on a machine without `qb-pg-parse`.
    Explain why Dune cannot detect generated-source drift there, and what changes
    once the tool is installed.
 6. Create a separate opam switch and compare its installed packages with the
    main development switch.
-7. Classify every dependency in `orest.opam` as runtime, test, or
+7. Classify every dependency in `orest-web.opam` as runtime, test, or
    development tooling, and identify any constraint that affects
    reproducibility.
 8. Build with a separate Dune build directory and locate the compiled wrapper
-   module for `orest_domain`.
+   module for `orest_web_runtime`.
 
 ## Knowledge check
 

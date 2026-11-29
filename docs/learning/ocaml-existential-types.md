@@ -376,10 +376,10 @@ let print_module (module M : SHOWN) = print_endline (M.show M.value)
 
 The implementation chose `int`, and `print_module` sees only `M.t`. Every
 `type t` in this repository's `.mli` files, such as
-[`email.mli`](../../lib/domain/email.mli), works the same way: the `.ml` file is
+[`http.mli`](../../orest-web/http.mli), works the same way: the `.ml` file is
 the producer that chooses the representation, and every other module is a
 consumer that cannot rely on it. Functors are the universal counterpart:
-[`String_value.Make`](../../lib/domain/string_value.mli) must work for any
+An application's `String_value.Make` must work for any
 `Rules` module its caller supplies.
 
 ## Identify existential variables in a GADT constructor

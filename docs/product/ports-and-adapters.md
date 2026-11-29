@@ -4,9 +4,17 @@ For the infrastructure helpers that combine generated queries with safe
 stored-row decoding, see
 [Database query and row-decoding combinators](database-decoding-combinators.md).
 
-This project uses an outbound ports-and-adapters pattern to keep application
-services independent from PostgreSQL, Caqti, generated SQL modules, and other
-infrastructure details.
+This is the recommended structure for an application that outgrows a single
+module. The [PostgreSQL starter](../../starter/README.md) keeps its endpoints, table,
+and queries together in `starter/src/notes.ml` and calls `Orest_qb.Database`
+directly; once several use cases share storage or need fakes in tests, an outbound
+ports-and-adapters split keeps application services independent from PostgreSQL,
+Caqti, qb statements, and other infrastructure details.
+
+The account example below is illustrative: the modules it names (`Account_port`,
+`Account_service`, `Postgres_account_repository`) are not part of this repository.
+The layout it assumes is one dune library per layer: `domain`, `ports`,
+`application`, `infrastructure`, and the web controllers, wired in `bin/main.ml`.
 
 ## Dependency direction
 
@@ -36,13 +44,12 @@ the mechanism that fulfills it.
 
 ## Port contracts
 
-A port is a narrow record of functions owned by `lib/ports`. It describes what
+A port is a narrow record of functions owned by the ports library. It describes what
 a use case requires, not how the operation is implemented. A port is types only, so
 each one is a single `.mli` (the library lists them under
 `modules_without_implementation`); there is no `.ml` restating the same type.
 
-For example, `Account_port.t` (`lib/ports/account_port.mli`) includes operations such
-as:
+For example, an `Account_port.t` could include operations such as:
 
 ```ocaml
 type t = {
@@ -161,15 +168,15 @@ dependency on ports:
 
 ```lisp
 (library
- (name orest_infrastructure)
+ (name my_infrastructure)
  (libraries
-  orest_domain
-  orest_ports
+  my_domain
+  my_ports
   ...))
 ```
 
-The application also depends on `orest_ports`, but neither application
-nor ports depends on `orest_infrastructure`. Importing a PostgreSQL
+The application also depends on `my_ports`, but neither application
+nor ports depends on `my_infrastructure`. Importing a PostgreSQL
 adapter from application code therefore fails during compilation.
 
 ## Testing with a fake adapter
@@ -194,13 +201,14 @@ same application logic while controlling repository responses and failures.
 ## Adding a new port
 
 1. Identify the external capability required by one or more use cases.
-2. Define a narrow record in `lib/ports`; use domain types in its signature.
+2. Define a narrow record in the ports library; use domain types in its signature.
 3. Accept the port in the relevant application service constructor.
-4. Implement the record in `lib/infrastructure`.
+4. Implement the record in the infrastructure library.
 5. Translate storage values and errors at the adapter boundary.
 6. Construct the adapter and inject it into the service in `bin/main.ml`.
-7. Test the service over `Harness.ports ()`, the real adapters on a test database,
-   replacing one operation only to inject a failure.
+7. Test the service over the real adapters on a test database (as
+   `starter/test/notes_test.ml` does for the starter), replacing one operation only
+   to inject a failure.
 
 Do not add an operation to an unrelated broad repository. Prefer a
 feature-specific port whose fields reflect the exact capabilities its consumer

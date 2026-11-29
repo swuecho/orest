@@ -173,45 +173,25 @@ An empty patch is structurally valid. Use `Api_codec.Request.and_then` to reject
 updates if that is the application's policy. Domain conversion runs after structural
 constraints succeed. Generated patch types currently support monomorphic records.
 
-## Derive a row decoder from an explicit mapping
+## Decode stored rows with a named function
 
-The `stored_row` expression extension takes an operation expression followed by a
-record mapping. Field expressions marked `stored.parse`, `stored.optional`, or
-`stored.list` are parsed through `Stored_value`; unmarked fields are total mappings.
-The result is a fail-fast `('domain, App_error.t) result`. The extension is the
-`ppx_stored_row` rewriter in `support/postgres_support/ppx`, beside the `Stored_value`
-module its expansion calls, so a persistence library preprocesses with
-`(pps ppx_stored_row)` and needs nothing from the OpenAPI ppx.
-
-Read the actual [account decoder](../../lib/infrastructure/postgres_account_repository.ml)
-for a production use. Its mapping converts the ID directly, parses email and
-username, and preserves nullable profile fields. The extension does not infer
-parsers, rename columns, or impose a domain model on generated SQL.
-
-A parser failure names the operation and target field and stays an infrastructure
-failure; invalid persisted values must not become client validation errors. The
-[derivation test](../../support/postgres_support/test/derivation_test.ml) checks
-nullable/list conversion and that fields after a failure are not evaluated.
-
-Use the existing `Database.execute_one`, `execute_first`, or `execute_list` with
-the generated decoder. See [Database decoding combinators](database-decoding-combinators.md).
+A row read from PostgreSQL is untrusted input too: a stored string may no longer
+parse as the current domain type. orest does not derive row decoders; write a small
+named `decode_<resource>_row : 'row -> ('domain, App_error.t) result` beside the
+query and pass it to `Database.execute_one`, `execute_first`, or `execute_list`.
+A parser failure should name the operation and field and stay an infrastructure
+failure: invalid persisted values must not become client validation errors. See
+[Database decoding combinators](database-decoding-combinators.md). When every column
+maps totally, as in the [PostgreSQL starter](../../starter/src/notes.ml), no decoder
+is needed: the qb table record is the row.
 
 ## Share a transaction across repositories
 
-Two layers cooperate. `Database.transaction ~operation database callback` is the
-adapter-level primitive: it gives the callback a scoped `Database.t`, and every
-repository built from that handle shares one connection. It keeps the rollback,
-cancellation, and nesting guarantees below. Services never call it directly.
-
-`Transaction_port.run ~operation repositories callback` is the application-level
-port. It takes the ports the service holds, opens one `Database.transaction`, and
-passes scoped replacements to the callback. The service names only domain ports.
-
-`Postgres_transaction.create database` implements the port; a test double snapshots
-its store and restores it when the callback fails. The production use is in
-[`Workspace_service`](../../lib/application/workspace_service.ml): `create_team`
-inserts the team and then adds the acting user as owner with `upsert_team_member`, and
-`create_project` composes the same two writes, each pair inside one `run`.
+`Database.transaction ~operation database callback` (in `Orest_qb`) gives the
+callback a scoped `Database.t`; every query or repository built from that handle
+shares one connection. Pass the scoped handle to the functions that must commit
+together, and keep the choice to open a transaction in the use case, not in HTTP
+middleware.
 
 The callback returns `App_effect.t`, so business failures and stored-row decoding
 failures both trigger rollback. Commit happens only after success. Exceptions and
@@ -219,27 +199,12 @@ cancellation also attempt rollback, and cleanup is awaited. A failed rollback
 disconnects the connection; a typed rollback error takes precedence over the typed
 operation error. Unexpected exceptions still propagate.
 
-The scoped handle closes when the callback ends. An escaped repository fails when
-it tries to use that handle. Concurrent queries on the scoped handle are serialized.
-Do not start detached tasks or close the scoped database: the outer scope owns its
-connection and pool. Nested transaction scopes are explicitly rejected; operations
-that already start their own transaction (such as workspace default-project
-provisioning) cannot be nested under another scope.
+The scoped handle closes when the callback ends. A function that keeps the handle
+fails when it tries to use it afterwards. Concurrent queries on the scoped handle
+are serialized. Do not start detached tasks or close the scoped database: the outer
+scope owns its connection and pool. Nested transaction scopes are rejected.
 
-`with_transaction` remains the raw-connection adapter for existing query batches;
-it delegates to the same transaction lifecycle. Keep the choice to open a
-transaction in the use case, not in HTTP middleware.
-
-The [PostgreSQL integration test](../../test/integration/transaction_test.ml) constructs
-independent readers and writers with one scope and checks commit, rollback,
-cancellation, nesting rejection, and escaped handles. It uses only a temporary table.
-The [workspace transaction test](../../test/workspace_transaction_test.ml) pins the
-service composition in memory: a failed membership write leaves neither a team nor a
-project.
-
-```sh
-DATABASE_URL=postgresql://localhost/orest_test make test-transactions
-```
-
-CI runs this test in its PostgreSQL job. The database-independent lifecycle tests
-also run in `make check`.
+`Database.with_transaction` is the raw-connection variant for a batch of
+statements chained on one connection; it delegates to the same lifecycle, which is
+`Transaction_scope.run` in `support/lifecycle` and is pinned, without a database, by
+[`test/transaction_scope_test.ml`](../../test/transaction_scope_test.ml).

@@ -11,15 +11,16 @@ generates TypeScript models and a Fetch-based SDK.
 - Node.js 22.18 or newer.
 - npm 10 or newer.
 
-The Hey API dependency is pinned exactly in `client/package.json`. Upgrade it
-deliberately and review its migration notes before changing the version.
+Pin the Hey API dependency exactly in the client project's `package.json`, and
+review its migration notes before changing the version.
 
 ## Export OpenAPI without running the server
 
-From the repository root:
+An application's contract tool is one call to `Orest_web_tools.Cli.run` (see
+`orest-web/tools/cli.mli`); its `openapi` command writes the document:
 
 ```sh
-dune exec ./scripts/api_tool.exe -- openapi \
+dune exec ./bin/api_tool.exe -- openapi \
   --output openapi.json \
   --server-url http://localhost:8080
 ```
@@ -32,28 +33,18 @@ generated `openapi.json` is ignored by Git because it is reproducible.
 
 ## Generate the client
 
+Keep the client in its own npm project (say `client/`) whose `generate` script
+exports `../openapi.json` with the command above and then runs Hey API with an
+`openapi-ts.config.ts` naming that file as its input. Write the output to a
+directory ignored by Git, such as `client/src/generated`, and treat it as a
+generated dependency: never edit its files by hand.
+
 ```sh
 cd client
 npm install
 npm run generate
 npm run typecheck
 ```
-
-`npm run generate` first exports `../openapi.json`, then runs Hey API using
-`openapi-ts.config.ts`. Output is written to `client/src/generated` and is
-ignored by Git. Treat that directory as a generated dependency; do not edit its
-files manually.
-
-Run the complete reproducibility check with:
-
-```sh
-npm run check
-```
-
-During development, `make dev-ui` regenerates the client on startup and keeps a
-watcher on the running API's `/openapi.json`, so backend edits that change the
-contract refresh the client without a manual step. Use `make client-watch` when
-the UI runs outside `make dev-ui`.
 
 ## Authentication
 
@@ -77,16 +68,15 @@ type entry = {
 }
 ```
 
-Hey API then generates `kind: 'config' | 'template' | 'prompt'`, and the UI uses
-that union instead of a hand-maintained list (`ui/src/api/vocab.ts` derives its
-option arrays from it). On an `option` field the constraint is applied to the
+Hey API then generates `kind: 'config' | 'template' | 'prompt'`, and a UI uses
+that union instead of a hand-maintained list. On an `option` field the constraint is applied to the
 concrete branch of its `anyOf`, so `visibility?: 'project' | 'private' | null`.
 Changing a backend `enum` then fails the UI typecheck rather than drifting.
 
 ## Identifiers and JavaScript numbers
 
 Database identifiers are 64-bit and can exceed `Number.MAX_SAFE_INTEGER`, so DTO fields
-of type [`Id.t`](dto-convention.md) are documented as JSON strings and the generated
+that hold a database identifier are documented as JSON strings and the generated
 TypeScript client uses `string` for them, including path parameters. Counts and version
 numbers stay integers. A DTO that needs a large integer that is not an identifier uses
 `[@openapi.format "int64"]` and should follow the same string convention.
@@ -100,9 +90,9 @@ export type ProjectId = string;
 ```
 
 Nominality is a data-layer concern, not a projection concern, so it is applied
-by hand at the boundary rather than patched into the generated output.
-`ui/src/api/ids.ts` derives the branded types from those aliases and owns the
-coercions:
+by hand at the boundary rather than patched into the generated output. A small
+hand-written module (for example `ui/src/api/ids.ts`) derives the branded types from
+those aliases and owns the coercions:
 
 ```ts
 export type ProjectId = WireProjectId & { readonly __brand: 'ProjectId' };
@@ -125,27 +115,15 @@ backend annotation.
 
 ## CI
 
-The client contract is verified end to end by `make check-client`, which
-exports the OpenAPI document, regenerates the client, typechecks it, and then
-builds the UI against the freshly generated SDK:
-
-```sh
-make check-client
-```
-
-That target runs `npm ci && npm run check` in `client/` and `npm ci && npm run
-build` in `ui/`. CI runs it in the same job as `make check`, after the OCaml
-dependencies are installed, so a contract change that breaks a consumer fails
-the build. `make check` separately validates the document's structure with
-`Orest_web_testing.Openapi_assert` (resolved `$ref`s, unique operation ids,
-documented responses, matching path parameters, defined security schemes), so
-contract bugs are caught even without Node.
+Run the export, generation, and typecheck in CI after the OCaml build, so a
+contract change that breaks a consumer fails the build. Validate the document's
+structure in the OCaml tests too, with `Orest_web_testing.Openapi_assert` (resolved
+`$ref`s, unique operation ids, documented responses, matching path parameters,
+defined security schemes), so contract bugs are caught even without Node.
 
 ## Query hooks and runtime validation
 
-Besides the fetch SDK and the models, the generated client contains a TanStack
-Query layer (`@tanstack/react-query.gen.ts`) and Zod schemas (`zod.gen.ts`),
-emitted by the `'@tanstack/react-query'` and `'zod'` plugins in
-`openapi-ts.config.ts`. The UI consumes them through the `@api/query` and
-`@api/zod` path aliases.
-the query, error, and validation conventions.
+Hey API's plugins can also emit a TanStack Query layer and Zod schemas from the
+same document (the `'@tanstack/react-query'` and `'zod'` plugins in
+`openapi-ts.config.ts`), so a UI's queries and its runtime validation follow the
+contract the same way the models do.

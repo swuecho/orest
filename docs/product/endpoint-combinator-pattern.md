@@ -103,10 +103,10 @@ assemble the stages:
 Endpoint.implement ~auth:auth.required
   (Spec.post
      ~security:(Authentication.security auth.required)
-     ~body:Registry_dto.create_comment_body
+     ~body:Entry_dto.create_comment_body
      ~response:
        (Response.json ~status:`Created ~description:"Created comment"
-          Registry_dto.comment_codec)
+          Entry_dto.comment_codec)
      ~summary:"Create a comment" ~operation_id:"createEntryComment"
      Route.(root / "api" / "projects" /: project_id / "comments"))
   (fun project actor body -> service.create_comment ~actor ~project_id:project body)

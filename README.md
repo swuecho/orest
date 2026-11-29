@@ -77,7 +77,7 @@ support/api_client/          orest-web.api_client: transport-neutral HTTP client
 support/api_client_unix/     orest-web-client-unix: Lwt/Unix HTTP client transport
 support/api_contract_diff/   orest-web.api_contract_diff: OpenAPI breaking-change checker
 support/app_kernel/          orest-web.app_kernel: App_error, App_effect, App_telemetry
-support/dto_support/         orest-web.dto_support: Json_field and Timestamp wire types
+support/dto_support/         orest-web.dto_support: the Json_field wire type
 support/env_config/          orest-web.env_config: applicative environment-variable loading
 support/lifecycle/           orest-web.lifecycle: scoped resources and transaction scopes
 support/openapi/             orest-web.openapi: operation contract, JSON Schema, OpenAPI renderer

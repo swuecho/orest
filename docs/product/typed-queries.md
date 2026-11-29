@@ -1,33 +1,42 @@
 # Typed queries with qb
 
-The SQL the repositories run is written in `db/queries/*.sql`, one file per repository
-(`accounts.sql`, `api_keys.sql`, `entries.sql`, `workspaces.sql`).
-[`qb-pg-parse queries`](https://github.com/swuecho/qb) reads them, checks each one
-against the schema the migrations in `db/migrations/` build, and writes
-`lib/infrastructure/queries.ml`: one typed function per query. The adapters run those
-statements through `Database` (`Orest_qb.Database`, the `orest-web-qb` package).
+[`qb`](https://github.com/swuecho/qb) is the typed query layer the `orest-web-qb`
+package (`Orest_qb`) runs on PostgreSQL. A query is a `'row Qb.stmt`: its type says
+what one row is, not how many come back. `Orest_qb.Database` runs a statement on the
+pool and returns an `App_effect.t`, so a database failure arrives as an `App_error.t`
+the endpoint's error policy already knows how to answer. See
+[the decision](../decisions/0007-qb-replaces-sqlc.md) for why qb replaced sqlc.
 
-## A query
+## A table
 
-```sql
--- name: find_app_user_by_email
-SELECT id, email, username, password_hash, bio, image
-FROM app_users WHERE email = :email;
-```
-
-becomes
+The [PostgreSQL starter](../../starter/src/notes.ml) declares its table as a record
+and one column per field, matching `starter/db/migrations/001_notes.sql`:
 
 ```ocaml
-val find_app_user_by_email : email:string -> create_app_user_row Qb.stmt
+module Table = struct
+  type t = { id : int; title : string; body : string; created_at : Ptime.t }
+
+  let id = Qb.column "id" Qb.int (fun n -> n.id) ~primary_key:true ~auto_increment:true
+  let title = Qb.column "title" Qb.text (fun n -> n.title)
+  (* ... *)
+end
 ```
 
-and a repository runs it with the helper for the rows it expects:
+Keep the module in step with the migrations by hand, or generate it with
+`qb-pg-parse gen`.
+
+## Running a query
+
+A builder query runs on one pooled connection through `Database.run`, which names the
+operation for telemetry and error messages:
 
 ```ocaml
-Database.execute_first database
-  (Queries.find_app_user_by_email ~email:(Email.to_string email))
-  ~decode:decode_login_row
+Database.run ~operation:"find_note" database (fun db ->
+    Qb.(from Table.table |> where Ops.(Table.id = id) |> Qb_lwt.first db))
 ```
+
+A prepared `'row Qb.stmt` (for example one generated from SQL by
+`qb-pg-parse queries`) runs with the helper for the rows it expects:
 
 | Helper | Rows |
 | --- | --- |
@@ -37,60 +46,34 @@ Database.execute_first database
 | `Database.execute_list` | all, decoded in order |
 | `Database.fetch_all` | all, undecoded |
 
+The decoding helpers are described in
+[database query and row-decoding combinators](database-decoding-combinators.md).
 Inside `Database.with_transaction`, chain statements on the scope's connection with
 `Qb_lwt.fetch_one`, `Qb_lwt.fetch_all` and `Qb_lwt.execute`.
 
-Each statement is named after its `-- name:` line; that name is the `db <name>` span
-and the operation of any error it fails with.
+## Writes
 
-## Writing a query
+A write is a changeset: the typed changes, the rules they must follow, and the
+constraints the database may refuse them with. `Database.insert_changeset` and
+`Database.update_changeset` run it, and an error of either kind fails with
+`App_error.Invalid_input`, one error per field, which the error policy answers `422`:
 
-- **Parameters** are `:name`, a labelled argument of the generated function. A name
-  used twice is one argument. A parameter bound to a nullable column is written
-  `:name?` and takes an `option`; `COALESCE(:email?, email)` keeps a column when the
-  argument is `None`.
-- **Types** come from the columns: `BIGINT` is `int64` (the generator runs with
-  `--bigint int64`, since every id in the domain is `int64`), `INTEGER` is `int`,
-  `TEXT` and `JSONB` are `string`, `TIMESTAMPTZ` is `Ptime.t`. Where nothing says a
-  parameter's type (a bare `CASE WHEN :set_bio`), add a cast: `:set_bio::boolean`.
-- **Rows** are a record `<query>_row` with a field per column, or the bare value for
-  one column. Queries returning the same columns, with the same names and types, share
-  the first one's record, so one decoder serves them all (`create_app_user_row` is the
-  row of every query that reads a whole user).
-- **Subqueries, `WITH` and `UNION`** are not typed by `qb-pg-parse`. The three queries
-  that need them are written in `lib/infrastructure/queries_by_hand.ml` with
-  `Qb.Stmt.make`, their types given by hand and their rows `Queries`' own records.
-  Their SQL is checked by the integration tests rather than at build time, so keep
-  that file short.
-
-## Regenerating
-
-`queries.ml` is committed, so building needs neither `qb-pg-parse` nor libpg_query. On
-a machine that has `qb-pg-parse`:
-
-```sh
-make generate-queries      # regenerate and promote lib/infrastructure/queries.ml
+```ocaml
+Qb.Changeset.for_insert Table.table
+|> changes input |> validated
+|> Database.insert_changeset ~operation:"create_note" database
 ```
-
-`dune test` (and so `make check`) regenerates it and fails with the difference while
-the committed copy is stale. Do not edit `queries.ml` by hand; it is listed in
-`.ocamlformat-ignore` because the generator's layout is not `ocamlformat`'s.
-
-`qb-pg-parse` needs [libpg_query](https://github.com/pganalyze/libpg_query), Postgres's
-own parser: `brew install libpg_query`, or build it from source (CI does; see
-`.github/workflows/ci.yml`).
 
 ## Migrations
 
-`qb-migrate` applies the same `db/migrations/*.sql` files, in name order, each in a
-transaction, and records them in `qb_migrations`. Migrations only go forward: to undo
-one, add another. `qb-migrate up` also compares the database with the schema the
-queries were typed from and reports any difference.
+`qb-migrate` applies `db/migrations/*.sql`, in name order, each in a transaction, and
+records them in `qb_migrations`. Migrations only go forward: to undo one, add another.
+`qb-migrate up` also compares the database with the migrations and reports any
+difference.
 
 ```sh
-qb-migrate up -m db/migrations       # apply what is pending, then verify
-qb-migrate status -m db/migrations
+qb-migrate up -m starter/db/migrations       # apply what is pending, then verify
+qb-migrate status -m starter/db/migrations
 ```
 
-A database migrated by migra, before this project used qb, is adopted once with
-`scripts/adopt_migra_database.sh` (see [the decision](../decisions/0007-qb-replaces-sqlc.md)).
+`qb` is not on opam yet; [setup](setup.md) shows how to pin it.

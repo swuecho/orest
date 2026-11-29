@@ -4,11 +4,9 @@ This note compares the two implementations of `Endpoint`. The complete non-GADT
 version is retained in
 [`docs/product/reference/endpoint_without_gadt.ml`](reference/endpoint_without_gadt.ml). It is
 an exact snapshot of `lib/web/endpoint.ml` at commit `022e755`, the parent of the
-initial GADT conversion. To verify its provenance from a local clone, run:
-
-```sh
-git show 022e75507aee8c54ed3e5e83bd47af9e4a31c2cf:lib/web/endpoint.ml
-```
+initial GADT conversion. That commit predates this repository's history (the
+framework was split out of an application repository later), so the snapshot file
+is the record.
 
 The active implementation is [`orest-web/endpoint.ml`](../../orest-web/endpoint.ml). It has
 continued to evolve since the initial GADT conversion: typed `Request_decoder`
@@ -130,7 +128,7 @@ Endpoint.get route ~response:(Response.json int_codec)
 ```
 
 Compile-failure coverage for these invariants lives in
-[`test/endpoint_type_safety_test.ml`](../../test/endpoint_type_safety_test.ml).
+[`orest-web/test/endpoint_type_safety_test.ml`](../../orest-web/test/endpoint_type_safety_test.ml).
 
 ## Since: the method index
 

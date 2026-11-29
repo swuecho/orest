@@ -14,9 +14,9 @@ from, and the endpoint declaration below never mentions them either:
 Endpoint.implement ~auth
   (Spec.patch ~tags
      ~security:(Authentication.security auth)
-     ~body:Registry_dto.update_body
+     ~body:Entry_dto.update_body
      ~response:(entry_response "Updated entry")
-     ~summary:"Update an entry" ~operation_id:"updateProjectRegistryEntry"
+     ~summary:"Update an entry" ~operation_id:"updateEntry"
      (project Route.(root / "entries" /: entry_id)))
   p_update
 ```

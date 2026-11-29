@@ -10,19 +10,19 @@ hardest ones.
 
 | Feature | Where in orest | Chapter | Trap |
 | --- | --- | --- | --- |
-| Binding operators `let*` / `let+` | [`account_service.ml`](../../lib/application/account_service.ml) opens `App_effect.Syntax` | [Binding operators](result-option-and-error-composition.md#binding-operators-are-ordinary-functions) | The `Syntax` module opened at the top decides what `let*` means. [`form_data.ml`](../../orest-web/form_data.ml) uses `Result.bind` under the same spelling. |
-| Labeled and optional arguments | [`response.mli`](../../orest-web/response.mli), `Spec.post` in [`lib/api/`](../../lib/api/account_api.ml) | [Labeled and optional arguments](labeled-and-optional-arguments.md) | A builder ends in `unit ->` so its optional arguments can be left out. |
+| Binding operators `let*` / `let+` | [`notes.ml`](../../starter/src/notes.ml) opens `App_effect.Syntax` | [Binding operators](result-option-and-error-composition.md#binding-operators-are-ordinary-functions) | The `Syntax` module opened at the top decides what `let*` means. [`form_data.ml`](../../orest-web/form_data.ml) uses `Result.bind` under the same spelling. |
+| Labeled and optional arguments | [`response.mli`](../../orest-web/response.mli), `Spec.post` in [`starter/src/notes.ml`](../../starter/src/notes.ml) | [Labeled and optional arguments](labeled-and-optional-arguments.md) | A builder ends in `unit ->` so its optional arguments can be left out. |
 | Polymorphic variants | Yojson values (`` `Assoc ``, `` `String ``) and `Http` statuses (`` `Created ``) | [Polymorphic variants](polymorphic-variants-and-row-types.md#yojson-and-http-values-are-polymorphic-variants) | A misspelled tag is a new tag, and the error appears where the value is used. |
-| Local open and custom operators | `Route.(root / "api" /: key_id)` in [`api_key_api.ml`](../../lib/api/api_key_api.ml) | [Operators and local open](operators-and-local-open.md) | Precedence comes from the operator's first character, and a local open shadows your own names. |
+| Local open and custom operators | `Route.(root / "notes" /: note_id)` in [`notes.ml`](../../starter/src/notes.ml) | [Operators and local open](operators-and-local-open.md) | Precedence comes from the operator's first character, and a local open shadows your own names. |
 
 ## The module system
 
 | Feature | Where in orest | Chapter | Trap |
 | --- | --- | --- | --- |
-| `include` of a functor and `type nonrec` | [`email.ml`](../../lib/domain/email.ml) | [`include` and `type nonrec`](include-nonrec-and-signature-reexports.md) | Values in the `.mli` with no definition in the `.ml` come from an `include`. |
+| `type nonrec` | [`json_field.mli`](../../support/dto_support/json_field.mli) | [`include` and `type nonrec`](include-nonrec-and-signature-reexports.md) | Values in the `.mli` with no definition in the `.ml` come from an `include`. |
 | `include module type of struct include M end` | [`app_error.mli`](../../orest-web/app_error.mli) | [Signature re-exports](include-nonrec-and-signature-reexports.md#re-exporting-another-modules-signature) | Plain `module type of M` makes M's variant and record types new, unequal types. |
-| Functors | [`string_value.mli`](../../lib/domain/string_value.mli), used by [`password.ml`](../../lib/domain/password.ml) | [Functors](functors-and-module-types.md#applicative-and-generative-behavior) | Applications to the same module path share a type, but applications to anonymous structures do not. |
-| Abstract and `private` types | [`config.mli`](../../lib/config/config.mli) | [Abstract and private types](abstract-private-and-generative-types.md) | A `private` record can be read and matched outside its module but not constructed. |
+| Functors | [`Spec.Scope`](../../orest-web/spec.mli), applied in [`http_core_test.ml`](../../orest-web/test/core/http_core_test.ml) | [Functors](functors-and-module-types.md#applicative-and-generative-behavior) | Applications to the same module path share a type, but applications to anonymous structures do not. |
+| Abstract and `private` types | `infrastructure_failure` in [`app_error.mli`](../../support/app_kernel/app_error.mli) | [Abstract and private types](abstract-private-and-generative-types.md) | A `private` record can be read and matched outside its module but not constructed. |
 
 ## Types doing real work
 
@@ -31,7 +31,7 @@ hardest ones.
 | First-class modules | `(module Caqti_lwt.CONNECTION)` in [`database.ml`](../../support/orest_qb/database.ml) | [First-class modules](first-class-modules.md) | A module packed as a value must be unpacked with `(val ...)` before its contents can be used. |
 | Phantom types | `filtered` and `plain` in qb's `('r, 'a, 'w) query`, which keep an `update` without a `where` from compiling | [state machines](type-safe-state-machines.md), and the history of [typed query cardinality](../history/typed-query-cardinality.md) | The types have no values. They exist only as labels in a type parameter. |
 | GADTs | [`route.ml`](../../orest-web/route.ml), `Spec.Any` in [`spec.mli`](../../orest-web/spec.mli) | [GADT syntax](gadt-syntax-guide.md), [existentials](ocaml-existential-types.md), [handler arguments](../product/curried-handler-arguments.md), [the GADT comparison](../product/endpoint-gadt-comparison.md) | Recursion over a GADT needs a locally abstract annotation such as `type h m r.`, and an existential's type cannot escape its match. |
-| PPX derivers | `[@@deriving ...]` in every `lib/api/*_dto.ml` | [PPX guide](ppx-guide.md#inspecting-generated-output) | The generated functions appear in no source file. Inspect them with `dune describe pp`. |
+| PPX derivers | `[@@deriving ...]` on the wire types in `starter/src/notes.ml` | [PPX guide](ppx-guide.md#inspecting-generated-output) | The generated functions appear in no source file. Inspect them with `dune describe pp`. |
 
 ## Also worth knowing
 

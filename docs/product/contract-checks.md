@@ -24,26 +24,32 @@ client can stop working:
 Removing a parameter or an error response, adding an optional parameter, and
 adding an operation are `Compatible`.
 
-A baseline of the client-visible contract is committed at
+An application commits a baseline of its client-visible contract, by default at
 `contract/baseline.json`. It stores a digest for each schema rather than the
 schema itself, so it stays small and does not churn when only wording changes.
 The digest strips `x-brand` and `x-component-name`, so adding a brand to an
 existing field refreshes the generated client types without failing the check or
 rewriting the baseline.
 
+Its contract tool (one call to `Orest_web_tools.Cli.run`; see
+`orest-web/tools/cli.mli`) runs the check:
+
 ```sh
-make contract-check     # fail if the current contract breaks the baseline
-make contract-baseline  # rewrite the baseline after an intended change
+dune exec ./bin/api_tool.exe -- contract            # fail if the contract breaks the baseline
+dune exec ./bin/api_tool.exe -- contract --update   # rewrite it after an intended change
 ```
 
-`make check` runs `contract-check`, so a contract change that would break a
-client fails CI. Reviewing an intended breaking change means running
-`contract-baseline` and committing the new baseline in the same pull request,
-which makes the breaking change explicit in review.
+`check` and `update` run the baseline together with the route, schema, and error
+indices and the conventions, so one command covers every committed contract file.
 
-The check reads the contract with `App.contracts`, exactly as the OpenAPI export and
-the OCaml client generator do: from the specs in the controllers' deferred endpoint
-lists, with no service wired. It needs no database or server.
+Run `check` in CI, so a contract change that would break a client fails the build.
+Reviewing an intended breaking change means running `update` and committing the new
+baseline in the same pull request, which makes the breaking change explicit in
+review.
+
+The tool reads the contract from the `~contracts` function it was given, typically
+`Spec.contracts` over the application's specs or `Endpoint.contracts` over its
+endpoints, with no service wired. It needs no database or server.
 
 The compatibility check compares contracts to each other. To check the values an
 API actually sends against its own published schema, see
@@ -58,7 +64,7 @@ response, generated from the response schema:
 ```ocaml
 let handler =
   Orest_web_runtime.Contract_mock.handler
-    (Orest_web.Endpoint.contracts App.endpoints)
+    (Orest_web.Endpoint.contracts endpoints)
 ```
 
 Unmatched paths answer a JSON `404`. The example generator handles objects
@@ -72,14 +78,13 @@ adds behavior.
 
 ### Run it as a dev server
 
-`make mock` serves that handler on `:8080`, wrapped in the framework's middleware
-(CORS, correlation, security headers, access log), so a frontend pointed at the
-API base URL works against the contract with no database. Stop `make dev` first;
-the mock listens on the same port. It reads the contract with `App.contracts`,
-exactly as the OpenAPI export does, so it needs no
-`DATABASE_URL`:
+The contract tool's `mock` command serves that handler (default `127.0.0.1:8080`;
+`--port` and `--interface` change it), so a frontend pointed at the API base URL
+works against the contract with no database. Stop the real server first if it uses
+the same port. It reads the contract the same way as the other commands, so it needs
+no `DATABASE_URL`:
 
 ```sh
-make mock
-curl http://127.0.0.1:8080/api/teams   # an example built from the response schema
+dune exec ./bin/api_tool.exe -- mock
+curl http://127.0.0.1:8080/notes   # an example built from the response schema
 ```

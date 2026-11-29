@@ -385,18 +385,19 @@ important when designing a new first-class-module API yourself.
    put both packages in a list, and map `greet` over it.
 2. Rewrite an inline parameter such as
    `(module Db : Caqti_lwt.CONNECTION)` using an explicit `let module`.
-3. Trace one call from `Database.with_connection` into a generated query and
+3. Trace one call from `Database.run` into a qb query and
    mark where the connection is a value and where it is an unpacked module.
-4. Compare `Database.connection` with `Account_port.t`, listing why
-   one is a first-class module and the other is a record of functions.
+4. Compare `Database.connection` with a record of functions such as
+   `Http.body` (`read`/`close`), listing why one is a first-class module and the
+   other is a record.
 
 ## Related files
 
-- [`lib/infrastructure/database.mli`](../../lib/infrastructure/database.mli)
+- [`support/orest_qb/database.mli`](../../support/orest_qb/database.mli)
   exposes the packaged connection type and pool helpers.
-- [`lib/infrastructure/database.ml`](../../lib/infrastructure/database.ml)
+- [`support/orest_qb/database.ml`](../../support/orest_qb/database.ml)
   unpacks connections for transactions and readiness checks.
-- [`lib/infrastructure/queries.ml`](../../lib/infrastructure/queries.ml)
-  contains generated query functions that consume packaged connections.
+- `Qb_lwt` (in the [qb](https://github.com/swuecho/qb) packages) runs statements on
+  those packaged connections.
 - [`lwt.md`](./lwt.md) explains the asynchronous `result Lwt.t` types wrapped
   around database operations.

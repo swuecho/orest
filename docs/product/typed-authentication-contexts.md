@@ -1,6 +1,6 @@
 # Typed authentication contexts
 
-This project uses typed authentication policies to connect three facts that
+orest-web uses typed authentication policies to connect three facts that
 would otherwise be maintained separately:
 
 1. how a request token is handled;
@@ -11,10 +11,12 @@ The pattern makes it impossible for a migrated endpoint to advertise required
 authentication while invoking its handler with an optional user, or to invoke
 a required handler before authentication has succeeded.
 
-Every route uses typed policies. Public endpoints such as health and registration
-declare `Authentication.public`; the application builds its bearer scheme once in
-`App.endpoints` with `Authentication.bearer` and hands the resulting
-`auth.optional` and `auth.required` policies to its controllers.
+Every route uses typed policies. Public endpoints such as health declare
+`Authentication.public`; an application builds its bearer scheme once with
+`Authentication.bearer` and hands the resulting `auth.optional` and
+`auth.required` policies to every endpoint that needs them. The
+[PostgreSQL starter](../../starter/src/notes.ml) builds one `writer` policy this way
+for its create, update, and delete endpoints.
 
 ## The problem
 
@@ -76,9 +78,9 @@ val required :
   'principal authenticated policy
 ```
 
-The application builds one `Authentication.bearer` scheme for the `Account.t`
-principal in `App.endpoints`, so every controller receives the same
-`auth.optional` and `auth.required` policies.
+An application builds one `Authentication.bearer` scheme for its principal type
+(an `Account.t`, say), so every endpoint receives the same `auth.optional` and
+`auth.required` policies.
 
 The mapping is therefore:
 

@@ -1,7 +1,7 @@
 # Typed OCaml client
 
 An OCaml consumer calls the API through the same endpoint specs the server
-implements. Each spec in `lib/api` (see the
+implements. Each spec (see the
 [decision record](../decisions/0004-transport-neutral-core-and-interpreters.md))
 describes one operation: its route, query inputs, body codec, response codec, and
 documented security. The server attaches a handler with `Endpoint.implement`; a
@@ -14,9 +14,10 @@ generated file that can fall out of date.
   `Client.call client spec` is a function taking the handler's arguments minus the
   authentication context: the route's path parameters and query inputs, then the
   body.
-- `lib/api` (`orest_api`) holds the application's specs and wire types. A consumer
-  links it; it depends on no server and no adapter, and `make architecture-rules`
-  keeps it that way.
+- An application's spec library holds its specs (`Spec.get`, `Spec.post`, ...) and
+  wire types. A consumer links it, so keep it free of any server or adapter: it
+  should depend on `orest-web` and its DTOs only, as `orest_web_client` itself does
+  (`make architecture-rules` forbids `cohttp-lwt-unix` there).
 - `orest-web.api_client` (`Api_client`) holds only the request, response, and
   transport types the client and a transport share.
 - `orest-web-client-unix` (`Api_client_unix`) is a separate package providing a
@@ -30,15 +31,15 @@ let client =
   Client.make
     ~token:(fun () -> Some (Token_store.current ()))
     ~transport:(Api_client_unix.transport ~timeout:10. ())
-    ~base_url:"http://registry.internal:8080" ()
+    ~base_url:"http://notes.internal:8080" ()
 
-let* entry =
-  Client.call client (Registry_api.get_project_registry_entry ()) project id ()
+let* note = Client.call client Notes_api.get_note id ()
 ```
 
-`project` is a `Project_id.t` and `id` an `Entry_id.t`, exactly as the server's
-handler receives them. The trailing `()` is the body, which a `get` does not have. The
-result is `(Registry_dto.entry_detail, Client.error) result`: the wire value the spec's
+`Notes_api.get_note` stands for an application's spec value, the same one its
+server passes to `Endpoint.implement`. `id` is an `int`, exactly as the server's
+handler receives it. The trailing `()` is the body, which a `get` does not have. The
+result is `(note, Client.error) result`: the wire value the spec's
 response codec decodes. A spec that changes, such as a parameter added, a body type
 changed, or a route moved, is a compile error at every call.
 
@@ -59,9 +60,10 @@ type transport = request -> (response, string) result Lwt.t
 ```
 
 - `Orest_web_runtime.Router.transport handler` runs the exchange in-process
-  through an `Http.handler`, with no socket. The application tests use it through `Harness.client`,
-  which also validates each exchange against the contract
-  (`Orest_web_testing.Conformance.transport`).
+  through an `Http.handler`, with no socket. Wrap it with
+  `Orest_web_testing.Conformance.transport` in tests to also validate each exchange
+  against the contract. The framework's
+  [client tests](../../orest-web/test/client_test.ml) call specs over it.
 - `Api_client_unix.transport` is an HTTP/1.1 client over a fresh TCP connection per
   request. It frames the response with `httpun-lwt-unix`, and `~timeout` bounds the
   whole exchange. Only `http://` is supported: `https://` returns a transport error

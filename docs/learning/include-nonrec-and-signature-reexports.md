@@ -2,12 +2,12 @@
 
 The basic difference between `open` and `include` is covered in
 [recursive, included, and extensible modules](recursive-and-extensible-modules.md).
-This chapter explains three idioms built on `include` that appear throughout
-`lib/domain/` and `orest-web/`.
+This chapter explains three idioms built on `include` that appear in `orest-web/`
+and in the domain layers of applications built on it.
 
 ## Including a functor application
 
-[`email.ml`](../../lib/domain/email.ml) defines its type and parser, then gains
+An application's `email.ml` (an illustration) defines its type and parser, then gains
 its JSON codec and OpenAPI schema from a functor:
 
 ```ocaml
@@ -33,7 +33,7 @@ Read it from the inside out:
 3. `include` copies those three values into `Email`, as if they had been
    written there.
 
-[`email.mli`](../../lib/domain/email.mli) lists `to_yojson` and `of_yojson`
+Its `email.mli` lists `to_yojson` and `of_yojson`
 without mentioning the functor, so the interface does not show where they
 came from. Look for `include` in the `.ml` file when a value has no
 definition you can find.

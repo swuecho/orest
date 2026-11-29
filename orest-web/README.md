@@ -248,8 +248,8 @@ let item_endpoints ~(service : item_service) =
   ]
 ```
 
-See the [workspace controller](../lib/web/workspace/workspace_controller.ml), which uses one
-scope per resource.
+The framework's [core HTTP test](test/core/http_core_test.ml) applies
+`Spec.Scope` the same way.
 
 `Authentication.make ~security resolve` is the general policy: `resolve` reads anything
 on the request, and `security` is what the contract documents. A signed session cookie
@@ -747,9 +747,9 @@ record argument rendered as an object. Rename a constructor with
 `option` field are applied to the concrete branch of its `anyOf`.
 
 `[@openapi.brand "ProjectId"]` names a field's scalar as a shared, branded
-component: `ProjectId`, `UserId`, and the other identifiers are declared this way
-in the feature DTOs. The brand follows an `option` into its concrete branch and a
-list into its items, so `parent_id : Id.t option` and `owners : Id.t list` brand
+component, so an application declares `ProjectId`, `UserId`, and its other
+identifiers this way in its DTOs. The brand follows an `option` into its concrete
+branch and a list into its items, so `parent_id : int option` and `owners : int list` brand
 the id rather than the container. The component is named by kind, so a client can
 tell a `ProjectId` from a `UserId`. The endpoint-parameter helper
 `Scalar_codec.brand ~component` does the same for path and query parameters.
@@ -800,7 +800,7 @@ contract: `Conformance.send` runs a request through the HTTP harness and
 validates the response body against the matched operation's documented schema,
 and `Conformance.check_request` does the same for a request body. An application
 test that goes through the harness therefore fails when a handler's response
-drifts from the contract, not a generated client; the app's `Harness.send` wraps
+drifts from the contract, not a generated client; an application's test helper can wrap
 `Conformance.send` for exactly that reason. See
 [the executable contract](../docs/product/executable-contract.md).
 

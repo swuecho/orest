@@ -117,5 +117,5 @@ Supply the label first, `List.map (add ~step:1) [ 1; 2 ]`, or wrap it,
 2. Write a wrapper `bearer ?description ()` that forwards `?description` to a
    function taking `?description`. Then change the call to `~description` and
    read the error.
-3. Reorder the labels of a `Spec.post` call in `lib/api/` and confirm that
+3. Reorder the labels of a `Spec.post` call in `starter/src/notes.ml` and confirm that
    `make check` still passes.

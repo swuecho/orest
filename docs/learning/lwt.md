@@ -1,8 +1,8 @@
 # Lwt in the Orest API
 
 This document explains what Lwt is, how it works, and how an HTTP request flows
-through Lwt, the HTTP server (`orest-http-cohttp`, over `cohttp-lwt-unix`), the database pool, Caqti, PostgreSQL, and back to the client
-in this project.
+through Lwt, the HTTP server (`orest-http-cohttp`, over `cohttp-lwt-unix`), the database pool, Caqti, PostgreSQL, and back to the client,
+using the [PostgreSQL starter](../../starter/README.md) as the example.
 
 ## The short version
 
@@ -138,23 +138,23 @@ Lwt.map : ('a -> 'b) -> 'a Lwt.t -> 'b Lwt.t
 `map` synchronously transforms the eventual value of a promise. It is useful
 when the transformation does not itself perform asynchronous work.
 
-The generated query layer does this:
+For example, converting the rows of a qb query into wire values:
 
 ```ocaml
-Db.find request (encode_params params)
-|> Lwt.map (Result.map decode_row)
+Qb.(from Table.table |> Qb_lwt.all db)
+|> Lwt.map (Result.map (List.map note_of_row))
 ```
 
-The database call produces a promise containing either a raw row or an error.
-Once it finishes, `Result.map decode_row` converts only the successful raw row
-into the project's `app_user_row` record.
+The query produces a promise containing either the rows or an error. Once it
+finishes, `Result.map` converts only the successful rows, here into the starter's
+`note` records.
 
 ## `Lwt.t` and `result` are different layers
 
-Database functions in this project return types such as:
+A qb query run on a connection returns a type such as:
 
 ```ocaml
-(row, Caqti_error.t) result Lwt.t
+(row option, Caqti_error.t) result Lwt.t
 ```
 
 Read the type from the outside inward:
@@ -172,9 +172,10 @@ Lwt promise
 Therefore this code:
 
 ```ocaml
-let* result = Queries.CreateAppUser.execute db params in
+let* result = Qb.(from Table.table |> where Ops.(Table.id = id) |> Qb_lwt.first db) in
 match result with
-| Ok account -> ...
+| Ok (Some row) -> ...
+| Ok None -> ...
 | Error db_error -> ...
 ```
 
@@ -185,30 +186,36 @@ performs two separate actions:
 
 Lwt failure is a third consideration. An exception raised inside an Lwt chain
 can reject the promise instead of producing `Error`. Expected database failures
-are represented explicitly with `result` by Caqti; unexpected exceptions must
+are represented explicitly with `result` by Caqti, and `Orest_qb.Database.run`
+turns a `Caqti_error.t` into an `App_error.t`, so application code works with
+`'a App_effect.t = ('a, App_error.t) result Lwt.t`; unexpected exceptions must
 be handled with Lwt exception-handling functions or by the server's outer
 exception boundary (`Router.guard`).
 
-## End-to-end: `POST /api/users`
+## End-to-end: `POST /notes`
 
-Consider this request:
+The walk-through follows `createNote` in the
+[PostgreSQL starter](../../starter/src/notes.ml). Consider this request:
 
 ```http
-POST /api/users
+POST /notes
+Authorization: Bearer <token>
 Content-Type: application/json
 
-{"user":{"username":"alice","email":"alice@example.com","password":"password123"}}
+{"title":"Groceries","body":"milk, eggs"}
 ```
 
 ### 1. The router selects the endpoint handler
 
-The account controller registers the route:
+The starter declares the endpoint:
 
 ```ocaml
-Endpoint.post Route.(root / "api" / "users") register
-  ~auth:Authentication.public
-  ~body:Account_dto.registration_codec
-  ~response:(user_response ~status:`Created "Registered user")
+Endpoint.implement ~auth:writer
+  (Spec.post ~tags ~operation_id:"createNote" ~body:note_input_codec
+     ~response:(Response.json ~status:`Created note_codec)
+     ~security:(Authentication.security writer)
+     Route.(root / "notes"))
+  create
 ```
 
 The endpoint compiler turns that declaration into a transport-neutral handler,
@@ -220,10 +227,17 @@ Http.request -> Http.response Lwt.t
 ```
 
 The server calls the handler and receives a promise for the eventual response.
-`Lwt_main.run` around `Server.run` drives the Lwt event loop; application code does not call
-`Lwt_main.run` for each request.
+`Lwt_main.run` around `Server.run` (in `starter/bin/main.ml`) drives the Lwt event
+loop; application code does not call `Lwt_main.run` for each request.
 
-### 2. The endpoint reads the request body
+### 2. Authentication runs before the body is read
+
+`writer` is a bearer policy. It reads the `Authorization` header and calls the
+starter's check, which answers immediately with `App_effect.return "writer"` or
+`App_effect.fail App_error.Invalid_credentials`. A real service would await a
+database lookup here; the shape is the same either way.
+
+### 3. The endpoint reads the request body
 
 The compiled handler reads the body through `Request_body.decode_body`, which
 calls:
@@ -234,86 +248,47 @@ let* body = read_body ~max_bytes request in
 
 `read_body` pulls chunks from `(Http.body request).read ()` until the stream ends
 or the size limit is passed. Reading may wait for network input, so it returns a
-`(string, Request_error.t) result Lwt.t`. While it is sleeping, the event loop can work on other
-connections. When the bytes arrive, the promise resolves and execution resumes
-with the body.
+`(string, Request_error.t) result Lwt.t`. While it is sleeping, the event loop can
+work on other connections. When the bytes arrive, the promise resolves and
+execution resumes with the body.
 
-### 3. JSON is parsed and validated synchronously
+### 4. JSON is parsed synchronously
 
-`Account_dto.registration_request_of_yojson` and `validate_registration` only
-operate on values already in memory. They do not need Lwt.
+`note_input_of_yojson` (derived by `ppx_deriving_yojson`) only operates on values
+already in memory and needs no Lwt. A malformed body becomes a `422` before the
+handler runs; otherwise the handler receives a `note_input`.
 
-Parsing produces a regular `result`. The compiled handler turns validation
-failures into an `App_error.Invalid_input` and proceeds only with an
-`Account_input.registration`.
-
-### 4. The service calls the repository port
-
-The handler passes the validated input to the service:
+### 5. The handler builds a changeset and inserts it
 
 ```ocaml
-let register _actor registration _params = service.register registration
+let create _writer input =
+  Qb.Changeset.for_insert Table.table
+  |> changes input |> validated
+  |> Database.insert_changeset ~operation:"create_note" database
 ```
 
-`Account_service.register` hashes the password with Argon2, then calls the
-`accounts` port:
+Building and validating the changeset is synchronous. `insert_changeset` returns a
+`Table.t App_effect.t`: it waits asynchronously for a pooled connection, runs the
+`INSERT`, and returns the connection to the pool. Caqti's `Caqti_lwt.CONNECTION`
+interface makes database I/O return an Lwt promise, so other Lwt tasks run while
+PostgreSQL processes the SQL. A duplicate title, refused by the table's unique
+constraint, resolves the promise with `Error (App_error.Invalid_input ...)`.
 
-```ocaml
-let* account =
-  accounts.create ~email:registration.email
-    ~username:registration.username ~password_hash
-in
-```
+### 6. The endpoint encodes the response
 
-### 5. The adapter sends the query to PostgreSQL
-
-`Postgres_account_repository.create` runs the generated query through the
-`Database` runtime:
-
-```ocaml
-Database.execute_one database Queries.CreateAppUser.query
-  { email; username; password_hash }
-  ~decode:decode_account_row
-```
-
-`Database.execute_one` waits asynchronously for a pooled connection, runs the
-operation, and returns the connection to the pool. Caqti's
-`Caqti_lwt.CONNECTION` interface makes database I/O return an Lwt promise, so
-other Lwt tasks run while PostgreSQL processes the SQL.
-
-When PostgreSQL replies, Caqti resolves it with a `result`, and
-`decode_account_row` converts the wire-level row:
-
-```ocaml
-type app_user_row = {
-  id : int64;
-  email : string;
-  username : string;
-  password_hash : string;
-  bio : string option;
-  image : string option;
-}
-```
-
-into the domain `Account.t`, parsing the email and username through
-`Stored_value.parse`.
-
-### 6. The service issues a token, the endpoint encodes the response
-
-`Account_service.register` returns `(account, token)` after `Token_service.issue`.
-The compiled endpoint then encodes the response and returns
+The compiled endpoint encodes the stored row with `note_codec` (which maps a
+`Table.t` to the wire `note` through `note_of_row`) and returns an
 `Http.response Lwt.t`:
 
 ```ocaml
 Http.json ~status:`Created
-  (Yojson.Safe.to_string
-     (Api_codec.Response.encode Account_dto.response_codec value))
+  (Yojson.Safe.to_string (Api_codec.Response.encode note_codec row))
 ```
 
 ### 7. The CORS middleware awaits the response
 
-The router is wrapped by `Server`. `cors_middleware` calls the inner handler and
-waits for its response:
+The router is wrapped by `Server`. A middleware such as CORS calls the inner
+handler and waits for its response:
 
 ```ocaml
 let cors_middleware inner request =
@@ -332,26 +307,25 @@ The complete path is:
 ```text
 Lwt event loop (orest-http-cohttp)
   -> compiled endpoint handler
-  -> read_body                           : result Lwt.t
-  -> decode + validate                   : result
-  -> Account_service.register
-  -> Database.execute_one                : result Lwt.t
+  -> bearer authentication                : App_effect.t
+  -> read_body                            : result Lwt.t
+  -> decode note_input                    : result
+  -> Database.insert_changeset            : Table.t App_effect.t
   -> PostgreSQL
-  -> decode app_user_row into Account.t
-  -> Account_dto.response_codec + Http.json : Http.response Lwt.t
-  -> CORS middleware
+  -> note_codec + Http.json               : Http.response Lwt.t
+  -> CORS and the rest of the middleware
   -> server sends response
 ```
 
 ## The other endpoints follow the same pattern
 
-- `listProjectRegistryEntries` awaits `Database.execute_list` and encodes a list.
-- `getProjectRegistryEntry` decodes the path parameter, then awaits the service.
-- `updateProjectRegistryEntry` waits for the bounded body and validation, then
-  awaits the service.
-- `deleteProjectRegistryEntry` awaits a command whose successful value is `unit`
-  and answers 204.
-- `health/live` performs no application I/O, but still returns the
+- `listNotes` awaits `Database.run` over `Qb_lwt.all` and encodes a list.
+- `getNote` decodes the `id` path parameter, then awaits the lookup.
+- `updateNote` waits for the bounded body, then awaits the lookup and
+  `Database.update_changeset`.
+- `deleteNote` awaits a delete count and answers `204`, or `404` when nothing
+  was deleted.
+- `/health/live` performs no application I/O, but still returns the
   asynchronous `Http.response Lwt.t`.
 
 ## Cooperative scheduling and blocking code

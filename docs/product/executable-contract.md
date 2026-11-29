@@ -68,14 +68,14 @@ an operation, validates the response body against the schema documented for the
 returned status, and raises `Failure` with the operation id, the direction, and
 every violation.
 
-The application's `Harness.send` (`test/support/harness.ml`) wraps
-`Conformance.send` and carries the contract built from `App.endpoints`, so every
-integration test that goes through the harness validates its responses. A drift
-fails the next test run instead of the next generated client:
+An application's test helper can wrap `Conformance.send` with the contract built
+from its endpoints (`Endpoint.contracts endpoints`), so every integration test that
+goes through the helper validates its responses. A drift fails the next test run
+instead of the next generated client:
 
 ```
 contract conformance:
-getProjectRegistryEntry response: $.entry.owners[0]: expected string, got integer
+getNote response: $.title: expected string, got integer
 ```
 
 Pass `~validate:false` only to inspect a deliberately non-conformant response.
@@ -86,27 +86,17 @@ intentionally sends a non-conformant body and should not use it).
 
 ## Contract-driven checks
 
-Two checks cover the whole surface without hand-written cases:
+Two checks cover an application's whole surface without hand-written cases:
 
 - **Every mock example.** `Contract_mock.example` generates the example the mock
-  server answers with. `test/openapi_contract_test.ml` validates that example
-  against the schema it was generated from, for every operation, so a broken
-  generator (the thing `make mock` and consumer tests rely on) fails CI.
-- **Every integration response.** Because `Harness.send` validates, the existing
-  `account_test`, `api_key_test`, and `registry_test` suites already check the
+  server answers with. A test that validates that example against the schema it was
+  generated from, for every operation, catches a broken generator before a consumer
+  running against the mock does.
+- **Every integration response.** When the application's test helper validates
+  through `Conformance.send`, every existing integration suite already checks the
   real handler responses against the contract.
 
-Adding an endpoint and using the harness therefore gives it contract conformance
-with no extra code.
-
-## Limitations
-
-- The validator implements the framework's schema subset, not all of JSON Schema.
-  `pattern` and `format` are not enforced (they document rather than constrain
-  the framework's values). If a DTO relies on `pattern` for correctness, validate
-  that in the codec's `validate` function, which is where the framework already
-  runs domain validation.
-- Only inline schemas are validated. The contract's schemas carry their component
-  name as an `x-component-name` annotation and are componentized later by
-  `Openapi_document`, so no `$ref` resolution is needed. A document that has
-  already been componentized is not a valid input.
+Adding an endpoint and testing it through that helper therefore gives it contract
+conformance with no extra code. The framework's own
+[conformance tests](../../orest-web/test/conformance_test.ml) pin `send` and the
+request and response checks.

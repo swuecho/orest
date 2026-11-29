@@ -1,246 +1,157 @@
 # Dependency and directory guide
 
-This repository is a modular monolith. Business dependencies point inward,
-while executable HTTP and PostgreSQL adapters remain at the outside.
+This repository holds a reusable framework (`orest-web` and its companion packages)
+and two applications built on it: the in-memory example under
+`orest-web/examples/starter/` and the PostgreSQL template under `starter/`.
+Dependencies point inward: applications depend on the framework, the framework
+core depends on neutral support libraries, and only the outermost layer knows the
+HTTP server backend.
 
 ## Dependency map
 
 ```text
-                            bin/main
-                   /            |             \
-                  v             v              v
-        web feature libs  web framework  infrastructure
-                  |             |              |
-                  +-------------+              |
-                  |                            |
-                  v                            |
-             application                      |
-                  |                            |
-                  +-----------> ports <--------+
-                                  |
-                                  v
-                               domain
+                 starter/bin, orest-web/examples/starter/bin
+                                   |
+                   +---------------+----------------+
+                   v                                v
+       starter/src (starter_app)            orest_web_runtime
+                   |                          |          |
+                   v                          v          v
+              orest_qb ──────────────────> orest_web   orest_http_cohttp
+                                              |           (cohttp-lwt-unix)
+             +----------------+---------------+---------------+
+             v                v               v               v
+        app_kernel    validation_support  dto_support      openapi
 
-web framework ───────────> support/openapi
-feature DTO schemas ─────> support/openapi
-schema compilation ──────> support/ppx_openapi_schema
-input validation ────────> support/validation
+orest_web_client ──> orest_web, api_client
+orest_web_testing ─> orest_web, orest_web_client, api_client
+orest_web_tools ───> orest_web_runtime, api_contract_diff
+otel_telemetry ────> app_kernel, api_client_unix
 ```
 
-Arrows mean “may depend on.” A lower-level package must not import a package
-above it. `bin/main.ml` is the composition root and is the only place expected
-to know concrete services, repositories, controllers, and runtime
-configuration at the same time.
+Arrows mean "may depend on." The generated
+[architecture map](architecture-map.md) is the exact graph, rebuilt from the
+`(libraries ...)` fields by `make fix`. The composition root (`bin/main.ml` of each
+application) is the only place that knows the settings, the database pool, and the
+endpoint list at the same time.
 
-## Compiler-enforced visibility
+## Enforced rules
 
-`dune-project` disables implicit transitive dependencies. Every target must list
-all libraries whose modules or public types it uses, including tests and tools.
-For example, code inspecting `Yojson.Safe.t` must declare `yojson` even if it
-already depends on a DTO library. Declare `lwt` for promises and `lwt.unix`
-only when the target needs the operating-system runtime.
+`make architecture-rules` (part of `make check`) fails when a library lists a
+forbidden dependency. The rules live in `forbidden_external_deps` in
+[`scripts/architecture_map.ml`](../../scripts/architecture_map.ml):
 
-Application layers, HTTP features, composition, and test support are wrapped.
-Consumers use their generated namespaces or explicitly open them in Dune flags;
-a feature cannot silently contribute a global `Controller` or `App` module.
-Neutral support libraries retain their existing public module names.
+- `orest_web` (the core), `orest_web_client`, `orest_web_testing`, and `api_client`
+  must not list `cohttp-lwt-unix`. The core runs endpoints over `Http` values only,
+  and the client and the in-process harness stay linkable without a server.
+- `cohttp-lwt-unix` belongs to `orest_http_cohttp` alone
+  ([ADR 0009](../decisions/0009-standalone-http-server-replaces-dream.md)).
 
-Service interfaces expose private records: controllers can invoke operations,
-but service construction goes through `create` with narrow outbound ports.
-The explicit `Orest_application` module lists the public application API;
-add new service aliases there deliberately. `Application_result` stays out of
-that namespace and is marked private in Dune.
-
-These settings enforce visibility, not the dependency policy itself. Review
-new `(libraries ...)` entries against the map above instead of adding an
-outward dependency just to resolve an unbound module.
+`dune-project` also disables implicit transitive dependencies. Every target lists
+every library whose modules or types it uses, so code inspecting `Yojson.Safe.t`
+declares `yojson` even when a dependency already links it. Declare `lwt` for
+promises and `lwt.unix` only when the target needs the operating-system runtime.
+These settings enforce visibility, not direction: review a new `(libraries ...)`
+entry against the map above instead of adding an outward dependency to resolve an
+unbound module.
 
 ## Directories
 
-### `lib/domain`
+### `orest-web/` (the framework)
 
-Framework-independent business values and entities. Put opaque identifiers,
-validated scalar types, and core records here.
-
-Allowed dependencies: OCaml standard library and small value-oriented
-libraries such as `ptime`.
-
-Must not depend on application services, ports, HTTP servers, PostgreSQL, DTOs, or
-support packages concerned with HTTP/OpenAPI.
-
-### `lib/application`
-
-Use cases, security policy, input structures, and service interfaces.
-Application code coordinates domain values through ports and returns
-`App_error` values.
-
-Allowed dependencies: `lib/domain`, `lib/ports`, and general-purpose runtime
-libraries such as Lwt.
-
-Must not depend on HTTP servers, PostgreSQL repositories, SQL-generated modules, or
-web DTOs.
-
-### `lib/ports`
-
-Interfaces required by application services. A port describes what the
-application needs, not how PostgreSQL or another adapter provides it.
-
-Allowed dependencies: `lib/domain` and application-level error/value types.
-
-Must not expose Caqti connections, SQL rows, HTTP requests, or DTOs.
-
-### `lib/infrastructure`
-
-Concrete adapters for PostgreSQL, qb-generated queries, token signing, and
-password hashing. Translate database rows into domain values at this boundary.
-The business-neutral mechanics live in `support`: `Database` is
-`Orest_qb.Database`, and the token and password adapters map
-domain identifiers and opaque strings onto `Jwt_hs256` and `Argon2id`.
-Secrets stay here, behind narrow ports consumed by application services.
-
-Allowed dependencies: domain, ports, application errors, Caqti, and generated
-query/runtime packages.
-
-Do not place business validation or HTTP response decisions here.
-
-### `orest-web` (the framework)
-
-The reusable framework is a top-level package, independent of this application:
-
-- `orest_web` is the typed-endpoint DSL, packaged as `orest-web`; see its
+- `orest_web` (`orest-web`) is the typed-endpoint DSL; see its
   [README](../../orest-web/README.md). `Route`, `Scalar_codec`, and
   `Request_decoder` type request inputs; `Api_codec` pairs JSON conversion with
   schemas; `Authentication` derives handler contexts and security schemes;
-  `Response` holds success responses; `Spec` describes an endpoint and derives its contract, and `Endpoint.implement` attaches a handler; `Error_policy`
-  holds the error policy value and the framework status mapping;
-  `Request_body` decodes bounded JSON bodies; and `Http` is the transport-neutral
-  request and response the whole core runs over. The core has no dependency on
-  serving, and `make architecture-rules` fails if it lists `cohttp-lwt-unix`.
-- `orest_web_runtime` is the serving half, packaged as `orest-web.runtime`.
+  `Response` holds success responses; `Spec` describes an endpoint and derives its
+  contract, and `Endpoint.implement` attaches a handler; `Error_policy` holds the
+  error policy value and the framework status mapping; `Request_body` decodes
+  bounded bodies; and `Http` is the transport-neutral request and response the
+  whole core runs over.
+- `orest_web_runtime` (`orest-web.runtime`, `runtime/`) is the serving half.
   `Server`, `Server_settings`, `Server_shutdown`, and `Signals` own the listening
   socket, plain settings, and drained shutdown on `SIGINT`/`SIGTERM`; `Cors`,
   `Security_headers`, `Rate_limit`, `Request_log`, `Request_telemetry`,
-  `Request_trace`, and `Request_deadline` own the middleware; `Router` supplies
-  the `404`/`405`/`HEAD` fallbacks; `Health`, `Api_docs`, and `Contract_mock`
-  supply probes, documentation, and the mock server. `Router` also serves `Endpoint.t`
-  lists as routes and supplies the in-process `transport`, and `Request_id` and
-  `Endpoint_operation` carry correlation and the matched operation as `Http.Field`s
-  on the request. `Server.run` serves the stack through `orest_http_cohttp`
-  (`orest-http-cohttp`), the only library that links `cohttp-lwt-unix`.
-- `orest_web_env` is the optional environment-backed settings helper. It is the
-  only part of the framework that depends on `env_config`, so the core
-  `orest_web` can be embedded with programmatic `Server_settings`.
-- `orest_web_tools` owns the contract tools' command line (`Cli.run`): the OpenAPI
-  export, the route, schema, and error indices, the contract and convention checks, and
-  the mock server, over any operation list. `scripts/api_tool.ml` is this
-  application's instance of it.
-- `orest_web_testing` owns `Http_harness`, in-process requests
-  against any `Http.handler` for test suites; the application harness under
-  `test/support` builds on it.
+  `Request_trace`, `Request_deadline`, `Compression`, and `Conditional_get` own the
+  middleware; `Router` serves `Endpoint.t` lists as routes with the
+  `404`/`405`/`HEAD` fallbacks; `Health`, `Api_docs`, and `Contract_mock` supply
+  probes, documentation, and the mock server. `Request_id` and `Endpoint_operation`
+  carry correlation and the matched operation as `Http.Field`s on the request.
+  `Server.run` serves the stack through `orest_http_cohttp`.
+- `orest_web_client` (`client/`) is the typed OCaml client interpreter; see
+  [the OCaml client](ocaml-client.md).
+- `orest_web_env` (`env/`) is the optional environment-backed settings helper, the
+  only part of the framework that depends on `env_config`.
+- `orest_web_testing` (`testing/`) owns `Http_harness` (in-process requests against
+  any `Http.handler`), `Http_assert`, `Client_assert`, `Openapi_assert`, and
+  `Conformance`.
+- `orest_web_tools` (`tools/`) owns the contract command line (`Cli.run`): the
+  OpenAPI export, the route, schema, and error indices, the contract and convention
+  checks, and the mock server, over any operation list.
+- `test/` holds the framework's own tests. They depend on nothing from any
+  application: fixtures use a local principal type and inline codecs.
 
-### `lib/api` (the wire contract)
+### `support/`
 
-`orest_api` holds the application's DTOs and one spec per operation
-(`Account_api`, `Api_key_api`, `Registry_api`, `Workspace_api`), with
-`Api_security` documenting the bearer scheme. It
-depends on the framework core, the domain, and the application's input and view
-types, and on no server or adapter (`make architecture-rules` fails if it lists
-`cohttp-lwt-unix`), so a client can link it. Each controller's `endpoints` is a list of
-`Endpoint.deferred` values pairing a spec with its handler, and `App.contracts` reads
-the specs out of those lists without wiring a service.
+First-party, business-neutral packages:
 
-### `lib/web` (feature libraries)
-
-The controllers that implement those specs:
-
-- `orest_account_web` implements the account and API-key specs.
-- `orest_workspace_web` implements the team, project, membership, and tag specs.
-- `orest_registry_web` implements the registry entry specs.
-
-This split is enforced by Dune: the framework cannot import a feature module,
-while each feature explicitly depends on the framework. In particular,
-`Endpoint` depends on the generic `Authentication` policy and has no knowledge
-of the application's principals, token syntax, error schemas, or responders.
-
-Within the feature libraries:
-
-- `*_dto` owns wire types, codecs, schemas, and DTO conversions.
-- `*_endpoint` assembles typed endpoint body descriptors.
-- `*_controller` authenticates/parses request inputs and invokes services.
-
-DTOs must remain independent from the HTTP server and `Endpoint`. See
-[dto-convention.md](dto-convention.md) for the complete boundary convention.
-
-### `support`
-
-First-party, business-neutral packages that could be reused by another API:
-
-- `app_kernel`: the `App_error` and `App_effect` types shared by every layer, so
-  the web framework depends on them without depending on ports or the domain. It is
-  wrapped, so a stanza that lists it adds `-open App_kernel`; `Orest_web` re-exports
-  both, together with `Validation` from the likewise wrapped `validation_support`.
-- `env_config`: applicative environment-variable loading that reports every
-  invalid variable together.
-- `dto_support`: the wire-level field type `Json_field`, the tri-state value for
-  PATCH semantics, re-exported by `Orest_web`. (The RFC 3339 `Timestamp` and the
-  integer `Id` wire types live with the domain value types they describe, in
-  `Orest_domain`.)
-- `orest_qb` (package `orest-web-qb`): the connection pool, qb statements and
-  changesets run as `App_effect` values, scoped transactions, readiness, and
-  Caqti error classification.
-- `postgres_support`: stored-value decoding. Its `ppx/` directory is the
-  `ppx_stored_row` rewriter behind `[%stored_row]`.
-- `jwt_support`: HS256 tokens with a subject and expiry.
-- `argon2_support`: Argon2id hashing in PHC string format.
+- `app_kernel`: `App_error`, `App_effect`, and `App_telemetry`, shared by every
+  layer. It is wrapped; `Orest_web` re-exports `App_effect` and `App_error`,
+  together with `Validation` from the likewise wrapped `validation_support`
+  (`validation/`).
+- `dto_support`: the wire-level `Json_field` (the tri-state value for PATCH
+  semantics), re-exported by `Orest_web`.
 - `openapi`: the API description, framework-neutral. `Api_contract` is the HTTP
   operation metadata, `Openapi_schema_runtime` the constructors generated schemas
   use, `Json_schema` the validator for that schema subset, and `Openapi_document`
   renders contracts as an OpenAPI document. Consumers add `-open Openapi`.
-- `ppx_openapi_schema`: compile-time schema derivation.
-- `validation`: framework- and domain-neutral validation composition.
+- `ppx_openapi_schema`: compile-time schema and codec derivation. Runtime rendering
+  does not belong in the PPX.
+- `api_client` and `api_client_unix` (`orest-web-client-unix`): the
+  transport-neutral exchange type and its Lwt/Unix network transport.
+- `api_contract_diff`: the OpenAPI breaking-change checker behind the contract tools.
+- `env_config`: applicative environment-variable loading that reports every invalid
+  variable together.
+- `lifecycle`: `Scoped_resource` and `Transaction_scope`, acquire-use-release scopes;
+  see [scoped resource lifecycle](scoped-resource-lifecycle.md).
+- `orest_http_cohttp` (`orest-http-cohttp`): the HTTP/1.1 wire server.
+- `orest_qb` (`orest-web-qb`): the PostgreSQL pool, qb statements and changesets run
+  as `App_effect` values, scoped transactions, readiness, Caqti error
+  classification, and the shared idempotency store.
+- `otel_telemetry` (`orest-web-otel`): the OTLP/HTTP trace exporter.
 
-Support packages must not depend on `lib/web`, an HTTP server, repositories, or business
-domain modules. Runtime rendering does not belong in the PPX.
+Support packages must not depend on the framework's runtime, an application, or an
+HTTP server, except where their purpose is serving (`orest_http_cohttp`) or the
+database (`orest_qb`, which depends on the `orest_web` core).
 
-### `vendor`
+### `starter/` and `orest-web/examples/starter/` (applications)
 
-Third-party source copied into this repository. Do not put project-owned
-support libraries here. Avoid modifying vendored code except when maintaining
-an intentional local patch.
+`starter/` is the PostgreSQL template: `src/notes.ml` holds the table, the wire
+types, and the endpoints; `bin/main.ml` is the composition root; `db/migrations/`
+holds forward-only schema changes; and `test/` drives the same handler
+`Server.run` serves, in process, against a database of its own. The example under
+`orest-web/examples/starter/` is the same API kept in memory, with no database. See
+[your first API in 15 minutes](first-api-in-15-minutes.md).
 
-### `bin`
+### `test/`, `scripts/`, `docs/`
 
-Process entry points and dependency wiring. Construct implementations here;
-keep reusable policy and request handling in their owning libraries.
-
-### `db`
-
-`queries/` holds the queries' SQL (one file per repository), `migrations/` contains
-immutable, forward-only database changes that are also the schema the queries are
-typed from, and `seed/` holds optional idempotent development data.
-
-### `test`
-
-The framework's own tests live in `orest-web/test/` and depend on
-nothing from the application: fixtures use a local principal type and inline
-codecs. Fast application tests live directly under `test/`. PostgreSQL and external contract flows
-live under `test/integration/`. Shared fixtures should model domain inputs,
-not expose repository implementation details unnecessarily.
+- `test/` (at the root) tests the support libraries (`App_effect`, `Env_config`,
+  `Scoped_resource`, the schema PPX) and the repository scripts.
+- `scripts/` holds the repository tools behind `make`: the architecture and module
+  maps, layer rules, hygiene, the documentation graph, and scaffolding.
+- `docs/` is the documentation graph; see the [reading guide](reading-guide.md).
 
 ## Where should new code go?
 
 ```text
-Business value or invariant?             → lib/domain
-Use case or business validation?          → lib/application
-Interface needed by a use case?           → lib/ports
-PostgreSQL/Caqti implementation?          → lib/infrastructure
-Wire type, route, or operation spec?      → lib/api
-Handler for an operation?                 → lib/web
-Reusable first-party technical package?   → support
-Externally maintained copied source?       → vendor
-Process construction or startup?           → bin
+Reusable endpoint DSL, codec, or error behaviour?   → orest-web/
+Serving, middleware, or process plumbing?           → orest-web/runtime/
+Test helper for any Http.handler?                   → orest-web/testing/
+Contract command-line behaviour?                    → orest-web/tools/
+Business-neutral technical package?                 → support/
+An application's endpoints, tables, and wiring?     → starter/ (or your own app)
 ```
 
-When a change appears to require an inward package to import an outward one,
-introduce a narrow port or neutral data type instead of reversing the
+When a change appears to require an inward library to import an outward one,
+introduce a neutral type or a function argument instead of reversing the
 dependency direction.
