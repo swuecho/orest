@@ -293,7 +293,7 @@ This is the most useful PPX debugging command in a Dune project. It answers:
 For this repository, inspect the real DTO expansion with:
 
 ```sh
-dune describe pp lib/web/account/account_dto.ml
+dune describe pp starter/src/notes.ml
 ```
 
 Search the result for:

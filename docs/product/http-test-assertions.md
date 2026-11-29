@@ -1,23 +1,26 @@
 # HTTP test assertions
 
 `Orest_web_testing.Http_assert` checks the plain replies returned by
-`Http_harness.send` or the application's `Harness.send`. It adds no production
+`Http_harness.send` (or an application's helper built on it). It adds no production
 or test-runner dependency. A failed check raises `Failure` with the response
 body and a description of the mismatch.
 
 ```ocaml
 module Http_assert = Orest_web_testing.Http_assert
+module Http_harness = Orest_web_testing.Http_harness
 
+(* [handler] is a [Server.handler] whose endpoints include [Health.endpoints]. *)
 let test_health _ =
-  let app = Harness.create () in
-  let reply = Harness.send app "/health/live" in
+  let reply = Http_harness.send handler "/health/live" in
   Http_assert.status 200 reply;
   Http_assert.json (`Assoc [ ("status", `String "up") ]) reply;
   Http_assert.header ~name:"access-control-allow-origin" "*" reply
 ```
 
-The application's [registry tests](../../test/registry_test.ml) use these helpers
-for health responses, CORS headers, and invalid registry inputs.
+The framework's [assertion tests](../../orest-web/test/http_assert_test.ml),
+[page tests](../../orest-web/test/page_test.ml), and
+[idempotency tests](../../orest-web/test/idempotency_test.ml) use these helpers for
+status codes, headers, and JSON bodies.
 
 ## Status and JSON
 
@@ -89,7 +92,7 @@ use `json` for exact comparisons.
 
 ```sh
 make test TEST=http_assert_test
-make test TEST=registry_test
+make test TEST=page_test
 ```
 
 The [assertion regression suite](../../orest-web/test/http_assert_test.ml)

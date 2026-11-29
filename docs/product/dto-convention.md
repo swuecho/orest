@@ -7,13 +7,15 @@ repository, or a service.
 
 ## Module responsibilities
 
-Each feature follows this split:
+Once an application has more than one feature, each feature follows this split
+(the module names are illustrations; the [starter](../../starter/src/notes.ml) keeps
+its wire types and endpoints in one module):
 
 ```text
 Account_dto             JSON types, codecs, schemas, validation conversion
-Registry_dto            JSON types, codecs, schemas, validation conversion
-Account_controller      routes and service orchestration
-Registry_controller     routes, endpoint descriptors, and service orchestration
+Account_controller      routes, endpoint descriptors, and service orchestration
+Note_dto                JSON types, codecs, schemas, validation conversion
+Note_controller         routes, endpoint descriptors, and service orchestration
 ```
 
 The dependency direction is:
@@ -72,8 +74,7 @@ This rejects unknown fields and agrees with the generated
 When a request field becomes a domain type, write the record the handler receives
 and mark each field with `[@parse Team_slug.parse]` or `[@validate validate_name]`.
 `request_codec` then generates the string-typed wire record, so there is no separate
-wire type or field-by-field conversion function to keep in step with it. The
-[workspace DTO](../../lib/api/workspace_dto.ml) uses this form. See
+wire type or field-by-field conversion function to keep in step with it. See
 [Parse fields into domain types](derived-boundaries.md#parse-fields-into-domain-types).
 
 ## Response flow
@@ -186,7 +187,7 @@ meaning — it does not need a DTO. Give each domain value type its wire codec a
 derive the contract on the record itself:
 
 ```ocaml
-(* lib/domain/team.ml *)
+(* an application's domain/team.ml *)
 type t = {
   id : Team_id.t;
   slug : Team_slug.t;

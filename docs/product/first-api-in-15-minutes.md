@@ -293,5 +293,7 @@ its condition, and the tests. You did not write:
   replace the starter's single token.
 - **How the types work.** The [type-indexed endpoint tutorial](type-indexed-endpoint-tutorial.md)
   and [where a handler's arguments come from](curried-handler-arguments.md).
-- **A larger application.** The registry API in `lib/` is built on the same pieces;
-  the [reading guide](reading-guide.md) traces one request through it.
+- **A larger application.** The [reading guide](reading-guide.md) and the
+  [dependency and directory guide](dependency-and-directory-guide.md) show how the
+  pieces fit together; [ports and adapters](ports-and-adapters.md) is the structure
+  to grow into once one module is no longer enough.

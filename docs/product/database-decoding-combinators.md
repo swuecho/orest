@@ -13,7 +13,11 @@ or application bug. A repository must therefore:
 combine those routine steps without moving domain-specific decoding into the
 database module.
 
-A generated statement is a `'row Qb.stmt`: its type says what one row is, not how
+The examples name statements from a hypothetical generated `Queries` module (one
+function per SQL query, as `qb-pg-parse queries` writes) and domain parsers such as
+`Slug.parse`; none of them is part of this repository.
+
+A statement is a `'row Qb.stmt`: its type says what one row is, not how
 many there are. The helper a repository calls is the cardinality: `execute_one`
 fails unless exactly one row comes back, `execute_first` reads the first or none, and
 `execute_list` all of them. See [typed queries](typed-queries.md) for how statements
@@ -22,22 +26,22 @@ are generated.
 ## Responsibilities and type flow
 
 ```text
-Queries.*.execute
-  -> raw generated rows or Caqti_error.t
-Database.execute
-  -> raw generated rows or App_error.t
-Stored_value.parse / map_first / map_list
+'row Qb.stmt
+  -> run on a pooled connection: raw rows or Caqti_error.t
+Postgres_error.to_app_error
+  -> raw rows or App_error.t
+decode : 'row -> ('value, App_error.t) result
   -> domain values or App_error.t
 Repository
-  -> port result expressed in domain types
+  -> result expressed in domain types
 ```
 
-The combinators compose existing boundaries:
+The combinators compose those boundaries:
 
 ```text
-Database.execute_one  = Database.execute + decode one returned row
-Database.execute_first = Database.execute + Stored_value.map_first
-Database.execute_list  = Database.execute + Stored_value.map_list
+Database.execute_one   = fetch rows + require exactly one + decode it
+Database.execute_first = fetch rows + decode the first, if any
+Database.execute_list  = fetch rows + decode each in order
 ```
 
 They do not know which fields exist or how a domain value is built. That stays
@@ -49,16 +53,15 @@ Use `execute_one` when the generated query contract returns exactly one row and
 that row requires fallible persistence decoding:
 
 ```ocaml
-Database.execute_one database Queries.CreateAppUser.query params
-  ~decode:(decode_user_row ~operation:Queries.CreateAppUser.operation)
+Database.execute_one database
+  (Queries.create_user ~email ~username)
+  ~decode:(decode_user_row ~operation:"create_user")
 ```
 
-There is no `option` in its result because empty-result behavior belongs to the
-generated `:one` query contract. Its type accepts only a `Queries.one`
-descriptor. Query errors are mapped before decoding, and decoder
-errors are returned unchanged. If conversion is infallible, prefer
-`Database.execute |> Lwt_result.map` rather than wrapping a total mapping in
-`Ok` solely to use this helper.
+There is no `option` in its result: no row, or more than one, is a failure. Query
+errors are mapped before decoding, and decoder errors are returned unchanged. If
+conversion is infallible, prefer `Database.fetch_all` rather than wrapping a total
+mapping in `Ok` solely to use this helper.
 
 ## `execute_first`
 
@@ -66,12 +69,9 @@ Use `execute_first` for a generated query returning a row list when only its
 first row is meaningful:
 
 ```ocaml
-Database.execute_first database Queries.GetArticle.query
-  {
-    viewer_id = Option.map User_id.to_int64 viewer_id;
-    slug = Slug.to_string slug;
-  }
-  ~decode:(decode_article_row ~operation:Queries.GetArticle.operation)
+Database.execute_first database
+  (Queries.get_article ~slug:(Slug.to_string slug))
+  ~decode:(decode_article_row ~operation:"get_article")
 ```
 
 Its outcomes are:
@@ -95,12 +95,9 @@ explicit repository policy, visible at the call site.
 Use `execute_list` when every returned row must become a domain value:
 
 ```ocaml
-Database.execute_list database Queries.ListComments.query
-  {
-    viewer_id = Option.map User_id.to_int64 viewer_id;
-    slug = Slug.to_string slug;
-  }
-  ~decode:(decode_comment_row ~operation:Queries.ListComments.operation)
+Database.execute_list database
+  (Queries.list_comments ~slug:(Slug.to_string slug))
+  ~decode:(decode_comment_row ~operation:"list_comments")
 ```
 
 Rows are decoded in query order. Decoding is fail-fast:
@@ -129,10 +126,10 @@ diagnostics identify the active query:
 ```ocaml
 let decode_article_row ~operation (row : Queries.get_article_row) =
   let open Result.Syntax in
-  let parse field = Stored_value.parse ~operation ~field in
-  let+ name = parse "name" Entry_name.parse row.name
-  and+ format = parse "format" Entry_format.of_string row.format in
-  Entry.{ (* map raw and decoded fields here *) }
+  let parse field = stored ~operation ~field in
+  let+ slug = parse "slug" Slug.parse row.slug
+  and+ title = parse "title" Title.parse row.title in
+  Article.{ (* map raw and decoded fields here *) }
 ```
 
 The decoder performs persistence validation and mapping together because the
@@ -145,17 +142,18 @@ There are two error sources, and the helpers preserve their distinction.
 
 ### Query and connection failures
 
-`Database.execute` obtains a pooled connection and invokes the generated query.
-It translates `Caqti_error.t` through `Postgres_error.to_app_error`, using the
-operation name packaged with the generated query. The decoder does not run if
+The helpers obtain a pooled connection and run the statement. They translate
+`Caqti_error.t` through `Orest_qb.Postgres_error.to_app_error`, using the
+statement's operation name. The decoder does not run if
 query execution fails.
 
 ### Invalid stored values
 
-For a decoder with several stored fields, partially apply the operation once
-with `let parse field = Stored_value.parse ~operation ~field`. This is ordinary
-function application rather than a stateful decoder object. A domain parser's
-string error becomes `App_error.Infrastructure_failure` with:
+For a decoder with several stored fields, write one small `stored` helper that
+runs a domain parser and turns its string error into an `App_error.t`, then
+partially apply the operation once with `let parse field = stored ~operation ~field`.
+This is ordinary function application rather than a stateful decoder object. Build
+the error with `App_error.infrastructure_failure`, using:
 
 - component `postgresql`;
 - the query operation;
@@ -167,35 +165,34 @@ The HTTP layer continues to return a redacted server error.
 
 ## When not to use these helpers
 
-Use plain `Database.execute` when conversion is total and cannot fail:
+Use `Database.fetch_all` when conversion is total and cannot fail:
 
 ```ocaml
-Database.execute database Queries.ListTags.query ()
-|> Lwt_result.map (List.map (fun row -> row.tag))
+let open App_effect.Syntax in
+let+ rows = Database.fetch_all database (Queries.list_tags ()) in
+List.map (fun row -> row.tag) rows
 ```
 
-Use `Database.with_connection` for multiple reads that must share a connection,
-such as fetching a page and its total count:
+Use `Database.run` for several reads that must share a connection, such as
+fetching a page and its total count:
 
 ```ocaml
-Database.with_connection ~operation database (fun connection ->
+Database.run ~operation database (fun db ->
   let open Lwt_result.Syntax in
-  let* rows = QueryRows.execute connection params in
-  let+ count = QueryCount.execute connection count_params in
+  let* rows = Qb_lwt.fetch_all db (Queries.list_page ~limit ~offset) in
+  let+ count = Qb_lwt.fetch_one db (Queries.count ()) in
   (rows, count))
 ```
 
 Use `Database.with_transaction` when writes must commit or roll back together.
-Use `Database.transaction` to pass a scoped database to several repositories;
-application services reach it through the `Transaction_port` domain port and the
-`Repository_set` it scopes, not by naming the adapter. Query-decoding helpers
+Use `Database.transaction` to pass a scoped database to several repositories, so
+services take the scope as a function argument rather than naming the adapter. Query-decoding helpers
 called with a scoped handle share its connection and transaction; helpers called
 with the pool still acquire a connection per query. See
 [Derived boundaries](derived-boundaries.md) for lifecycle guarantees and row derivation.
 
-Do not use `execute_first` for a query whose generated result is one row rather
-than a list. Use `execute_one` when decoding can fail, or `Database.execute`
-followed by `Lwt_result.map` when conversion is total.
+Do not use `execute_first` where exactly one row is required. Use `execute_one`
+when decoding can fail, or `Database.fetch_all` and a total mapping when it cannot.
 
 ## Adding a repository query
 

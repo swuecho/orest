@@ -13,7 +13,6 @@
   orest_web
   orest_http_cohttp
   app_kernel
-  api_client
   openapi
   ptime
   decompress.de

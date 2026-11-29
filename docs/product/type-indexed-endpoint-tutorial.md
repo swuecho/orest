@@ -240,7 +240,7 @@ already executes these tests through Dune's `runtest` alias. Other documentation
 pages are not automatically compiled.
 
 For framework internals, read the actual indexed specification in
-[`endpoint_compiler.ml`](../../orest-web/endpoint_compiler.ml) alongside
+[`spec.ml`](../../orest-web/spec.ml) and [`endpoint.ml`](../../orest-web/endpoint.ml) alongside
 [Understanding OCaml GADT syntax](../learning/gadt-syntax-guide.md). The compiler
 handles bodyless, required-body, and optional-body operations; its types remain
 the authoritative description rather than a duplicated implementation here.

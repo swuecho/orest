@@ -5,6 +5,10 @@
 The opaque domain type pattern gives values with different meanings different
 static types, even when they share the same runtime representation.
 
+The modules on this page (`User_id`, `Email`, `Account`, `Project_slug`, ...) are
+illustrations from an application's domain layer, not part of orest; the framework
+itself has no domain types.
+
 For example, these identifiers are all stored as PostgreSQL `BIGINT` values:
 
 ```ocaml
@@ -147,12 +151,13 @@ Domain entities do not know about JSON.
 Repository adapters convert domain values into query parameters:
 
 ```ocaml
-Queries.FavoriteArticle.execute db
-  { user_id = User_id.to_int64 user_id;
-    slug = Slug.to_string slug }
+Database.execute database
+  (Queries.favorite_article
+     ~user_id:(User_id.to_int64 user_id)
+     ~slug:(Slug.to_string slug))
 ```
 
-SQL-generated modules continue to use database-native primitives. The adapter
+Generated query functions continue to use database-native primitives. The adapter
 owns the conversion.
 
 ### PostgreSQL output

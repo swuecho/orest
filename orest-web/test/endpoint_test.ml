@@ -119,7 +119,7 @@ let test_configured_body_limit _ =
   assert_equal (Error Request_error.Payload_too_large) (decode ~body_limit:4 ());
   assert_equal (Ok "x") (decode ~body_limit:64 ())
 
-(* The runtime middleware carries the server's configured limit to the endpoint. *)
+(* A body limit carried on the request (as the server sets it) bounds the endpoint. *)
 let test_runtime_body_limit _ =
   let endpoint =
     Endpoint.implement ~auth:Authentication.public
@@ -131,20 +131,24 @@ let test_runtime_body_limit _ =
          Route.(root / "limited"))
       (fun () _name -> App_effect.return ())
   in
-  let status handler =
-    let response =
+  let status ?limit () =
+    let request =
       Http.request ~meth:`POST
         ~headers:[ ("Content-Type", "application/json") ]
         ~body:(Http.string_body {|{"name":"x"}|})
         ()
-      |> handler |> Lwt_main.run
     in
+    let request =
+      match limit with
+      | Some max_bytes -> Http.with_body_limit request max_bytes
+      | None -> request
+    in
+    let response = Router.handler endpoint request |> Lwt_main.run in
     Http.status_to_int response.Http.status
   in
-  let handler = Router.handler endpoint in
-  assert_equal 204 (status handler);
-  assert_equal 413 (status (Router.limit_json_body ~max_bytes:4 handler));
-  assert_equal 204 (status (Router.limit_json_body ~max_bytes:64 handler))
+  assert_equal 204 (status ());
+  assert_equal 413 (status ~limit:4 ());
+  assert_equal 204 (status ~limit:64 ())
 
 let test_missing_token _ =
   let request = Http.request () in
@@ -153,8 +157,7 @@ let test_missing_token _ =
     (Authentication.resolve (token authenticate).required (Http.request ())
     |> Lwt_main.run);
   let response =
-    Router.respond_error (Error_policy.make ()) request App_error.Missing_token
-    |> Lwt_main.run
+    Error_policy.respond_error (Error_policy.make ()) request App_error.Missing_token
   in
   assert_equal 401 (Http.status_to_int response.status);
   assert_equal

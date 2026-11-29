@@ -29,3 +29,9 @@ val send :
 (** Runs one request through the handler and reads the whole response. *)
 
 val json : reply -> Yojson.Safe.t
+
+val transport : Http.handler -> Api_client.transport
+(** [transport handler] is an {!Api_client.transport} that runs each exchange in-process
+    through [handler]: the URL's path and query become the request target, a [Host]
+    header is added from the URL when the request has none, and the response body is
+    read whole. An unsupported method is a transport [Error]. *)

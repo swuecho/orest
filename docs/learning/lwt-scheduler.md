@@ -56,38 +56,32 @@ This provides concurrency. It does not automatically provide CPU parallelism.
 
 ## The relevant application path
 
-The account controller declares the route:
+The trace follows `createNote` in the [PostgreSQL starter](../../starter/src/notes.ml):
 
 ```ocaml
-Endpoint.post Route.(root / "api" / "users") register
-  ~auth:Authentication.public
-  ~body:Account_dto.registration_codec
-  ~response:(user_response ~status:`Created "Registered user")
+Endpoint.implement ~auth:writer
+  (Spec.post ~tags ~operation_id:"createNote" ~body:note_input_codec
+     ~response:(Response.json ~status:`Created note_codec)
+     ~security:(Authentication.security writer)
+     Route.(root / "notes"))
+  create
 ```
 
-The central database call in `Account_service.register` runs through the
-`Database` runtime:
+Its handler builds a changeset and inserts it through the `Orest_qb.Database` pool:
 
 ```ocaml
-Database.execute_one database Queries.CreateAppUser.query params
-  ~decode:decode_account_row
+let create _writer input =
+  Qb.Changeset.for_insert Table.table
+  |> changes input |> validated
+  |> Database.insert_changeset ~operation:"create_note" database
 ```
 
-`Database.execute_one` waits asynchronously for a pooled connection, runs the
-operation, and returns the connection to the pool.
-
-The generated query implementation calls Caqti:
-
-```ocaml
-let execute (module Db : Caqti_lwt.CONNECTION) params =
-  Db.find request (encode_params params)
-  |> Lwt.map (Result.map decode_row)
-```
-
-The effective query result type is:
+`insert_changeset` waits asynchronously for a pooled connection, runs the `INSERT`
+through `Qb_lwt` on a Caqti connection, and returns the connection to the pool. The
+effective result type is:
 
 ```ocaml
-(app_user_row, database_error) result Lwt.t
+Table.t App_effect.t    (* = (Table.t, App_error.t) result Lwt.t *)
 ```
 
 The outer `Lwt.t` represents asynchronous completion. The inner `result`
@@ -98,10 +92,11 @@ represents database success or failure after the operation completes.
 Consider:
 
 ```http
-POST /api/users
+POST /notes
+Authorization: Bearer <token>
 Content-Type: application/json
 
-{"user":{"username":"alice","email":"alice@example.com","password":"password123"}}
+{"title":"Groceries","body":"milk, eggs"}
 ```
 
 ### 1. The server accepts the request
@@ -159,8 +154,8 @@ on values already in memory:
 
 ```ocaml
 Yojson.Safe.from_string body
-Account_dto.registration_request_of_yojson json
-Account_dto.validate_registration request
+note_input_of_yojson json
+validated (changes input (Qb.Changeset.for_insert Table.table))
 ```
 
 There is no scheduling point inside these ordinary functions. Lwt does not
@@ -169,10 +164,10 @@ operation or finishes.
 
 ### 4. The pool supplies a PostgreSQL connection
 
-The service calls the repository, which runs through the pool:
+The handler's changeset runs through the pool:
 
 ```ocaml
-Database.execute_one database Queries.CreateAppUser.query params ~decode
+Database.insert_changeset ~operation:"create_note" database changeset
 ```
 
 If a connection is idle, the pool invokes `operation` with it. If every
@@ -185,10 +180,11 @@ with that connection.
 
 ### 5. Caqti sends PostgreSQL protocol messages
 
-`Queries.CreateAppUser.execute` calls:
+`Qb_lwt` renders the `INSERT ... RETURNING` statement and calls the Caqti
+connection's `find` with it:
 
 ```ocaml
-Db.find request (encode_params params)
+Db.find request params
 ```
 
 At a high level, the PostgreSQL driver:
@@ -233,8 +229,8 @@ become readable. Its read promise sleeps:
 
 ```text
 create response promise
-└── waiting for Database.use
-    └── waiting for CreateAppUser.execute
+└── waiting for Database.run
+    └── waiting for Qb_lwt (create_note)
         └── waiting for Db.find
             └── waiting for PostgreSQL socket readability
 ```
@@ -307,7 +303,7 @@ sleep again      resolve Db.find
 When complete, `Db.find` resolves to a value resembling:
 
 ```ocaml
-Ok app_user_row
+Ok row
 ```
 
 or:
@@ -318,23 +314,17 @@ Error database_error
 
 ### 10. `Lwt.map` decodes the row
 
-The generated query previously attached:
+qb attached a row decoder to the statement:
 
 ```ocaml
 Lwt.map (Result.map decode_row)
 ```
 
 When `Db.find` resolves, Lwt runs this transformation. On success it changes
-the wire-oriented row into the project's record:
+the wire-oriented row into the table's record:
 
 ```ocaml
-Ok {
-  id = 42L;
-  email = "alice@example.com";
-  username = "alice";
-  bio = None;
-  image = None;
-}
+Ok { Table.id = 42; title = "Groceries"; body = "milk, eggs"; created_at = ... }
 ```
 
 An `Error` remains unchanged. `decode_row` is synchronous and does not introduce
@@ -352,15 +342,15 @@ Db.find resolves
 Lwt.map decodes the row
      |
      v
-CreateAppUser.execute resolves
+Qb_lwt resolves
      |
      v
-Database.use receives the result
+Database.run receives the result
      |
      +--> returns the connection to the pool
      |
      v
-Database.execute_one resolves
+Database.insert_changeset resolves
      |
      v
 the handler resumes after `let* result = ...`
@@ -371,14 +361,18 @@ on the pool.
 
 ### 12. The handler constructs the HTTP response
 
-After `let*` unwraps the outer promise, the handler receives the inner `result`:
+After the handler's promise resolves, the compiled endpoint matches on the inner
+`result`:
 
 ```ocaml
 match result with
-| Ok account -> json ~status:`Created (account_to_json account)
-| Error db_error ->
-    error ~status:`Internal_Server_Error (Caqti_error.show db_error)
+| Ok row -> Http.json ~status:`Created (encode note_codec row)
+| Error error -> Error_policy.respond_error policy request error
 ```
+
+A duplicate title arrives as `Error (App_error.Invalid_input ...)` and is answered
+`422`; a lost connection is an infrastructure failure and answered `503` or `500`
+by the error policy, with the diagnostic logged rather than sent.
 
 The handler returns an `Http.response Lwt.t`. The surrounding CORS middleware
 has a continuation waiting for that response:

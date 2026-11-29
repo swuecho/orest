@@ -1,5 +1,5 @@
 (* The client interpreter against the same specs the server implements, over the
-   in-process [Router.transport]: every argument and the body cross the wire through the
+   in-process [Http_harness.transport]: every argument and the body cross the wire through the
    spec's own codecs, and the answer comes back through its response codec. *)
 
 open OUnit2
@@ -85,7 +85,8 @@ let handler =
 let client ?token () =
   Client.make
     ~token:(fun () -> token)
-    ~transport:(Router.transport handler) ~base_url:"http://localhost/" ()
+    ~transport:(Http_harness.transport handler)
+    ~base_url:"http://localhost/" ()
 
 let run computation = Lwt_main.run computation
 
@@ -154,7 +155,7 @@ let test_token_only_where_documented _ =
       ~token:(fun () -> Some "secret")
       ~transport:(fun request ->
         seen := request.headers;
-        Router.transport handler request)
+        Http_harness.transport handler request)
       ~base_url:"http://localhost" ()
   in
   ignore (run (Client.call recording (get_item ()) "x" false));

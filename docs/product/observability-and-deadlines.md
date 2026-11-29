@@ -22,8 +22,8 @@ match Orest_web.App_effect.remaining () with
 | Some seconds -> ...
 ```
 
-A database query does this automatically: `Postgres_database.execute` and
-`with_transaction` wrap their work in `App_effect.within_deadline`, so a query
+A database query does this automatically: every `Orest_qb.Database` call
+(`run`, the `execute_*` helpers, and `with_transaction`) wraps their work in `App_effect.within_deadline`, so a query
 started after the budget is spent fails at once, and one that outlives it is
 cancelled (the pool releases the connection). `within_deadline` is the identity
 when no deadline is set, so there is no cost when the feature is off.
@@ -72,8 +72,8 @@ The framework records:
   `url.path` only when no endpoint matched, so a 404 is still debuggable while a
   matched request's attributes stay low-cardinality. Installed before routing, it
   is the ambient telemetry, so:
-- **Db** — `Postgres_database.execute` reports one span per statement, with the
-  SQL-declared operation name and `db.system = postgresql`.
+- **Db** — every `Orest_qb.Database` call reports one span per operation, named
+  `db <operation>` with `db.operation` and `db.system = postgresql`.
 - **Client** — `Api_client.call` reports one span per operation with the
   operation id and response status.
 

@@ -22,20 +22,12 @@ cleanup being attempted.
 
 ## Motivation
 
-Previously, the composition root created the database pool and passed it to
-the repositories:
+A composition root that opens a database pool and never closes it leaves cleanup
+to operating-system process termination. That is usually enough to close sockets
+eventually, but it does not provide an orderly shutdown or a reusable ownership
+convention for other resources.
 
-```ocaml
-let database = Database.connect_uri_exn config.database_url
-```
-
-Although `Database.close` existed, the composition root did not call it.
-Cleanup therefore depended on operating-system process termination. That is
-usually enough to close sockets eventually, but it does not provide an orderly
-application shutdown and does not establish a reusable ownership convention
-for future resources.
-
-This becomes more important as the process acquires additional resources such
+It becomes more important as the process acquires additional resources such
 as:
 
 - outbound HTTP connection pools;
@@ -49,16 +41,16 @@ Every such resource needs a clear owner and a reliable finalizer.
 
 ## Lifecycle
 
-The current lifecycle is:
+The lifecycle of a server built on `orest-web` and `orest-web-qb` is:
 
 ```text
-Config.load
+Load settings
     |
     v
 Acquire database pool
     |
     v
-Construct repositories, services, and routes
+Construct the endpoint list
     |
     v
 Install SIGINT and SIGTERM handlers
@@ -154,7 +146,9 @@ with enough context for operational diagnosis.
 
 ## Database resource
 
-The composition root describes the database pool as a scoped resource:
+The [PostgreSQL starter](../../starter/bin/main.ml) brackets its pool with a plain
+`Lwt.finalize` around `Server.run`. With more than one resource, describe each as a
+`Scoped_resource`. The database pool:
 
 ```ocaml
 let database_resource database_url =
@@ -167,20 +161,16 @@ let database_resource database_url =
 The whole running application is the use phase:
 
 ```ocaml
-Scoped_resource.use
-  (database_resource config.database_url)
-  (fun database ->
-    let+ () = stop_on_signals (serve config database) in
-    Ok ())
+Scoped_resource.use (database_resource database_url) (fun database ->
+  let+ () = Server.run ~title:"Notes API" settings (Notes.endpoints ~token database) in
+  Ok ())
 ```
 
-Repository and service construction happens within the database scope. Their
-lifetime therefore cannot extend beyond the pool that implements their
-persistence operations.
-
-The previous `Database.connect_uri_exn` helper was removed. Startup now keeps
-database acquisition failure in the typed `App_error.t` channel until the
-outermost executable boundary decides how to terminate the process.
+`Server.run` installs the `SIGINT`/`SIGTERM` handlers itself (`Signals.with_stop`)
+and returns once the server has stopped and drained. Endpoint construction happens
+within the database scope, so nothing that uses the pool can outlive it. A failed
+`Database.connect_uri` stays in the typed `App_error.t` channel until the outermost
+executable boundary decides how to terminate the process.
 
 ## HTTP server lifecycle
 
@@ -223,9 +213,9 @@ Server_shutdown.middleware shutdown
 @@ Security_headers.middleware settings.security_headers
 @@ strip_head_body @@ log @@ compress @@ conditional (* private to Server.handler *)
 @@ Request_deadline.middleware ~respond ~request_timeout_seconds
-@@ Router.guard policy ~component:"server" ~operation:"middleware"
-@@ Router.limit_json_body ~max_bytes
-@@ Router.idempotency_store idempotency
+@@ Error_policy.guard policy ~component:"server" ~operation:"middleware"
+@@ with_body_limit max_bytes (* private to Server.handler *)
+@@ with_idempotency idempotency (* private to Server.handler *)
 @@ apply_middleware middleware
 @@ Router.router ~not_found ~method_not_allowed ~head_falls_back_to_get:true routes
 ```
@@ -360,8 +350,8 @@ Scoped_resource.use temporary_file_resource (fun file ->
 Do not put request-specific resources in the process composition root. Use the
 narrowest scope that covers every operation needing the resource.
 
-Database connections remain managed by `Database.with_connection` and
-transactions by `Database.with_transaction`; the process-level scope owns the
+Database connections remain managed per call by `Database.run` and transactions
+by `Database.transaction` and `Database.with_transaction`; the process-level scope owns the
 pool, not each checked-out connection.
 
 ## Testing
@@ -374,7 +364,7 @@ pool, not each checked-out connection.
 - release after cancellation;
 - no release after failed acquisition.
 
-`test/server_shutdown_test.ml` verifies:
+`orest-web/test/server_shutdown_test.ml` verifies:
 
 - shutdown waits while a tracked request is active;
 - shutdown finishes after that request completes;
@@ -394,9 +384,9 @@ dune runtest
 
 ### Long-running requests
 
-Graceful shutdown waits for active requests, but not without a deadline. The
-composition root uses `Server_shutdown.await_drained_within` with
-`SHUTDOWN_TIMEOUT_SECONDS` (default 30). When the deadline passes it logs a
+Graceful shutdown waits for active requests, but not without a deadline. `Server.run`
+uses `Server_shutdown.await_drained_within` with the settings'
+`shutdown_timeout_seconds` (default 30). When the deadline passes it logs a
 warning with the number of requests still active and continues releasing
 resources. Those requests are abandoned rather than cancelled: their next
 database operation fails once the pool has drained, and the connection is

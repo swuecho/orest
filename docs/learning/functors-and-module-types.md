@@ -39,8 +39,8 @@ Applying it happens at the module level:
 module Service = Make_service (Memory_repository)
 ```
 
-This differs from this repository's service records, such as the private
-records in `lib/application/account_service.mli`. A service record is a
+This differs from a record of functions passed as a dependency, such as an
+application's service or port record. A service record is a
 runtime value and can be replaced per request or test. A functor application
 usually constructs a module during program assembly.
 
@@ -90,7 +90,7 @@ cannot be mixed.
 The repository achieves similar separation with individual abstract modules
 such as `User_id`, `Article_id`, and `Comment_id`, without using functors.
 
-[`String_value.Make`](../../lib/domain/string_value.mli) is an ordinary
+An application's `String_value.Make` (an illustration, not an orest module) is an ordinary
 applicative functor, and the argument decides whether two results share a
 type. Two applications to the same module path share their abstract type:
 
@@ -105,8 +105,7 @@ module B = String_value.Make (R)
 (* A.t = B.t *)
 ```
 
-[`password.ml`](../../lib/domain/password.ml) and
-[`new_password.ml`](../../lib/domain/new_password.ml) instead apply it to an
+`Password` and `New_password` modules that instead apply it to an
 anonymous `struct ... end`. An anonymous structure has no path, so each
 application has its own `t`, even when the rules are identical. Both modules
 also hide `t` behind their own `.mli`.
@@ -119,9 +118,9 @@ also hide `t` behind their own `.mli`.
 | First-class module | Value | Store or pass a module dynamically |
 | Record of functions | Value | Lightweight runtime dependency injection |
 
-`lib/infrastructure/database.ml` uses a first-class
-`Caqti_lwt.CONNECTION` because a pool returns connections dynamically. The
-application services use records because tests can cheaply provide alternate
+`support/orest_qb/database.ml` uses a first-class
+`Caqti_lwt.CONNECTION` because a pool returns connections dynamically. Application
+services usually use records because tests can cheaply provide alternate
 functions. A functor would be reasonable for a library whose result exposes a
 substantial module API or dependent abstract types.
 

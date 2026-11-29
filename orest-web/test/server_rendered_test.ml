@@ -223,7 +223,9 @@ let test_http_response_is_sent_unchanged _ =
   assert_equal ~printer:int 302 moved.status;
   assert_equal (Some "/rooms/1") (header "Location" moved);
   let client =
-    Client.make ~transport:(Router.transport handler) ~base_url:"http://localhost" ()
+    Client.make
+      ~transport:(Http_harness.transport handler)
+      ~base_url:"http://localhost" ()
   in
   match Lwt_main.run (Client.call client (show_room ()) 7) with
   | Ok body -> assert_equal "<h1>Room 7</h1>" body
@@ -414,7 +416,7 @@ let test_client_encodes_forms _ =
     Client.make
       ~transport:(fun request ->
         seen := request.headers;
-        Router.transport handler request)
+        Http_harness.transport handler request)
       ~base_url:"http://localhost" ()
   in
   let call message =
@@ -477,7 +479,7 @@ let test_cookie_authentication _ =
       ~token:(fun () -> Some "abc--def")
       ~transport:(fun request ->
         seen := request.headers;
-        Router.transport handler request)
+        Http_harness.transport handler request)
       ~base_url:"http://localhost" ()
   in
   (match Lwt_main.run (Client.call client (list_rooms ())) with

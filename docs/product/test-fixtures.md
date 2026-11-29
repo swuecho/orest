@@ -1,73 +1,81 @@
 # Small test fixtures
 
-`Harness.create ()` builds the complete HTTP handler over the real PostgreSQL adapters.
-It needs no listening socket, but it does need PostgreSQL: start the development
-database with `docker compose up -d db`, or set `DATABASE_URL` to a server on which the
-test user may create databases.
+A test drives the same `Http.handler` that `Server.run` serves, in process and
+without a socket: build it with `Server.handler`, then send requests with
+`Orest_web_testing.Http_harness.send`. Only the data behind the handler decides
+whether the test needs a database.
 
-Each test process gets its own database, built by the migrations in `db/migrations` the
-first time a test asks for one and dropped when the process exits. Every
-`Harness.create ()` (and every `Harness.ports ()`) empties it first and restarts its
-id sequences, so a test sees no rows from another test and its first row has id 1.
+## A database of the test's own
 
-The examples assume the test target opens `Orest_test_support`,
-`Orest_app`, and the domain/ports namespaces, as `registry_test` does.
+The [starter test](../../starter/test/notes_test.ml) needs PostgreSQL: start the
+development database with `docker compose up -d db`, or set `DATABASE_URL` to a
+server on which the test user may create databases. The test then:
 
-## Replace one repository operation
+1. creates a database named after its process id, so parallel runs do not collide;
+2. applies every migration in `starter/db/migrations/` (embedded into the test by a
+   dune `rule`, so the test needs no path to them);
+3. connects an `Orest_qb.Database.t` and registers an `at_exit` that closes the pool
+   and drops the database;
+4. builds the real handler over that pool:
 
 ```ocaml
-let harness =
-  Harness.create
-    ~configure_ports:(fun (ports : App.ports) ->
-      {
-        ports with
-        accounts = { ports.accounts with by_id = (fun _ -> App_effect.return None) };
-      })
-    ()
-in
-let reply = Harness.send harness ~token:"any-token" "/api/user" in
-assert_equal 401 reply.status
+let handler =
+  Server.handler ~logger:false ~title:"Notes API" Server_settings.default
+    ~shutdown:(Server_shutdown.create ())
+    (Starter_app.Notes.endpoints ~token:"test-token" database)
+
+let send = Http_harness.send handler
+let write = send ~token:"test-token"
 ```
 
-`configure_ports` receives the PostgreSQL ports. A record update replaces one
-operation and keeps the others, which still read and write the database. Wrap an
-existing function to record calls or inject a failure on a particular call, rather
-than reimplementing its behavior. `harness.ports` contains the final ports, so it can
-also be used for seeding or assertions.
+Each assertion then reads like a request:
 
-## Fail a write inside a transaction
+```ocaml
+Http_assert.json (`List []) (send "/notes");
+Http_assert.status 401 (send ~method_:`POST ~json:{|{"title":"hi"}|} "/notes")
+```
 
-`Transaction_port.run` hands the unit of work repositories bound to the transaction's
-connection, so an operation replaced on the outer ports is not the one the unit of work
-calls. Wrap the transaction port instead and replace the operation on the scoped
-repositories, as `test/workspace_transaction_test.ml` does; the database then rolls the
-real transaction back.
+The suite runs against one database in order, so a later step can rely on the rows
+an earlier one wrote. To isolate tests from each other instead, empty the tables (and
+restart their id sequences) before each one.
 
-## Service tests
+## Replace one dependency
 
-For a service test, take `Harness.ports ()` and build the service's dependency record
-from the ports it needs. Use `~readiness` for health probe failures and `~env` for
-configuration changes. Keep business behavior in the real service.
+Pass a function, not a global, to the code under test, and a test can replace one
+operation while keeping the rest real. The starter's endpoints take the database and
+the write token as arguments (`Notes.endpoints ~token database`); an application with
+more dependencies groups them in a record, and a test overrides one field with a
+record update:
+
+```ocaml
+let ports = { real_ports with find_user = (fun _ -> App_effect.return None) }
+```
+
+Wrap an existing function to record calls or inject a failure on a particular call,
+rather than reimplementing its behaviour. See
+[ports and adapters](ports-and-adapters.md) for that structure.
+
+## Without a database
+
+The framework's own tests in `orest-web/test/` build endpoints over inline values and
+need no database; `make test-framework` runs them. The in-memory example in
+`orest-web/examples/starter/` is the same notes API over a `Hashtbl`, a template for a
+test fixture that needs no PostgreSQL at all.
 
 ## Run only what you are changing
 
 ```sh
-make test TEST=registry_test          # One application suite
-make test TEST=endpoint_test          # One framework suite
-make test-watch TEST=registry_test    # Rerun the selected suite on edits
-make test-watch                       # Watch all tests
+make test TEST=endpoint_test          # one suite, by its file name without .ml
+make test-watch TEST=endpoint_test    # rerun it on edits
+make test-watch                       # watch all tests
 ```
 
-Use the OCaml test filename without `.ml`. Unknown or ambiguous names fail
-with a list of available suites. Focused runs use `dune exec`, so they execute
-even if the previous result was cached. The watcher remains active after a
-failure and reruns when source dependencies change; Ctrl-C stops it.
+`TEST` selects a suite under `test/` or `orest-web/test/`. Focused runs use
+`dune exec`, so they execute even if the previous result was cached. The watcher
+remains active after a failure and reruns when source dependencies change; Ctrl-C
+stops it. It builds in `_build_test_watch`, separate from editor builds; set
+`BUILD_DIR` to override it for one command, or `TEST_WATCH_BUILD_DIR` to change the
+default.
 
-The watcher defaults to `_build_test_watch`, separate from editor and API
-watchers. Use `BUILD_DIR=_build_my_tests` to override it for a command, or set
-`TEST_WATCH_BUILD_DIR` to change the watcher default.
-
-Run `make test` for all tests or `make test-framework` for the reusable HTTP
-framework alone, which needs no database. These commands retain Dune's test caching.
-The startup-script regression checks also run under `make check` and the
-all-test watcher; they use stub commands and need no Docker daemon.
+Run `make test` for all tests or `make test-framework` for the reusable framework
+alone, which needs no database. These commands keep Dune's test caching.

@@ -109,7 +109,7 @@ let parse_email raw =
 ```
 
 The database adapter applies the same principle at a larger boundary. In
-[`database.ml`](../../lib/infrastructure/database.ml), Caqti errors are mapped
+[`database.ml`](../../support/orest_qb/database.ml), Caqti errors are mapped
 to the application's structured error type:
 
 ```ocaml
@@ -224,8 +224,8 @@ let require resource = function
   | None -> Error (App_error.Not_found resource)
 ```
 
-That is exactly the role of
-[`Application_result.require`](../../lib/application/application_result.ml).
+That is exactly the role of a small `require` helper in an application's service
+layer (an illustration; orest does not ship one).
 The repository keeps database lookup ports honest by returning an option, then
 lets the application service decide whether absence means “not found,” a
 conflict, or something else.
@@ -302,7 +302,7 @@ placing another result inside the promise.
 
 ## How `App_effect` composes both layers
 
-[`App_effect`](../../lib/ports/app_effect.ml) fixes the error type:
+[`App_effect`](../../support/app_kernel/app_effect.ml) fixes the error type:
 
 ```ocaml
 type 'a t = ('a, App_error.t) result Lwt.t
@@ -364,9 +364,9 @@ App_error.Infrastructure_failure
 generic HTTP error response
 ```
 
-[`postgres_error.ml`](../../lib/infrastructure/postgres_error.ml) classifies
-driver failures and retains diagnostic context. [`http.ml`](../../lib/web/http.ml)
-logs that diagnostic server-side but returns only `internal server error` to
+[`postgres_error.ml`](../../support/orest_qb/postgres_error.ml) classifies
+driver failures and retains diagnostic context. The endpoint's
+[error policy](../../orest-web/error_policy.ml) logs that diagnostic server-side but returns only `internal server error` to
 the client.
 
 This preserves two kinds of context:

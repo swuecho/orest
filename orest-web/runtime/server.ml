@@ -23,6 +23,12 @@ let strip_head_body inner request =
 let apply_middleware middleware handler =
   List.fold_right (fun middleware handler -> middleware handler) middleware handler
 
+(* The server's defaults, carried on each request for the endpoint to read. *)
+let with_body_limit max_bytes inner request =
+  inner (Http.with_body_limit request max_bytes)
+
+let with_idempotency store inner request = inner (Http.with_idempotency request store)
+
 let handler ?(logger = true) ?(policy = Error_policy.make ()) ?(middleware = [])
     ?(telemetry = App_telemetry.noop) ?(etag = true) ?(compression = true)
     ?(idempotency = Idempotency.memory ()) ~title ?version ?servers ?(routes = [])
@@ -30,7 +36,9 @@ let handler ?(logger = true) ?(policy = Error_policy.make ()) ?(middleware = [])
   (* The endpoint policy is the single source for how application errors render. Its
      responder also renders the router-level fallbacks, so a request answered with 404
      or 405 uses the same body and status mapping as a handler error. *)
-  let error_responder = Router.respond_error policy in
+  let error_responder request error =
+    Lwt.return (Error_policy.respond_error policy request error)
+  in
   let log = if logger then Request_log.middleware else Fun.id in
   let compress =
     if compression then Compression.middleware ?min_bytes:None else Fun.id
@@ -63,10 +71,9 @@ let handler ?(logger = true) ?(policy = Error_policy.make ()) ?(middleware = [])
   @@ strip_head_body @@ log @@ compress @@ conditional
   @@ Request_deadline.middleware ~respond:error_responder
        ~request_timeout_seconds:settings.request_timeout_seconds
-  @@ Router.guard policy ~component:"server" ~operation:"middleware"
-  @@ Router.limit_json_body ~max_bytes:settings.max_json_body_bytes
-  @@ Router.idempotency_store idempotency
-  @@ apply_middleware middleware
+  @@ Error_policy.guard policy ~component:"server" ~operation:"middleware"
+  @@ with_body_limit settings.max_json_body_bytes
+  @@ with_idempotency idempotency @@ apply_middleware middleware
   @@ Router.router ~not_found ~method_not_allowed ~head_falls_back_to_get:true
        all_routes
 
