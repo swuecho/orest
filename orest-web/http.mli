@@ -55,8 +55,8 @@ type status =
   | `HTTP_Version_Not_Supported
   | `Status of int ]
 (** A response status. The constructors are the standard codes, and [`Status] carries
-    any other. The type is structurally the one Dream uses, so a server interpreter
-    passes it through unchanged. *)
+    any other. A server interpreter converts it with {!status_to_int} only when it
+    writes the status line. *)
 
 val status_to_int : [< status ] -> int
 

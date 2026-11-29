@@ -104,20 +104,20 @@ Content-Type: application/json
 {"user":{"username":"alice","email":"alice@example.com","password":"password123"}}
 ```
 
-### 1. Dream accepts the request
+### 1. The server accepts the request
 
-The operating system reports that Dream's listening socket is readable. The
+The operating system reports that the server's listening socket (`Orest_http_cohttp.serve`) is readable. The
 Lwt event loop wakes the server operation waiting to accept a connection.
 
-Dream parses the HTTP request and selects the compiled account handler.
+`cohttp-lwt-unix` parses the HTTP request, and the router selects the compiled account handler.
 Conceptually, the handler
 has this type:
 
 ```ocaml
-Dream.request -> Dream.response Lwt.t
+Http.request -> Http.response Lwt.t
 ```
 
-Calling the handler gives Dream a promise representing the entire remaining
+Calling the handler gives the server a promise representing the entire remaining
 request workflow.
 
 ### 2. Reading the request body may put the workflow to sleep
@@ -126,17 +126,17 @@ The compiled endpoint reads the body through `Request_body.decode_body`, which
 contains:
 
 ```ocaml
-let* body = Dream.body request in
+let* body = read_body ~max_bytes request in
 ```
 
-If the complete body has not arrived, `Dream.body request` returns a sleeping
-`string Lwt.t`. The `let*` attaches a continuation describing what to do after
+If the complete body has not arrived, `read_body ~max_bytes request` returns a
+sleeping `(string, Request_error.t) result Lwt.t`. The `let*` attaches a continuation describing what to do after
 the body is available.
 
 Conceptually:
 
 ```ocaml
-Lwt.bind (Dream.body request) (fun body ->
+Lwt.bind (read_body ~max_bytes request) (fun body ->
   parse_and_continue body)
 ```
 
@@ -149,7 +149,7 @@ continuation: parse body, validate it, then call the service
 ```
 
 Control returns to the scheduler, which can run another request. When the
-client socket becomes readable, Dream receives the remaining bytes, resolves
+client socket becomes readable, the server receives the remaining bytes, resolves
 the body promise, and makes its continuation runnable.
 
 ### 3. Parsing and validation run synchronously
@@ -380,16 +380,16 @@ match result with
     error ~status:`Internal_Server_Error (Caqti_error.show db_error)
 ```
 
-The handler returns a `Dream.response Lwt.t`. The surrounding CORS middleware
+The handler returns an `Http.response Lwt.t`. The surrounding CORS middleware
 has a continuation waiting for that response:
 
 ```ocaml
 let cors_middleware inner request =
   let* response = inner request in
-  List.iter
-    (fun (name, value) -> Dream.add_header response name value)
-    cors_headers;
-  Lwt.return response
+  Lwt.return
+    (List.fold_left
+       (fun response (name, value) -> Http.add_header response name value)
+       response cors_headers)
 ```
 
 Once the handler resolves, the CORS continuation adds headers and resolves the
@@ -397,8 +397,8 @@ outer middleware promise.
 
 ### 13. Sending the response can yield again
 
-Dream writes the `201 Created` response to the client socket. If the OS output
-buffer is full, Dream waits asynchronously for the socket to become writable:
+The server writes the `201 Created` response to the client socket. If the OS output
+buffer is full, it waits asynchronously for the socket to become writable:
 
 ```text
 client socket cannot accept more bytes
@@ -413,7 +413,7 @@ scheduler advances other requests
 OS reports socket writable
                  |
                  v
-Dream resumes response writing
+server resumes response writing
 ```
 
 After all bytes are sent, the request workflow completes.
@@ -494,7 +494,7 @@ event loop from processing ready sockets:
 ```ocaml
 let handler _request =
   perform_cpu_intensive_work_for_10_seconds ();
-  Dream.empty `No_Content
+  Lwt.return (Http.empty `No_Content)
 ```
 
 During that synchronous computation, Lwt cannot advance PostgreSQL reads, new
@@ -532,7 +532,7 @@ HTTP promise
   -> pool-acquisition promise
   -> PostgreSQL write/read promises
   -> decoded database result
-  -> Dream response promise
+  -> Http response promise
   -> client-socket write promise
 ```
 

@@ -65,7 +65,7 @@ validated scalar types, and core records here.
 Allowed dependencies: OCaml standard library and small value-oriented
 libraries such as `ptime`.
 
-Must not depend on application services, ports, Dream, PostgreSQL, DTOs, or
+Must not depend on application services, ports, HTTP servers, PostgreSQL, DTOs, or
 support packages concerned with HTTP/OpenAPI.
 
 ### `lib/application`
@@ -77,7 +77,7 @@ Application code coordinates domain values through ports and returns
 Allowed dependencies: `lib/domain`, `lib/ports`, and general-purpose runtime
 libraries such as Lwt.
 
-Must not depend on Dream, PostgreSQL repositories, SQL-generated modules, or
+Must not depend on HTTP servers, PostgreSQL repositories, SQL-generated modules, or
 web DTOs.
 
 ### `lib/ports`
@@ -87,7 +87,7 @@ application needs, not how PostgreSQL or another adapter provides it.
 
 Allowed dependencies: `lib/domain` and application-level error/value types.
 
-Must not expose Caqti connections, SQL rows, Dream requests, or DTOs.
+Must not expose Caqti connections, SQL rows, HTTP requests, or DTOs.
 
 ### `lib/infrastructure`
 
@@ -115,17 +115,18 @@ The reusable framework is a top-level package, independent of this application:
   holds the error policy value and the framework status mapping;
   `Request_body` decodes bounded JSON bodies; and `Http` is the transport-neutral
   request and response the whole core runs over. The core has no dependency on
-  serving, and `make architecture-rules` fails if it lists `dream`.
+  serving, and `make architecture-rules` fails if it lists `cohttp-lwt-unix`.
 - `orest_web_runtime` is the serving half, packaged as `orest-web.runtime`.
   `Server`, `Server_settings`, `Server_shutdown`, and `Signals` own the listening
   socket, plain settings, and drained shutdown on `SIGINT`/`SIGTERM`; `Cors`,
   `Security_headers`, `Rate_limit`, `Request_log`, `Request_telemetry`,
   `Request_trace`, and `Request_deadline` own the middleware; `Router` supplies
   the `404`/`405`/`HEAD` fallbacks; `Health`, `Api_docs`, and `Contract_mock`
-  supply probes, documentation, and the mock server. `Dream_adapter` is the Dream
-  interpreter for the core's `Http` values, and `Request_id` and
-  `Endpoint_operation` carry correlation and the matched operation on a Dream
-  request.
+  supply probes, documentation, and the mock server. `Router` also serves `Endpoint.t`
+  lists as routes and supplies the in-process `transport`, and `Request_id` and
+  `Endpoint_operation` carry correlation and the matched operation as `Http.Field`s
+  on the request. `Server.run` serves the stack through `orest_http_cohttp`
+  (`orest-http-cohttp`), the only library that links `cohttp-lwt-unix`.
 - `orest_web_env` is the optional environment-backed settings helper. It is the
   only part of the framework that depends on `env_config`, so the core
   `orest_web` can be embedded with programmatic `Server_settings`.
@@ -134,7 +135,7 @@ The reusable framework is a top-level package, independent of this application:
   the mock server, over any operation list. `scripts/api_tool.ml` is this
   application's instance of it.
 - `orest_web_testing` owns `Http_harness`, in-process requests
-  against any Dream handler for test suites; the application harness under
+  against any `Http.handler` for test suites; the application harness under
   `test/support` builds on it.
 
 ### `lib/api` (the wire contract)
@@ -144,7 +145,7 @@ The reusable framework is a top-level package, independent of this application:
 `Api_security` documenting the bearer scheme. It
 depends on the framework core, the domain, and the application's input and view
 types, and on no server or adapter (`make architecture-rules` fails if it lists
-`dream`), so a client can link it. Each controller's `endpoints` is a list of
+`cohttp-lwt-unix`), so a client can link it. Each controller's `endpoints` is a list of
 `Endpoint.deferred` values pairing a spec with its handler, and `App.contracts` reads
 the specs out of those lists without wiring a service.
 
@@ -167,7 +168,7 @@ Within the feature libraries:
 - `*_endpoint` assembles typed endpoint body descriptors.
 - `*_controller` authenticates/parses request inputs and invokes services.
 
-DTOs must remain independent from Dream and `Endpoint`. See
+DTOs must remain independent from the HTTP server and `Endpoint`. See
 [dto-convention.md](dto-convention.md) for the complete boundary convention.
 
 ### `support`
@@ -198,7 +199,7 @@ First-party, business-neutral packages that could be reused by another API:
 - `ppx_openapi_schema`: compile-time schema derivation.
 - `validation`: framework- and domain-neutral validation composition.
 
-Support packages must not depend on `lib/web`, Dream, repositories, or business
+Support packages must not depend on `lib/web`, an HTTP server, repositories, or business
 domain modules. Runtime rendering does not belong in the PPX.
 
 ### `vendor`

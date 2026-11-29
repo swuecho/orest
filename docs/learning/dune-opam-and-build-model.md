@@ -124,8 +124,8 @@ bin/main.exe
 ```
 
 That graph enforces much of the intended architecture. For example, the
-domain library lists only `ptime`; it cannot accidentally use Dream unless
-Dream is added to its `(libraries ...)` field.
+domain library lists only `ptime`; it cannot accidentally use an HTTP server
+unless one (`orest-http-cohttp`) is added to its `(libraries ...)` field.
 
 ## Reading a library stanza
 
@@ -146,7 +146,7 @@ Consider [`lib/web/dune`](../../lib/web/dune):
   orest_domain
   orest_ports
   orest_application
-  dream
+  orest_web_runtime
   lwt.unix
   yojson))
 ```
@@ -230,7 +230,7 @@ small, intentional public namespace is part of the design.
 ```lisp
 (executable
  (name main)
- (libraries orest_web orest_infrastructure dream))
+ (libraries orest_web orest_web_runtime orest_infrastructure))
 ```
 
 Its primary native target is `bin/main.exe`. Run it through Dune with:

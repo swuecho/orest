@@ -57,7 +57,7 @@ there, not `Effect.perform`.
 | --- | --- |
 | Explicit `'a Lwt.t` values | Direct-style operations may perform effects |
 | Composition with `bind`/`let*` | Composition captured by handlers |
-| Mature ecosystem used by Dream/Caqti | Foundation for newer fiber runtimes |
+| Mature ecosystem used by Cohttp/Caqti | Foundation for newer fiber runtimes |
 | Cancellation defined by Lwt | Cancellation policy defined by the runtime/handler |
 
 Do not mix runtimes casually. Database drivers, HTTP servers, cancellation,

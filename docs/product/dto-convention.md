@@ -2,7 +2,7 @@
 
 DTO modules define the public JSON boundary of the API. They are the single
 source of truth for request decoding, response encoding, validation entry
-points, and OpenAPI schemas. They must not depend on Dream, `Endpoint`, a
+points, and OpenAPI schemas. They must not depend on an HTTP server, `Endpoint`, a
 repository, or a service.
 
 ## Module responsibilities
@@ -22,9 +22,9 @@ The dependency direction is:
 Controller → Endpoint descriptor → DTO → Application command/domain
 ```
 
-Executable endpoints pair a framework-neutral `Api_contract.operation` with a
-Dream handler. `Openapi_document` consumes only those neutral contracts; it is
-a standalone runtime library and does not depend on `Endpoint`, Dream, or the
+Executable endpoints pair a framework-neutral `Api_contract.operation` with an
+`Http.handler`. `Openapi_document` consumes only those neutral contracts; it is
+a standalone runtime library and does not depend on `Endpoint`, an HTTP server, or the
 web library. The schema PPX remains compile-time-only and does not render API
 documents.
 

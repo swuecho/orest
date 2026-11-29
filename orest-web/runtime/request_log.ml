@@ -1,8 +1,7 @@
-(* A single-line access log. Dream's own logger prefixes every line with fixed-width
-   level and source columns, which leaves a wide gap and buries the request; this format
-   leads with the timestamp and status, then the fixed-width correlation ids and method,
-   and ends with the target, whose length varies. It writes to stderr at the same place
-   Dream logs, but without Dream's column padding. *)
+(* A single-line access log. A [Logs] reporter prefixes every line with level and source
+   columns, which buries the request; this format leads with the timestamp and status,
+   then the fixed-width correlation ids and method, and ends with the target, whose
+   length varies. It writes to stderr beside the [Logs] output, without the padding. *)
 
 let color_enabled = lazy (Unix.isatty Unix.stderr)
 

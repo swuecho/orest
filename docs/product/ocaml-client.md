@@ -58,8 +58,8 @@ type response = { status : int; headers : (string * string) list; body : string 
 type transport = request -> (response, string) result Lwt.t
 ```
 
-- `Orest_web_runtime.Dream_adapter.transport handler` runs the exchange in-process
-  through a Dream handler. The application tests use it through `Harness.client`,
+- `Orest_web_runtime.Router.transport handler` runs the exchange in-process
+  through an `Http.handler`, with no socket. The application tests use it through `Harness.client`,
   which also validates each exchange against the contract
   (`Orest_web_testing.Conformance.transport`).
 - `Api_client_unix.transport` is an HTTP/1.1 client over a fresh TCP connection per

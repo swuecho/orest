@@ -415,7 +415,7 @@ The bodyless JSON operation contains this constructor:
 ```ocaml
 Without_body :
   'request Request_decoder.t
-  * ('context -> 'request -> Dream.request ->
+  * ('context -> 'request -> Http.request ->
      ('output, App_error.t) result Lwt.t)
   -> (no_body, 'context, 'output) operation
 ```
@@ -434,7 +434,7 @@ The same `'request` nevertheless appears twice in the constructor arguments:
 ```ocaml
 'request Request_decoder.t
 
-'context -> 'request -> Dream.request ->
+'context -> 'request -> Http.request ->
 ('output, App_error.t) result Lwt.t
 ```
 

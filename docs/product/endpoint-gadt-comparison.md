@@ -14,7 +14,9 @@ The active implementation is [`orest-web/endpoint.ml`](../../orest-web/endpoint.
 continued to evolve since the initial GADT conversion: typed `Request_decoder`
 values, the `Route` DSL, the derived error catalogue, and the removal of the
 untyped `Raw` builder. The snapshot therefore shows APIs that no longer exist,
-such as `Raw`, string paths, and hand-written error-response lists; read it for
+such as `Raw`, string paths, and hand-written error-response lists, and it builds
+Dream handlers, a server the framework has since dropped
+([ADR 0009](../decisions/0009-standalone-http-server-replaces-dream.md)); read it for
 the design comparison, not as a reference for the current surface. The comparison below focuses on the design change rather
 than incidental differences between the historical and current APIs.
 

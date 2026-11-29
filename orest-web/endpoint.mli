@@ -13,8 +13,8 @@
     default error page. Lwt cancellation is propagated unchanged.
 
     An endpoint is transport-neutral: {!handle} answers an {!type:Http.request}. A
-    server interpreter serves a list of them; the Dream one is
-    [Orest_web_runtime.Dream_adapter]. *)
+    server interpreter serves a list of them; the runtime one is
+    [Orest_web_runtime.Router]. *)
 
 type t
 

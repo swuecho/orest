@@ -1,5 +1,5 @@
 ; The core runs endpoints over Http values, so its own pipeline test links no HTTP
-; server. A Dream dependency added here would hide a Dream dependency in the core.
+; server. A server dependency (orest-http-cohttp) added here would hide one in the core.
 
 (test
  (name http_core_test)

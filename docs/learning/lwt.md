@@ -1,7 +1,7 @@
 # Lwt in the Orest API
 
 This document explains what Lwt is, how it works, and how an HTTP request flows
-through Lwt, Dream, the database pool, Caqti, PostgreSQL, and back to the client
+through Lwt, the HTTP server (`orest-http-cohttp`, over `cohttp-lwt-unix`), the database pool, Caqti, PostgreSQL, and back to the client
 in this project.
 
 ## The short version
@@ -27,7 +27,7 @@ string Lwt.t
 is a promise that will eventually produce a string, while:
 
 ```ocaml
-Dream.response Lwt.t
+Http.response Lwt.t
 ```
 
 is a promise that will eventually produce an HTTP response.
@@ -81,7 +81,7 @@ resolved can have its continuation scheduled immediately by Lwt.
 
 The event loop is ultimately responsible for noticing events such as readable
 sockets or completed database operations and waking the relevant promises.
-Dream and `caqti-lwt` integrate their network operations with this event loop.
+`cohttp-lwt-unix` and `caqti-lwt` integrate their network operations with this event loop.
 
 ## The three core operations used here
 
@@ -112,14 +112,14 @@ Lwt.bind : 'a Lwt.t -> ('a -> 'b Lwt.t) -> 'b Lwt.t
 it normally uses `let*` syntax:
 
 ```ocaml
-let* body = Dream.body request in
+let* body = read_body ~max_bytes request in
 use_body body
 ```
 
 This is approximately:
 
 ```ocaml
-Lwt.bind (Dream.body request) (fun body ->
+Lwt.bind (read_body ~max_bytes request) (fun body ->
   use_body body)
 ```
 
@@ -186,8 +186,8 @@ performs two separate actions:
 Lwt failure is a third consideration. An exception raised inside an Lwt chain
 can reject the promise instead of producing `Error`. Expected database failures
 are represented explicitly with `result` by Caqti; unexpected exceptions must
-be handled with Lwt exception-handling functions or by Dream's outer error
-handling.
+be handled with Lwt exception-handling functions or by the server's outer
+exception boundary (`Router.guard`).
 
 ## End-to-end: `POST /api/users`
 
@@ -200,7 +200,7 @@ Content-Type: application/json
 {"user":{"username":"alice","email":"alice@example.com","password":"password123"}}
 ```
 
-### 1. Dream selects the endpoint handler
+### 1. The router selects the endpoint handler
 
 The account controller registers the route:
 
@@ -212,15 +212,15 @@ Endpoint.post Route.(root / "api" / "users") register
 ```
 
 The endpoint compiler turns that declaration into a transport-neutral handler,
-`Http.request -> Http.response Lwt.t`, and `Dream_adapter` serves it as a Dream
-handler with the shape:
+`Http.request -> Http.response Lwt.t`, and `Router` serves it as a route. Every
+handler in the stack, middleware included, has the shape `Http.handler`:
 
 ```ocaml
-Dream.request -> Dream.response Lwt.t
+Http.request -> Http.response Lwt.t
 ```
 
-Dream calls the handler and receives a promise for the eventual response. Dream's
-server runtime drives the Lwt event loop; application code does not call
+The server calls the handler and receives a promise for the eventual response.
+`Lwt_main.run` around `Server.run` drives the Lwt event loop; application code does not call
 `Lwt_main.run` for each request.
 
 ### 2. The endpoint reads the request body
@@ -229,13 +229,14 @@ The compiled handler reads the body through `Request_body.decode_body`, which
 calls:
 
 ```ocaml
-let* body = Dream.body request in
+let* body = read_body ~max_bytes request in
 ```
 
-Reading the body may wait for network input, so `Dream.body request` returns a
-`string Lwt.t`. While it is sleeping, the event loop can work on other
+`read_body` pulls chunks from `(Http.body request).read ()` until the stream ends
+or the size limit is passed. Reading may wait for network input, so it returns a
+`(string, Request_error.t) result Lwt.t`. While it is sleeping, the event loop can work on other
 connections. When the bytes arrive, the promise resolves and execution resumes
-with `body : string`.
+with the body.
 
 ### 3. JSON is parsed and validated synchronously
 
@@ -301,10 +302,10 @@ into the domain `Account.t`, parsing the email and username through
 
 `Account_service.register` returns `(account, token)` after `Token_service.issue`.
 The compiled endpoint then encodes the response and returns
-`Dream.response Lwt.t`:
+`Http.response Lwt.t`:
 
 ```ocaml
-Dream.json ~status:`Created
+Http.json ~status:`Created
   (Yojson.Safe.to_string
      (Api_codec.Response.encode Account_dto.response_codec value))
 ```
@@ -317,29 +318,29 @@ waits for its response:
 ```ocaml
 let cors_middleware inner request =
   let* response = inner request in
-  List.iter
-    (fun (name, value) -> Dream.add_header response name value)
-    cors_headers;
-  Lwt.return response
+  Lwt.return
+    (List.fold_left
+       (fun response (name, value) -> Http.add_header response name value)
+       response cors_headers)
 ```
 
 It adds headers to the completed response, then returns an already-resolved
-promise. Dream takes the final response and writes it to the network.
+promise. The server takes the final response and writes it to the network.
 
 The complete path is:
 
 ```text
-Dream event loop
+Lwt event loop (orest-http-cohttp)
   -> compiled endpoint handler
-  -> Dream.body                          : string Lwt.t
+  -> read_body                           : result Lwt.t
   -> decode + validate                   : result
   -> Account_service.register
   -> Database.execute_one                : result Lwt.t
   -> PostgreSQL
   -> decode app_user_row into Account.t
-  -> Account_dto.response_codec + Dream.json : Dream.response Lwt.t
+  -> Account_dto.response_codec + Http.json : Http.response Lwt.t
   -> CORS middleware
-  -> Dream sends response
+  -> server sends response
 ```
 
 ## The other endpoints follow the same pattern
@@ -350,8 +351,8 @@ Dream event loop
   awaits the service.
 - `deleteProjectRegistryEntry` awaits a command whose successful value is `unit`
   and answers 204.
-- `health/live` performs no application I/O, but still returns Dream's
-  asynchronous response type.
+- `health/live` performs no application I/O, but still returns the
+  asynchronous `Http.response Lwt.t`.
 
 ## Cooperative scheduling and blocking code
 
@@ -364,12 +365,12 @@ For example, this would block the event-loop thread until the loop finishes:
 ```ocaml
 let handler _request =
   expensive_cpu_loop ();
-  Dream.empty `No_Content
+  Lwt.return (Http.empty `No_Content)
 ```
 
 Likewise, a blocking system or database API that is unaware of Lwt can block
 all request workflows on that event-loop thread. The project avoids this for
-HTTP and PostgreSQL by using Dream and `Caqti_lwt`, whose I/O integrates with
+HTTP and PostgreSQL by using `cohttp-lwt-unix` and `Caqti_lwt`, whose I/O integrates with
 Lwt.
 
 Use the following mental rule:
@@ -416,5 +417,5 @@ Lwt.map f operation
 That last type captures most of this backend's database workflow:
 
 > PostgreSQL is working asynchronously; when it finishes, the handler receives
-> either the requested value or a database error, turns that into a Dream
-> response, and lets Dream send it to the client.
+> either the requested value or a database error, turns that into an `Http`
+> response, and lets the server send it to the client.

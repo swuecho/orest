@@ -61,11 +61,11 @@ let describe = function
 Named polymorphic-variant abbreviations and `#type_name` patterns can compose
 related rows without creating one global variant.
 
-## Yojson and Dream values are polymorphic variants
+## Yojson and HTTP values are polymorphic variants
 
 Most backticks in this repository come from libraries rather than its own
 types. `Yojson.Safe.t` is a closed polymorphic variant (`` `Assoc ``,
-`` `String ``, `` `List ``, `` `Null ``, ...), and Dream uses them for methods
+`` `String ``, `` `List ``, `` `Null ``, ...), and `Orest_web.Http` uses them for methods
 and statuses (`` `POST ``, `` `Created ``).
 
 Because a tag needs no declaration, a misspelling is not an "unknown

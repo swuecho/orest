@@ -303,7 +303,7 @@ Now consider the bodyless JSON constructor:
 ```ocaml
 Without_body :
   'request Request_decoder.t
-  * ('context -> 'request -> Dream.request ->
+  * ('context -> 'request -> Http.request ->
    ('output, App_error.t) result Lwt.t)
   -> (no_body, 'context, 'output) operation
 ```
@@ -327,7 +327,7 @@ Then read the stored handler:
 ```ocaml
 'context ->
 'request ->
-Dream.request ->
+Http.request ->
 ('output, App_error.t) result Lwt.t
 ```
 
@@ -343,7 +343,7 @@ The body-bearing constructor adds a validated input:
 With_body :
   'request Request_decoder.t
   * ('raw, 'input) json_body
-  * ('context -> 'request -> 'input -> Dream.request ->
+  * ('context -> 'request -> 'input -> Http.request ->
      ('output, App_error.t) result Lwt.t)
   -> (has_body, 'context, 'output) operation
 ```

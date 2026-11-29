@@ -51,13 +51,13 @@ API actually sends against its own published schema, see
 
 ## Mock server
 
-`Orest_web.Contract_mock.handler` turns a contract into a Dream handler that
+`Orest_web_runtime.Contract_mock.handler` turns a contract into an `Http.handler` that
 answers each documented operation with an example of its first success
 response, generated from the response schema:
 
 ```ocaml
 let handler =
-  Orest_web.Contract_mock.handler
+  Orest_web_runtime.Contract_mock.handler
     (Orest_web.Endpoint.contracts App.endpoints)
 ```
 
