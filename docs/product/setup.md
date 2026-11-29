@@ -55,21 +55,21 @@ Confirm the active compiler:
 ocamlc -version
 ```
 
-## Clone and pin qb
+## Pin qb
 
-`qb` is not on opam yet. Clone it beside this repository and pin its packages:
+[`qb`](https://github.com/swuecho/qb) is a public repository but not on opam yet. Pin
+its packages straight from GitHub, at the branch or revision named by `QB_VERSION` in
+`.github/workflows/ci.yml`:
 
 ```sh
-cd ..
-git clone https://github.com/swuecho/qb.git
-cd orest
 for package in qb qb-lwt qb-pg-parse qb-migrate; do
-  opam pin add --no-action "$package" ../qb
+  opam pin add --no-action "$package" "git+https://github.com/swuecho/qb.git#master"
 done
 ```
 
-Keep `../qb` on the branch or revision named by `QB_VERSION` in
-`.github/workflows/ci.yml`.
+To work on `qb` alongside `orest`, clone it beside this repository and pin the local
+checkout instead (`opam pin add --no-action "$package" ../qb`); keep that checkout on
+`QB_VERSION`.
 
 ## Install OCaml dependencies
 
