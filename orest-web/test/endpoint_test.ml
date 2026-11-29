@@ -120,7 +120,7 @@ let test_configured_body_limit _ =
   assert_equal (Ok "x") (decode ~body_limit:64 ())
 
 (* The runtime middleware carries the server's configured limit to the endpoint. *)
-let test_dream_body_limit _ =
+let test_runtime_body_limit _ =
   let endpoint =
     Endpoint.implement ~auth:Authentication.public
       (Spec.post ~operation_id:"limited"
@@ -709,7 +709,7 @@ let test_typed_route_derives_pattern_and_parameters _ =
 
 (* A target rendered by [Route.format] reaches the router and decodes back to the
    same arguments, so its percent-encoding matches the router's decoding. *)
-let test_format_targets_reach_dream _ =
+let test_format_targets_reach_router _ =
   let slug = Route.param ~name:"slug" Scalar_codec.string in
   let tag = Request_decoder.optional_query ~name:"tag" Scalar_codec.string in
   let route () = Route.(root / "pages" /: slug /? tag) in
@@ -1194,7 +1194,7 @@ let suite =
          "unsupported media type" >:: test_unsupported_media_type;
          "payload too large" >:: test_payload_too_large;
          "configured body limit" >:: test_configured_body_limit;
-         "Dream body limit" >:: test_dream_body_limit;
+         "runtime body limit" >:: test_runtime_body_limit;
          "missing token" >:: test_missing_token;
          "configurable authentication scheme"
          >:: test_configurable_authentication_scheme;
@@ -1225,7 +1225,7 @@ let suite =
          "no body" >:: test_no_body;
          "codec primitives" >:: test_codec_primitives;
          "codec or_else" >:: test_codec_or_else;
-         "format targets reach Dream" >:: test_format_targets_reach_dream;
+         "format targets reach router" >:: test_format_targets_reach_router;
          "request decoder default" >:: test_request_decoder_default;
        ]
 

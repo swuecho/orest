@@ -131,12 +131,12 @@ raised synchronously or as a rejected Lwt promise, is converted into an
 `App_error.Infrastructure_failure` with component `handler`, the endpoint's
 `operation_id` as the operation label, and the exception text as the private
 diagnostic. The endpoint's error responder then logs it and renders it in the
-same format as any other infrastructure failure, so clients never see Dream's
+same format as any other infrastructure failure, so clients never see a server's
 default error page. Lwt cancellation is propagated unchanged.
 
 Spec builders take a `Route.t` such as
 `Route.(root / "api" / "projects" /: project_id)`. The route's type
-lists its path parameters as leading arguments of the handler, and the Dream
+lists its path parameters as leading arguments of the handler, and the router
 pattern, the OpenAPI parameters, and the parameter decoder are all derived from
 that one value, so a route and its parameters cannot disagree by construction.
 

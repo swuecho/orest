@@ -8,7 +8,7 @@ connection pool.
 
 When the process receives `SIGINT` or `SIGTERM`, it now:
 
-1. asks Dream to stop accepting new connections;
+1. asks the HTTP server (`Orest_http_cohttp.serve`) to stop accepting new connections;
 2. waits for requests already inside the application to finish;
 3. drains the PostgreSQL connection pool;
 4. exits normally.
@@ -64,7 +64,7 @@ Construct repositories, services, and routes
 Install SIGINT and SIGTERM handlers
     |
     v
-Run Dream server
+Run HTTP server (Server.run)
     |
     | shutdown signal or server termination
     v
@@ -182,25 +182,24 @@ The previous `Database.connect_uri_exn` helper was removed. Startup now keeps
 database acquisition failure in the typed `App_error.t` channel until the
 outermost executable boundary decides how to terminate the process.
 
-## Dream server lifecycle
+## HTTP server lifecycle
 
-The application now uses `Dream.serve` instead of `Dream.run`.
+`Server.run` returns an Lwt promise rather than owning the Lwt main loop, which
+allows the server to participate in the same resource scope as the database and
+lets the composition root control cleanup ordering.
 
-`Dream.run` owns the Lwt main loop internally. `Dream.serve` returns an Lwt
-promise, which allows the server to participate in the same resource scope as
-the database and lets the composition root control cleanup ordering.
-
-The server receives an explicit stop promise:
+The wire server receives an explicit stop promise:
 
 ```ocaml
-Dream.serve
-  ~interface:config.interface
-  ~port:config.port
+Orest_http_cohttp.serve
+  ~reuse_port
+  ~interface:settings.interface
+  ~port:settings.port
   ~stop
   handler
 ```
 
-`stop_on_signals` installs Lwt handlers for:
+`Signals.with_stop` installs Lwt handlers for:
 
 - `SIGINT`, normally produced by Ctrl+C;
 - `SIGTERM`, normally used by service managers and container orchestrators.
@@ -211,7 +210,7 @@ finishes.
 
 ## In-flight request draining
 
-Dream's stop promise stops the listener, but requests that already entered the
+The stop promise stops the listener, but requests that already entered the
 application may still be running. `Server_shutdown` tracks those requests.
 
 The tracking middleware wraps the complete application handler:
@@ -219,12 +218,16 @@ The tracking middleware wraps the complete application handler:
 ```ocaml
 Server_shutdown.middleware shutdown
 @@ Request_id.correlate
-@@ cors ~allow_origin (* private to Server.handler *)
-@@ strip_head_body (* private to Server.handler *)
-@@ Dream.logger
-@@ Dream_adapter.guard ~component:"server" ~operation:"middleware"
-@@ Dream_adapter.limit_json_body ~max_bytes
-@@ Dream.router routes
+@@ Request_telemetry.middleware ~telemetry
+@@ Cors.middleware ~allow_origin ~cors
+@@ Security_headers.middleware settings.security_headers
+@@ strip_head_body @@ log @@ compress @@ conditional (* private to Server.handler *)
+@@ Request_deadline.middleware ~respond ~request_timeout_seconds
+@@ Router.guard policy ~component:"server" ~operation:"middleware"
+@@ Router.limit_json_body ~max_bytes
+@@ Router.idempotency_store idempotency
+@@ apply_middleware middleware
+@@ Router.router ~not_found ~method_not_allowed ~head_falls_back_to_get:true routes
 ```
 
 For every request, it:
@@ -240,15 +243,15 @@ The server use phase is finalized as follows:
 
 ```ocaml
 Lwt.finalize
-  (fun () -> Dream.serve ~stop handler)
+  (fun () -> Orest_http_cohttp.serve ~reuse_port ~interface ~port ~stop handler)
   (fun () ->
     Server_shutdown.begin_shutdown shutdown;
     Server_shutdown.await_drained_within
-      ~timeout:config.shutdown_timeout_seconds shutdown
+      ~timeout:settings.shutdown_timeout_seconds shutdown
     (* `Drained, or `Timed_out with a warning naming the active count *))
 ```
 
-Consequently, the database resource is released only after `Dream.serve` has
+Consequently, the database resource is released only after the server has
 stopped listening and `Server_shutdown` has either observed no active
 application requests or waited `SHUTDOWN_TIMEOUT_SECONDS` (default 30).
 
@@ -277,7 +280,7 @@ For example, if the configured port cannot be bound:
 Database acquired
     |
     v
-Dream.serve raises
+Orest_http_cohttp.serve raises
     |
     v
 Begin request draining

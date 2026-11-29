@@ -59,7 +59,7 @@ type t = {
 ```
 
 The contract uses domain values and `App_error.t`. It does not expose SQL rows,
-Caqti connections, database exceptions, or Dream request values.
+Caqti connections, database exceptions, or HTTP request values.
 
 Record-based ports are structural and lightweight. There is no base class,
 object hierarchy, or registration framework. A value implements a port when it

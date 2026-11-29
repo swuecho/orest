@@ -263,7 +263,7 @@ channel. It does not install a broad exception handler around application code.
 Therefore:
 
 - an unexpected OCaml exception remains a failed Lwt promise;
-- its backtrace remains available to Dream's outer error handling;
+- its backtrace remains available to the server's outer exception boundary (`Router.guard`);
 - `Lwt.Canceled` remains cancellation;
 - neither is rewritten as `Infrastructure_failure`.
 

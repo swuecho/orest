@@ -12,7 +12,7 @@ hardest ones.
 | --- | --- | --- | --- |
 | Binding operators `let*` / `let+` | [`account_service.ml`](../../lib/application/account_service.ml) opens `App_effect.Syntax` | [Binding operators](result-option-and-error-composition.md#binding-operators-are-ordinary-functions) | The `Syntax` module opened at the top decides what `let*` means. [`form_data.ml`](../../orest-web/form_data.ml) uses `Result.bind` under the same spelling. |
 | Labeled and optional arguments | [`response.mli`](../../orest-web/response.mli), `Spec.post` in [`lib/api/`](../../lib/api/account_api.ml) | [Labeled and optional arguments](labeled-and-optional-arguments.md) | A builder ends in `unit ->` so its optional arguments can be left out. |
-| Polymorphic variants | Yojson values (`` `Assoc ``, `` `String ``) and Dream statuses (`` `Created ``) | [Polymorphic variants](polymorphic-variants-and-row-types.md#yojson-and-dream-values-are-polymorphic-variants) | A misspelled tag is a new tag, and the error appears where the value is used. |
+| Polymorphic variants | Yojson values (`` `Assoc ``, `` `String ``) and `Http` statuses (`` `Created ``) | [Polymorphic variants](polymorphic-variants-and-row-types.md#yojson-and-http-values-are-polymorphic-variants) | A misspelled tag is a new tag, and the error appears where the value is used. |
 | Local open and custom operators | `Route.(root / "api" /: key_id)` in [`api_key_api.ml`](../../lib/api/api_key_api.ml) | [Operators and local open](operators-and-local-open.md) | Precedence comes from the operator's first character, and a local open shadows your own names. |
 
 ## The module system

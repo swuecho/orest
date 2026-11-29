@@ -1,6 +1,6 @@
 # Generated TypeScript client
 
-The API's typed endpoint contracts can be exported without starting Dream or connecting
+The API's typed endpoint contracts can be exported without starting the server or connecting
 to PostgreSQL. The exported OpenAPI 3.1 document is the input to
 [`@hey-api/openapi-ts`](https://heyapi.dev/docs/openapi/typescript/get-started), which
 generates TypeScript models and a Fetch-based SDK.

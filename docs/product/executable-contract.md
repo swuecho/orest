@@ -53,14 +53,14 @@ schema may carry annotations the validator does not know.
 
 ```ocaml
 val find_operation :
-  Api_contract.operation list -> method_:Dream.method_ -> target:string ->
+  Api_contract.operation list -> method_:Http.meth -> target:string ->
   Api_contract.operation option
 
 val check_request : ... -> failure list
 val check_response : ... -> failure list
 
 val send :
-  Dream.handler -> Api_contract.operation list -> ... -> Http_harness.reply
+  Http.handler -> Api_contract.operation list -> ... -> Http_harness.reply
 ```
 
 `send` is `Http_harness.send` plus a response check: it matches the request to

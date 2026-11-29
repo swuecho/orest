@@ -1,14 +1,14 @@
 # orest_web
 
-A small, typed HTTP framework over [Dream](https://aantron.github.io/dream/)
-for JSON APIs and server-rendered applications (HTML pages, redirects, HTML forms,
-and cookie sessions; see [ADR 0005](../docs/decisions/0005-server-rendered-applications.md)).
+A small, typed HTTP framework for JSON APIs and server-rendered applications
+(HTML pages, redirects, HTML forms, and cookie sessions; see [ADR 0005](../docs/decisions/0005-server-rendered-applications.md)).
 The core `orest-web` library owns the typed-endpoint DSL:
 typed routes and parameters, request decoding, authentication policies,
 endpoint compilation with an exception boundary, a shared error policy with a
 derived OpenAPI catalogue, and the success/error response values. Serving lives
 in the separate `orest-web.runtime` library: the standard middleware stack, the
-listening socket, drained shutdown, CORS, security headers, rate limiting,
+listening socket (served by the `orest-http-cohttp` backend over
+`cohttp-lwt-unix`), drained shutdown, CORS, security headers, rate limiting,
 access logging, telemetry, and health probes. An application that only builds
 endpoints does not depend on the runtime.
 
@@ -326,7 +326,7 @@ The core modules are under `Orest_web`; the serving modules (`Server`,
 
 | Module | Owns |
 | --- | --- |
-| `Http` | The transport-neutral request and response the core runs over: the method, the request target and path, the peer address, headers, cookies (RFC 6265 pairs, values never decoded), query, matched path parameters, a pull-stream body, the request id, the body limit, and the idempotency store in; status, headers (repeated names such as `Set-Cookie` kept), and a body sent whole or written as it is produced out, built with `json`, `html`, `bytes`, `redirect`, `empty`, or `stream`. `Http.status` is structurally Dream's status type. |
+| `Http` | The transport-neutral request and response the core runs over: the method, the request target and path, the peer address, headers, cookies (RFC 6265 pairs, values never decoded), query, matched path parameters, a pull-stream body, the request id, the body limit, and the idempotency store in; status, headers (repeated names such as `Set-Cookie` kept), and a body sent whole or written as it is produced out, built with `json`, `html`, `bytes`, `redirect`, `empty`, or `stream`. `Http.handler` and `Http.middleware` are the handler types every layer shares, and `Http.test` runs a handler in-process. |
 | `Form_data` | HTML form bodies: `parse_urlencoded`, `parse_multipart ~boundary` (RFC 7578, written in the core), and `encode`. A form is ordered fields and files with repeated names allowed, so `user[ids][]=1&user[ids][]=2` arrives as two fields; nesting bracketed names is left to the application. |
 | `Sse` | Server-Sent Events: the `event` a handler sends (data, name, id, retry), the producer `Sse.t` it returns for `Response.events`, and the `text/event-stream` wire format, written by `format` and read back by `parse`. |
 | `Page` | Cursor pagination: typed opaque cursors (`cursor`, `int_cursor`, `string_cursor`), the `cursor` and `limit` query inputs (`query`), the page envelope (`response`), and `of_rows` for a `limit + 1` fetch. |
@@ -343,23 +343,22 @@ The core modules are under `Orest_web`; the serving modules (`Server`,
 | `Request_trace` | The trace and span id of the current request, set by the telemetry middleware; `current` exposes it to code and the `X-Trace-Id` header returns it. |
 | `Request_log` | The access log: one aligned line per request with time, status (colored on a terminal), duration, request id, trace id, method, and target last (its length varies). |
 | `Request_body` | Bounded JSON and form body decoding, under the endpoint's `max_body_bytes` or else the server's body limit. |
-| `Dream_adapter` | The Dream server interpreter: converts a `Dream.request` into an `Http.request`, serves `Endpoint.t` lists as Dream routes (`routes`, `handler`), and adapts the error responder, the exception boundary, and the body-limit middleware to Dream (`respond_error`, `guard`, `limit_json_body`). The only module where the two meet. `transport` runs a client's exchange in-process against a Dream handler. |
 | `Client` (`orest-web.client`) | The client interpreter: `Client.call client spec` takes the handler's arguments minus the context, formats the route and encodes the body with the spec's codecs, sends the exchange over any `Api_client.transport`, and decodes the answer with the spec's response codec. See [the OCaml client](../docs/product/ocaml-client.md). |
 | `Request_id` | `X-Request-Id` correlation. |
-| `Endpoint_operation` | The operation id and route template `Dream_adapter.handler` records on a request for telemetry. |
+| `Endpoint_operation` | The operation id and route template `Router.handler` records on a request for telemetry. |
 | `Cors` | The cross-origin policy and middleware. |
 | `Security_headers` | Response security headers (HSTS, `nosniff`, referrer policy, frame options, CSP); applied by `Server.handler` and configurable through `Server_settings`. |
 | `Rate_limit` | An in-memory fixed-window limiter; `middleware` answers `429` with a `Retry-After` header. |
 | `Conditional_get` | `ETag`s for successful `GET`s and `304 Not Modified` for a matching `If-None-Match`; applied by `Server.handler` unless `~etag:false`. |
 | `Compression` | gzip for textual responses a client accepts it for, with `Vary: Accept-Encoding` and a `-gzip` validator; applied by `Server.handler` unless `~compression:false`. |
 | `Server_settings` | Plain server settings with `default` and `make`; the environment-backed specification lives in the optional `orest_web_env` library. |
-| `Router` | `404`, `405`, and `HEAD` fallbacks, including the `Allow` header, answered by the error policy. |
-| `Server` | `handler` (the standard stack: correlation, logging, CORS, body limit, typed endpoints, optional docs, extra routes, and a top-level exception boundary) and `run`. `handler`/`run` take `~policy` so the endpoint error policy also renders `404`, `405`, and middleware failures; `~routes` mounts extra Dream routes before the fallbacks, and `~docs:false` leaves `/openapi.json` and `/docs` unmounted. |
+| `Router` | The segment-trie router over `Http.handler`: literal, `:param`, and trailing `/**` segments; `routes` and `handler` serve `Endpoint.t` lists, and `404`, `405` (with `Allow`), and `HEAD` fallbacks are answered by the error policy. Also the runtime's error responder, exception boundary, body-limit, and idempotency-store middleware (`respond_error`, `guard`, `limit_json_body`, `idempotency_store`), and `transport`, which runs a client's exchange in-process against an `Http.handler`. |
+| `Server` | `handler` (the standard stack: correlation, logging, CORS, body limit, typed endpoints, optional docs, extra routes, and a top-level exception boundary) and `run`, which serves it over `Orest_http_cohttp.serve` (optionally with `~reuse_port`). `handler`/`run` take `~policy` so the endpoint error policy also renders `404`, `405`, and middleware failures; `~routes` mounts extra `Router.route`s before the fallbacks, and `~docs:false` leaves `/openapi.json` and `/docs` unmounted. |
 | `Signals` | SIGINT/SIGTERM handling for drained shutdown. |
 | `Server_shutdown` | Tracks in-flight requests so shutdown can wait for them. |
 | `Request_deadline` | The per-request deadline watchdog: runs the handler with `App_effect.run_with_deadline` and cancels and renders a timeout when the budget is spent. |
 | `App_telemetry` / `Request_telemetry` | One `Server` span per request, named by the matched operation id and reported with `http.route` (the route template, not the concrete path), `request.id`, and the response status; the ambient `App_telemetry.t` is what database and client calls record against. |
-| `Contract_mock` | A Dream handler generated from an `Api_contract.operation` list, answering each operation with an example of its documented success response. |
+| `Contract_mock` | An `Http.handler` generated from an `Api_contract.operation` list, answering each operation with an example of its documented success response. |
 | `Health` | `GET /health/live` and `GET /health/ready` over a readiness check. |
 | `Api_docs` | `GET /openapi.json` and `GET /docs`, rendering the contract with the configured `title`, `version`, and `servers`. |
 | `Request_error` | Malformed body, payload too large, unsupported media type. |
@@ -381,9 +380,9 @@ The core modules are under `Orest_web`; the serving modules (`Server`,
   through.
 - **The whole stack has an exception boundary.** `Server` also wraps its
   middleware and the router, so an exception outside an endpoint is rendered as
-  a `server`/`middleware` infrastructure failure instead of Dream's HTML error
-  page, using the error policy passed as `~policy`.
-- **Routing misses use the error policy, not Dream defaults.** A path that
+  a `server`/`middleware` infrastructure failure instead of a
+  server's default error page, using the error policy passed as `~policy`.
+- **Routing misses use the error policy, not server defaults.** A path that
   matches no endpoint answers `404`, and a known path requested with an
   unsupported method answers `405` with an `Allow` header listing the available
   methods. Both use the server's error responder, so clients receive the
@@ -569,7 +568,7 @@ the PostgreSQL store in `orest-web-qb` (`Orest_qb.Idempotency_store`).
 ## Middleware
 
 `Server.handler` and `Server.run` accept `?middleware`, a list of
-`Dream.handler -> Dream.handler` wrappers applied around the router. They run
+`Http.middleware` (`Http.handler -> Http.handler`) wrappers applied around the router. They run
 inside request correlation, logging, the exception boundary, and the body
 limit, so each entry can read `Request_id.current`, is logged with its final
 status, and has its exceptions rendered through the server's error responder.
@@ -592,8 +591,8 @@ exception escaping middleware or routing.
 
 Non-contract routes are mounted with `~routes`, after the typed endpoints and
 before the fallbacks, for static assets, probes, and what the contract cannot
-describe: a WebSocket (Action Cable) or a streamed or ranged file download stays
-a plain Dream route. Pass `~docs:false` to leave `/openapi.json` and `/docs` to
+describe: a ranged file download, say, stays a plain `Router.route`. (WebSockets
+are not supported by the `orest-http-cohttp` backend.) Pass `~docs:false` to leave `/openapi.json` and `/docs` to
 those routes.
 
 ```ocaml
@@ -778,8 +777,8 @@ credentialed browser clients.
 
 ## Testing
 
-`Orest_web_testing.Http_harness` runs requests through any Dream handler with
-`Dream.test` and returns a plain `reply`. The framework's own tests live in
+`Orest_web_testing.Http_harness` runs requests through any `Http.handler` with
+`Http.test`, without a socket, and returns a plain `reply`. The framework's own tests live in
 `test/` next to this file and depend on nothing from any application; they are
 the reference for how each guarantee above is exercised.
 
@@ -835,8 +834,8 @@ print/check/update behaviour, for a repository's own tools.
 ## Dependencies
 
 `app_kernel` (`App_error`, `App_effect`), `validation_support`, `openapi` (the
-contract, schema, validator, and OpenAPI document modules), `ptime`, Dream, Lwt, and
-Yojson.
+contract, schema, validator, and OpenAPI document modules), `ptime`, Lwt, Logs, and
+Yojson; the core links no HTTP server.
 Nothing from any application's domain, ports, or persistence, and nothing from
 `env_config`: environment parsing lives in the optional `orest_web_env` library,
 and serving lives in `orest_web_runtime`. The reusable libraries are packaged

@@ -1,5 +1,5 @@
 (* The client interpreter against the same specs the server implements, over the
-   in-process Dream transport: every argument and the body cross the wire through the
+   in-process [Router.transport]: every argument and the body cross the wire through the
    spec's own codecs, and the answer comes back through its response codec. *)
 
 open OUnit2

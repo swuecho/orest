@@ -26,8 +26,8 @@ let test_fields _ =
   assert_bool "the target is last"
     (String.ends_with ~suffix:("GET" ^ String.make 5 ' ' ^ "/health/live") line)
 
-(* Dream's logger pads a fixed-width level and source column, which leaves a wide gap;
-   this format has no run of more than a few spaces. *)
+(* A padded level and source column would leave a wide gap; this format has no run of
+   more than a few spaces. *)
 let test_no_column_gap _ =
   assert_bool "no fixed-width level/source column"
     (not (contains (formatted ()) (String.make 12 ' ')))

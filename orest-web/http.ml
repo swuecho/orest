@@ -1,6 +1,6 @@
-(* Transport-neutral requests and responses. The status table is Dream's, so a status
-   crosses the Dream adapter without conversion and every existing [~status] argument
-   keeps its meaning. *)
+(* Transport-neutral requests and responses. The status table is a closed polymorphic
+   variant of the standard codes, with [`Status] for any other, so every [~status]
+   argument names a code by its reason phrase. *)
 
 type status =
   [ `Continue
@@ -328,8 +328,8 @@ type response = {
   stream : stream option;
 }
 
-(* A header a builder owns replaces any of that name the caller passed, as Dream's
-   [json] does for the content type. Every other header, repeated or not, is kept in
+(* A header a builder owns replaces any of that name the caller passed, as [json] does
+   for the content type. Every other header, repeated or not, is kept in
    order. *)
 let replacing name value headers =
   let lowercase = String.lowercase_ascii name in

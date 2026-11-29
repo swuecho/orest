@@ -119,7 +119,7 @@ let handler ?policy endpoints =
   Server.handler ~logger:false ?policy ~title:"Campfire" settings
     ~shutdown:(Server_shutdown.create ()) endpoints
 
-let test_dream_fills_request_facts _ =
+let test_server_fills_request_facts _ =
   let reply =
     send (handler [ facts_endpoint ]) ~method_:`POST
       ~headers:[ ("Cookie", "theme=dark; session_token=abc--def") ]
@@ -621,7 +621,7 @@ let () =
     >::: [
            "cookies are parsed raw" >:: test_cookies_are_parsed_raw;
            "request builder defaults" >:: test_request_builder_defaults;
-           "Dream fills request facts" >:: test_dream_fills_request_facts;
+           "server fills request facts" >:: test_server_fills_request_facts;
            "response builders" >:: test_response_builders;
            "Set-Cookie headers stay separate" >:: test_set_cookie_headers_stay_separate;
            "http response is documented as default"
