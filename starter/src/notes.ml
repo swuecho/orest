@@ -23,14 +23,14 @@ module Table = struct
          { id; title; body; created_at }))
 end
 
-(* The wire types. Each deriver adds one thing: [to_yojson]/[of_yojson] the JSON
-   conversion, [openapi_schema] the schema, and [response_codec]/[request_codec] the
-   typed codec an endpoint takes. *)
-type note = { id : int; title : string; body : string }
-[@@deriving yojson, openapi_schema, response_codec]
+(* The wire types. [response_codec] derives the JSON encoder, the schema, and
+   [note_response], the typed codec an endpoint takes; [request_codec] derives a strict
+   decoder, the schema, and [note_input_codec]. `make new-dto name=Widget` prints a
+   pair to start from. *)
+type note = { id : int; title : string; body : string } [@@deriving response_codec]
 
 type note_input = { title : string; body : string option [@default None] }
-[@@deriving to_yojson, of_yojson { strict = true }, openapi_schema, request_codec]
+[@@deriving request_codec]
 
 let note_of_row (row : Table.t) = { id = row.id; title = row.title; body = row.body }
 let note_codec = Api_codec.Response.contramap note_of_row note_response

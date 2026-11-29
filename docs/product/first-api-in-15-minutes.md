@@ -134,18 +134,23 @@ optional, so a client that does not send it leaves it alone:
 
 ```ocaml
 type note = { id : int; title : string; body : string; pinned : bool }
-[@@deriving yojson, openapi_schema, response_codec]
+[@@deriving response_codec]
 
 type note_input = {
   title : string;
   body : string option; [@default None]
   pinned : bool option; [@default None]
 }
-[@@deriving to_yojson, of_yojson { strict = true }, openapi_schema, request_codec]
+[@@deriving request_codec]
 
 let note_of_row (row : Table.t) =
   { id = row.id; title = row.title; body = row.body; pinned = row.pinned }
 ```
+
+Only the fields changed. The one-word `[@@deriving response_codec]` and
+`[@@deriving request_codec]` lines already derive the JSON encoder and the strict
+decoder, the schema, and the typed codecs the endpoints take, so they pick up the new
+field on the next build.
 
 A write goes through a changeset, so the last step is to put the new value in it when
 the client sent one. Replace `changes`:
@@ -280,6 +285,7 @@ You wrote a migration, a column, two record fields, a changeset line, a query in
 its condition, and the tests. You did not write:
 
 - JSON parsing or the `422` for a wrong type, an unknown field, or `pinned=maybe`;
+- the encoder, decoder, or schema functions: one deriver on each type derives them;
 - the OpenAPI parameter and schema, or the `/docs` page;
 - a route table: the route, its parameters and the handler's arguments are one value.
 
@@ -287,10 +293,17 @@ its condition, and the tests. You did not write:
 
 - **Your own project.** [Copy the starter](../../starter/README.md#copy-it-into-a-new-project)
   into a new repository.
+- **A new resource.** `make new-dto name=Widget` prints a response and request type
+  pair, and `make new-endpoint name=getWidget` (or `listWidgets`, `createWidget`,
+  `updateWidget`, `deleteWidget`) an endpoint over them, ready to paste into a module
+  beside `notes.ml`.
 - **Many queries.** Keep SQL in `.sql` files and generate its types:
   [typed queries with qb](typed-queries.md).
 - **Real users.** [Typed authentication contexts](typed-authentication-contexts.md)
   replace the starter's single token.
+- **How the codecs work.** [Request and response codecs, step by
+  step](codec-derivers-tutorial.md): renaming, constraints, parsing fields into domain
+  types, cross-field rules, and which mistakes are a `400` and which a `422`.
 - **How the types work.** The [type-indexed endpoint tutorial](type-indexed-endpoint-tutorial.md)
   and [where a handler's arguments come from](curried-handler-arguments.md).
 - **A larger application.** The [reading guide](reading-guide.md) and the

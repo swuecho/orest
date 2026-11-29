@@ -127,5 +127,6 @@ The suites a reviewer reads; each case is named after the behavior it pins.
 | test | openapi_schema_error_test.ml |  |
 | test | openapi_schema_test.ml | The derived schema must describe the array encoding that [to_yojson] produces. |
 | test | review_test.sh |  |
+| test | scaffold_test.ml | The printed skeletons compile (this file links them) and describe the operations |
 | test | scoped_resource_test.ml |  |
 | test | transaction_scope_test.ml |  |

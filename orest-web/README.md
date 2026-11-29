@@ -30,7 +30,7 @@ responses, and an OpenAPI document served at `/docs`.
 open Orest_web
 open Orest_web_runtime
 
-type greeting = { message : string } [@@deriving yojson, openapi_schema, response_codec]
+type greeting = { message : string } [@@deriving response_codec]
 
 let nonblank ~field value =
   Validation.string ~field [ (Validation.nonempty, "can't be blank") ] value
@@ -151,8 +151,10 @@ To start a new API, copy the [starter](examples/starter/README.md): a small note
 service with a library, a server entry point, and an in-process test, built and tested
 by `make check`. For a complete example with validation, authentication, and HTTP
 assertions, follow the
-[executable endpoint tutorial](../docs/product/type-indexed-endpoint-tutorial.md).
-Its OCaml blocks are compiled and run by `make docs-examples` and `make check`.
+[executable endpoint tutorial](../docs/product/type-indexed-endpoint-tutorial.md),
+and for the body and response types the
+[codec tutorial](../docs/product/codec-derivers-tutorial.md). Their OCaml blocks are
+compiled and run by `make docs-examples` and `make check`.
 
 A feature module builds a list of endpoints from typed pieces:
 
@@ -170,7 +172,7 @@ type item_service = { get : int64 -> Item.t App_effect.t }
 
 (* The wire type. [response_codec] emits [item_response], its typed codec. *)
 type item = { id : string; name : string }
-[@@deriving yojson, openapi_schema, response_codec]
+[@@deriving response_codec]
 
 let item_of_item (item : Item.t) = { id = Int64.to_string item.id; name = item.name }
 let item_codec = Api_codec.Response.contramap item_of_item item_response

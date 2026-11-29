@@ -23,6 +23,7 @@ Guides for building with and contributing to the `orest` typed HTTP framework.
 - [Server-rendered applications: HTML, redirects, forms, and cookies](../decisions/0005-server-rendered-applications.md)
 - [Endpoint combinator pattern](endpoint-combinator-pattern.md)
 - [Type-indexed endpoint tutorial](type-indexed-endpoint-tutorial.md)
+- [Request and response codecs, step by step](codec-derivers-tutorial.md)
 - [Typed authentication contexts](typed-authentication-contexts.md)
 - [JSON error policies and codec helpers](error-policies-and-codecs.md)
 - [DTO convention](dto-convention.md)

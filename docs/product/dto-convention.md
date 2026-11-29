@@ -49,11 +49,19 @@ For example, the account registration endpoint derives its codec from the type:
 
 ```ocaml
 type registration_request = { user : new_user }
-[@@deriving to_yojson, of_yojson { strict = true }, openapi_schema, request_codec]
+[@@deriving request_codec]
 
 let registration_codec =
   registration_request_codec |> Api_codec.Request.and_then validate_registration
 ```
+
+`request_codec` on its own also derives the `to_yojson` encoder, the strict
+`of_yojson { strict = true }` decoder, and `openapi_schema`; `response_codec` on its own
+derives `yojson` and `openapi_schema`. Name one of those derivers yourself only to
+change it, as an explicit entry replaces the one that would be added.
+`make new-dto name=Widget` prints a response and request pair in this form, and
+[request and response codecs, step by step](codec-derivers-tutorial.md) walks through
+every attribute.
 
 The `request_codec` derivation emits `registration_request_codec`, a ready codec, and
 `Api_codec.Request.and_then` adds the DTO-owned validator after its own checks. Because the decoder and the schema are generated
@@ -65,7 +73,7 @@ when it adds meaning beyond an existing domain input type.
 All request record decoders use strict mode:
 
 ```ocaml
-[@@deriving to_yojson, of_yojson { strict = true }, openapi_schema, request_codec]
+[@@deriving request_codec]
 ```
 
 This rejects unknown fields and agrees with the generated
@@ -93,7 +101,7 @@ schema in a single value:
 
 ```ocaml
 type entry = { ... }
-[@@deriving yojson, openapi_schema, response_codec]
+[@@deriving response_codec]
 
 let entry_codec = Api_codec.Response.contramap entry_of entry_response
 ```
@@ -123,7 +131,7 @@ type entry =
   { tag_list : string list [@key "tagList"];
     created_at : Timestamp.t [@key "createdAt"];
     created_by : Id.t [@key "createdBy"] }
-[@@deriving yojson, openapi_schema, response_codec]
+[@@deriving response_codec]
 ```
 
 `Timestamp.t` (in `Orest_domain`) holds a `Ptime.t`, encodes as RFC 3339, and
@@ -147,7 +155,7 @@ Reusable records declare a stable, globally unique component name:
 
 ```ocaml
 type profile = { ... }
-[@@deriving yojson, openapi_schema, response_codec]
+[@@deriving response_codec]
 [@@openapi.component "Profile"]
 ```
 

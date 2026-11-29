@@ -64,3 +64,26 @@
 (test
  (name transaction_scope_test)
  (libraries lifecycle_support lwt lwt.unix ounit2))
+
+; The `make new-dto` and `make new-endpoint` skeletons, printed and compiled as they are,
+; so a skeleton that no longer builds against the framework fails here.
+
+(rule
+ (with-stdout-to
+  scaffold_skeleton.ml
+  (progn
+   (run %{exe:../scripts/repo_tool.exe} new dto Widget)
+   (run %{exe:../scripts/repo_tool.exe} new endpoint getWidget)
+   (run %{exe:../scripts/repo_tool.exe} new endpoint listWidgets)
+   (run %{exe:../scripts/repo_tool.exe} new endpoint createWidget)
+   (run %{exe:../scripts/repo_tool.exe} new endpoint updateWidget)
+   (run %{exe:../scripts/repo_tool.exe} new endpoint deleteWidget))))
+
+(test
+ (name scaffold_test)
+ (modules scaffold_skeleton scaffold_test)
+ (flags
+  (:standard -open Orest_web))
+ (preprocess
+  (pps ppx_deriving_yojson ppx_openapi_schema))
+ (libraries orest_web app_kernel openapi ounit2 yojson))
