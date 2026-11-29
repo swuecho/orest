@@ -190,7 +190,7 @@ are represented explicitly with `result` by Caqti, and `Orest_qb.Database.run`
 turns a `Caqti_error.t` into an `App_error.t`, so application code works with
 `'a App_effect.t = ('a, App_error.t) result Lwt.t`; unexpected exceptions must
 be handled with Lwt exception-handling functions or by the server's outer
-exception boundary (`Router.guard`).
+exception boundary (`Error_policy.guard`, applied by `Server.handler`).
 
 ## End-to-end: `POST /notes`
 

@@ -263,7 +263,7 @@ channel. It does not install a broad exception handler around application code.
 Therefore:
 
 - an unexpected OCaml exception remains a failed Lwt promise;
-- its backtrace remains available to the server's outer exception boundary (`Router.guard`);
+- its backtrace remains available to the server's outer exception boundary (`Error_policy.guard`, applied by `Server.handler`);
 - `Lwt.Canceled` remains cancellation;
 - neither is rewritten as `Infrastructure_failure`.
 

@@ -22,7 +22,7 @@ graph are project libraries only; external dependencies are omitted.
 | orest_web | orest-web | orest-web | app_kernel, validation_support, dto_support, openapi |
 | orest_web_client | orest-web.client | orest-web/client | orest_web, api_client, openapi |
 | orest_web_env | orest-web.env | orest-web/env | orest_web, orest_web_runtime, env_config |
-| orest_web_runtime | orest-web.runtime | orest-web/runtime | orest_web, orest_http_cohttp, app_kernel, api_client, openapi |
+| orest_web_runtime | orest-web.runtime | orest-web/runtime | orest_web, orest_http_cohttp, app_kernel, openapi |
 | orest_web_testing | orest-web.testing | orest-web/testing | openapi, orest_web, api_client, orest_web_client |
 | orest_web_tools | orest-web.tools | orest-web/tools | orest_web, orest_web_runtime, app_kernel, api_contract_diff, openapi |
 | otel_telemetry | orest-web-otel | support/otel_telemetry | app_kernel, api_client, api_client_unix |
@@ -48,7 +48,6 @@ graph are project libraries only; external dependencies are omitted.
 graph LR
   api_client --> api_client_unix
   api_client --> orest_web_client
-  api_client --> orest_web_runtime
   api_client --> orest_web_testing
   api_client --> otel_telemetry
   api_client_unix --> otel_telemetry

@@ -352,7 +352,7 @@ The core modules are under `Orest_web`; the serving modules (`Server`,
 | `Conditional_get` | `ETag`s for successful `GET`s and `304 Not Modified` for a matching `If-None-Match`; applied by `Server.handler` unless `~etag:false`. |
 | `Compression` | gzip for textual responses a client accepts it for, with `Vary: Accept-Encoding` and a `-gzip` validator; applied by `Server.handler` unless `~compression:false`. |
 | `Server_settings` | Plain server settings with `default` and `make`; the environment-backed specification lives in the optional `orest_web_env` library. |
-| `Router` | The segment-trie router over `Http.handler`: literal, `:param`, and trailing `/**` segments; `routes` and `handler` serve `Endpoint.t` lists, and `404`, `405` (with `Allow`), and `HEAD` fallbacks are answered by the error policy. Also the runtime's error responder, exception boundary, body-limit, and idempotency-store middleware (`respond_error`, `guard`, `limit_json_body`, `idempotency_store`), and `transport`, which runs a client's exchange in-process against an `Http.handler`. |
+| `Router` | The segment-trie router over `Http.handler`: literal, `:param`, and trailing `/**` segments; `routes` and `handler` serve `Endpoint.t` lists, and `404`, `405` (with `Allow`), and `HEAD` fallbacks are answered by the error policy. |
 | `Server` | `handler` (the standard stack: correlation, logging, CORS, body limit, typed endpoints, optional docs, extra routes, and a top-level exception boundary) and `run`, which serves it over `Orest_http_cohttp.serve` (optionally with `~reuse_port`). `handler`/`run` take `~policy` so the endpoint error policy also renders `404`, `405`, and middleware failures; `~routes` mounts extra `Router.route`s before the fallbacks, and `~docs:false` leaves `/openapi.json` and `/docs` unmounted. |
 | `Signals` | SIGINT/SIGTERM handling for drained shutdown. |
 | `Server_shutdown` | Tracks in-flight requests so shutdown can wait for them. |
@@ -778,7 +778,8 @@ credentialed browser clients.
 ## Testing
 
 `Orest_web_testing.Http_harness` runs requests through any `Http.handler` with
-`Http.test`, without a socket, and returns a plain `reply`. The framework's own tests live in
+`Http.test`, without a socket, and returns a plain `reply`; `Http_harness.transport`
+runs a typed client's exchanges the same way. The framework's own tests live in
 `test/` next to this file and depend on nothing from any application; they are
 the reference for how each guarantee above is exercised.
 

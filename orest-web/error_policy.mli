@@ -66,7 +66,7 @@ val make :
 val respond_error : t -> Http.request -> App_error.t -> Http.response
 (** The answer to an application error. An infrastructure failure is logged, correlated
     by the request's {!val:Http.request_id}. {!Orest_web_runtime.Server.handler} also
-    uses it, through [Router.respond_error], for its router-level fallbacks. *)
+    uses it for its router-level fallbacks. *)
 
 val respond_request_error : t -> Http.request -> Request_error.t -> Http.response
 (** The answer to a malformed, oversized, or mistyped request body. *)
@@ -101,7 +101,7 @@ val guard :
     and answers them through [policy] as an unexpected infrastructure failure labelled
     with [component] and [operation]. [Lwt.Canceled] propagates unchanged. Endpoints
     wrap their handlers with this to label failures with the operation id; the runtime
-    server wraps its whole route stack the same way through [Router.guard]. *)
+    server wraps its whole middleware and route stack with it too. *)
 
 (** {2 The framework's mapping}
 

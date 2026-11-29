@@ -213,9 +213,9 @@ Server_shutdown.middleware shutdown
 @@ Security_headers.middleware settings.security_headers
 @@ strip_head_body @@ log @@ compress @@ conditional (* private to Server.handler *)
 @@ Request_deadline.middleware ~respond ~request_timeout_seconds
-@@ Router.guard policy ~component:"server" ~operation:"middleware"
-@@ Router.limit_json_body ~max_bytes
-@@ Router.idempotency_store idempotency
+@@ Error_policy.guard policy ~component:"server" ~operation:"middleware"
+@@ with_body_limit max_bytes (* private to Server.handler *)
+@@ with_idempotency idempotency (* private to Server.handler *)
 @@ apply_middleware middleware
 @@ Router.router ~not_found ~method_not_allowed ~head_falls_back_to_get:true routes
 ```

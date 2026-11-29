@@ -3,7 +3,7 @@
 
     A typed client ([Orest_web_client.Client]) builds a {!request} from an endpoint spec
     and interprets the {!response}; a {!transport} carries it. [Api_client_unix]
-    provides a network transport, and [Orest_web_runtime.Router.transport] runs an
+    provides a network transport, and [Orest_web_testing.Http_harness.transport] runs an
     exchange in-process against an [Orest_web.Http.handler], so the same client code
     serves a test and a deployment. This module depends on no server and no client
     implementation, so either side can name the types. *)

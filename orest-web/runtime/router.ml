@@ -2,7 +2,6 @@
    segments, [:param] captures (percent-decoded), and trailing [/**] wildcards with
    literal > [:param] > [/**] priority and native HEAD / 405 / 404 handling. *)
 
-open Lwt.Syntax
 module String_map = Map.Make (String)
 
 type segment = Literal of string | Param of string | Wildcard
@@ -206,57 +205,3 @@ let route_of_endpoint endpoint =
 let routes endpoints =
   Endpoint.check_unique endpoints;
   List.map route_of_endpoint endpoints
-
-let respond_error policy request error =
-  Lwt.return (Error_policy.respond_error policy request error)
-
-let guard policy ~component ~operation inner request =
-  Lwt.catch
-    (fun () -> inner request)
-    (function
-      | Lwt.Canceled -> raise Lwt.Canceled
-      | exn ->
-          respond_error policy request
-            (App_error.infrastructure_failure ~component ~operation
-               ~kind:App_error.Unexpected ~diagnostic:(Printexc.to_string exn)))
-
-let limit_json_body ~max_bytes inner request =
-  inner (Http.with_body_limit request max_bytes)
-
-let idempotency_store store inner request = inner (Http.with_idempotency request store)
-
-let query_of_uri uri =
-  Uri.query uri
-  |> List.concat_map (fun (name, values) ->
-      match values with
-      | [] -> [ (name, "") ]
-      | values -> List.map (fun value -> (name, value)) values)
-
-let transport (handler : Http.handler) (request : Api_client.request) =
-  match Http.string_to_method request.method_ with
-  | `Other _ -> Lwt.return (Error ("unsupported method " ^ request.method_))
-  | meth ->
-      let uri = Uri.of_string request.url in
-      let target = match Uri.path_and_query uri with "" -> "/" | target -> target in
-      let has_host =
-        List.exists
-          (fun (name, _) -> String.equal (String.lowercase_ascii name) "host")
-          request.headers
-      in
-      let headers =
-        if has_host then request.headers
-        else ("Host", Uri.host_with_default uri) :: request.headers
-      in
-      let http_req =
-        Http.request ~meth ~target ~headers ~query:(query_of_uri uri)
-          ~body:(Http.string_body (Option.value request.body ~default:""))
-          ()
-      in
-      let* response = handler http_req in
-      let+ body = Http.read_response_body response in
-      Ok
-        {
-          Api_client.status = Http.status_to_int response.status;
-          headers = response.headers;
-          body;
-        }

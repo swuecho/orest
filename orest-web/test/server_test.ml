@@ -331,8 +331,8 @@ let test_head_reuses_get_without_body _ =
 
 let test_top_level_exception_boundary _ =
   let handler =
-    Router.guard (Error_policy.make ()) ~component:"server" ~operation:"middleware"
-      (fun _request -> failwith "boom")
+    Error_policy.guard (Error_policy.make ()) ~component:"server"
+      ~operation:"middleware" (fun _request -> failwith "boom")
   in
   let reply = Http_harness.send handler "/anything" in
   assert_equal 500 reply.status;

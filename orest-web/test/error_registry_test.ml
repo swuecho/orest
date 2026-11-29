@@ -17,7 +17,7 @@ let test_status_and_message _ =
 
 let test_response_status _ =
   let request = Http.request () in
-  let response = Router.respond_error policy request error |> Lwt_main.run in
+  let response = Error_policy.respond_error policy request error in
   assert_equal `Payment_Required response.status
 
 let test_catalogue_includes_registered_status _ =
@@ -67,9 +67,8 @@ let test_error_codes_are_stable _ =
 let test_response_body_carries_code _ =
   let request = Http.request () in
   let body =
-    Router.respond_error policy request error
-    |> Lwt_main.run |> Http.read_response_body |> Lwt_main.run
-    |> Yojson.Safe.from_string
+    Error_policy.respond_error policy request error
+    |> Http.read_response_body |> Lwt_main.run |> Yojson.Safe.from_string
   in
   match body with
   | `Assoc fields -> (

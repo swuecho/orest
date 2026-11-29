@@ -59,7 +59,7 @@ type response = { status : int; headers : (string * string) list; body : string 
 type transport = request -> (response, string) result Lwt.t
 ```
 
-- `Orest_web_runtime.Router.transport handler` runs the exchange in-process
+- `Orest_web_testing.Http_harness.transport handler` runs the exchange in-process
   through an `Http.handler`, with no socket. Wrap it with
   `Orest_web_testing.Conformance.transport` in tests to also validate each exchange
   against the contract. The framework's
