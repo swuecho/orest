@@ -83,3 +83,29 @@
   lwt
   lwt.unix
   yojson))
+
+(rule
+ (target codec_derivers_tutorial.ml)
+ (deps ../../../docs/product/codec-derivers-tutorial.md)
+ (action
+  (with-stdout-to
+   %{target}
+   (run
+    %{exe:../../../scripts/extract_doc_examples.exe}
+    %{dep:../../../docs/product/codec-derivers-tutorial.md}))))
+
+(test
+ (name codec_derivers_tutorial)
+ (flags
+  (:standard -open App_kernel -open Validation_support))
+ (modules codec_derivers_tutorial)
+ (preprocess
+  (pps ppx_deriving_yojson ppx_openapi_schema))
+ (libraries
+  orest_web
+  orest_web_runtime
+  orest_web_testing
+  app_kernel
+  validation_support
+  openapi
+  yojson))

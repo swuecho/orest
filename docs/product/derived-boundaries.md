@@ -24,7 +24,7 @@ type settings = {
   bio : string option; [@openapi.maxLength "100"]
   limit : int; [@openapi.min "1"] [@openapi.max "50"]
 }
-[@@deriving yojson, openapi_schema, response_codec, patch]
+[@@deriving response_codec, patch]
 ```
 
 Supported constraints are string length (`minLength`, `maxLength`), string `enum`,

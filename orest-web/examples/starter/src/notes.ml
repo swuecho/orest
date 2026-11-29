@@ -1,14 +1,10 @@
 open Orest_web
 
-(* The wire types. Each deriver adds one thing: [to_yojson]/[of_yojson] the JSON
-   conversion, [openapi_schema] the schema, and [response_codec]/[request_codec] the
-   typed codec an endpoint takes (here [note_response] and [new_note_codec]). *)
-type note = { id : int; text : string }
-[@@deriving yojson, openapi_schema, response_codec]
-
-type new_note = { text : string }
-[@@deriving to_yojson, of_yojson { strict = true }, openapi_schema, request_codec]
-
+(* The wire types. [response_codec] derives the JSON encoder, the schema, and
+   [note_response], the typed codec an endpoint takes; [request_codec] derives a strict
+   decoder, the schema, and [new_note_codec]. *)
+type note = { id : int; text : string } [@@deriving response_codec]
+type new_note = { text : string } [@@deriving request_codec]
 type store = { notes : (int, note) Hashtbl.t; mutable next_id : int }
 
 let create_store () = { notes = Hashtbl.create 16; next_id = 1 }

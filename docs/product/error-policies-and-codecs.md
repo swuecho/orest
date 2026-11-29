@@ -186,7 +186,7 @@ and schema, so they cannot drift:
 
 ```ocaml
 type entry = { ... }
-[@@deriving yojson, openapi_schema, response_codec]
+[@@deriving response_codec]
 
 let entry_codec = Api_codec.Response.contramap entry_of entry_response
 ```

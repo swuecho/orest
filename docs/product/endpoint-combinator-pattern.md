@@ -62,7 +62,7 @@ parameters.
 
 ```ocaml
 (* create_request derives [create_request_codec] from
-   [@@deriving to_yojson, of_yojson { strict = true }, openapi_schema, request_codec]. *)
+   [@@deriving request_codec]. *)
 let create_codec = create_request_codec |> Api_codec.Request.and_then validate_create
 ```
 
