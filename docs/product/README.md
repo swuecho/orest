@@ -24,6 +24,7 @@ Guides for building with and contributing to the `orest` typed HTTP framework.
 - [Endpoint combinator pattern](endpoint-combinator-pattern.md)
 - [Type-indexed endpoint tutorial](type-indexed-endpoint-tutorial.md)
 - [Request and response codecs, step by step](codec-derivers-tutorial.md)
+- [`[@check]`: field rules in ArkType syntax](check-syntax.md)
 - [Typed authentication contexts](typed-authentication-contexts.md)
 - [JSON error policies and codec helpers](error-policies-and-codecs.md)
 - [DTO convention](dto-convention.md)

@@ -30,12 +30,12 @@ type renamed = First [@openapi.name "one"] | Second of string [@openapi.name "tw
 let _ = [ First; Second "x" ]
 
 type constrained = {
-  name : string; [@openapi.minLength "1"] [@openapi.maxLength "10"]
-  score : int; [@openapi.min "0"] [@openapi.max "100"]
-  code : string; [@openapi.pattern "^[a-z]+$"]
-  kind : string; [@openapi.enum "a, b,c"]
+  name : string; [@check "1 <= string <= 10"]
+  score : int; [@check "0 <= number <= 100"]
+  code : string; [@check {|/^[a-z]+$/|}]
+  kind : string; [@check "'a' | 'b' | 'c'"]
   note : string; [@openapi.description "A note"]
-  optional_score : int option; [@openapi.min "1"]
+  optional_score : int option; [@check "number > 0"]
 }
 [@@deriving openapi_schema] [@@openapi.component "Constrained"]
 
@@ -187,7 +187,9 @@ let test_field_constraints _ =
   let score = assoc "score" properties in
   assert_equal (`Int 0) (assoc "minimum" score);
   assert_equal (`Int 100) (assoc "maximum" score);
-  assert_equal (`String "^[a-z]+$") (assoc "pattern" (assoc "code" properties));
+  assert_equal
+    (`List [ `Assoc [ ("pattern", `String "^[a-z]+$") ] ])
+    (assoc "allOf" (assoc "code" properties));
   assert_equal
     (`List [ `String "a"; `String "b"; `String "c" ])
     (assoc "enum" (assoc "kind" properties));
@@ -199,7 +201,7 @@ let test_field_constraints _ =
     | `List (first :: _) -> first
     | _ -> assert_failure "expected an anyOf with a concrete branch"
   in
-  assert_equal (`Int 1) (assoc "minimum" branch);
+  assert_equal (`Int 0) (assoc "exclusiveMinimum" branch);
   assert_equal
     (`List
        [

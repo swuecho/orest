@@ -6,4 +6,4 @@
  (name openapi)
  (public_name orest-web.openapi)
  (wrapped true)
- (libraries yojson))
+ (libraries re yojson))

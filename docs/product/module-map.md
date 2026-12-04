@@ -121,10 +121,11 @@ The suites a reviewer reads; each case is named after the behavior it pins.
 | test | app_effect_test.ml | A sleep that returns at once keeps retry tests instant; a promise that never resolves |
 | test | app_telemetry_test.ml |  |
 | test | architecture_map_test.sh |  |
+| test | check_attribute_test.ml | [@check "..."] end to end: each ArkType term, derived into a request codec, accepts |
 | test | derived_request_test.ml | Hygienic PPX expansion: every deriver compiles without [open Orest_web]. |
 | test | doc_examples_test.sh |  |
 | test | env_config_test.ml |  |
-| test | openapi_schema_error_test.ml |  |
+| test | openapi_schema_error_test.ml | PPX compile errors, and the JSON Schema keywords each [@check] rule produces. |
 | test | openapi_schema_test.ml | The derived schema must describe the array encoding that [to_yojson] produces. |
 | test | review_test.sh |  |
 | test | scaffold_test.ml | The printed skeletons compile (this file links them) and describe the operations |

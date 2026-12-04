@@ -50,7 +50,7 @@
 
 (test
  (name openapi_schema_error_test)
- (libraries ppx_openapi_schema ppxlib ounit2))
+ (libraries ppx_openapi_schema ppxlib ounit2 yojson))
 
 (test
  (name derived_request_test)
@@ -87,3 +87,10 @@
  (preprocess
   (pps ppx_deriving_yojson ppx_openapi_schema))
  (libraries orest_web app_kernel openapi ounit2 yojson))
+
+(test
+ (name check_attribute_test)
+ (modules check_attribute_test)
+ (preprocess
+  (pps ppx_deriving_yojson ppx_openapi_schema))
+ (libraries ounit2 orest_web openapi ppx_openapi_schema re yojson))

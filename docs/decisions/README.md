@@ -21,6 +21,7 @@ decision record when a change picks one direction and rejects another.
 - [0007 — qb replaces sqlc-ocaml and migra](0007-qb-replaces-sqlc.md)
 - [0008 — Streams, HTTP caching, cursor pagination, and idempotency keys](0008-streams-caching-pagination-idempotency.md)
 - [0009 — Standalone HTTP server over `cohttp-lwt-unix` replaces Dream](0009-standalone-http-server-replaces-dream.md)
+- [0010 — One `[@check]` attribute that takes ArkType definitions](0010-check-attribute-after-arktype.md)
 
 ## Template
 

@@ -86,7 +86,7 @@ type entry = {
   entry_id : int;
   created_by : string;
   summary : string option;
-  kind : string; [@key "type"] [@openapi.enum "config,template,prompt"]
+  kind : string; [@key "type"] [@check "'config' | 'template' | 'prompt'"]
 }
 [@@deriving response_codec]
 [@@openapi.component "Entry"]
@@ -108,7 +108,7 @@ let () =
         ])
 ```
 
-`[@openapi.enum]` documents the closed set, so a generated TypeScript client gets the
+`[@check "'config' | ..."]` documents the closed set as a string `enum`, so a generated TypeScript client gets the
 union `'config' | 'template' | 'prompt'` instead of `string`.
 
 ## 3. Respond with a domain value
@@ -216,15 +216,32 @@ let () =
 
 A body that has the right structure but the wrong **values** is a `422` naming each
 field, so a form can show the message next to its input. The cheapest rules are the
-schema's own: `[@openapi.minLength]`, `[@openapi.maxLength]`, `[@openapi.min]`,
-`[@openapi.max]`, `[@openapi.minItems]`, `[@openapi.maxItems]`, `[@openapi.pattern]`,
-and `[@openapi.enum]`. They are documented in the schema and checked before the handler
-runs, and the errors of independent fields accumulate:
+schema's own, written with `[@check "..."]` as an [ArkType](https://arktype.io)
+definition of the field's value:
+
+| `[@check "..."]` | JSON Schema |
+| --- | --- |
+| `"1 <= string <= 20"`, `"string == 8"` | `minLength` / `maxLength` (code points) |
+| `"0 < number <= 10"` | `exclusiveMinimum` / `maximum` |
+| `"string[] <= 5"` | `maxItems` |
+| `"string.email"`, `{\|/^[a-z]+$/\|}` | a checked `pattern` |
+| `"number % 5"` | `multipleOf` |
+| `"'draft' \| 'published'"` | `enum` |
+| `"string >= 1 & string.alphanumeric"` | both: `&` intersects |
+
+The subject agrees with the OCaml type (`string`, `number` for `int` and `float`,
+`string[]` for a `string list`), and a rule that contradicts it or can never hold is a
+PPX error at the field. [`[@check]` in ArkType syntax](check-syntax.md) is the full
+reference: every term, its message, the compile errors, and the differences from
+ArkType.
+
+The rules are documented in the schema and checked before the handler runs, and the
+errors of independent fields accumulate:
 
 ```ocaml
 type tag_input = {
-  label : string; [@openapi.minLength "1"] [@openapi.maxLength "20"]
-  weight : int; [@openapi.min "1"] [@openapi.max "10"]
+  label : string; [@check "1 <= string <= 20"]
+  weight : int; [@check "1 <= number <= 10"]
 }
 [@@deriving request_codec]
 
@@ -372,7 +389,7 @@ The handler's argument type is whatever the last step produces, here `int * int`
 | --- | --- | --- |
 | `[@@deriving response_codec]` on `x` | `x_response`, `x_to_yojson`, `x_of_yojson`, `x_openapi_schema` | |
 | `[@@deriving request_codec]` on `x` | `x_codec`, a strict `x_of_yojson`, `x_to_yojson`, `x_openapi_schema` | `400` if malformed or unknown fields |
-| `[@openapi.minLength "1"]` and the other constraints | documented, checked rules | `422` per field |
+| `[@check "1 <= string <= 20"]` and the other constraints | documented, checked rules | `422` per field |
 | `[@validate rule]`, `[@parse f]`, `[@wire M]` | the handler receives the parsed type | `422` per field |
 | `Api_codec.Request.and_then check` | a rule across fields, or a conversion | `422` named by `check` |
 | `Api_codec.Response.contramap f` | a domain value in, the same wire schema out | |

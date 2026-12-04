@@ -243,17 +243,6 @@ let expression_of_json ~loc json =
     (pexp_ident ~loc { txt = Longident.parse "Yojson.Safe.from_string"; loc })
     [ (Nolabel, estring ~loc (Yojson.Safe.to_string json)) ]
 
-let json_of_integer value =
-  match int_of_string_opt value with Some value -> `Int value | None -> `String value
-
-let json_of_number value =
-  match int_of_string_opt value with
-  | Some value -> `Int value
-  | None -> (
-      match float_of_string_opt value with
-      | Some value -> `Float value
-      | None -> `String value)
-
 let generated_longident = function
   | Lident name -> Lident (name ^ "_openapi_schema")
   | Ldot (parent, name) -> Ldot (parent, name ^ "_openapi_schema")
@@ -276,36 +265,572 @@ let constraints_expression ~loc constraints =
          pexp_tuple ~loc [ estring ~loc name; expression_of_json ~loc json ])
        constraints)
 
-(* [@openapi.*] field attributes become JSON Schema constraint keywords. They are
-   applied through [Openapi_schema_runtime.constrain], so a constraint on an [option]
-   field lands on the concrete branch of its [anyOf]. *)
+(* The concrete scalar a constraint applies to: under an [option] or a [Json_field.t],
+   the type of the value itself. *)
+let rec concrete_kind typ =
+  match is_json_field_type typ with
+  | Some item -> concrete_kind item
+  | None -> (
+      match typ.ptyp_desc with
+      | Ptyp_constr ({ txt = Lident "option"; _ }, [ item ]) -> concrete_kind item
+      | Ptyp_constr ({ txt = Lident name; _ }, _) -> name
+      | _ -> "custom")
+
+(* [@check "..."] takes an ArkType definition (https://arktype.io) of the field's value
+   and lowers it to JSON Schema keywords, which document the field and are what
+   [request_codec] checks before the handler runs. The OCaml type already says what the
+   value is, so the definition must agree with it and only narrows it:
+
+   {v
+   definition := branch ("|" branch)*       a union of literals only (an [enum])
+   branch     := term ("&" term)*           an intersection
+   term       := subject [op limit]         string >= 1, number < 10, string[] <= 5
+               | limit lop subject lop limit   1 <= string <= 20   (lop: < <=)
+               | "number" "%" divisor       number % 2
+               | "/" regex "/"              /^[a-z]+$/
+               | 'literal' | "literal" | n  'draft', 3
+   subject    := string | number | keyword | item "[]"
+   v}
+
+   The grammar, its semantics, and its errors are documented in
+   docs/product/check-syntax.md. *)
+
+type check_token =
+  | Word of string
+  | Number of string
+  | Literal of string
+  | Regex of string
+  | Symbol of string
+
+let check_fail ~loc text fmt =
+  Location.raise_errorf ~loc ("[@check \"%s\"]: " ^^ fmt) text
+
+let check_tokens ~loc text =
+  let fail fmt = check_fail ~loc text fmt in
+  let length = String.length text in
+  let rec skip index =
+    if
+      index < length
+      && (text.[index] = ' ' || text.[index] = '\t' || text.[index] = '\n')
+    then skip (index + 1)
+    else index
+  in
+  let take_while start predicate =
+    let rec go index =
+      if index < length && predicate text.[index] then go (index + 1) else index
+    in
+    go start
+  in
+  let is_word c =
+    c = '_' || c = '.'
+    || ('a' <= c && c <= 'z')
+    || ('A' <= c && c <= 'Z')
+    || ('0' <= c && c <= '9')
+  in
+  let is_digit c = '0' <= c && c <= '9' in
+  let rec tokens index =
+    let index = skip index in
+    if index >= length then []
+    else
+      let c = text.[index] in
+      if c = '\'' || c = '"' then
+        match String.index_from_opt text (index + 1) c with
+        | None -> fail "unterminated string literal"
+        | Some close ->
+            Literal (String.sub text (index + 1) (close - index - 1))
+            :: tokens (close + 1)
+      else if c = '/' then (
+        let rec close position =
+          if position >= length then fail "unterminated regex: expected a closing /"
+          else if text.[position] = '\\' then close (position + 2)
+          else if text.[position] = '/' then position
+          else close (position + 1)
+        in
+        let stop = close (index + 1) in
+        if stop + 1 < length && is_word text.[stop + 1] then
+          fail "regex flags are not supported; write the case variants into the pattern";
+        Regex (String.sub text (index + 1) (stop - index - 1)) :: tokens (stop + 1))
+      else if is_digit c || (c = '-' && index + 1 < length && is_digit text.[index + 1])
+      then
+        let stop = take_while (index + 1) (fun c -> is_digit c || c = '.') in
+        Number (String.sub text index (stop - index)) :: tokens stop
+      else if is_word c then
+        let stop = take_while index is_word in
+        let word = String.sub text index (stop - index) in
+        if stop + 1 < length && text.[stop] = '[' && text.[stop + 1] = ']' then
+          Word (word ^ "[]") :: tokens (stop + 2)
+        else Word word :: tokens stop
+      else
+        let two = if index + 1 < length then String.sub text index 2 else "" in
+        match two with
+        | "<=" | ">=" | "==" -> Symbol two :: tokens (index + 2)
+        | _ -> (
+            match c with
+            | '<' | '>' | '&' | '|' | '%' ->
+                Symbol (String.make 1 c) :: tokens (index + 1)
+            | _ -> fail "unexpected character %C" c)
+  in
+  tokens 0
+
+(* ArkType's string keywords that only accept or reject: (keyword, format, what a value
+   must be, pattern). Each pattern is ocaml-re Perl syntax and valid ECMA-262, with no
+   lookaround or backreferences; test/check_attribute_test.ml pins each one with values
+   it must accept and reject. *)
+let check_string_keywords =
+  let hex = "[0-9A-Fa-f]" in
+  let octet = {|(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])|} in
+  let ipv4 = Printf.sprintf {|(%s\.){3}%s|} octet octet in
+  let h = hex ^ "{1,4}" in
+  let ipv6 =
+    String.concat "|"
+      [
+        Printf.sprintf "(%s:){7}%s" h h;
+        Printf.sprintf "(%s:){1,7}:" h;
+        Printf.sprintf "(%s:){1,6}:%s" h h;
+        Printf.sprintf "(%s:){1,5}(:%s){1,2}" h h;
+        Printf.sprintf "(%s:){1,4}(:%s){1,3}" h h;
+        Printf.sprintf "(%s:){1,3}(:%s){1,4}" h h;
+        Printf.sprintf "(%s:){1,2}(:%s){1,5}" h h;
+        Printf.sprintf "%s:(:%s){1,6}" h h;
+        Printf.sprintf ":((:%s){1,7}|:)" h;
+        Printf.sprintf "(%s:){6}%s" h ipv4;
+        Printf.sprintf "::([Ff]{4}(:0{1,4})?:)?%s" ipv4;
+        Printf.sprintf "(%s:){1,4}:%s" h ipv4;
+      ]
+  in
+  let date = {|[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])|} in
+  let time =
+    {|[Tt ]([01][0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9](\.[0-9]+)?)?([Zz]|[+-]([01][0-9]|2[0-3]):?[0-5][0-9])?|}
+  in
+  let iso = Printf.sprintf "^%s(%s)?$" date time in
+  let uuid version =
+    Printf.sprintf "^%s{8}-%s{4}-%s%s{3}-[89ABab]%s{3}-%s{12}$" hex hex version hex hex
+      hex
+  in
+  [
+    ( "string.email",
+      Some "email",
+      "an email address",
+      {|^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$|} );
+    ( "string.uuid",
+      Some "uuid",
+      "a UUID",
+      Printf.sprintf "^%s{8}-%s{4}-%s{4}-%s{4}-%s{12}$" hex hex hex hex hex );
+  ]
+  @ List.map
+      (fun v -> ("string.uuid.v" ^ v, Some "uuid", "a version " ^ v ^ " UUID", uuid v))
+      [ "1"; "2"; "3"; "4"; "5"; "6"; "7"; "8" ]
+  @ [
+      ( "string.url",
+        Some "uri",
+        "a URL",
+        {|^[A-Za-z][A-Za-z0-9+.-]*://[^\s/?#]+[^\s]*$|} );
+      ("string.ip", None, "an IP address", Printf.sprintf "^(%s|%s)$" ipv4 ipv6);
+      ("string.ip.v4", Some "ipv4", "an IPv4 address", Printf.sprintf "^%s$" ipv4);
+      ("string.ip.v6", Some "ipv6", "an IPv6 address", Printf.sprintf "^(%s)$" ipv6);
+      ("string.date", None, "an ISO 8601 date", iso);
+      ("string.date.iso", None, "an ISO 8601 date", iso);
+      ( "string.date.epoch",
+        None,
+        "an integer string representing a safe Unix timestamp",
+        (* JavaScript's Date range: |ms| <= 8640000000000000. *)
+        {|^(0|-?([1-9][0-9]{0,14}|[1-7][0-9]{15}|8[0-5][0-9]{14}|86[0-3][0-9]{13}|8640000000000000))$|}
+      );
+      ("string.alpha", None, "only letters", {|^[A-Za-z]*$|});
+      ("string.alphanumeric", None, "only letters and digits", {|^[A-Za-z0-9]*$|});
+      ("string.digits", None, "only digits", {|^[0-9]*$|});
+      ("string.hex", None, "hex characters", {|^[0-9A-Fa-f]+$|});
+      ( "string.base64",
+        Some "byte",
+        "base64-encoded",
+        {|^([A-Za-z0-9+/]{4})*([A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$|} );
+      ( "string.base64.url",
+        None,
+        "base64url-encoded",
+        {|^([A-Za-z0-9_-]{4})*([A-Za-z0-9_-]{2}(==)?|[A-Za-z0-9_-]{3}=?)?$|} );
+      ("string.integer", None, "a well-formed integer string", {|^(0|-?[1-9][0-9]*)$|});
+      ( "string.numeric",
+        None,
+        "a well-formed numeric string",
+        {|^-?(0|[1-9][0-9]*)(\.[0-9]+)?$|} );
+      ( "string.semver",
+        None,
+        "a semantic version",
+        {|^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$|}
+      );
+      ("string.trim.preformatted", None, "trimmed", {|^(\S([\s\S]*\S)?)?$|});
+      ("string.lower.preformatted", None, "only lowercase", {|^[^A-Z]*$|});
+      ("string.upper.preformatted", None, "only uppercase", {|^[^a-z]*$|});
+      ("string.capitalize.preformatted", None, "capitalized", {|^([^a-z][\s\S]*)?$|});
+    ]
+
+let check_number_keywords = [ "number.integer"; "number.safe"; "number.epoch" ]
+let check_morphs = [ "trim"; "lower"; "upper"; "capitalize"; "normalize" ]
+
+(* A bound side: the limit, as written, and whether it excludes the limit itself. *)
+type check_bound = { limit : float; json : Yojson.Safe.t; exclusive : bool }
+
+let check_constraints field =
+  match
+    List.find_opt
+      (fun attribute -> String.equal (attribute_name attribute) "check")
+      field.pld_attributes
+  with
+  | None -> []
+  | Some attribute -> (
+      let text, loc =
+        match attribute.attr_payload with
+        | PStr
+            [
+              {
+                pstr_desc =
+                  Pstr_eval
+                    ({ pexp_desc = Pexp_constant (Pconst_string (text, loc, _)); _ }, _);
+                _;
+              };
+            ] ->
+            (text, loc)
+        | _ ->
+            Location.raise_errorf ~loc:attribute.attr_loc
+              "[@check] takes an ArkType definition as a string: [@check \"string >= \
+               1\"]"
+      in
+      let fail fmt = check_fail ~loc text fmt in
+      let kind = concrete_kind field.pld_type in
+      let item_kind =
+        let rec item typ =
+          match is_json_field_type typ with
+          | Some inner -> item inner
+          | None -> (
+              match typ.ptyp_desc with
+              | Ptyp_constr ({ txt = Lident "option"; _ }, [ inner ]) -> item inner
+              | Ptyp_constr ({ txt = Lident ("list" | "array"); _ }, [ inner ]) ->
+                  concrete_kind inner
+              | _ -> "custom")
+        in
+        item field.pld_type
+      in
+      (* What the field's OCaml type is, in ArkType's words. *)
+      let ark_of = function
+        | "string" -> Some "string"
+        | "int" | "int32" | "int64" | "nativeint" | "float" -> Some "number"
+        | "bool" -> Some "boolean"
+        | _ -> None
+      in
+      let measure, expected =
+        match kind with
+        | "string" -> (`Length, "string")
+        | "int" | "int32" | "int64" | "nativeint" -> (`Integer, "number")
+        | "float" -> (`Number, "number")
+        | "list" | "array" ->
+            (`Items, Option.value ~default:"unknown" (ark_of item_kind) ^ "[]")
+        | other ->
+            fail
+              "[@check] narrows a string, int, float, list, or array field; this field \
+               is %s"
+              other
+      in
+      let subject word =
+        let base =
+          match String.index_opt word '.' with
+          | Some dot -> String.sub word 0 dot
+          | None -> word
+        in
+        let matches =
+          String.equal word expected
+          || (measure = `Items && word = "unknown[]")
+          || (String.equal base expected && String.contains word '.')
+        in
+        if not matches then
+          if String.ends_with ~suffix:"[]" word && String.contains word '.' then
+            fail "constraints on array items are not supported; only the item count"
+          else
+            fail "this field is %s, so its subject is %s, not %s"
+              (match kind with "list" | "array" -> item_kind ^ " " ^ kind | k -> k)
+              expected word;
+        if String.contains word '.' then
+          let leaf =
+            String.sub word
+              (String.rindex word '.' + 1)
+              (String.length word - String.rindex word '.' - 1)
+          in
+          if List.mem leaf check_morphs || leaf = "parse" then
+            let preformatted = word ^ ".preformatted" in
+            fail
+              "%s is an ArkType morph: it changes the value, and [@check] only accepts \
+               or rejects one. %s"
+              word
+              (if
+                 List.exists
+                   (fun (name, _, _, _) -> name = preformatted)
+                   check_string_keywords
+               then "To require input that is already in that form, use " ^ preformatted
+               else "Use [@validate] or [@parse] for a conversion")
+          else if
+            not
+              (List.exists (fun (name, _, _, _) -> name = word) check_string_keywords
+              || List.mem word check_number_keywords)
+          then
+            fail "unknown keyword %s; [@check] knows %s" word
+              (String.concat ", "
+                 (List.map (fun (name, _, _, _) -> name) check_string_keywords
+                 @ check_number_keywords))
+      in
+      let lower = ref None and upper = ref None in
+      let divisor = ref None and literals = ref [] and patterns = ref [] in
+      let limit text =
+        match measure with
+        | `Length | `Items -> (
+            match int_of_string_opt text with
+            | Some n when n >= 0 ->
+                { limit = float_of_int n; json = `Int n; exclusive = false }
+            | _ ->
+                fail "%s limit is a non-negative integer, not %s"
+                  (if measure = `Length then "a length" else "an item count")
+                  text)
+        | `Integer | `Number -> (
+            match (int_of_string_opt text, float_of_string_opt text) with
+            | Some n, _ -> { limit = float_of_int n; json = `Int n; exclusive = false }
+            | None, Some f when Float.is_finite f ->
+                { limit = f; json = `Float f; exclusive = false }
+            | _ -> fail "%s is not a number" text)
+      in
+      (* Intersecting a bound keeps the tighter one, as ArkType does. *)
+      let tighten cell compare bound =
+        match !cell with
+        | Some current
+          when compare current.limit bound.limit > 0
+               || (current.limit = bound.limit && current.exclusive) ->
+            ()
+        | _ -> cell := Some bound
+      in
+      let add_bound op bound =
+        let exclusive = { bound with exclusive = true } in
+        match op with
+        | ">=" -> tighten lower compare bound
+        | ">" -> tighten lower compare exclusive
+        | "<=" -> tighten upper (fun a b -> compare b a) bound
+        | "<" -> tighten upper (fun a b -> compare b a) exclusive
+        | "==" ->
+            if measure = `Integer || measure = `Number then
+              fail
+                "== is an exact length or item count; a number is a literal: write %s"
+                (Yojson.Safe.to_string bound.json);
+            tighten lower compare bound;
+            tighten upper (fun a b -> compare b a) bound
+        | op -> fail "%s is not a comparator" op
+      in
+      let within limit =
+        add_bound ">="
+          { limit = float_of_int (-limit); json = `Int (-limit); exclusive = false };
+        add_bound "<="
+          { limit = float_of_int limit; json = `Int limit; exclusive = false }
+      in
+      let keyword word =
+        match
+          List.find_opt (fun (name, _, _, _) -> name = word) check_string_keywords
+        with
+        | Some (_, format, description, pattern) ->
+            patterns := (pattern, format, Some description) :: !patterns
+        | None -> (
+            match word with
+            | "number.integer" ->
+                if measure = `Number then
+                  divisor := Some (match !divisor with Some d -> d | None -> 1)
+            | "number.safe" -> within 9007199254740991
+            | "number.epoch" ->
+                (* JavaScript's Date range, in milliseconds. *)
+                if measure = `Number then
+                  divisor := Some (match !divisor with Some d -> d | None -> 1);
+                within 8640000000000000
+            | _ -> ())
+      in
+      let literal token =
+        match (token, measure) with
+        | Literal value, `Length -> `String value
+        | Number value, `Integer -> (
+            match int_of_string_opt value with
+            | Some n -> `Int n
+            | None -> fail "%s is not an int literal" value)
+        | Number value, `Number -> `Float (float_of_string value)
+        | (Literal _ | Number _), _ ->
+            fail "a literal must be a value of the field's type (%s)" expected
+        | _ -> fail "expected a literal"
+      in
+      let flip = function
+        | ">" -> "<"
+        | ">=" -> "<="
+        | "<" -> ">"
+        | "<=" -> ">="
+        | op -> op
+      in
+      let is_comparator op = List.mem op [ "<"; "<="; ">"; ">="; "==" ] in
+      let term = function
+        | Regex pattern :: rest ->
+            (match Re.Perl.re pattern with
+            | (_ : Re.t) -> ()
+            | exception (Re.Perl.Parse_error | Re.Perl.Not_supported) ->
+                fail
+                  "/%s/ is not a supported regex (ocaml-re's Perl syntax: no \
+                   lookaround or backreferences)"
+                  pattern);
+            patterns := (pattern, None, None) :: !patterns;
+            rest
+        | Number low :: Symbol lop :: Word word :: rest when is_comparator lop -> (
+            subject word;
+            keyword word;
+            match rest with
+            | Symbol rop :: Number high :: rest when is_comparator rop ->
+                if not (List.mem lop [ "<"; "<=" ] && List.mem rop [ "<"; "<=" ]) then
+                  fail "a range is written with < or <= on both sides: %s < %s < %s" low
+                    word high;
+                add_bound (flip lop) (limit low);
+                add_bound rop (limit high);
+                rest
+            | _ ->
+                fail "a left bound needs a right bound; write %s %s %s" word (flip lop)
+                  low)
+        | Word word :: Symbol "%" :: rest -> (
+            subject word;
+            keyword word;
+            if measure <> `Integer && measure <> `Number then fail "%% divides a number";
+            match rest with
+            | Number text :: rest -> (
+                match int_of_string_opt text with
+                | Some d when d > 0 ->
+                    let rec gcd a b = if b = 0 then a else gcd b (a mod b) in
+                    divisor :=
+                      Some (match !divisor with Some e -> e / gcd e d * d | None -> d);
+                    rest
+                | _ -> fail "a divisor is a positive integer, not %s" text)
+            | _ -> fail "%% needs a divisor: number %% 2")
+        | Word word :: Symbol op :: Number text :: rest when is_comparator op ->
+            subject word;
+            keyword word;
+            add_bound op (limit text);
+            rest
+        | Word word :: rest ->
+            subject word;
+            if not (String.contains word '.') then
+              fail "%s alone adds no constraint; the OCaml type already says it" word;
+            keyword word;
+            rest
+        | ((Literal _ | Number _) as token) :: rest ->
+            literals := literal token :: !literals;
+            rest
+        | Symbol op :: _ -> fail "unexpected %s" op
+        | [] -> fail "expected a constraint"
+      in
+      let rec branch tokens =
+        let rest = term tokens in
+        match rest with Symbol "&" :: rest -> branch rest | rest -> rest
+      in
+      let rec definition tokens branches =
+        let before = List.length !literals in
+        let rest = branch tokens in
+        let branches = (List.length !literals - before) :: branches in
+        match rest with
+        | Symbol "|" :: rest -> definition rest branches
+        | [] -> branches
+        | token :: _ ->
+            fail "unexpected %s"
+              (match token with
+              | Word w | Number w -> w
+              | Literal l -> "'" ^ l ^ "'"
+              | Regex r -> "/" ^ r ^ "/"
+              | Symbol s -> s)
+      in
+      let tokens = check_tokens ~loc text in
+      let branches = definition tokens [] in
+      let constrained =
+        !lower <> None || !upper <> None || !divisor <> None || !patterns <> []
+      in
+      if !literals <> [] && (constrained || List.exists (fun n -> n <> 1) branches) then
+        fail "literals combine only with other literals, by |";
+      if !literals = [] && List.length branches > 1 then
+        fail "a union of constraints is not supported; | joins literals only";
+      (* An empty intersection is an error where it is written, as in ArkType. *)
+      (match (!lower, !upper) with
+      | Some low, Some high ->
+          let empty =
+            match measure with
+            | `Integer | `Length | `Items ->
+                let low =
+                  if low.exclusive then Float.floor low.limit +. 1.
+                  else Float.ceil low.limit
+                in
+                let high =
+                  if high.exclusive then Float.ceil high.limit -. 1.
+                  else Float.floor high.limit
+                in
+                low > high
+            | `Number ->
+                low.limit > high.limit
+                || (low.limit = high.limit && (low.exclusive || high.exclusive))
+          in
+          let show side b =
+            Printf.sprintf "%s %s"
+              (if b.exclusive then side else side ^ "=")
+              (Yojson.Safe.to_string b.json)
+          in
+          if empty then
+            fail "the intersection of %s and %s is unsatisfiable%s" (show ">" low)
+              (show "<" high)
+              (if measure = `Integer then " for an int" else "")
+      | _ -> ());
+      let lower_key, upper_key =
+        match measure with
+        | `Length -> ("minLength", "maxLength")
+        | `Items -> ("minItems", "maxItems")
+        | `Integer | `Number -> ("minimum", "maximum")
+      in
+      let side key exclusive_key shift = function
+        | None -> []
+        | Some { json; exclusive = false; _ } -> [ (key, json) ]
+        | Some { json = `Int n; exclusive = true; _ }
+          when measure <> `Integer && measure <> `Number ->
+            [ (key, `Int (n + shift)) ]
+        | Some { json; _ } -> [ (exclusive_key, json) ]
+      in
+      side lower_key "exclusiveMinimum" 1 !lower
+      @ side upper_key "exclusiveMaximum" (-1) !upper
+      @ (match !divisor with Some d -> [ ("multipleOf", `Int d) ] | None -> [])
+      @ (match List.rev !literals with
+        | [] -> []
+        | values -> [ ("enum", `List values) ])
+      @
+      match List.rev !patterns with
+      | [] -> []
+      | patterns ->
+          [
+            ( "allOf",
+              `List
+                (List.map
+                   (fun (pattern, format, description) ->
+                     `Assoc
+                       (("pattern", `String pattern)
+                        :: Option.to_list
+                             (Option.map (fun f -> ("format", `String f)) format)
+                       @ Option.to_list
+                           (Option.map
+                              (fun d -> ("description", `String d))
+                              description)))
+                   patterns) );
+          ])
+
+(* A field's JSON Schema keywords: its [@check] rule plus the descriptive
+   [@openapi.format] and [@openapi.description]. They are applied through
+   [Openapi_schema_runtime.constrain], so a constraint on an [option] field lands on the
+   concrete branch of its [anyOf]. *)
 let field_constraints field =
-  let attributes = field.pld_attributes in
-  let constraint_of attribute keyword to_json =
+  let describe attribute keyword =
     Option.map
-      (fun value -> (keyword, to_json value))
-      (string_attribute attribute attributes)
+      (fun value -> (keyword, `String value))
+      (string_attribute attribute field.pld_attributes)
   in
   List.filter_map Fun.id
-    [
-      constraint_of "openapi.format" "format" (fun value -> `String value);
-      constraint_of "openapi.description" "description" (fun value -> `String value);
-      constraint_of "openapi.pattern" "pattern" (fun value -> `String value);
-      constraint_of "openapi.min" "minimum" json_of_number;
-      constraint_of "openapi.max" "maximum" json_of_number;
-      constraint_of "openapi.minLength" "minLength" json_of_integer;
-      constraint_of "openapi.maxLength" "maxLength" json_of_integer;
-      constraint_of "openapi.minItems" "minItems" json_of_integer;
-      constraint_of "openapi.maxItems" "maxItems" json_of_integer;
-      (match string_attribute "openapi.enum" attributes with
-      | None -> None
-      | Some value ->
-          Some
-            ( "enum",
-              `List
-                (value |> String.split_on_char ','
-                |> List.map (fun item -> `String (String.trim item))) ));
-    ]
+    [ describe "openapi.format" "format"; describe "openapi.description" "description" ]
+  @ check_constraints field
 
 let rec schema_expression core_type =
   let loc = core_type.ptyp_loc in
@@ -597,55 +1122,6 @@ let rec constraint_json ~loc typ value =
         "request_codec: constraints require a string, number, option, list, or array \
          field"
 
-let validate_constraints field constraints =
-  let rec concrete typ =
-    match is_json_field_type typ with
-    | Some item -> concrete item
-    | None -> (
-        match typ.ptyp_desc with
-        | Ptyp_constr ({ txt = Lident "option"; _ }, [ item ]) -> concrete item
-        | Ptyp_constr ({ txt = Lident name; _ }, _) -> name
-        | _ -> "custom")
-  in
-  let kind = concrete field.pld_type in
-  List.iter
-    (fun (key, value) ->
-      let allowed =
-        match key with
-        | "minLength" | "maxLength" | "enum" -> kind = "string"
-        | "minimum" | "maximum" -> List.mem kind [ "int"; "int32"; "int64"; "float" ]
-        | "minItems" | "maxItems" -> List.mem kind [ "list"; "array" ]
-        | _ -> false
-      in
-      if not allowed then
-        Location.raise_errorf ~loc:field.pld_loc
-          "request_codec: %s is not a supported constraint on %s" key kind;
-      match (key, value) with
-      | ("minLength" | "maxLength" | "minItems" | "maxItems"), `Int n when n >= 0 -> ()
-      | ("minimum" | "maximum"), `Int _ -> ()
-      | ("minimum" | "maximum"), `Float n when Float.is_finite n -> ()
-      | "enum", `List (_ :: _) -> ()
-      | _ ->
-          Location.raise_errorf ~loc:field.pld_loc
-            "request_codec: invalid %s constraint" key)
-    constraints;
-  List.iter
-    (fun (lower, upper) ->
-      let number = function
-        | `Int n -> Some (float_of_int n)
-        | `Float n -> Some n
-        | _ -> None
-      in
-      match (List.assoc_opt lower constraints, List.assoc_opt upper constraints) with
-      | Some low, Some high -> (
-          match (number low, number high) with
-          | Some low, Some high when low > high ->
-              Location.raise_errorf ~loc:field.pld_loc "request_codec: %s exceeds %s"
-                lower upper
-          | _ -> ())
-      | _ -> ())
-    [ ("minimum", "maximum"); ("minLength", "maxLength"); ("minItems", "maxItems") ]
-
 let checked_validator ~loc ~type_name ~next fields =
   let open Ast_builder.Default in
   let checks =
@@ -656,11 +1132,6 @@ let checked_validator ~loc ~type_name ~next fields =
           |> List.filter (fun (key, _) ->
               not (List.mem key [ "format"; "description" ]))
         in
-        if List.mem_assoc "pattern" constraints then
-          Location.raise_errorf ~loc:field.pld_loc
-            "request_codec: pattern validation is not supported; use an explicit \
-             domain parser";
-        validate_constraints field constraints;
         match constraints with
         | [] -> None
         | _ ->

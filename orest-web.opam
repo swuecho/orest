@@ -33,6 +33,7 @@ depends: [
   "lwt"
   "logs"
   "yojson"
+  "re"
   "uri"
   "ptime"
   "ppx_deriving_yojson"

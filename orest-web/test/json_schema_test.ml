@@ -147,6 +147,59 @@ let test_string_and_number_bounds _ =
   assert_invalid schema (`String "a");
   assert_invalid schema (`String "abcd")
 
+(* The keywords [@check] emits beyond plain bounds. *)
+let test_check_keywords _ =
+  let pattern ?description p =
+    `Assoc
+      (("pattern", `String p)
+      :: Option.to_list (Option.map (fun d -> ("description", `String d)) description))
+  in
+  assert_valid (pattern "^a") (`String "abc");
+  assert_valid (pattern "b") (`String "abc");
+  assert_invalid
+    ~expected:[ "$: does not match the pattern /^b/" ]
+    (pattern "^b") (`String "abc");
+  assert_invalid ~expected:[ "$: must be only digits" ]
+    (pattern ~description:"only digits" "^[0-9]*$")
+    (`String "12a");
+  (* A pattern ocaml-re cannot read never matches rather than raising. *)
+  assert_invalid (pattern "a(?=b)") (`String "ab");
+  let all = `Assoc [ ("allOf", `List [ pattern "^a"; pattern "c$" ]) ] in
+  assert_valid all (`String "abc");
+  assert_invalid ~expected:[ "$: does not match the pattern /c$/" ] all (`String "ab");
+  let exclusive =
+    `Assoc [ ("exclusiveMinimum", `Int 0); ("exclusiveMaximum", `Float 1.) ]
+  in
+  assert_valid exclusive (`Float 0.5);
+  assert_invalid
+    ~expected:[ "$: is not above the exclusive minimum (0 vs 0)" ]
+    exclusive (`Int 0);
+  assert_invalid
+    ~expected:[ "$: is not below the exclusive maximum (1 vs 1)" ]
+    exclusive (`Float 1.);
+  let divisor = `Assoc [ ("multipleOf", `Int 3) ] in
+  assert_valid divisor (`Int 9);
+  assert_invalid ~expected:[ "$: is not a multiple of 3 (10)" ] divisor (`Int 10);
+  assert_invalid (`Assoc [ ("multipleOf", `Int 1) ]) (`Float 1.5)
+
+(* When the value's type admits only one [anyOf] branch, its own errors are reported. *)
+let test_any_of_reports_the_only_admitted_branch _ =
+  let nullable =
+    `Assoc
+      [
+        ( "anyOf",
+          `List
+            [
+              `Assoc [ ("type", `String "string"); ("maxLength", `Int 2) ];
+              `Assoc [ ("type", `String "null") ];
+            ] );
+      ]
+  in
+  assert_invalid
+    ~expected:[ "$: is longer than the maximum length (3 vs 2)" ]
+    nullable (`String "abc");
+  assert_invalid ~expected:[ "$: does not match any allowed shape" ] nullable (`Int 1)
+
 let suite =
   "json_schema"
   >::: [
@@ -158,6 +211,9 @@ let suite =
          "anyOf nullable" >:: test_any_of_nullable;
          "oneOf variant" >:: test_one_of_variant;
          "string and number bounds" >:: test_string_and_number_bounds;
+         "check keywords" >:: test_check_keywords;
+         "anyOf reports the only admitted branch"
+         >:: test_any_of_reports_the_only_admitted_branch;
        ]
 
 let () = run_test_tt_main suite
