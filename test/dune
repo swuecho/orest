@@ -93,4 +93,4 @@
  (modules check_attribute_test)
  (preprocess
   (pps ppx_deriving_yojson ppx_openapi_schema))
- (libraries ounit2 orest_web openapi yojson))
+ (libraries ounit2 orest_web openapi ppx_openapi_schema re yojson))

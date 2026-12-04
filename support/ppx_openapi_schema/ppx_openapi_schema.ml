@@ -373,8 +373,40 @@ let check_tokens ~loc text =
   tokens 0
 
 (* ArkType's string keywords that only accept or reject: (keyword, format, what a value
-   must be, pattern). The patterns are ocaml-re Perl syntax and ECMA-262 alike. *)
+   must be, pattern). Each pattern is ocaml-re Perl syntax and valid ECMA-262, with no
+   lookaround or backreferences; test/check_attribute_test.ml pins each one with values
+   it must accept and reject. *)
 let check_string_keywords =
+  let hex = "[0-9A-Fa-f]" in
+  let octet = {|(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])|} in
+  let ipv4 = Printf.sprintf {|(%s\.){3}%s|} octet octet in
+  let h = hex ^ "{1,4}" in
+  let ipv6 =
+    String.concat "|"
+      [
+        Printf.sprintf "(%s:){7}%s" h h;
+        Printf.sprintf "(%s:){1,7}:" h;
+        Printf.sprintf "(%s:){1,6}:%s" h h;
+        Printf.sprintf "(%s:){1,5}(:%s){1,2}" h h;
+        Printf.sprintf "(%s:){1,4}(:%s){1,3}" h h;
+        Printf.sprintf "(%s:){1,3}(:%s){1,4}" h h;
+        Printf.sprintf "(%s:){1,2}(:%s){1,5}" h h;
+        Printf.sprintf "%s:(:%s){1,6}" h h;
+        Printf.sprintf ":((:%s){1,7}|:)" h;
+        Printf.sprintf "(%s:){6}%s" h ipv4;
+        Printf.sprintf "::([Ff]{4}(:0{1,4})?:)?%s" ipv4;
+        Printf.sprintf "(%s:){1,4}:%s" h ipv4;
+      ]
+  in
+  let date = {|[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])|} in
+  let time =
+    {|[Tt ]([01][0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9](\.[0-9]+)?)?([Zz]|[+-]([01][0-9]|2[0-3]):?[0-5][0-9])?|}
+  in
+  let iso = Printf.sprintf "^%s(%s)?$" date time in
+  let uuid version =
+    Printf.sprintf "^%s{8}-%s{4}-%s%s{3}-[89ABab]%s{3}-%s{12}$" hex hex version hex hex
+      hex
+  in
   [
     ( "string.email",
       Some "email",
@@ -383,26 +415,56 @@ let check_string_keywords =
     ( "string.uuid",
       Some "uuid",
       "a UUID",
-      {|^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$|}
-    );
-    ("string.url", Some "uri", "a URL", {|^[A-Za-z][A-Za-z0-9+.-]*://[^\s/?#]+[^\s]*$|});
-    ("string.alpha", None, "only letters", {|^[A-Za-z]*$|});
-    ("string.alphanumeric", None, "only letters and digits", {|^[A-Za-z0-9]*$|});
-    ("string.digits", None, "only digits", {|^[0-9]*$|});
-    ("string.hex", None, "hex characters", {|^[0-9A-Fa-f]+$|});
-    ("string.integer", None, "a well-formed integer string", {|^(0|-?[1-9][0-9]*)$|});
-    ( "string.numeric",
-      None,
-      "a well-formed numeric string",
-      {|^(0|-?[1-9][0-9]*)(\.[0-9]+)?$|} );
-    ( "string.semver",
-      None,
-      "a semantic version",
-      {|^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$|}
-    );
+      Printf.sprintf "^%s{8}-%s{4}-%s{4}-%s{4}-%s{12}$" hex hex hex hex hex );
   ]
+  @ List.map
+      (fun v -> ("string.uuid.v" ^ v, Some "uuid", "a version " ^ v ^ " UUID", uuid v))
+      [ "1"; "2"; "3"; "4"; "5"; "6"; "7"; "8" ]
+  @ [
+      ( "string.url",
+        Some "uri",
+        "a URL",
+        {|^[A-Za-z][A-Za-z0-9+.-]*://[^\s/?#]+[^\s]*$|} );
+      ("string.ip", None, "an IP address", Printf.sprintf "^(%s|%s)$" ipv4 ipv6);
+      ("string.ip.v4", Some "ipv4", "an IPv4 address", Printf.sprintf "^%s$" ipv4);
+      ("string.ip.v6", Some "ipv6", "an IPv6 address", Printf.sprintf "^(%s)$" ipv6);
+      ("string.date", None, "an ISO 8601 date", iso);
+      ("string.date.iso", None, "an ISO 8601 date", iso);
+      ( "string.date.epoch",
+        None,
+        "an integer string representing a safe Unix timestamp",
+        (* JavaScript's Date range: |ms| <= 8640000000000000. *)
+        {|^(0|-?([1-9][0-9]{0,14}|[1-7][0-9]{15}|8[0-5][0-9]{14}|86[0-3][0-9]{13}|8640000000000000))$|}
+      );
+      ("string.alpha", None, "only letters", {|^[A-Za-z]*$|});
+      ("string.alphanumeric", None, "only letters and digits", {|^[A-Za-z0-9]*$|});
+      ("string.digits", None, "only digits", {|^[0-9]*$|});
+      ("string.hex", None, "hex characters", {|^[0-9A-Fa-f]+$|});
+      ( "string.base64",
+        Some "byte",
+        "base64-encoded",
+        {|^([A-Za-z0-9+/]{4})*([A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$|} );
+      ( "string.base64.url",
+        None,
+        "base64url-encoded",
+        {|^([A-Za-z0-9_-]{4})*([A-Za-z0-9_-]{2}(==)?|[A-Za-z0-9_-]{3}=?)?$|} );
+      ("string.integer", None, "a well-formed integer string", {|^(0|-?[1-9][0-9]*)$|});
+      ( "string.numeric",
+        None,
+        "a well-formed numeric string",
+        {|^-?(0|[1-9][0-9]*)(\.[0-9]+)?$|} );
+      ( "string.semver",
+        None,
+        "a semantic version",
+        {|^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$|}
+      );
+      ("string.trim.preformatted", None, "trimmed", {|^(\S([\s\S]*\S)?)?$|});
+      ("string.lower.preformatted", None, "only lowercase", {|^[^A-Z]*$|});
+      ("string.upper.preformatted", None, "only uppercase", {|^[^a-z]*$|});
+      ("string.capitalize.preformatted", None, "capitalized", {|^([^a-z][\s\S]*)?$|});
+    ]
 
-let check_number_keywords = [ "number.integer"; "number.safe" ]
+let check_number_keywords = [ "number.integer"; "number.safe"; "number.epoch" ]
 let check_morphs = [ "trim"; "lower"; "upper"; "capitalize"; "normalize" ]
 
 (* A bound side: the limit, as written, and whether it excludes the limit itself. *)
@@ -493,10 +555,17 @@ let check_constraints field =
               (String.length word - String.rindex word '.' - 1)
           in
           if List.mem leaf check_morphs || leaf = "parse" then
+            let preformatted = word ^ ".preformatted" in
             fail
               "%s is an ArkType morph: it changes the value, and [@check] only accepts \
-               or rejects one. Use [@validate] or [@parse] for a conversion"
+               or rejects one. %s"
               word
+              (if
+                 List.exists
+                   (fun (name, _, _, _) -> name = preformatted)
+                   check_string_keywords
+               then "To require input that is already in that form, use " ^ preformatted
+               else "Use [@validate] or [@parse] for a conversion")
           else if
             not
               (List.exists (fun (name, _, _, _) -> name = word) check_string_keywords
@@ -551,6 +620,12 @@ let check_constraints field =
             tighten upper (fun a b -> compare b a) bound
         | op -> fail "%s is not a comparator" op
       in
+      let within limit =
+        add_bound ">="
+          { limit = float_of_int (-limit); json = `Int (-limit); exclusive = false };
+        add_bound "<="
+          { limit = float_of_int limit; json = `Int limit; exclusive = false }
+      in
       let keyword word =
         match
           List.find_opt (fun (name, _, _, _) -> name = word) check_string_keywords
@@ -562,16 +637,12 @@ let check_constraints field =
             | "number.integer" ->
                 if measure = `Number then
                   divisor := Some (match !divisor with Some d -> d | None -> 1)
-            | "number.safe" ->
-                let safe = 9007199254740991 in
-                add_bound ">="
-                  {
-                    limit = float_of_int (-safe);
-                    json = `Int (-safe);
-                    exclusive = false;
-                  };
-                add_bound "<="
-                  { limit = float_of_int safe; json = `Int safe; exclusive = false }
+            | "number.safe" -> within 9007199254740991
+            | "number.epoch" ->
+                (* JavaScript's Date range, in milliseconds. *)
+                if measure = `Number then
+                  divisor := Some (match !divisor with Some d -> d | None -> 1);
+                within 8640000000000000
             | _ -> ())
       in
       let literal token =

@@ -165,22 +165,80 @@ String lengths count Unicode code points, not bytes: `"你好"` has length 2.
 
 A keyword is a named rule from ArkType's library. A string keyword is checked by a
 regular expression and documented with a `format` where JSON Schema has one; its
-message says what the value must be.
+message is `must be` followed by the description in the last column.
 
-| Keyword | Accepts | `format` | Message |
+**Identifiers and addresses**
+
+| Keyword | Accepts | Rejects | `format` | must be … |
+| --- | --- | --- | --- | --- |
+| `string.email` | `ada@example.com` | `ada@`, `ada@example` | `email` | an email address |
+| `string.uuid` | any version: `123e4567-e89b-12d3-a456-426614174000` | 31 hex digits, no dashes | `uuid` | a UUID |
+| `string.uuid.v1` … `string.uuid.v8` | that version (the 13th hex digit) with the RFC 9562 variant (`8`, `9`, `a`, `b`): `f47ac10b-58cc-4372-a567-0e02b2c3d479` is a v4 | another version or variant | `uuid` | a version N UUID |
+| `string.url` | `https://example.com/a?b=c`, `ftp://files.example.com/x` | `example.com`, `https://` | `uri` | a URL |
+| `string.ip` | an IPv4 or IPv6 address | `256.0.0.1`, `2001:db8::g` | | an IP address |
+| `string.ip.v4` | `10.0.0.42`, `255.255.255.255` | `256.1.1.1`, `01.2.3.4`, `1.2.3` | `ipv4` | an IPv4 address |
+| `string.ip.v6` | `2001:db8::1`, `::`, `::1`, `::ffff:192.0.2.128` | `2001:db8:::1`, nine groups | `ipv6` | an IPv6 address |
+
+**Dates**
+
+| Keyword | Accepts | Rejects | `format` | must be … |
+| --- | --- | --- | --- | --- |
+| `string.date` | an ISO 8601 date, optionally with a time: `2024-02-29`, `2024-02-29T13:45`, `2024-02-29T13:45:30.123Z`, `2024-02-29 13:45:30+05:30` | `2024-13-01`, `2024/02/29`, `Feb 29 2024`, `24:00` | | an ISO 8601 date |
+| `string.date.iso` | the same as `string.date` | | | an ISO 8601 date |
+| `string.date.epoch` | an integer string of milliseconds within JavaScript's `Date` range, ±8640000000000000: `1700000000000`, `-86400000` | `8640000000000001`, `1.5`, `007` | | an integer string representing a safe Unix timestamp |
+
+ArkType's `string.date` accepts anything JavaScript's `Date.parse` does, which is
+implementation-defined beyond ISO 8601. Here it accepts the ISO 8601 form only, the one
+every engine must parse, so a value is accepted or rejected the same way everywhere. A
+date is checked field by field (month `01`-`12`, day `01`-`31`, hour `00`-`23`), not
+against the calendar: `2023-02-30` passes. To get a `Ptime.t` or a calendar-checked
+date in the handler, parse the field with `[@parse]` or `[@wire]` instead.
+
+**Character sets and encodings**
+
+| Keyword | Accepts | Rejects | `format` | must be … |
+| --- | --- | --- | --- | --- |
+| `string.alpha` | letters `A-Z a-z` only, or empty | `abc1`, `é` | | only letters |
+| `string.alphanumeric` | letters and digits only, or empty | `abc_123` | | only letters and digits |
+| `string.digits` | digits `0-9` only, or empty | `-1`, `1.0` | | only digits |
+| `string.hex` | `0-9 a-f A-F`, at least one | `0x1f`, empty | | hex characters |
+| `string.base64` | padded standard base64: `TWFu`, `TWE=`, `TQ==` | `TQ=`, `TW-_` | `byte` | base64-encoded |
+| `string.base64.url` | URL-safe base64, padding optional: `TW-_`, `TQ` | `TW+/` | | base64url-encoded |
+
+**Numbers and versions written as strings**
+
+| Keyword | Accepts | Rejects | `format` | must be … |
+| --- | --- | --- | --- | --- |
+| `string.integer` | `0`, `42`, `-7` | `007`, `-0`, `+1`, `1.0` | | a well-formed integer string |
+| `string.numeric` | `0`, `3`, `-0.5`, `10.25` | `.5`, `1.`, `01`, `1e5` | | a well-formed numeric string |
+| `string.semver` | `1.2.3`, `1.0.0-rc.1+build.5` | `1.2`, `01.2.3`, `v1.2.3` | | a semantic version |
+
+**Already-formatted text**
+
+ArkType's `string.trim`, `string.lower`, `string.upper`, and `string.capitalize`
+*change* the value. Their `.preformatted` forms only check that the value is already in
+that form, which is what `[@check]` can do:
+
+| Keyword | Accepts | Rejects | must be … |
 | --- | --- | --- | --- |
-| `string.email` | `ada@example.com` | `email` | must be an email address |
-| `string.uuid` | `123e4567-e89b-12d3-a456-426614174000` | `uuid` | must be a UUID |
-| `string.url` | `https://example.com/a?b=c` | `uri` | must be a URL |
-| `string.alpha` | letters `A-Z a-z` only | | must be only letters |
-| `string.alphanumeric` | letters and digits only | | must be only letters and digits |
-| `string.digits` | digits `0-9` only | | must be only digits |
-| `string.hex` | `0-9 a-f A-F`, at least one | | must be hex characters |
-| `string.integer` | `0`, `42`, `-7` (no leading zeros) | | must be a well-formed integer string |
-| `string.numeric` | `3`, `-0.5`, `10.25` | | must be a well-formed numeric string |
-| `string.semver` | `1.2.3`, `1.0.0-rc.1+build.5` | | must be a semantic version |
-| `number.integer` | whole numbers (on a `float` field: `multipleOf: 1`; on an `int` field the type already says so) | | is not a multiple of 1 (…) |
-| `number.safe` | `-(2^53 - 1)` to `2^53 - 1` | | is below the minimum / is above the maximum |
+| `string.trim.preformatted` | no leading or trailing whitespace: `a b` | ` a`, `a ` | trimmed |
+| `string.lower.preformatted` | no uppercase `A-Z`: `abc 1-2` | `Abc` | only lowercase |
+| `string.upper.preformatted` | no lowercase `a-z`: `ABC 1-2` | `aBC` | only uppercase |
+| `string.capitalize.preformatted` | does not start with `a-z`: `Hello world` | `hello` | capitalized |
+
+The case keywords look at ASCII letters only, so `é` counts as neither upper nor
+lower case.
+
+**Numbers**
+
+| Keyword | On an `int` | On a `float` | Message |
+| --- | --- | --- | --- |
+| `number.integer` | nothing to add: the type is whole | `multipleOf: 1` | is not a multiple of 1 (…) |
+| `number.safe` | `-(2^53 - 1)` to `2^53 - 1` | the same | is below the minimum / is above the maximum (…) |
+| `number.epoch` | ±8640000000000000 (milliseconds) | the same, and whole | is above the maximum (…) / is not a multiple of 1 (…) |
+
+Every string keyword is pinned by `test/check_attribute_test.ml` with values it must
+accept and values it must reject; adding a keyword without them fails the test.
 
 `string.alpha`, `string.alphanumeric`, and `string.digits` accept the empty string, as
 in ArkType; add `string >= 1` to require a character. A keyword is also a subject, so
@@ -220,8 +278,59 @@ let () =
   assert (errors contact_codec { ok with release = "1.0" } = [ ("release", "must be a semantic version") ])
 ```
 
+The newer keywords work the same way:
+
+```ocaml
+type device = {
+  address : string; [@check "string.ip"]
+  gateway : string; [@check "string.ip.v4"]
+  serial : string; [@check "string.uuid.v4"]
+  seen_on : string; [@check "string.date"]
+  seen_at : string; [@check "string.date.epoch"]
+  firmware : string; [@check "string.base64"]
+  label : string; [@check "string.trim.preformatted & string >= 1"]
+}
+[@@deriving request_codec]
+
+let ok =
+  {
+    address = "2001:db8::1";
+    gateway = "192.168.0.1";
+    serial = "f47ac10b-58cc-4372-a567-0e02b2c3d479";
+    seen_on = "2024-02-29T13:45:30Z";
+    seen_at = "1709214330000";
+    firmware = "TWFu";
+    label = "Kitchen";
+  }
+
+let () =
+  assert (errors device_codec ok = []);
+  assert (
+    errors device_codec
+      {
+        address = "2001:db8:::1";
+        gateway = "::1";
+        serial = "f47ac10b-58cc-3372-a567-0e02b2c3d479";
+        seen_on = "29/02/2024";
+        seen_at = "1.5";
+        firmware = "TQ=";
+        label = " Kitchen";
+      }
+    = [
+        ("address", "must be an IP address");
+        ("gateway", "must be an IPv4 address");
+        ("serial", "must be a version 4 UUID");
+        ("seen_on", "must be an ISO 8601 date");
+        ("seen_at", "must be an integer string representing a safe Unix timestamp");
+        ("firmware", "must be base64-encoded");
+        ("label", "must be trimmed");
+      ])
+```
+
 ArkType keywords that **change** the value (morphs such as `string.trim`,
-`string.lower`, or anything ending in `.parse`) are a compile error that points to
+`string.lower`, or anything ending in `.parse`) are a compile error. Where a
+`.preformatted` keyword exists the error names it, for input that must already be in
+that form; otherwise it points to
 [`[@validate]` and `[@parse]`](codec-derivers-tutorial.md#6-parse-fields-into-domain-types),
 which are how a field is converted. A keyword `[@check]` does not know is a compile
 error that lists the ones it does.
@@ -443,8 +552,9 @@ the fix:
 | `'a' \| string >= 1` | literals combine only with other literals, by \| | two fields, or `[@validate]` |
 | `string.email \| string.uuid` | a union of constraints is not supported | `[@validate]`, or a variant with `[@wire]` |
 | `'a' \| 'b'` on an `int` | a literal must be a value of the field's type (number) | `1 \| 2` |
-| `string.trim` | string.trim is an ArkType morph … Use [@validate] or [@parse] | `[@validate]` with `Validation.string ~trim:true` |
-| `string.ip` | unknown keyword string.ip; [@check] knows … | a regex |
+| `string.trim` | string.trim is an ArkType morph … use string.trim.preformatted | `string.trim.preformatted` to reject untrimmed input, or `[@validate]` with `Validation.string ~trim:true` to trim it |
+| `string.date.parse` | string.date.parse is an ArkType morph … Use [@validate] or [@parse] | `[@parse]` into a `Ptime.t` |
+| `string.creditCard` | unknown keyword string.creditCard; [@check] knows … | a regex, or `[@parse]` for a checksum |
 | `string.email[]` | constraints on array items are not supported | a record or domain type per item |
 | `[@check string >= 1]` | [@check] takes an ArkType definition as a string | `[@check "string >= 1"]` |
 | `[@check]` on a `bool` | [@check] narrows a string, int, float, list, or array field | |
@@ -470,6 +580,9 @@ whose shape the OCaml type already fixes. What it leaves out, and why:
 | `Date` bounds (`Date < d'2025-01-01'`) | none | parse dates with `[@parse]` or `[@wire]` |
 | `==` on a number (`number == 5`) | the literal `5` | `==` is ArkType's exact length |
 | The full keyword library | the keywords in [Keywords](#4-keywords) | each one is a tested pattern; add more the same way |
+| `string.date` accepts whatever `Date.parse` does | ISO 8601 only, checked field by field | `Date.parse` is engine-specific beyond ISO 8601 |
+| `string.creditCard`, `string.json`, `string.regex` | not supported | each needs code (a checksum, a parser), not a pattern; use `[@parse]` |
+| `string.ip.v6` zone ids (`fe80::1%eth0`) | not accepted | rarely meaningful across hosts |
 | Messages like *must be at least length 3 (was 2)* | the framework's existing messages | one message style across every `422` |
 
 A rule that needs more than this, such as a check across fields or one that calls a
@@ -537,9 +650,15 @@ term       := subject [op limit]               string >= 1     string.email <= 2
             | literal                          'draft'   "draft"   3   0.5
 subject    := string | number | keyword | item "[]"
 item       := string | number | unknown
-keyword    := string.email | string.uuid | string.url | string.alpha
-            | string.alphanumeric | string.digits | string.hex | string.integer
-            | string.numeric | string.semver | number.integer | number.safe
+keyword    := string.email | string.uuid | string.uuid.v1 … string.uuid.v8
+            | string.url | string.ip | string.ip.v4 | string.ip.v6
+            | string.date | string.date.iso | string.date.epoch
+            | string.alpha | string.alphanumeric | string.digits | string.hex
+            | string.base64 | string.base64.url
+            | string.integer | string.numeric | string.semver
+            | string.trim.preformatted | string.lower.preformatted
+            | string.upper.preformatted | string.capitalize.preformatted
+            | number.integer | number.safe | number.epoch
 op         := < | <= | > | >= | ==
 lop        := < | <=
 limit      := an integer, or a decimal on a number subject (may be negative)

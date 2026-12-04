@@ -24,11 +24,17 @@ definition's subject must agree with it (`string`, `number` for `int` and `float
 `T[]` for a list or array), and the definition only narrows it.
 
 - **Terms:** bounds on either side and ranges, `==` for an exact length, `%` divisors,
-  `/regex/`, the string keywords that only accept or reject (`string.email`,
-  `string.uuid`, `string.url`, `string.alpha`, `string.alphanumeric`, `string.digits`,
-  `string.hex`, `string.integer`, `string.numeric`, `string.semver`) and
-  `number.integer` / `number.safe`, literal unions with `|`, and intersections with
-  `&`.
+  `/regex/`, literal unions with `|`, intersections with `&`, and the keywords that
+  only accept or reject: identifiers (`string.email`, `string.uuid` and its versions,
+  `string.url`, `string.ip` and its versions), dates (`string.date`,
+  `string.date.iso`, `string.date.epoch`), character sets and encodings, numeric
+  strings, `string.semver`, the `.preformatted` forms of ArkType's case and trim
+  morphs, and `number.integer` / `number.safe` / `number.epoch`.
+- **Where a keyword cannot match ArkType exactly, it is stricter and says so:**
+  `string.date` accepts ISO 8601 only (ArkType defers to the engine's `Date.parse`),
+  checked field by field rather than against the calendar; case keywords look at ASCII
+  letters. Keywords that need code rather than a pattern (`string.creditCard`'s
+  checksum, `string.json`) are not offered.
 - **ArkType's semantics:** the tighter bound wins, divisors combine to their least
   common multiple, a strict bound on a number stays exclusive (`exclusiveMinimum`), a
   left bound needs a right bound, and an empty intersection is a compile error,

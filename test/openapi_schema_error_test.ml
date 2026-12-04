@@ -74,8 +74,15 @@ let test_check_errors _ =
       ("string", "'a' & 'b'", "literals combine only with other literals");
       ("string", "string >= 1 | string.email", "a union of constraints is not supported");
       ("string", "string.trim", "string.trim is an ArkType morph");
+      ( "string",
+        "string.lower",
+        "To require input that is already in that form, use string.lower.preformatted"
+      );
+      ("string", "string.date.parse", "Use [@validate] or [@parse] for a conversion");
       ("string", "string.numeric.parse", "is an ArkType morph");
-      ("string", "string.ip", "unknown keyword string.ip; [@check] knows string.email");
+      ( "string",
+        "string.creditCard",
+        "unknown keyword string.creditCard; [@check] knows string.email" );
       ("string list", "string.email[]", "constraints on array items are not supported");
       ("string", "string >= 1 &", "expected a constraint");
       ("string", "string >= 1 string", "unexpected string");
