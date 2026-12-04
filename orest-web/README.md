@@ -742,11 +742,13 @@ with payloads becomes a `oneOf` of tagged arrays that matches the
 `ppx_deriving_yojson` encoding, `["Constructor", arg, ...]`, with an inline
 record argument rendered as an object. Rename a constructor with
 `[@openapi.name "..."]`. `[@openapi.format "..."]` and `[@openapi.description "..."]`
-annotate a field, and `[@check ...]` constrains it in a syntax that reads like the type
-it narrows: `[@check 1 <= string <= 10]` (`minLength`/`maxLength`),
-`[@check 0 <= int <= 100]` (`minimum`/`maximum`), `[@check list <= 5]` (`maxItems`),
-`[@check string =~ "^[a-z]+$"]` (`pattern`), `[@check "a" || "b"]` (`enum`), with
-clauses joined by `&&`. Constraints on an
+annotate a field, and `[@check "..."]` constrains it with an
+[ArkType](https://arktype.io) definition: `[@check "1 <= string <= 10"]`
+(`minLength`/`maxLength`), `[@check "0 < number <= 100"]`
+(`exclusiveMinimum`/`maximum`), `[@check "string[] <= 5"]` (`maxItems`),
+`[@check "string.email"]` or `[@check {|/^[a-z]+$/|}]` (`pattern`),
+`[@check "number % 5"]` (`multipleOf`), and `[@check "'a' | 'b'"]` (`enum`), with `&`
+intersecting terms. See the [`[@check]` reference](../docs/product/check-syntax.md). Constraints on an
 `option` field are applied to the concrete branch of its `anyOf`.
 
 `[@openapi.brand "ProjectId"]` names a field's scalar as a shared, branded

@@ -87,3 +87,10 @@
  (preprocess
   (pps ppx_deriving_yojson ppx_openapi_schema))
  (libraries orest_web app_kernel openapi ounit2 yojson))
+
+(test
+ (name check_attribute_test)
+ (modules check_attribute_test)
+ (preprocess
+  (pps ppx_deriving_yojson ppx_openapi_schema))
+ (libraries ounit2 orest_web openapi yojson))

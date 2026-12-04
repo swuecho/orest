@@ -20,17 +20,17 @@ open Orest_web
 open Orest_web_testing
 
 type settings = {
-  title : string; [@check 1 <= string <= 20]
-  bio : string option; [@check string <= 100]
-  limit : int; [@check 1 <= int <= 50]
+  title : string; [@check "1 <= string <= 20"]
+  bio : string option; [@check "string <= 100"]
+  limit : int; [@check "1 <= number <= 50"]
 }
 [@@deriving response_codec, patch]
 ```
 
-`[@check]` names the field's type as its subject: `1 <= string <= 20` bounds a length
-(`minLength`/`maxLength`), `1 <= int <= 50` a value (`minimum`/`maximum`),
-`list <= 5` an item count (`minItems`/`maxItems`), and `"a" || "b"` is a string `enum`
-([codec tutorial](codec-derivers-tutorial.md#5-constrain-fields) has the grammar). Option and generated patch
+`[@check "..."]` is an ArkType definition of the field's value: `"1 <= string <= 20"`
+bounds a length, `"1 <= number <= 50"` a value, `"string[] <= 5"` an item count,
+`"string.email"` or `/regex/` a pattern, and `"'a' | 'b'"` is a string `enum`
+([the `[@check]` reference](check-syntax.md) has every term). Option and generated patch
 fields validate only supplied values. String lengths count Unicode code points.
 Invalid or empty ranges and constraints on incompatible field types are PPX errors.
 

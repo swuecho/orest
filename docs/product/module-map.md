@@ -121,6 +121,7 @@ The suites a reviewer reads; each case is named after the behavior it pins.
 | test | app_effect_test.ml | A sleep that returns at once keeps retry tests instant; a promise that never resolves |
 | test | app_telemetry_test.ml |  |
 | test | architecture_map_test.sh |  |
+| test | check_attribute_test.ml | [@check "..."] end to end: each ArkType term, derived into a request codec, accepts |
 | test | derived_request_test.ml | Hygienic PPX expansion: every deriver compiles without [open Orest_web]. |
 | test | doc_examples_test.sh |  |
 | test | env_config_test.ml |  |

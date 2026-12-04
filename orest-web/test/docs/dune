@@ -109,3 +109,20 @@
   validation_support
   openapi
   yojson))
+
+(rule
+ (target check_syntax.ml)
+ (deps ../../../docs/product/check-syntax.md)
+ (action
+  (with-stdout-to
+   %{target}
+   (run
+    %{exe:../../../scripts/extract_doc_examples.exe}
+    %{dep:../../../docs/product/check-syntax.md}))))
+
+(test
+ (name check_syntax)
+ (modules check_syntax)
+ (preprocess
+  (pps ppx_deriving_yojson ppx_openapi_schema))
+ (libraries orest_web openapi yojson))

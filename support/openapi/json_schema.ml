@@ -58,6 +58,23 @@ let float_of_json = function
   | Some (`Float value) -> Some value
   | _ -> None
 
+(* A [pattern] is an ECMA-262 regular expression; ocaml-re's Perl syntax covers the
+   common subset (classes, anchors, groups, repetition, alternation) but not
+   lookaround or backreferences. Patterns repeat across requests, so each is compiled
+   once. A pattern ocaml-re cannot read never matches, rather than raising. *)
+let compiled =
+  let cache = Hashtbl.create 16 in
+  fun pattern ->
+    match Hashtbl.find_opt cache pattern with
+    | Some regex -> regex
+    | None ->
+        let regex =
+          try Re.compile (Re.Perl.re pattern)
+          with Re.Perl.Parse_error | Re.Perl.Not_supported -> Re.compile Re.empty
+        in
+        Hashtbl.add cache pattern regex;
+        regex
+
 let rec check path schema value =
   match schema with
   | `Bool true -> []
@@ -101,6 +118,9 @@ and check_fields path fields value =
   | _ -> ());
   (match member "oneOf" fields with
   | Some (`List branches) -> add (check_one_of path branches value)
+  | _ -> ());
+  (match member "allOf" fields with
+  | Some (`List parts) -> List.iter (fun part -> add (check path part value)) parts
   | _ -> ());
   !errors
 
@@ -203,8 +223,18 @@ and check_string path fields value =
             error path (Printf.sprintf "%s (%d vs %d)" message length limit)
         | _ -> []
       in
+      let pattern =
+        match member "pattern" fields with
+        | Some (`String pattern) when not (Re.execp (compiled pattern) text) ->
+            error path
+              (match member "description" fields with
+              | Some (`String expected) -> "must be " ^ expected
+              | _ -> Printf.sprintf "does not match the pattern /%s/" pattern)
+        | _ -> []
+      in
       bound "minLength" ( < ) "is shorter than the minimum length"
       @ bound "maxLength" ( > ) "is longer than the maximum length"
+      @ pattern
   | _ -> []
 
 and check_number path fields value =
@@ -217,12 +247,40 @@ and check_number path fields value =
             error path (Printf.sprintf "%s (%g vs %g)" message number limit)
         | _ -> []
       in
+      let divisor =
+        match float_of_json (member "multipleOf" fields) with
+        | Some divisor when divisor > 0. && not (Float.is_integer (number /. divisor))
+          ->
+            error path (Printf.sprintf "is not a multiple of %g (%g)" divisor number)
+        | _ -> []
+      in
       bound "minimum" ( < ) "is below the minimum"
       @ bound "maximum" ( > ) "is above the maximum"
+      @ bound "exclusiveMinimum" ( <= ) "is not above the exclusive minimum"
+      @ bound "exclusiveMaximum" ( >= ) "is not below the exclusive maximum"
+      @ divisor
 
+(* When the value's JSON type rules out every branch but one, that branch's own errors
+   say what is wrong: a too-long string in [anyOf [string; null]] is "too long", not
+   "no allowed shape". *)
 and check_any_of path branches value =
   if List.exists (fun branch -> check path branch value = []) branches then []
-  else error path "does not match any allowed shape"
+  else
+    let admits = function
+      | `Assoc fields -> (
+          match member "type" fields with
+          | Some (`String expected) -> matches_type expected value
+          | Some (`List types) ->
+              List.exists
+                (function
+                  | `String expected -> matches_type expected value | _ -> false)
+                types
+          | _ -> true)
+      | _ -> true
+    in
+    match List.filter admits branches with
+    | [ branch ] -> check path branch value
+    | _ -> error path "does not match any allowed shape"
 
 and check_one_of path branches value =
   let matches = List.filter (fun branch -> check path branch value = []) branches in

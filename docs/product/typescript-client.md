@@ -63,7 +63,7 @@ A DTO field whose values are a closed set should document them, not just
 
 ```ocaml
 type entry = {
-  kind : string; [@check "config" || "template" || "prompt"]
+  kind : string; [@check "'config' | 'template' | 'prompt'"]
   (* ... *)
 }
 ```

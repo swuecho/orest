@@ -86,7 +86,7 @@ type entry = {
   entry_id : int;
   created_by : string;
   summary : string option;
-  kind : string; [@key "type"] [@check "config" || "template" || "prompt"]
+  kind : string; [@key "type"] [@check "'config' | 'template' | 'prompt'"]
 }
 [@@deriving response_codec]
 [@@openapi.component "Entry"]
@@ -108,7 +108,7 @@ let () =
         ])
 ```
 
-`[@check "config" || ...]` documents the closed set as a string `enum`, so a generated TypeScript client gets the
+`[@check "'config' | ..."]` documents the closed set as a string `enum`, so a generated TypeScript client gets the
 union `'config' | 'template' | 'prompt'` instead of `string`.
 
 ## 3. Respond with a domain value
@@ -216,31 +216,32 @@ let () =
 
 A body that has the right structure but the wrong **values** is a `422` naming each
 field, so a form can show the message next to its input. The cheapest rules are the
-schema's own, written with `[@check ...]` in a syntax that reads like the type it
-narrows (after [ArkType](https://arktype.io)): the field's type name is the subject.
+schema's own, written with `[@check "..."]` as an [ArkType](https://arktype.io)
+definition of the field's value:
 
-| `[@check ...]` | JSON Schema |
+| `[@check "..."]` | JSON Schema |
 | --- | --- |
-| `1 <= string <= 20`, `string >= 1`, `string = 8` | `minLength` / `maxLength` (code points) |
-| `0 <= int <= 10`, `int > 0`, `0.0 <= float <= 1.0` | `minimum` / `maximum` |
-| `list <= 5`, `1 <= array` | `minItems` / `maxItems` |
-| `string =~ "^[a-z]+$"` | `pattern` (schema only: `request_codec` rejects it; parse instead, section 6) |
-| `"draft" \|\| "published"` | `enum` |
-| `string >= 1 && string =~ "..."` | both: `&&` joins clauses |
+| `"1 <= string <= 20"`, `"string == 8"` | `minLength` / `maxLength` (code points) |
+| `"0 < number <= 10"` | `exclusiveMinimum` / `maximum` |
+| `"string[] <= 5"` | `maxItems` |
+| `"string.email"`, `{\|/^[a-z]+$/\|}` | a checked `pattern` |
+| `"number % 5"` | `multipleOf` |
+| `"'draft' \| 'published'"` | `enum` |
+| `"string >= 1 & string.alphanumeric"` | both: `&` intersects |
 
-Under an `option` the subject is the value inside it. A strict `<` on an integer subject
-becomes the inclusive bound next to it (`int > 0` is `minimum: 1`); on a `float` it is a
-PPX error, since the schema's bounds are inclusive. A subject that does not match the
-field's type, a bound given twice, a negative length, or an empty range such as
-`10 <= int <= 2` is a PPX error at the field, before anything runs.
+The subject agrees with the OCaml type (`string`, `number` for `int` and `float`,
+`string[]` for a `string list`), and a rule that contradicts it or can never hold is a
+PPX error at the field. [`[@check]` in ArkType syntax](check-syntax.md) is the full
+reference: every term, its message, the compile errors, and the differences from
+ArkType.
 
 The rules are documented in the schema and checked before the handler runs, and the
 errors of independent fields accumulate:
 
 ```ocaml
 type tag_input = {
-  label : string; [@check 1 <= string <= 20]
-  weight : int; [@check 1 <= int <= 10]
+  label : string; [@check "1 <= string <= 20"]
+  weight : int; [@check "1 <= number <= 10"]
 }
 [@@deriving request_codec]
 
@@ -388,7 +389,7 @@ The handler's argument type is whatever the last step produces, here `int * int`
 | --- | --- | --- |
 | `[@@deriving response_codec]` on `x` | `x_response`, `x_to_yojson`, `x_of_yojson`, `x_openapi_schema` | |
 | `[@@deriving request_codec]` on `x` | `x_codec`, a strict `x_of_yojson`, `x_to_yojson`, `x_openapi_schema` | `400` if malformed or unknown fields |
-| `[@check 1 <= string <= 20]` and the other constraints | documented, checked rules | `422` per field |
+| `[@check "1 <= string <= 20"]` and the other constraints | documented, checked rules | `422` per field |
 | `[@validate rule]`, `[@parse f]`, `[@wire M]` | the handler receives the parsed type | `422` per field |
 | `Api_codec.Request.and_then check` | a rule across fields, or a conversion | `422` named by `check` |
 | `Api_codec.Response.contramap f` | a domain value in, the same wire schema out | |

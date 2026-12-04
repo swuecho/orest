@@ -3,9 +3,13 @@
 
     It supports [type] (including a list of types), [properties], [required],
     [additionalProperties: false], [items], [prefixItems], [minItems]/[maxItems],
-    [enum], [const], [minLength]/[maxLength], [minimum]/[maximum], [anyOf], and [oneOf].
-    Annotations such as [format], [description], [x-component-name], and [x-brand] are
-    ignored: they document the value, they do not constrain it.
+    [enum], [const], [minLength]/[maxLength], [pattern], [minimum]/[maximum],
+    [exclusiveMinimum]/[exclusiveMaximum], [multipleOf], [allOf], [anyOf], and [oneOf].
+    Annotations such as [format], [x-component-name], and [x-brand] are ignored: they
+    document the value, they do not constrain it. A [description] beside a [pattern]
+    names what the pattern expects, so a mismatch reads ["must be an email address"]
+    rather than quoting the expression. A [pattern] is read with ocaml-re's Perl syntax:
+    the common ECMA-262 subset without lookaround or backreferences.
 
     Used for contract tests and tooling, and for the supported field constraints in
     derived request codecs. It is not a general-purpose JSON Schema engine. Unknown

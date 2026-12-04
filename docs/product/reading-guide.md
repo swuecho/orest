@@ -23,7 +23,8 @@ are the specification.
 - **Understand the framework architecture:** [`orest-web/README.md`](../../orest-web/README.md)
   and [Dependency and directory guide](dependency-and-directory-guide.md).
 - **Learn request and response codecs:** [Request and response codecs, step by
-  step](codec-derivers-tutorial.md), also checked with `make docs-examples`.
+  step](codec-derivers-tutorial.md), and the [`[@check]` field-rule
+  reference](check-syntax.md), both checked with `make docs-examples`.
 - **Design endpoints and DTOs:** [Endpoint combinator pattern](endpoint-combinator-pattern.md)
   and [DTO convention](dto-convention.md).
 - **Use typed clients and contract checks:** [Typed OCaml client](ocaml-client.md),

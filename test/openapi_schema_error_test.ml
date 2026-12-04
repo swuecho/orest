@@ -16,86 +16,137 @@ let test_parameterized_type _ =
 let test_tuple_type _ =
   assert_bool "tuples should produce a located PPX error" (rejects "string * int")
 
-let test_constraints _ =
-  let rejects source =
-    let declarations = Ppxlib.Parse.implementation (Lexing.from_string source) in
-    match declarations with
-    | [
-     {
-       pstr_desc =
-         Ppxlib.Pstr_type (_, [ { ptype_kind = Ppxlib.Ptype_record [ field ]; _ } ]);
-       _;
-     };
-    ] -> (
-        try
-          ignore (Ppx_openapi_schema.field_constraints field);
-          false
-        with Ppxlib.Location.Error _ -> true)
-    | _ -> assert_failure "invalid test declaration"
+(* [@check] on one field: [n : typ] with the given ArkType definition. *)
+let check_field typ definition =
+  let source = Printf.sprintf "type t = { n : %s [@check {|%s|}] }" typ definition in
+  match Ppxlib.Parse.implementation (Lexing.from_string source) with
+  | [
+   {
+     pstr_desc =
+       Ppxlib.Pstr_type (_, [ { ptype_kind = Ppxlib.Ptype_record [ field ]; _ } ]);
+     _;
+   };
+  ] -> (
+      try Ok (Ppx_openapi_schema.field_constraints field)
+      with Ppxlib.Location.Error error -> Error (Ppxlib.Location.Error.message error))
+  | _ -> assert_failure "invalid test declaration"
+
+let contains ~sub text =
+  let n = String.length sub in
+  let rec go i =
+    i + n <= String.length text && (String.sub text i n = sub || go (i + 1))
+  in
+  go 0
+
+(* Each definition is a located PPX error whose message says what to write instead. *)
+let test_check_errors _ =
+  List.iter
+    (fun (typ, definition, expected) ->
+      match check_field typ definition with
+      | Ok _ -> assert_failure (Printf.sprintf "%s on %s was accepted" definition typ)
+      | Error message ->
+          assert_bool
+            (Printf.sprintf "%s on %s: %S lacks %S" definition typ message expected)
+            (contains ~sub:expected message))
+    [
+      ("int", "string >= 1", "this field is int, so its subject is number, not string");
+      ("string list", "number[] <= 1", "its subject is string[], not number[]");
+      ("bool", "boolean", "narrows a string, int, float, list, or array field");
+      ("string", "string", "string alone adds no constraint");
+      ("string", "string >= -1", "a length limit is a non-negative integer");
+      ("string list", "string[] <= 1.5", "an item count limit is a non-negative integer");
+      ("int", "10 <= number <= 2", "the intersection of >= 10 and <= 2 is unsatisfiable");
+      ("int", "number > 3 & number < 4", "unsatisfiable for an int");
+      ("float", "number > 1 & number < 1", "unsatisfiable");
+      ("string", "string > 3 & string < 4", "unsatisfiable");
+      ("int", "5 < number", "a left bound needs a right bound; write number > 5");
+      ("int", "10 > number > 2", "a range is written with < or <= on both sides");
+      ("int", "number == 3", "a number is a literal: write 3");
+      ("int", "number % 0", "a divisor is a positive integer");
+      ("string", "string % 2", "% divides a number");
+      ("string", "/a(?=b)/", "is not a supported regex");
+      ("string", "/abc/i", "regex flags are not supported");
+      ("string", "/abc", "unterminated regex");
+      ("string", "'abc", "unterminated string literal");
+      ("int", "'a' | 'b'", "a literal must be a value of the field's type (number)");
+      ("int", "1.5 | 2", "1.5 is not an int literal");
+      ("string", "'a' | string >= 1", "literals combine only with other literals");
+      ("string", "'a' & 'b'", "literals combine only with other literals");
+      ("string", "string >= 1 | string.email", "a union of constraints is not supported");
+      ("string", "string.trim", "string.trim is an ArkType morph");
+      ("string", "string.numeric.parse", "is an ArkType morph");
+      ("string", "string.ip", "unknown keyword string.ip; [@check] knows string.email");
+      ("string list", "string.email[]", "constraints on array items are not supported");
+      ("string", "string >= 1 &", "expected a constraint");
+      ("string", "string >= 1 string", "unexpected string");
+      ("string", "string ! 1", "unexpected character '!'");
+    ]
+
+(* Each definition lowers to exactly these JSON Schema keywords. *)
+let test_check_keywords _ =
+  let email =
+    `Assoc
+      [
+        ("pattern", `String {|^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$|});
+        ("format", `String "email");
+        ("description", `String "an email address");
+      ]
   in
   List.iter
-    (fun source -> assert_bool source (rejects source))
+    (fun (typ, definition, expected) ->
+      match check_field typ definition with
+      | Ok actual ->
+          assert_equal ~msg:definition
+            ~printer:(fun c -> Yojson.Safe.to_string (`Assoc c))
+            expected actual
+      | Error message -> assert_failure (definition ^ ": " ^ message))
     [
-      (* the subject must name the field's type *)
-      "type t = { n : int [@check string >= 1] }";
-      "type t = { n : int option [@check list <= 1] }";
-      (* lengths and counts are not negative *)
-      "type t = { n : string [@check string >= -1] }";
-      "type t = { n : string list [@check list <= -1] }";
-      (* an empty range, including after normalizing a strict bound *)
-      "type t = { n : int [@check 10 <= int <= 2] }";
-      "type t = { n : int [@check int > 3 && int < 4] }";
-      (* a bound given twice *)
-      "type t = { n : int [@check int >= 1 && int >= 2] }";
-      (* bounds are literals of the subject's kind *)
-      "type t = { n : int [@check int >= max_int] }";
-      "type t = { n : int [@check int >= 1.5] }";
-      "type t = { n : float [@check float > 0.0] }";
-      (* a range is written low <= subject <= high *)
-      "type t = { n : int [@check 10 >= int >= 2] }";
-      (* patterns and literal unions need a string *)
-      "type t = { n : int [@check int =~ \"1\"] }";
-      "type t = { n : int [@check \"a\" || \"b\"] }";
-      "type t = { n : string [@check \"a\" || 1] }";
-      (* bounds need a bounded type *)
-      "type t = { n : bool [@check bool >= 1] }";
-      "type t = { n : string [@check string] }";
-    ];
-  let accepts source expected =
-    match Ppxlib.Parse.implementation (Lexing.from_string source) with
-    | [
-     {
-       pstr_desc =
-         Ppxlib.Pstr_type (_, [ { ptype_kind = Ppxlib.Ptype_record [ field ]; _ } ]);
-       _;
-     };
-    ] ->
-        assert_equal
-          ~printer:(fun c -> Yojson.Safe.to_string (`Assoc c))
-          expected
-          (Ppx_openapi_schema.field_constraints field)
-    | _ -> assert_failure "invalid test declaration"
-  in
-  accepts "type t = { n : string [@check 1 <= string <= 20] }"
-    [ ("minLength", `Int 1); ("maxLength", `Int 20) ];
-  accepts "type t = { n : int option [@check 0 < int < 10] }"
-    [ ("minimum", `Int 1); ("maximum", `Int 9) ];
-  accepts "type t = { n : int [@check -5 <= int] }" [ ("minimum", `Int (-5)) ];
-  accepts "type t = { n : int [@check 3 >= int] }" [ ("maximum", `Int 3) ];
-  accepts "type t = { n : float [@check 0.5 <= float <= 1] }"
-    [ ("minimum", `Float 0.5); ("maximum", `Int 1) ];
-  accepts "type t = { n : string [@check string = 8] }"
-    [ ("minLength", `Int 8); ("maxLength", `Int 8) ];
-  accepts "type t = { n : string array [@check 1 <= array] }" [ ("minItems", `Int 1) ];
-  accepts
-    "type t = { n : string [@check \"a\" || \"b\" || \"c\"] [@openapi.description \
-     \"d\"] }"
-    [
-      ("description", `String "d");
-      ("enum", `List [ `String "a"; `String "b"; `String "c" ]);
-    ];
-  accepts "type t = { n : string [@check string <= 9 && string =~ \"^x\"] }"
-    [ ("maxLength", `Int 9); ("pattern", `String "^x") ]
+      ("string", "1 <= string <= 20", [ ("minLength", `Int 1); ("maxLength", `Int 20) ]);
+      (* A strict bound on a length is the inclusive one next to it. *)
+      ("string", "0 < string < 9", [ ("minLength", `Int 1); ("maxLength", `Int 8) ]);
+      ("string", "string == 8", [ ("minLength", `Int 8); ("maxLength", `Int 8) ]);
+      (* On a number a strict bound stays exclusive, as ArkType's JSON Schema has it. *)
+      ( "int option",
+        "0 < number <= 10",
+        [ ("exclusiveMinimum", `Int 0); ("maximum", `Int 10) ] );
+      ("int", "number >= -5", [ ("minimum", `Int (-5)) ]);
+      ( "float",
+        "0.5 <= number < 1",
+        [ ("minimum", `Float 0.5); ("exclusiveMaximum", `Int 1) ] );
+      (* An intersection keeps the tighter bound; a strict one wins a tie. *)
+      ("int", "number > 1 & number >= 3", [ ("minimum", `Int 3) ]);
+      ("int", "number >= 3 & number > 3", [ ("exclusiveMinimum", `Int 3) ]);
+      ("int", "number <= 9 & number < 20", [ ("maximum", `Int 9) ]);
+      (* Divisors combine to their least common multiple. *)
+      ("int", "number % 4 & number % 6", [ ("multipleOf", `Int 12) ]);
+      ("float", "number.integer", [ ("multipleOf", `Int 1) ]);
+      ("int", "number.integer", []);
+      ( "int64",
+        "number.safe",
+        [ ("minimum", `Int (-9007199254740991)); ("maximum", `Int 9007199254740991) ] );
+      ("string array", "string[] >= 1", [ ("minItems", `Int 1) ]);
+      ("Item.t list", "unknown[] < 5", [ ("maxItems", `Int 4) ]);
+      ( "string",
+        "'a' | \"b\" | 'c d'",
+        [ ("enum", `List [ `String "a"; `String "b"; `String "c d" ]) ] );
+      ("int", "1 | 2 | 3", [ ("enum", `List [ `Int 1; `Int 2; `Int 3 ]) ]);
+      ("float", "0.5 | 1", [ ("enum", `List [ `Float 0.5; `Float 1. ]) ]);
+      ("string", "string.email", [ ("allOf", `List [ email ]) ]);
+      ( "string",
+        "string.email <= 254",
+        [ ("maxLength", `Int 254); ("allOf", `List [ email ]) ] );
+      ( "string",
+        {|/^[a-z]+$/ & /\/x/|},
+        [
+          ( "allOf",
+            `List
+              [
+                `Assoc [ ("pattern", `String "^[a-z]+$") ];
+                `Assoc [ ("pattern", `String {|\/x|}) ];
+              ] );
+        ] );
+      ("string option", "string >= 1", [ ("minLength", `Int 1) ]);
+    ]
 
 let test_request_decoder _ =
   let rejects source =
@@ -189,7 +240,8 @@ let suite =
   >::: [
          "parameterized type" >:: test_parameterized_type;
          "tuple type" >:: test_tuple_type;
-         "invalid constraints" >:: test_constraints;
+         "[@check] errors say what to write" >:: test_check_errors;
+         "[@check] lowers to JSON Schema" >:: test_check_keywords;
          "request decoder errors" >:: test_request_decoder;
          "parsed field errors" >:: test_parsed_fields;
          "rename_all errors" >:: test_rename_all_errors;
