@@ -741,11 +741,12 @@ A variant whose constructors are all nullary becomes a string `enum`. A variant
 with payloads becomes a `oneOf` of tagged arrays that matches the
 `ppx_deriving_yojson` encoding, `["Constructor", arg, ...]`, with an inline
 record argument rendered as an object. Rename a constructor with
-`[@openapi.name "..."]`. Field constraints become JSON Schema keywords:
-`[@openapi.format "..."]`, `[@openapi.description "..."]`,
-`[@openapi.pattern "..."]`, `[@openapi.min "0"]`, `[@openapi.max "100"]`,
-`[@openapi.minLength "1"]`, `[@openapi.maxLength "10"]`, `[@openapi.minItems ...]`,
-`[@openapi.maxItems ...]`, and `[@openapi.enum "a,b,c"]`. Constraints on an
+`[@openapi.name "..."]`. `[@openapi.format "..."]` and `[@openapi.description "..."]`
+annotate a field, and `[@check ...]` constrains it in a syntax that reads like the type
+it narrows: `[@check 1 <= string <= 10]` (`minLength`/`maxLength`),
+`[@check 0 <= int <= 100]` (`minimum`/`maximum`), `[@check list <= 5]` (`maxItems`),
+`[@check string =~ "^[a-z]+$"]` (`pattern`), `[@check "a" || "b"]` (`enum`), with
+clauses joined by `&&`. Constraints on an
 `option` field are applied to the concrete branch of its `anyOf`.
 
 `[@openapi.brand "ProjectId"]` names a field's scalar as a shared, branded

@@ -20,17 +20,19 @@ open Orest_web
 open Orest_web_testing
 
 type settings = {
-  title : string; [@openapi.minLength "1"] [@openapi.maxLength "20"]
-  bio : string option; [@openapi.maxLength "100"]
-  limit : int; [@openapi.min "1"] [@openapi.max "50"]
+  title : string; [@check 1 <= string <= 20]
+  bio : string option; [@check string <= 100]
+  limit : int; [@check 1 <= int <= 50]
 }
 [@@deriving response_codec, patch]
 ```
 
-Supported constraints are string length (`minLength`, `maxLength`), string `enum`,
-numeric `min`/`max`, and list/array `minItems`/`maxItems`. Option and generated patch
+`[@check]` names the field's type as its subject: `1 <= string <= 20` bounds a length
+(`minLength`/`maxLength`), `1 <= int <= 50` a value (`minimum`/`maximum`),
+`list <= 5` an item count (`minItems`/`maxItems`), and `"a" || "b"` is a string `enum`
+([codec tutorial](codec-derivers-tutorial.md#5-constrain-fields) has the grammar). Option and generated patch
 fields validate only supplied values. String lengths count Unicode code points.
-Invalid bounds and constraints on incompatible field types are PPX errors.
+Invalid or empty ranges and constraints on incompatible field types are PPX errors.
 
 Constraints do not normalize input: trimming and domain conversion remain
 explicit. They apply to annotated fields of the record deriving `request_codec`;

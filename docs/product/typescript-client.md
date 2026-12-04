@@ -59,11 +59,11 @@ client.setConfig({ auth: () => tokenStore.get() });
 ## Enums and closed sets
 
 A DTO field whose values are a closed set should document them, not just
-`type: string`, so the generated client gets a union. Add the ppx attribute:
+`type: string`, so the generated client gets a union. Write the set as a union of literals:
 
 ```ocaml
 type entry = {
-  kind : string; [@openapi.enum "config,template,prompt"]
+  kind : string; [@check "config" || "template" || "prompt"]
   (* ... *)
 }
 ```

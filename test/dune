@@ -50,7 +50,7 @@
 
 (test
  (name openapi_schema_error_test)
- (libraries ppx_openapi_schema ppxlib ounit2))
+ (libraries ppx_openapi_schema ppxlib ounit2 yojson))
 
 (test
  (name derived_request_test)

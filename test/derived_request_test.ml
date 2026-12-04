@@ -22,17 +22,17 @@ end
 open Orest_web
 
 type editable = {
-  title : string; [@openapi.minLength "1"] [@openapi.maxLength "3"]
-  bio : string option; [@openapi.maxLength "5"]
-  count : int; [@openapi.min "0"] [@openapi.max "10"]
-  tags : string list; [@openapi.maxItems "2"]
+  title : string; [@check 1 <= string <= 3]
+  bio : string option; [@check string <= 5]
+  count : int; [@check 0 <= int <= 10]
+  tags : string list; [@check list <= 2]
 }
 [@@deriving yojson, openapi_schema, response_codec, patch]
 
 type request = {
-  title : string; [@openapi.minLength "1"] [@openapi.maxLength "3"]
-  count : int; [@openapi.min "0"] [@openapi.max "10"]
-  mode : string; [@openapi.enum "a,b"]
+  title : string; [@check 1 <= string <= 3]
+  count : int; [@check 0 <= int <= 10]
+  mode : string; [@check "a" || "b"]
 }
 [@@deriving to_yojson, of_yojson { strict = true }, openapi_schema, request_codec]
 
@@ -269,7 +269,7 @@ type create = {
   title : string; [@validate blank_checked]
   note : string option; [@validate blank_checked] [@default None]
   aliases : slug list; [@parse parse_slug] [@default []]
-  count : int; [@openapi.min "0"]
+  count : int; [@check int >= 0]
 }
 [@@deriving request_codec] [@@openapi.component "CreateThing"]
 
@@ -363,7 +363,7 @@ type validated_editable = {
   optional_bio : string option; [@validate blank_checked]
   alt_slug : slug option; [@parse parse_slug]
   tag_slugs : slug list; [@parse parse_slug]
-  view_count : int; [@openapi.min "0"]
+  view_count : int; [@check int >= 0]
 }
 [@@deriving patch]
 [@@patch.component "ValidatedEditablePatch"]

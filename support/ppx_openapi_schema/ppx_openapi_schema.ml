@@ -243,17 +243,6 @@ let expression_of_json ~loc json =
     (pexp_ident ~loc { txt = Longident.parse "Yojson.Safe.from_string"; loc })
     [ (Nolabel, estring ~loc (Yojson.Safe.to_string json)) ]
 
-let json_of_integer value =
-  match int_of_string_opt value with Some value -> `Int value | None -> `String value
-
-let json_of_number value =
-  match int_of_string_opt value with
-  | Some value -> `Int value
-  | None -> (
-      match float_of_string_opt value with
-      | Some value -> `Float value
-      | None -> `String value)
-
 let generated_longident = function
   | Lident name -> Lident (name ^ "_openapi_schema")
   | Ldot (parent, name) -> Ldot (parent, name ^ "_openapi_schema")
@@ -276,36 +265,155 @@ let constraints_expression ~loc constraints =
          pexp_tuple ~loc [ estring ~loc name; expression_of_json ~loc json ])
        constraints)
 
-(* [@openapi.*] field attributes become JSON Schema constraint keywords. They are
-   applied through [Openapi_schema_runtime.constrain], so a constraint on an [option]
-   field lands on the concrete branch of its [anyOf]. *)
+(* The concrete scalar a constraint applies to: under an [option] or a [Json_field.t],
+   the type of the value itself. *)
+let rec concrete_kind typ =
+  match is_json_field_type typ with
+  | Some item -> concrete_kind item
+  | None -> (
+      match typ.ptyp_desc with
+      | Ptyp_constr ({ txt = Lident "option"; _ }, [ item ]) -> concrete_kind item
+      | Ptyp_constr ({ txt = Lident name; _ }, _) -> name
+      | _ -> "custom")
+
+(* [@check e] reads like the type it narrows, after ArkType: the field's type name is
+   the subject, so [1 <= string <= 20] bounds a length, [0 <= int] a value, and
+   [list <= 5] an item count. [string =~ "re"] is a pattern, ["a" || "b"] a closed set,
+   and [&&] joins clauses. It compiles to JSON Schema keywords, which document the field
+   and are what [request_codec] checks. *)
+let check_constraints field =
+  let loc = field.pld_loc in
+  let kind = concrete_kind field.pld_type in
+  let fail fmt = Location.raise_errorf ~loc ("[@check] on %s: " ^^ fmt) kind in
+  let bounded, lower_key, upper_key =
+    match kind with
+    | "string" -> (`Integer, "minLength", "maxLength")
+    | "int" | "int32" | "int64" | "nativeint" -> (`Integer, "minimum", "maximum")
+    | "float" -> (`Float, "minimum", "maximum")
+    | "list" | "array" -> (`Integer, "minItems", "maxItems")
+    | _ -> (`None, "", "")
+  in
+  let number expression =
+    match expression.pexp_desc with
+    | Pexp_constant (Pconst_integer (text, None)) -> (
+        match int_of_string_opt text with
+        | Some n -> `Int n
+        | None -> fail "%s is not an integer" text)
+    | Pexp_constant (Pconst_float (text, None)) when bounded = `Float ->
+        `Float (float_of_string text)
+    | _ ->
+        fail "a bound must be an integer%s literal"
+          (if bounded = `Float then " or float" else "")
+  in
+  let is_subject expression =
+    match expression.pexp_desc with
+    | Pexp_ident { txt = Lident name; _ } -> String.equal name kind
+    | _ -> false
+  in
+  (* [subject op n], normalized to an inclusive lower or upper bound. *)
+  let bound op n =
+    if bounded = `None then fail "bounds need a string, number, list, or array";
+    let strict =
+      match (n, bounded) with
+      | `Int n, `Integer -> fun delta -> `Int (n + delta)
+      | _ -> fun _ -> fail "use <= or >= (JSON Schema bounds here are inclusive)"
+    in
+    let keyword key = function
+      | `Int n when n < 0 && lower_key <> "minimum" ->
+          fail "a length or item count cannot be negative"
+      | value -> (key, value)
+    in
+    match op with
+    | ">=" -> [ keyword lower_key n ]
+    | ">" -> [ keyword lower_key (strict 1) ]
+    | "<=" -> [ keyword upper_key n ]
+    | "<" -> [ keyword upper_key (strict (-1)) ]
+    | "=" -> [ keyword lower_key n; keyword upper_key n ]
+    | _ -> fail "unsupported operator %s" op
+  in
+  let flip = function
+    | ">=" -> "<="
+    | ">" -> "<"
+    | "<=" -> ">="
+    | "<" -> ">"
+    | op -> op
+  in
+  let rec literals expression =
+    match expression.pexp_desc with
+    | Pexp_constant (Pconst_string (value, _, _)) -> [ `String value ]
+    | Pexp_apply
+        ( { pexp_desc = Pexp_ident { txt = Lident "||"; _ }; _ },
+          [ (Nolabel, left); (Nolabel, right) ] ) ->
+        literals left @ literals right
+    | _ -> fail "a union is string literals joined by ||"
+  in
+  let rec clauses expression =
+    let operator = function
+      | { pexp_desc = Pexp_ident { txt = Lident op; _ }; _ } -> Some op
+      | _ -> None
+    in
+    match expression.pexp_desc with
+    | Pexp_apply (op, [ (Nolabel, left); (Nolabel, right) ]) -> (
+        match (operator op, operator left, left.pexp_desc) with
+        | Some "&&", _, _ -> clauses left @ clauses right
+        | Some "||", _, _ ->
+            if kind <> "string" then fail "a union of literals needs a string";
+            [ ("enum", `List (literals expression)) ]
+        | Some "=~", _, _ when is_subject left -> (
+            if kind <> "string" then fail "a pattern needs a string";
+            match right.pexp_desc with
+            | Pexp_constant (Pconst_string (pattern, _, _)) ->
+                [ ("pattern", `String pattern) ]
+            | _ -> fail "a pattern is a string literal")
+        (* [low <= subject <= high]: OCaml reads it as [(low <= subject) <= high]. *)
+        | ( Some (("<" | "<=") as outer),
+            _,
+            Pexp_apply (inner, [ (Nolabel, low); (Nolabel, subject) ]) )
+          when is_subject subject -> (
+            match operator inner with
+            | Some (("<" | "<=") as inner) ->
+                bound (flip inner) (number low) @ bound outer (number right)
+            | _ -> fail "a range is written low <= %s <= high" kind)
+        | Some op, _, _ when is_subject left -> bound op (number right)
+        | Some op, _, _ when is_subject right -> bound (flip op) (number left)
+        | _ -> fail "expected a comparison with %s" kind)
+    | Pexp_constant (Pconst_string _) ->
+        if kind <> "string" then fail "a literal needs a string";
+        [ ("enum", `List (literals expression)) ]
+    | _ -> fail "expected a comparison with %s, a pattern, or a union" kind
+  in
+  match expression_attribute "check" field.pld_attributes with
+  | None -> []
+  | Some expression ->
+      let constraints = clauses expression in
+      List.iter
+        (fun (key, _) ->
+          if List.length (List.filter (fun (other, _) -> other = key) constraints) > 1
+          then fail "%s is given twice" key)
+        constraints;
+      let as_float = function `Int n -> float_of_int n | `Float n -> n | _ -> nan in
+      (match
+         (List.assoc_opt lower_key constraints, List.assoc_opt upper_key constraints)
+       with
+      | Some low, Some high when as_float low > as_float high ->
+          fail "unsatisfiable: no value is >= %s and <= %s" (Yojson.Safe.to_string low)
+            (Yojson.Safe.to_string high)
+      | _ -> ());
+      constraints
+
+(* A field's JSON Schema keywords: its [@check] rule plus the descriptive
+   [@openapi.format] and [@openapi.description]. They are applied through
+   [Openapi_schema_runtime.constrain], so a constraint on an [option] field lands on the
+   concrete branch of its [anyOf]. *)
 let field_constraints field =
-  let attributes = field.pld_attributes in
-  let constraint_of attribute keyword to_json =
+  let describe attribute keyword =
     Option.map
-      (fun value -> (keyword, to_json value))
-      (string_attribute attribute attributes)
+      (fun value -> (keyword, `String value))
+      (string_attribute attribute field.pld_attributes)
   in
   List.filter_map Fun.id
-    [
-      constraint_of "openapi.format" "format" (fun value -> `String value);
-      constraint_of "openapi.description" "description" (fun value -> `String value);
-      constraint_of "openapi.pattern" "pattern" (fun value -> `String value);
-      constraint_of "openapi.min" "minimum" json_of_number;
-      constraint_of "openapi.max" "maximum" json_of_number;
-      constraint_of "openapi.minLength" "minLength" json_of_integer;
-      constraint_of "openapi.maxLength" "maxLength" json_of_integer;
-      constraint_of "openapi.minItems" "minItems" json_of_integer;
-      constraint_of "openapi.maxItems" "maxItems" json_of_integer;
-      (match string_attribute "openapi.enum" attributes with
-      | None -> None
-      | Some value ->
-          Some
-            ( "enum",
-              `List
-                (value |> String.split_on_char ','
-                |> List.map (fun item -> `String (String.trim item))) ));
-    ]
+    [ describe "openapi.format" "format"; describe "openapi.description" "description" ]
+  @ check_constraints field
 
 let rec schema_expression core_type =
   let loc = core_type.ptyp_loc in
@@ -597,55 +705,6 @@ let rec constraint_json ~loc typ value =
         "request_codec: constraints require a string, number, option, list, or array \
          field"
 
-let validate_constraints field constraints =
-  let rec concrete typ =
-    match is_json_field_type typ with
-    | Some item -> concrete item
-    | None -> (
-        match typ.ptyp_desc with
-        | Ptyp_constr ({ txt = Lident "option"; _ }, [ item ]) -> concrete item
-        | Ptyp_constr ({ txt = Lident name; _ }, _) -> name
-        | _ -> "custom")
-  in
-  let kind = concrete field.pld_type in
-  List.iter
-    (fun (key, value) ->
-      let allowed =
-        match key with
-        | "minLength" | "maxLength" | "enum" -> kind = "string"
-        | "minimum" | "maximum" -> List.mem kind [ "int"; "int32"; "int64"; "float" ]
-        | "minItems" | "maxItems" -> List.mem kind [ "list"; "array" ]
-        | _ -> false
-      in
-      if not allowed then
-        Location.raise_errorf ~loc:field.pld_loc
-          "request_codec: %s is not a supported constraint on %s" key kind;
-      match (key, value) with
-      | ("minLength" | "maxLength" | "minItems" | "maxItems"), `Int n when n >= 0 -> ()
-      | ("minimum" | "maximum"), `Int _ -> ()
-      | ("minimum" | "maximum"), `Float n when Float.is_finite n -> ()
-      | "enum", `List (_ :: _) -> ()
-      | _ ->
-          Location.raise_errorf ~loc:field.pld_loc
-            "request_codec: invalid %s constraint" key)
-    constraints;
-  List.iter
-    (fun (lower, upper) ->
-      let number = function
-        | `Int n -> Some (float_of_int n)
-        | `Float n -> Some n
-        | _ -> None
-      in
-      match (List.assoc_opt lower constraints, List.assoc_opt upper constraints) with
-      | Some low, Some high -> (
-          match (number low, number high) with
-          | Some low, Some high when low > high ->
-              Location.raise_errorf ~loc:field.pld_loc "request_codec: %s exceeds %s"
-                lower upper
-          | _ -> ())
-      | _ -> ())
-    [ ("minimum", "maximum"); ("minLength", "maxLength"); ("minItems", "maxItems") ]
-
 let checked_validator ~loc ~type_name ~next fields =
   let open Ast_builder.Default in
   let checks =
@@ -660,7 +719,6 @@ let checked_validator ~loc ~type_name ~next fields =
           Location.raise_errorf ~loc:field.pld_loc
             "request_codec: pattern validation is not supported; use an explicit \
              domain parser";
-        validate_constraints field constraints;
         match constraints with
         | [] -> None
         | _ ->

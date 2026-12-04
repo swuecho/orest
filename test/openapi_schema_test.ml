@@ -30,12 +30,12 @@ type renamed = First [@openapi.name "one"] | Second of string [@openapi.name "tw
 let _ = [ First; Second "x" ]
 
 type constrained = {
-  name : string; [@openapi.minLength "1"] [@openapi.maxLength "10"]
-  score : int; [@openapi.min "0"] [@openapi.max "100"]
-  code : string; [@openapi.pattern "^[a-z]+$"]
-  kind : string; [@openapi.enum "a, b,c"]
+  name : string; [@check 1 <= string <= 10]
+  score : int; [@check 0 <= int <= 100]
+  code : string; [@check string =~ "^[a-z]+$"]
+  kind : string; [@check "a" || "b" || "c"]
   note : string; [@openapi.description "A note"]
-  optional_score : int option; [@openapi.min "1"]
+  optional_score : int option; [@check int > 0]
 }
 [@@deriving openapi_schema] [@@openapi.component "Constrained"]
 
