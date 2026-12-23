@@ -18,7 +18,8 @@ let read_body body max_bytes request =
     match Api_codec.Request.decode_and_validate body payload with
     | Ok value -> Ok (Ok value)
     | Error (`Invalid errors) -> Ok (Error (`App (App_error.Invalid_input errors)))
-    | Error (`Malformed message) -> Error message
+    | Error (`Malformed malformed) ->
+        Ok (Error (`Request (Request_error.Malformed_body malformed)))
   in
   let json value = decode_payload (Api_codec.Request.Json value) in
   let form value = decode_payload (Api_codec.Request.Form value) in

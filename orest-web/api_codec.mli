@@ -36,7 +36,12 @@ module Request : sig
     schema:Yojson.Safe.t ->
     ('wire, 'domain) t
   (** A JSON body. [decode] and [encode] are the two directions of the wire form;
-      [encode] is a right inverse of [decode] on every value [decode] produces. *)
+      [encode] is a right inverse of [decode] on every value [decode] produces.
+
+      A [decode] error is answered as a malformed body with [decode]'s own message. The
+      exception is a decoder derived by [ppx_deriving_yojson], which reports only an
+      OCaml path: the body is then checked against [schema], and the answer names each
+      field and what is wrong with it. *)
 
   val form :
     decode:(Form_data.t -> ('wire, string) result) ->
@@ -97,7 +102,9 @@ module Request : sig
   val decode_and_validate :
     ('wire, 'domain) t ->
     payload ->
-    ('domain, [ `Malformed of string | `Invalid of Validation.error list ]) result
+    ( 'domain,
+      [ `Malformed of Request_error.malformed | `Invalid of Validation.error list ] )
+    result
   (** Decode and validate a parsed payload in one step, distinguishing structural
       malformed-body errors ([400]) from accumulating field validation errors ([422]).
   *)

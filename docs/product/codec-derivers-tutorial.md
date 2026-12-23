@@ -212,6 +212,20 @@ let () =
   Http_assert.status 400 (send [ create_note ] {|{"title":"x","colour":"red"}|})
 ```
 
+The answer names each field by its JSON key and says what is wrong with it, under
+`details` as a `422` does, so a misspelled key is reported as both missing and unknown:
+
+```ocaml
+let () =
+  Http_assert.json
+    (Yojson.Safe.from_string
+       {|{"error":"title is required, titel is not an allowed property",
+          "code":"malformed_body",
+          "details":[{"field":"title","message":"is required"},
+                     {"field":"titel","message":"is not an allowed property"}]}|})
+    (send [ create_note ] {|{"titel":"x"}|})
+```
+
 ## 5. Constrain fields
 
 A body that has the right structure but the wrong **values** is a `422` naming each
@@ -382,6 +396,13 @@ The handler's argument type is whatever the last step produces, here `int * int`
   ```
 - A type with no codec (an error body, a nested record used only inside another) lists
   what it needs, for example `[@@deriving yojson, openapi_schema]`.
+
+- An attribute that no deriver on the type reads is a compile error, because it would
+  otherwise be dropped along with the rule it states: `[@chekc "..."]` answers
+  `unknown attribute [@chekc]; did you mean [@check]?`, and `[@check]` on a
+  `request_decoder` record says that `request_decoder` does not read it. Attributes of
+  another deriver on the same type, and dotted ones such as `[@yojson.key]`, are left
+  alone.
 
 ## Summary
 

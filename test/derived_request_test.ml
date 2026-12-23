@@ -601,6 +601,86 @@ let test_derived_form_codec _ =
       schema |> member "properties" |> member "message[attachment]"
       |> member "contentMediaType")
 
+(* What a client is told about a body that does not decode: each field by its wire key
+   and what is wrong with it, never the OCaml path the derived decoder stopped at. *)
+module Malformed_messages = struct
+  module Kind = struct
+    type t = Draft
+
+    let to_yojson Draft = `String "draft"
+
+    let of_yojson = function
+      | `String "draft" -> Ok Draft
+      | _ -> Error "kind must be draft"
+
+    let t_openapi_schema = `Assoc [ ("type", `String "string") ]
+  end
+
+  type tag = { label : string } [@@deriving request_codec]
+
+  type note = {
+    title : string; [@key "noteTitle"]
+    count : int option; [@default None]
+    tags : tag list; [@default []]
+  }
+  [@@deriving request_codec]
+
+  type converted = { name : string; [@validate blank_checked] size : int }
+  [@@deriving request_codec]
+
+  type lenient = { name : string }
+  [@@deriving of_yojson { strict = false }, request_codec]
+
+  type with_kind = { kind : Kind.t } [@@deriving request_codec]
+end
+
+let test_malformed_messages _ =
+  let open Malformed_messages in
+  let check codec body message details =
+    match
+      Api_codec.Request.decode_and_validate codec
+        (Api_codec.Request.Json (Yojson.Safe.from_string body))
+    with
+    | Error (`Malformed (malformed : Request_error.malformed)) ->
+        assert_equal ~msg:body ~printer:Fun.id message malformed.message;
+        assert_equal ~msg:body ~printer:(String.concat "; ") details
+          (List.map
+             (fun ({ field; message } : Validation.error) -> field ^ ": " ^ message)
+             malformed.details)
+    | Ok _ | Error (`Invalid _) -> assert_failure (body ^ " was not malformed")
+  in
+  check note_codec "{}" "noteTitle is required" [ "noteTitle: is required" ];
+  check note_codec {|{"noteTitle":1}|} "noteTitle must be a string, not an integer"
+    [ "noteTitle: must be a string, not an integer" ];
+  check note_codec {|{"noteTitle":"a","count":"x"}|}
+    "count must be an integer or null, not a string"
+    [ "count: must be an integer or null, not a string" ];
+  (* A misspelled key is both missing and unknown, and both are reported. *)
+  check note_codec {|{"noteTitel":"a"}|}
+    "noteTitle is required, noteTitel is not an allowed property"
+    [ "noteTitle: is required"; "noteTitel: is not an allowed property" ];
+  check note_codec {|{"noteTitle":"a","tags":[{"label":"x"},{}]}|}
+    "tags[1].label is required"
+    [ "tags[1].label: is required" ];
+  check note_codec "[]" "the body must be an object, not an array" [];
+  (* The generated wire record of a converting type is named as little. *)
+  check converted_codec {|{"size":true}|}
+    "name is required, size must be an integer, not a boolean"
+    [ "name: is required"; "size: must be an integer, not a boolean" ];
+  (match
+     Api_codec.Request.decode_and_validate converted_codec
+       (Api_codec.Request.Json (`Assoc [ ("name", `String "a"); ("size", `Int 2) ]))
+   with
+  | Ok { name; size } -> assert_equal ("a", 2) (name, size)
+  | Error _ -> assert_failure "a valid body was rejected");
+  (* A lenient decoder ignores unknown fields, so they are not blamed. *)
+  check lenient_codec {|{"extra":1}|} "name is required" [ "name: is required" ];
+  (* A message its author wrote is kept. *)
+  check with_kind_codec {|{"kind":"x"}|} "kind must be draft" [];
+  (* The schema accepts [1.0] as an integer and the decoder does not. *)
+  check note_codec {|{"noteTitle":"a","count":1.0}|}
+    "the body does not match the documented schema" []
+
 let () =
   run_test_tt_main
     ("derived requests"
@@ -618,4 +698,5 @@ let () =
            "self-contained, @wire, non-string @validate, type t"
            >:: test_self_contained_wire_and_non_string_validate;
            "derived form codec" >:: test_derived_form_codec;
+           "malformed body messages" >:: test_malformed_messages;
          ])

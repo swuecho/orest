@@ -37,7 +37,7 @@ let application_cases : (string * App_error.t) list =
 
 let request_cases : (string * Request_error.t) list =
   [
-    ("Request_error.Malformed_body", Request_error.Malformed_body "");
+    ("Request_error.Malformed_body", Request_error.malformed "");
     ("Request_error.Payload_too_large", Request_error.Payload_too_large);
     ("Request_error.Unsupported_media_type", Request_error.Unsupported_media_type);
   ]

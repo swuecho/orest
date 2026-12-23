@@ -242,6 +242,65 @@ let test_rename_all_errors _ =
     (not
        (rejects "type t = { created_at : string } [@@openapi.rename_all \"camelCase\"]"))
 
+(* A dropped attribute is a dropped rule, so one that no deriver on the type reads is a
+   PPX error that names what to write. *)
+let test_unknown_attributes _ =
+  let error source =
+    let structure = Ppxlib.Parse.implementation (Lexing.from_string source) in
+    match Ppx_openapi_schema.rename_all_structure structure with
+    | (_ : Ppxlib.structure) -> None
+    | exception Ppxlib.Location.Error error ->
+        Some (Ppxlib.Location.Error.message error)
+  in
+  List.iter
+    (fun (source, expected) ->
+      match error source with
+      | None -> assert_failure (source ^ " was accepted")
+      | Some message ->
+          assert_bool
+            (Printf.sprintf "%s: %S lacks %S" source message expected)
+            (contains ~sub:expected message))
+    [
+      ( {|type t = { n : string [@chekc "string >= 1"] } [@@deriving request_codec]|},
+        "unknown attribute [@chekc]; did you mean [@check]?" );
+      ( "type t = { n : string [@valdate f] } [@@deriving request_codec]",
+        "did you mean [@validate]?" );
+      ( "type t = { n : int [@defualt 1] } [@@deriving request_decoder]",
+        "did you mean [@default]?" );
+      ( {|type t = { n : string [@description "x"] } [@@deriving response_codec]|},
+        "did you mean [@openapi.description]?" );
+      ( {|type t = { n : string } [@@deriving response_codec] [@@openapi.componnet "N"]|},
+        "did you mean [@@openapi.component]?" );
+      ( {|type t = A [@openapi.nmae "a"] [@@deriving openapi_schema]|},
+        "did you mean [@openapi.name]?" );
+      (* A near miss is an error even beside another ppx's deriver. *)
+      ( {|type t = { n : string [@chekc "string >= 1"] } [@@deriving show, request_codec]|},
+        "did you mean [@check]?" );
+      (* Spelled correctly, on a type whose deriver does not read it. *)
+      ( {|type t = { n : string [@check "string >= 1"] } [@@deriving request_decoder]|},
+        "[@check] has no effect here: request_decoder does not read it" );
+      ( "type t = { n : string [@validate f] } [@@deriving response_codec]",
+        "[@validate] has no effect here: response_codec does not read it" );
+      ( "type t = { n : int [@openapi.min 1] } [@@deriving show, request_codec]",
+        "[@openapi.min] has no effect here" );
+    ];
+  List.iter
+    (fun source ->
+      Option.iter
+        (fun message -> assert_failure (source ^ ": " ^ message))
+        (error source))
+    [
+      (* Not this ppx's types. *)
+      "type t = { n : string [@chekc f] } [@@deriving show]";
+      "type t = { n : string [@chekc f] }";
+      (* Another deriver's attribute, a namespaced one, and the compiler's. *)
+      "type t = { n : string [@printer f] } [@@deriving show, request_codec]";
+      {|type t = { n : string [@yojson.key "m"] } [@@deriving request_codec]|};
+      {|type t = { n : string [@deprecated "old"] } [@@deriving request_codec] [@@unboxed]|};
+      (* An attribute read by either of two derivers. *)
+      {|type t = { n : string [@validate f] } [@@deriving response_codec, request_codec]|};
+    ]
+
 let suite =
   "openapi-schema-errors"
   >::: [
@@ -252,6 +311,7 @@ let suite =
          "request decoder errors" >:: test_request_decoder;
          "parsed field errors" >:: test_parsed_fields;
          "rename_all errors" >:: test_rename_all_errors;
+         "unknown attributes" >:: test_unknown_attributes;
        ]
 
 let () = run_test_tt_main suite

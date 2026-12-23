@@ -82,7 +82,9 @@ let variant_schema =
 
 let test_scalar_types _ =
   assert_valid string_schema (`String "x");
-  assert_invalid ~expected:[ "$: expected string, got integer" ] string_schema (`Int 1);
+  assert_invalid
+    ~expected:[ "$: must be a string, not an integer" ]
+    string_schema (`Int 1);
   assert_valid (`Assoc [ ("type", `String "integer") ]) (`Int 3);
   (* A float with no fractional part is an integer in JSON Schema. *)
   assert_valid (`Assoc [ ("type", `String "integer") ]) (`Float 3.);
@@ -99,7 +101,7 @@ let test_required_and_additional _ =
 
 let test_nested_property_paths _ =
   assert_invalid
-    ~expected:[ "$.id: expected string, got boolean" ]
+    ~expected:[ "$.id: must be a string, not a boolean" ]
     object_schema
     (`Assoc [ ("id", `Bool true); ("count", `Int 2) ]);
   assert_invalid
@@ -119,7 +121,7 @@ let test_array_items _ =
   assert_valid object_schema
     (`Assoc [ ("id", `String "1"); ("count", `Int 2); ("tags", `List [ `String "a" ]) ]);
   assert_invalid
-    ~expected:[ "$.tags[1]: expected string, got integer" ]
+    ~expected:[ "$.tags[1]: must be a string, not an integer" ]
     object_schema
     (`Assoc
        [
@@ -130,7 +132,9 @@ let test_any_of_nullable _ =
   let schema = nullable string_schema in
   assert_valid schema (`String "x");
   assert_valid schema `Null;
-  assert_invalid ~expected:[ "$: does not match any allowed shape" ] schema (`Int 1)
+  assert_invalid
+    ~expected:[ "$: must be a string or null, not an integer" ]
+    schema (`Int 1)
 
 let test_one_of_variant _ =
   assert_valid variant_schema (`List [ `String "Point"; `Int 1 ]);
@@ -198,7 +202,9 @@ let test_any_of_reports_the_only_admitted_branch _ =
   assert_invalid
     ~expected:[ "$: is longer than the maximum length (3 vs 2)" ]
     nullable (`String "abc");
-  assert_invalid ~expected:[ "$: does not match any allowed shape" ] nullable (`Int 1)
+  assert_invalid
+    ~expected:[ "$: must be a string or null, not an integer" ]
+    nullable (`Int 1)
 
 let suite =
   "json_schema"

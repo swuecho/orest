@@ -22,6 +22,18 @@ let type_of = function
   | `Assoc _ -> "object"
   | `List _ -> "array"
 
+let with_article name =
+  match name with
+  | "null" -> name
+  | "integer" | "object" | "array" -> "an " ^ name
+  | _ -> "a " ^ name
+
+(* [must be a string or null, not an integer] *)
+let type_mismatch expected value =
+  Printf.sprintf "must be %s, not %s"
+    (String.concat " or " (List.map with_article expected))
+    (with_article (type_of value))
+
 let matches_type expected value =
   match expected with
   | "null" -> value = `Null
@@ -97,17 +109,13 @@ and check_fields path fields value =
   (match member "type" fields with
   | Some (`String expected) ->
       if not (matches_type expected value) then
-        add (error path (Printf.sprintf "expected %s, got %s" expected (type_of value)))
+        add (error path (type_mismatch [ expected ] value))
   | Some (`List types) ->
       let names =
         List.filter_map (function `String name -> Some name | _ -> None) types
       in
       if names <> [] && not (List.exists (fun name -> matches_type name value) names)
-      then
-        add
-          (error path
-             (Printf.sprintf "expected one of [%s], got %s" (String.concat ", " names)
-                (type_of value)))
+      then add (error path (type_mismatch names value))
   | _ -> ());
   add (check_object path fields value);
   add (check_array path fields value);
@@ -262,7 +270,7 @@ and check_number path fields value =
 
 (* When the value's JSON type rules out every branch but one, that branch's own errors
    say what is wrong: a too-long string in [anyOf [string; null]] is "too long", not
-   "no allowed shape". *)
+   "no allowed shape". When it rules out every branch, the types they allow do. *)
 and check_any_of path branches value =
   if List.exists (fun branch -> check path branch value = []) branches then []
   else
@@ -280,6 +288,18 @@ and check_any_of path branches value =
     in
     match List.filter admits branches with
     | [ branch ] -> check path branch value
+    | [] ->
+        let types =
+          List.concat_map
+            (function
+              | `Assoc fields -> (
+                  match member "type" fields with
+                  | Some (`String name) -> [ name ]
+                  | types -> string_list types)
+              | _ -> [])
+            branches
+        in
+        error path (type_mismatch types value)
     | _ -> error path "does not match any allowed shape"
 
 and check_one_of path branches value =

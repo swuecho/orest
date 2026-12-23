@@ -204,7 +204,7 @@ let request_error_code : Request_error.t -> string = function
 
 let representative_request_errors =
   [
-    Request_error.Malformed_body "";
+    Request_error.malformed "";
     Request_error.Payload_too_large;
     Request_error.Unsupported_media_type;
   ]
@@ -265,7 +265,7 @@ let error_message = function
   | App_error.Application_error { message; _ } -> message
 
 let request_error_message = function
-  | Request_error.Malformed_body message -> message
+  | Request_error.Malformed_body { message; _ } -> message
   | Request_error.Payload_too_large -> "request body is too large"
   | Request_error.Unsupported_media_type ->
       "content type is not supported by this operation"
@@ -355,7 +355,8 @@ let error_schema ?(registry = empty_registry) () =
     ]
 
 (* The framework's default bodies: [{"error", "code"}], plus [details] for validation
-   failures so clients can attach each message to its field. *)
+   failures and for a body whose fields do not have the documented shape, so clients can
+   attach each message to its field. *)
 let default_error_body ~registry error =
   let code = error_code ~registry error in
   match error with
@@ -363,7 +364,12 @@ let default_error_body ~registry error =
   | error -> error_body ~code (error_message error)
 
 let default_request_error_body error =
-  error_body ~code:(request_error_code error) (request_error_message error)
+  let details =
+    match error with
+    | Request_error.Malformed_body { details; _ } -> details
+    | Request_error.Payload_too_large | Request_error.Unsupported_media_type -> []
+  in
+  error_body ~code:(request_error_code error) ~details (request_error_message error)
 
 let documented ~schema catalogue =
   List.map

@@ -222,12 +222,189 @@ let expand_self_contained_derivers declaration =
   in
   { declaration with ptype_attributes }
 
+(* An attribute that nothing reads is dropped without a word, so a misspelled [@check]
+   would remove a field's validation. OCaml cannot tell a misspelling from another ppx's
+   attribute; these derivers can, because each reads a closed set. On a type that derives
+   any of them, an attribute is an error when
+
+   - it is in this ppx's namespaces ([openapi.], [patch.]) and no deriver here reads it;
+   - it is a near miss of a name one of them reads; or
+   - every deriver on the type is known here, so nobody else could read it.
+
+   Any other name belongs to someone else: another deriver on the type, or, when it is
+   dotted ([yojson.key]), the ppx it names. *)
+type attribute_set = {
+  on_field : string list;
+  on_constructor : string list;
+  on_type : string list;
+}
+
+let json_attributes =
+  {
+    on_field = [ "key"; "default"; "to_yojson"; "of_yojson"; "encoding" ];
+    on_constructor = [ "name" ];
+    on_type = [];
+  }
+
+let schema_attributes =
+  {
+    on_field =
+      [
+        "check";
+        "openapi.description";
+        "openapi.format";
+        "openapi.brand";
+        "openapi.required";
+        "openapi.wire_schema";
+      ]
+      @ json_attributes.on_field;
+    on_constructor = "openapi.name" :: json_attributes.on_constructor;
+    on_type = [ "openapi.component"; "openapi.rename_all" ];
+  }
+
+let request_attributes =
+  {
+    schema_attributes with
+    on_field = [ "parse"; "validate"; "wire" ] @ schema_attributes.on_field;
+  }
+
+let input_attributes on_field =
+  {
+    on_field = [ "key"; "default"; "codec"; "openapi.description" ] @ on_field;
+    on_constructor = [];
+    on_type = [ "openapi.component"; "openapi.rename_all" ];
+  }
+
+let own_derivers =
+  [
+    ("openapi_schema", schema_attributes);
+    ("response_codec", schema_attributes);
+    ("request_codec", request_attributes);
+    ( "patch",
+      {
+        request_attributes with
+        on_type = "patch.component" :: request_attributes.on_type;
+      } );
+    ("request_decoder", input_attributes [ "header"; "decoder" ]);
+    ("form_codec", input_attributes [ "openapi.contentMediaType" ]);
+  ]
+
+let json_derivers = [ "yojson"; "to_yojson"; "of_yojson" ]
+
+let compiler_attributes =
+  [
+    "deriving";
+    "deriving_inline";
+    "deprecated";
+    "alert";
+    "warning";
+    "warnerror";
+    "boxed";
+    "unboxed";
+    "immediate";
+    "immediate64";
+  ]
+
+(* Edits that turn one name into the other, a swap of neighbours counting as one. *)
+let edit_distance a b =
+  let n = String.length a and m = String.length b in
+  let d = Array.make_matrix (n + 1) (m + 1) 0 in
+  for i = 0 to n do
+    for j = 0 to m do
+      d.(i).(j) <-
+        (if i = 0 then j
+         else if j = 0 then i
+         else
+           let cost = if a.[i - 1] = b.[j - 1] then 0 else 1 in
+           let best =
+             min (min (d.(i - 1).(j) + 1) (d.(i).(j - 1) + 1)) (d.(i - 1).(j - 1) + cost)
+           in
+           if i > 1 && j > 1 && a.[i - 1] = b.[j - 2] && a.[i - 2] = b.[j - 1] then
+             min best (d.(i - 2).(j - 2) + 1)
+           else best)
+    done
+  done;
+  d.(n).(m)
+
+let closest_attribute name known =
+  let near candidate =
+    let allowed = if String.length candidate <= 4 then 1 else 2 in
+    let distance = edit_distance name candidate in
+    if distance <= allowed then Some (distance, candidate) else None
+  in
+  if List.mem ("openapi." ^ name) known then Some ("openapi." ^ name)
+  else
+    match List.sort compare (List.filter_map near known) with
+    | (_, candidate) :: _ -> Some candidate
+    | [] -> None
+
+let check_attributes declaration =
+  let derivers =
+    List.concat_map
+      (fun attribute ->
+        if String.equal (attribute_name attribute) "deriving" then
+          List.filter_map deriver_name_of_expr
+            (Option.value ~default:[] (deriving_items_of_attr attribute))
+        else [])
+      declaration.ptype_attributes
+  in
+  let own = List.filter (fun name -> List.mem_assoc name own_derivers) derivers in
+  let closed =
+    List.for_all (fun name -> List.mem name own || List.mem name json_derivers) derivers
+  in
+  let check ~sigil select attributes =
+    let known =
+      List.concat_map (fun name -> select (List.assoc name own_derivers)) own
+      |> List.sort_uniq String.compare
+    in
+    let reject attribute =
+      let name = attribute_name attribute in
+      let ours =
+        String.starts_with ~prefix:"openapi." name
+        || String.starts_with ~prefix:"patch." name
+      in
+      let foreign = String.contains name '.' && not ours in
+      if not (List.mem name known || List.mem name compiler_attributes || foreign) then
+        let show name = Printf.sprintf "[%s%s]" sigil name in
+        match closest_attribute name known with
+        | Some candidate ->
+            Location.raise_errorf ~loc:attribute.attr_loc
+              "unknown attribute %s; did you mean %s?" (show name) (show candidate)
+        | None when ours || closed ->
+            Location.raise_errorf ~loc:attribute.attr_loc
+              "%s has no effect here: %s does not read it%s" (show name)
+              (String.concat ", " own)
+              (if known = [] then ""
+               else "; it reads " ^ String.concat ", " (List.map show known))
+        | None -> ()
+    in
+    List.iter reject attributes
+  in
+  if own <> [] then begin
+    let check_field field =
+      check ~sigil:"@" (fun set -> set.on_field) field.pld_attributes
+    in
+    check ~sigil:"@@" (fun set -> set.on_type) declaration.ptype_attributes;
+    match declaration.ptype_kind with
+    | Ptype_record fields -> List.iter check_field fields
+    | Ptype_variant constructors ->
+        List.iter
+          (fun constructor ->
+            check ~sigil:"@" (fun set -> set.on_constructor) constructor.pcd_attributes;
+            match constructor.pcd_args with
+            | Pcstr_record fields -> List.iter check_field fields
+            | Pcstr_tuple _ -> ())
+          constructors
+    | Ptype_abstract | Ptype_open -> ()
+  end
+
 let rename_all_mapper =
   object
     inherit Ast_traverse.map as super
 
     method! type_declaration declaration =
       let declaration = super#type_declaration declaration in
+      check_attributes declaration;
       declaration |> apply_rename_all_to_declaration |> expand_self_contained_derivers
   end
 

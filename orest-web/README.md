@@ -426,7 +426,8 @@ The core modules are under `Orest_web`; the serving modules (`Server`,
 ## Error policy
 
 The default policy answers `{"error": message, "code": code}` and, for validation
-failures, adds `"details": [{"field", "message"}, ...]`. The `code` is a stable
+failures and body fields of the wrong shape, adds
+`"details": [{"field", "message"}, ...]`. The `code` is a stable
 value derived from the error constructor (`not_found`, `conflict`, `invalid_input`,
 `unauthorized`, `forbidden`, `too_many_requests`, `unavailable`, `internal_error`,
 `malformed_body`, `payload_too_large`, `unsupported_media_type`, or a registered

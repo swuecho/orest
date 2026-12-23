@@ -78,15 +78,14 @@ let read ?max_bytes ~absent ~accepts ~parse request =
       let* body = read_body ~max_bytes request in
       match absent with
       | Some absent when String.trim body = "" -> Lwt.return (Ok absent)
-      | _ ->
-          Lwt.return
-            (parse body
-            |> Result.map_error (fun message -> Request_error.Malformed_body message)))
+      | _ -> Lwt.return (parse body |> Result.map_error Request_error.malformed))
 
 let parse_json decoder body =
   match Yojson.Safe.from_string body with
   | json -> decoder json
-  | exception Yojson.Json_error message -> Error message
+  | exception Yojson.Json_error message ->
+      (* Yojson puts the position and the reason on lines of their own. *)
+      Error ("invalid JSON: " ^ String.concat " " (String.split_on_char '\n' message))
 
 let is_json media = String.equal media "application/json"
 

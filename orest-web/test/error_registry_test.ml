@@ -62,7 +62,7 @@ let test_error_codes_are_stable _ =
   assert_equal "internal_error"
     (Error_policy.error_code (App_error.application ~name:"unknown" ~message:"x"));
   assert_equal "malformed_body"
-    (Error_policy.request_error_code (Request_error.Malformed_body "x"))
+    (Error_policy.request_error_code (Request_error.malformed "x"))
 
 let test_response_body_carries_code _ =
   let request = Http.request () in
