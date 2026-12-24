@@ -1,3 +1,76 @@
+(* What a body that does not decode is answered with.
+
+   A decoder derived by [ppx_deriving_yojson] reports only where it stopped, as an OCaml
+   path: [Main.note_input.title] for a missing or mistyped field, [Main.note_input] for a
+   value that is not an object or, in a strict record, an unknown field. That names
+   nothing a client knows, so the body is compared with the codec's schema, which says
+   what is wrong with every field in the words of the contract. Any other message was
+   written by the author of a decoder and is kept. *)
+module Malformed = struct
+  let of_message message : Request_error.malformed = { message; details = [] }
+
+  let derived_path message =
+    let is_name part =
+      part <> ""
+      && String.for_all
+           (function
+             | 'a' .. 'z' | 'A' .. 'Z' | '0' .. '9' | '_' | '\'' -> true | _ -> false)
+           part
+    in
+    let is_module part = part.[0] >= 'A' && part.[0] <= 'Z' in
+    match String.split_on_char '.' message with
+    | first :: (_ :: _ as rest) as parts
+      when List.for_all is_name parts && is_module first -> (
+        match List.filter (fun part -> not (is_module part)) rest with
+        | [ _type ] -> Some `Type
+        | [ _type; _field ] -> Some `Field
+        | _ -> None)
+    | _ -> None
+
+  let rec allow_unknown_fields : Yojson.Safe.t -> Yojson.Safe.t = function
+    | `Assoc members ->
+        `Assoc
+          (List.filter_map
+             (function
+               | "additionalProperties", `Bool false -> None
+               | name, member -> Some (name, allow_unknown_fields member))
+             members)
+    | `List items -> `List (List.map allow_unknown_fields items)
+    | other -> other
+
+  let field_of_path path =
+    let drop n = String.sub path n (String.length path - n) in
+    if String.starts_with ~prefix:"$." path then drop 2 else drop 1
+
+  let explain ~schema json message : Request_error.malformed =
+    match derived_path message with
+    | None -> of_message message
+    | Some stopped -> (
+        (* A strict record stops at an unknown field, before it reads the others. One
+           that got as far as a field ignores unknown ones, so they are not the error. *)
+        let schema =
+          match stopped with `Type -> schema | `Field -> allow_unknown_fields schema
+        in
+        match Json_schema.validate ~schema json with
+        | Ok () -> of_message "the body does not match the documented schema"
+        | Error violations ->
+            let named, whole_body =
+              List.partition_map
+                (fun ({ path; message } : Json_schema.error) ->
+                  match field_of_path path with
+                  | "" -> Right ("the body " ^ message)
+                  | field -> Left ({ field; message } : Validation.error))
+                violations
+            in
+            let sentence ({ field; message } : Validation.error) =
+              field ^ " " ^ message
+            in
+            {
+              message = String.concat ", " (whole_body @ List.map sentence named);
+              details = named;
+            })
+end
+
 module Request = struct
   type 'domain presence = Required | Optional of 'domain | Ignored of 'domain
   type payload = Json of Yojson.Safe.t | Form of Form_data.t
@@ -7,19 +80,22 @@ module Request = struct
      expects and the contract documents the matching media types. *)
   type ('wire, 'domain) t = {
     media : media;
-    decode : payload -> ('wire, string) result;
+    decode : payload -> ('wire, Request_error.malformed) result;
     encode : 'wire -> payload option;
     validate : 'wire -> 'domain Validation.t;
     decode_and_validate :
       payload ->
-      ('domain, [ `Malformed of string | `Invalid of Validation.error list ]) result;
+      ( 'domain,
+        [ `Malformed of Request_error.malformed | `Invalid of Validation.error list ]
+      )
+      result;
     schema : Yojson.Safe.t;
     presence : 'domain presence;
   }
 
   let default_decode_and_validate decode validate payload =
     match decode payload with
-    | Error message -> Error (`Malformed message)
+    | Error malformed -> Error (`Malformed malformed)
     | Ok wire -> (
         match validate wire with
         | Ok domain -> Ok domain
@@ -27,8 +103,8 @@ module Request = struct
 
   let make ~decode ~encode ~validate ~schema =
     let decode = function
-      | Json json -> decode json
-      | Form _ -> Error "expected a JSON body"
+      | Json json -> Result.map_error (Malformed.explain ~schema json) (decode json)
+      | Form _ -> Error (Malformed.of_message "expected a JSON body")
     in
     {
       media = `Json;
@@ -42,8 +118,8 @@ module Request = struct
 
   let form ~decode ~encode ~validate ~schema =
     let decode = function
-      | Form form -> decode form
-      | Json _ -> Error "expected a form body"
+      | Form form -> Result.map_error Malformed.of_message (decode form)
+      | Json _ -> Error (Malformed.of_message "expected a form body")
     in
     {
       media = `Form;
@@ -67,11 +143,14 @@ module Request = struct
           match decode form with
           | Ok value -> Ok value
           | Error errors -> Error (`Invalid errors))
-      | Json _ -> Error (`Malformed "expected a form body")
+      | Json _ -> Error (`Malformed (Malformed.of_message "expected a form body"))
     in
     let decode_plain = function
-      | Form form -> Result.map_error format_validation_errors (decode form)
-      | Json _ -> Error "expected a form body"
+      | Form form ->
+          Result.map_error
+            (fun errors -> Malformed.of_message (format_validation_errors errors))
+            (decode form)
+      | Json _ -> Error (Malformed.of_message "expected a form body")
     in
     {
       media = `Form;
@@ -135,7 +214,11 @@ module Request = struct
       presence = Ignored ();
     }
 
-  let decode codec = codec.decode
+  let decode codec payload =
+    Result.map_error
+      (fun (malformed : Request_error.malformed) -> malformed.message)
+      (codec.decode payload)
+
   let encode codec = codec.encode
   let validate codec = codec.validate
   let decode_and_validate codec = codec.decode_and_validate

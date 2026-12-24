@@ -415,7 +415,7 @@ failure. Catch the documented exception at the boundary:
 let parse_json body =
   try Ok (Yojson.Safe.from_string body) with
   | Yojson.Json_error message ->
-      Error (Request_error.Malformed_body message)
+      Error (Request_error.malformed message)
 ```
 
 For asynchronous exceptions, use `Lwt.catch` at the narrow operation that can

@@ -39,7 +39,7 @@ match Json_schema.validate ~schema value with
 | Error errors ->
     List.iter (Format.printf "%a\n" Json_schema.pp_error) errors
 (* $.user.email: is required *)
-(* $.tags[1]: expected string, got integer *)
+(* $.tags[1]: must be a string, not an integer *)
 ```
 
 Documentation-only keywords (`format`, `description`, `x-component-name`,
@@ -75,7 +75,7 @@ instead of the next generated client:
 
 ```
 contract conformance:
-getNote response: $.title: expected string, got integer
+getNote response: $.title: must be a string, not an integer
 ```
 
 Pass `~validate:false` only to inspect a deliberately non-conformant response.
